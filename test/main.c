@@ -542,7 +542,7 @@ int main(void)
     {
         word n0;
         char t0[64];
-        curDoc = 0x10001;
+        curDoc = (optr) "D1";
         mockDirty = 0;
         newScore(PR_TREBLE, 0, 4, 4, 0, "Dokument", "Komponist");
         type("4cdefg");
@@ -556,7 +556,7 @@ int main(void)
         CHECK(mockVMMap && !scoreDirty, "Dokument: nicht gespeichert");
         NProcessClass_MSG_META_DOC_OUTPUT_DETACH_UI_FROM_DOCUMENT(curDoc, 1);
         CHECK(!curDoc && stN[0] == 0, "Dokument schliessen");
-        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT(0x10001, 1);
+        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D1", 1);
         LockAll();
         CHECK(curDoc && stN[0] == n0 && !strcmp(hdr.title, t0) && !strcmp(htx.rights, "Rechte")
               && lyr[0] && !strcmp(lyr[0], "eins zwei drei") && !undoN && !scoreDirty,
@@ -564,9 +564,9 @@ int main(void)
         UnlockAll();
         /* neues Dokument */
         mockVMMap = 0;
-        CHECK(!NProcessClass_MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE(0x10002, 2) && mockVMMap,
+        CHECK(!NProcessClass_MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE((optr) "D2", 2) && mockVMMap,
               "Neues Dokument: Map fehlt");
-        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT(0x10002, 2);
+        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D2", 2);
         CHECK(stN[0] == 0 && !hdr.title[0], "Neues Dokument nicht leer");
         /* *.NOT importieren, Rueckgaengig */
         fh = FileOpen("ENTCHENT.NOT", 0);
