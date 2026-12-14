@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Macht aus Notensatz/notensat.goc (mit nsound, nlayout, ndraw, nfile)
+reines C fuer den Pruefstand (gcc). Die GEOS-Teile (Objekte, Klassen,
+Nachrichten) werden ersetzt: Methoden werden zu C-Funktionen
+"Klasse_NACHRICHT", Aufrufe an Oberflaechenobjekte zu mock_noop()."""
+import re, os
+here = os.path.dirname(os.path.abspath(__file__))
+src = os.path.join(here, '..', 'Notensatz')
+
+
+def load(name):
+    return open(os.path.join(src, name), encoding='latin-1').read()
+
+
+s = load('notensat.goc')
+for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh'):
+    s = s.replace('@include "%s"' % part, load(part))
+
+chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
+s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
+s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)
+s = s.replace('@include "kdata.goh"', '#include "../Notensatz/kdata.goh"')
+s = s.replace('@include "nglyph.goh"', '#include "../Notensatz/nglyph.goh"')
+s = re.sub(r'^@class .*?^@endc;\n', '', s, flags=re.M | re.S)
+s = re.sub(r'^@classdecl .*\n', '', s, flags=re.M)
+s = re.sub(r'^@start (\w+).*?^@end \1;\n', '', s, flags=re.M | re.S)
+# Drucken wird ueber DrawPage(…, FALSE) direkt geprueft
+s = re.sub(r'^@method NContentClass, MSG_PRINT_\w+\n\{.*?^\}\n', '', s, flags=re.M | re.S)
+
+MOUSE = 'void %s(sword xPosition, sword yPosition, word inputState, MouseReturnParams *retVal)'
+KBD = 'void %s(word character, word flags, word state)'
+sig = {
+    'MSG_VIS_DRAW': 'void %s(GStateHandle gstate)',
+    'MSG_VIS_RECALC_SIZE': 'dword %s(void)',
+    'MSG_NP_NOTE': 'void %s(word note, word vel)',
+    'MSG_NP_SET_INSTR': 'void %s(word instr)',
+    'MSG_NP_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
+    'MSG_NP_NOTIFY': 'void %s(optr text)',
+    'MSG_NC_SET_DOT': 'void %s(word selectedBooleans)',
+    'MSG_NC_SET_OPTIONS': 'void %s(word selectedBooleans)',
+    'MSG_NC_IS_MODIFIED': 'Boolean %s(void)',
+    'MSG_NC_WRITE_FILE': 'Boolean %s(FileHandle fh)',
+    'MSG_NC_READ_FILE': 'word %s(FileHandle fh)',
+    'MSG_NC_WRITE_MIDI': 'Boolean %s(FileHandle fh)',
+    'MSG_NC_KEY': 'void %s(word character, word flags)',
+    'MSG_META_KBD_CHAR': KBD,
+    'MSG_META_START_SELECT': MOUSE,
+    'MSG_GEN_PROCESS_CLOSE_APPLICATION': 'word %s(void)',
+    'MSG_NC_SET_TITLE_BAR': 'void %s(void)',
+    'MSG_NC_SET_ZOOM': 'void %s(word selection, word num, word flags)',
+}
+
+
+def meth(m):
+    cls, msg = m.group(1), m.group(2)
+    name = cls + '_' + msg
+    if msg in sig:
+        return sig[msg] % name
+    if msg.startswith('MSG_NC_SET') or msg.startswith('MSG_NP_SET'):
+        return 'void %s(word selection)' % name
+    return 'void %s(void)' % name
+
+
+protos = []
+for m in re.finditer(r'^@method (\w+), (\w+)', s, flags=re.M):
+    protos.append(meth(m) + ';')
+s = re.sub(r'^@method (\w+), (\w+)', meth, s, flags=re.M)
+
+rep = {
+    '@call NScore::MSG_VIS_VUP_CREATE_GSTATE()': 'mock_create_gstate()',
+    '@call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName)': 'mock_getsel(fsName)',
+    '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',
+    '@NContent, 1, MSG_NC_TICK': '0, 1, MSG_NC_TICK',
+    '@NContent, 24,': '0, 24,',
+}
+for a, b in rep.items():
+    s = s.replace(a, b)
+s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@send self::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@(?:call|send)\s+\w+::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s)
+s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper();', '')
+s = re.sub(r'@(Str\w+)', r'S_\1', s)
+s = re.sub(r'@(N\w+)', r'0', s)          # Objektverweise (@NSaveName ...)
+left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in l]
+assert not left, left[:5]
+
+head = ['#include "mock.h"',
+        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; } mockSelf, *pself = &mockSelf;']
+for n, v in chunks:
+    head.append('static const char S_%s[] = %s;' % (n, v))
+head += protos
+open(os.path.join(here, 'harness_gen.c'), 'w', encoding='latin-1').write('\n'.join(head) + '\n' + s)
+print('harness_gen.c geschrieben')

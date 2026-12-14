@@ -1,0 +1,118 @@
+NOTENSATZ HILFE - VORSCHLAG
+===========================
+
+In GeoWrite schreiben und zur FreeGEOS-Hilfe "Notensatz Hilfe" umwandeln
+(USERDATA\HELP). Kontext der ersten Seite: TOC.
+
+--------------------------------------------------------------------
+Seite TOC: Notensatz
+--------------------------------------------------------------------
+Mit Notensatz schreiben Sie Noten: Melodien, KlavierstÅcke, ChorsÑtze.
+Sie geben die Noten mit der Tastatur oder der Maus ein; das Programm
+setzt sie selbst sauber auf die Seite. Sie kînnen die Seiten drucken,
+die Musik anhîren und als MIDI-Datei speichern.
+
+  - Noten eingeben (Seite EINGABE)
+  - Noten Ñndern (Seite AENDERN)
+  - Mit der Maus arbeiten (Seite MAUS)
+  - Partitur einrichten (Seite PARTITUR)
+  - Abspielen (Seite ABSPIELEN)
+  - Drucken und Speichern (Seite DATEIEN)
+
+--------------------------------------------------------------------
+Seite EINGABE: Noten eingeben
+--------------------------------------------------------------------
+Die Noten kommen an den Cursor, den hellblauen Strich in der Notenzeile.
+
+Tippen Sie den Notennamen: c, d, e, f, g, a oder h. Die Note kommt in
+die Oktave, die der vorigen Note am nÑchsten liegt. Die Vorzeichen der
+Tonart gelten gleich: in G-Dur wird aus f ein fis. "b" tippt ein h mit
+Be.
+
+Den Notenwert wÑhlen Sie mit einer Ziffer, bevor Sie die Noten tippen:
+1 = ganze, 2 = halbe, 4 = Viertel, 8 = Achtel, 6 = Sechzehntel,
+3 = Zweiunddrei·igstel. Er gilt, bis Sie einen anderen wÑhlen. Sie
+kînnen ihn auch in der Bedienleiste anklicken (1/1 ... 1/32).
+
+Direkt nach einer Note:
+  .        punktiert die Note
+  # oder + erhîht sie um einen Halbton (Kreuz)
+  -        erniedrigt sie um einen Halbton (Be)
+  =        Auflîsungszeichen
+  t        Haltebogen zur nÑchsten Note
+  Pfeil hoch / runter   eine Stufe hîher / tiefer
+  Umschalt + Pfeil      eine Oktave hîher / tiefer
+
+Pausen: Leertaste (oder p), mit dem eingestellten Notenwert.
+
+Akkorde: Halten Sie die Umschalttaste und tippen Sie den Notennamen -
+der Ton kommt zur eben eingegebenen Note dazu.
+
+Bei mehreren Notenzeilen (Klavier, Chor) wechseln Sie mit Bild hoch
+und Bild runter die Zeile.
+
+--------------------------------------------------------------------
+Seite AENDERN: Noten Ñndern
+--------------------------------------------------------------------
+Pfeil links und rechts bewegen den Cursor. Mit Umschalt + Pfeil
+markieren Sie eine Note (sie wird blau). Eine markierte Note kînnen Sie
+Ñndern: Ziffer = neuer Notenwert, Punkt, Vorzeichen, Pfeil hoch/runter,
+Haltebogen. Entf lîscht sie.
+
+RÅckschritt lîscht die Note links vom Cursor, Entf die rechts davon.
+Pos1 und Ende springen an den Anfang und das Ende der Notenzeile.
+
+RÅckgÑngig (Strg+Z, MenÅ Bearbeiten) nimmt die letzte énderung zurÅck;
+noch einmal RÅckgÑngig stellt sie wieder her.
+
+Rote Noten reichen Åber den Taktstrich hinaus: der Takt ist zu voll.
+Gedruckt werden sie schwarz.
+
+--------------------------------------------------------------------
+Seite MAUS: Mit der Maus arbeiten
+--------------------------------------------------------------------
+In der Bedienleiste wÑhlen Sie, was ein Mausklick tut:
+
+Zeiger: Ein Klick auf eine Note markiert sie (und spielt sie an), ein
+Klick daneben setzt den Cursor dorthin.
+
+Noten setzen: Ein Klick setzt eine Note mit dem eingestellten
+Notenwert in der angeklickten Hîhe. Ein Klick auf eine vorhandene Note
+fÅgt den angeklickten Ton dem Akkord hinzu.
+
+--------------------------------------------------------------------
+Seite PARTITUR: Partitur einrichten
+--------------------------------------------------------------------
+MenÅ Partitur, "Partitur einrichten ...":
+
+  Titel, Komponist   stehen oben auf der ersten Seite
+  Besetzung          Violin-, Bass- oder AltschlÅssel; Klavier;
+                     Duett; Chor (Sopran, Alt, Tenor, Bass);
+                     Melodie und Klavier
+  Tonart             von 7 Be bis 7 Kreuze
+  Taktart            z. B. 4/4, 3/4, 6/8
+  Auftakt            in Achteln (0 = kein Auftakt)
+  Tempo              Viertel je Minute (auch fÅr das Abspielen)
+  Klang              FlÅgel, Orgel, Cembalo, Streicher ...
+  Notengrî·e         klein, mittel, gro·
+
+--------------------------------------------------------------------
+Seite ABSPIELEN: Abspielen
+--------------------------------------------------------------------
+"Abspielen" in der Bedienleiste (oder F5) spielt die ganze Partitur,
+F6 ab dem Takt, in dem der Cursor steht. Die klingenden Noten werden
+grÅn, die Ansicht rollt mit. Esc oder "Stopp" hÑlt an.
+
+MenÅ Klang: Hall, LautstÑrke, Soundkarte oder FM-Synthesizer, und ob
+die Noten bei der Eingabe angespielt werden.
+
+--------------------------------------------------------------------
+Seite DATEIEN: Drucken und Speichern
+--------------------------------------------------------------------
+Datei, Speichern (Strg+S) speichert die Partitur als *.NOT-Datei,
+ôffnen (Strg+O) lÑdt sie wieder.
+
+Datei, "Als MIDI-Datei speichern ..." schreibt eine MIDI-Datei, die
+jedes Musikprogramm lesen kann.
+
+Datei, Drucken druckt die Seiten (DIN A4).

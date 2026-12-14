@@ -1,0 +1,886 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz 1.0 fuer FreeGEOS
+ *  DATEI:     nlayout.goh  -  Satz: Takte, Spalten, Zeilen- und
+ *                             Seitenumbruch (UI-Thread)
+ *
+ *  ABLAUF (Layout)
+ *    1. Einsatzzeiten: fuer jedes Ereignis jeder Notenzeile die Zeit
+ *       (in Ticks, 48 je Viertel) ab Stueckbeginn -> onT[].
+ *    2. Spalten: alle Zeitpunkte, an denen in irgendeiner Notenzeile
+ *       etwas beginnt, und alle Taktstriche, nach der Zeit geordnet
+ *       -> col[]. So stehen gleichzeitige Noten aller Notenzeilen
+ *       genau untereinander.
+ *    3. Breite je Spalte: nach dem Abstand zur naechsten Spalte (eine
+ *       Halbe bekommt mehr Platz als ein Achtel), plus Platz fuer
+ *       Vorzeichen, Punkte, Faehnchen und Sekunden im Akkord.
+ *    4. Zeilenumbruch: Takt fuer Takt, solange er in die Zeile passt;
+ *       dann wird die Zeile auf volle Breite gestreckt (Blocksatz).
+ *    5. Hoehe: je Zeile so viel Abstand zwischen den Notenzeilen, wie
+ *       Hilfslinien und Haelse brauchen; Seitenumbruch, wenn die Zeile
+ *       nicht mehr auf die Seite passt.
+ *
+ *  Alle Lagen sind interne Einheiten (1/8 Punkt) auf der Seite.
+ *
+ ***********************************************************************/
+
+#pragma code_seg("ScoreCode")
+
+/* ---- Texthilfen (Statuszeile, Zeichnen) ---- */
+
+/* n-tes Feld aus "a|b|c" */
+static const char *
+Field(const char *s, word n, word *len)
+{
+    while (n && *s) {
+        if (*s++ == '|') n--;
+    }
+    *len = 0;
+    while (s[*len] && s[*len] != '|') (*len)++;
+    return s;
+}
+
+/* Feld an buf anhaengen; liefert das neue Ende */
+static char *
+PutField(char *buf, optr o, word n)
+{
+    word        len;
+    const char *p = Field(STR(o), n, &len);
+    memcpy(buf, p, len);
+    buf[len] = 0;
+    return buf + len;
+}
+
+/* Zahl v (mindestens digits Stellen) nach p; liefert das neue Ende */
+static char *
+PutNum(char *p, word v, word digits)
+{
+    char  t[6];
+    word  n = 0;
+    do {
+        t[n++] = (char) ('0' + v % 10);
+        v /= 10;
+    } while ((v || n < digits) && n < 5);
+    while (n) *p++ = t[--n];
+    *p = 0;
+    return p;
+}
+
+/* Satz-Ergebnis (Speicherbloecke, im UI-Thread gesperrt benutzt) */
+static MemHandle hCol, hSys, hOn;
+static Col    *col;                 /* Spalten */
+static Sys    *sys;                 /* Systeme */
+static dword  *onT;                 /* Einsatzzeiten, siehe ON() */
+static NEvent *ev[MAXSTAFF];        /* gesperrte Notenzeilen */
+static word    lockDepth;
+static word    nCol, nSys;
+static word    nPages = 1;
+static sword   sp = 7 * UPP;        /* Linienabstand (intern) */
+static Boolean tooLong;             /* mehr als MAXPAGES Seiten */
+static sbyte   keyTab[7];           /* Vorzeichen der Tonart je Stammton */
+static sbyte   accSt[ACC_N];        /* Vorzeichengedaechtnis im Takt */
+
+/* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, stN[s]) = Ende */
+#define ON(s, e)   onT[(word) (s) * (MAXEV + 1) + (e)]
+
+/***********************************************************************
+ *              LayoutAlloc / LayoutFree
+ ***********************************************************************
+ * ZWECK:       Speicher fuer das Satz-Ergebnis holen bzw. freigeben.
+ * AUFGERUFEN:  Programmstart / Programmende (Prozess-Thread, bevor bzw.
+ *              nachdem der UI-Thread die Partitur benutzt)
+ ***********************************************************************/
+static void
+LayoutAlloc(void)
+{
+    hCol = MemAlloc(MAXCOL * sizeof(Col), HF_SWAPABLE, HAF_ZERO_INIT);
+    hSys = MemAlloc(MAXSYS * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
+    hOn = MemAlloc(MAXSTAFF * (MAXEV + 1) * sizeof(dword), HF_SWAPABLE,
+                   HAF_ZERO_INIT);
+}
+
+static void
+LayoutFree(void)
+{
+    if (hCol) MemFree(hCol);
+    if (hSys) MemFree(hSys);
+    if (hOn) MemFree(hOn);
+    hCol = hSys = hOn = NullHandle;
+}
+
+/***********************************************************************
+ *              LockAll / UnlockAll
+ ***********************************************************************
+ * ZWECK:       Sperrt alle Notenzeilen und die Satz-Bloecke und setzt
+ *              die Zeiger ev[], col, sys, onT. Darf verschachtelt
+ *              aufgerufen werden (Zaehler lockDepth).
+ ***********************************************************************/
+static void
+LockAll(void)
+{
+    word s;
+
+    if (lockDepth++) return;
+    for (s = 0; s < MAXSTAFF; s++) ev[s] = (NEvent *) MemLock(stH[s]);
+    col = (Col *) MemLock(hCol);
+    sys = (Sys *) MemLock(hSys);
+    onT = (dword *) MemLock(hOn);
+}
+
+static void
+UnlockAll(void)
+{
+    word s;
+
+    if (!lockDepth || --lockDepth) return;
+    for (s = 0; s < MAXSTAFF; s++) MemUnlock(stH[s]);
+    MemUnlock(hCol);
+    MemUnlock(hSys);
+    MemUnlock(hOn);
+}
+
+/* ---- Zeit und Takt ---- */
+
+/* Auftakt in Ticks (0 = keiner) */
+static dword
+PickupTicks(void)
+{
+    dword p = (dword) hdr.pickup * (TPQ / 2);
+    return (p >= MeasureTicks()) ? 0 : p;
+}
+
+/* Beginn des Takts, in dem Zeitpunkt t liegt */
+static dword
+MeasStart(dword t)
+{
+    dword p = PickupTicks(), L = MeasureTicks();
+    if (t < p) return 0;
+    return p + ((t - p) / L) * L;
+}
+
+/* naechster Taktstrich nach t */
+static dword
+NextBar(dword t)
+{
+    dword p = PickupTicks();
+    if (t < p) return p;
+    return MeasStart(t) + MeasureTicks();
+}
+
+/* Nummer des Takts von t (Auftakt = 0) */
+static word
+MeasNum(dword t)
+{
+    dword p = PickupTicks();
+    if (p) return (t < p) ? 0 : (word) ((t - p) / MeasureTicks() + 1);
+    return (word) (t / MeasureTicks() + 1);
+}
+
+/***********************************************************************
+ *              BeatGroup
+ ***********************************************************************
+ * ZWECK:       Nummer der Balkengruppe von Zeitpunkt t im Takt.
+ * VORGEHEN:    Achtel werden je Schlag zusammengebalkt: im x/4-Takt je
+ *              Viertel, im x/2-Takt je Halbe, in 3/8, 6/8, 9/8, 12/8
+ *              je punktierte Viertel. Im Auftakt wird vom Taktende her
+ *              gezaehlt, damit die Gruppen wie in einem vollen Takt
+ *              liegen.
+ ***********************************************************************/
+static word
+BeatGroup(dword t)
+{
+    dword p = PickupTicks(), L = MeasureTicks(), rel, beat;
+
+    if (hdr.tsDen == 8 && hdr.tsNum % 3 == 0) beat = 72;
+    else if (hdr.tsDen == 2) beat = 96;
+    else beat = 48;
+    rel = (t < p) ? t + L - p : (t - p) % L;
+    return (word) (rel / beat);
+}
+
+/* Note (keine Pause) mit Achtel oder kuerzer? */
+static Boolean
+Beamable(const NEvent *e)
+{
+    return !(e->fl & EF_REST) && e->n && e->dur >= DU_8;
+}
+
+/***********************************************************************
+ *              BeamedWithNext
+ ***********************************************************************
+ * ZWECK:       Wird Ereignis e der Notenzeile s mit dem naechsten durch
+ *              einen Balken verbunden?
+ * VORGEHEN:    Beide balkbar, im selben Takt und in derselben
+ *              Balkengruppe.
+ ***********************************************************************/
+static Boolean
+BeamedWithNext(word s, word e)
+{
+    dword ta, tb;
+
+    if (e + 1 >= stN[s]) return FALSE;
+    if (!Beamable(&ev[s][e]) || !Beamable(&ev[s][e + 1])) return FALSE;
+    ta = ON(s, e);
+    tb = ON(s, e + 1);
+    return MeasStart(ta) == MeasStart(tb) && BeatGroup(ta) == BeatGroup(tb) &&
+           tb < NextBar(ta);
+}
+
+/* ---- Vorzeichen ---- */
+
+/* Vorzeichen der Tonart je Stammton merken */
+static void
+KeyTabInit(void)
+{
+    word d;
+    for (d = 0; d < 7; d++) keyTab[d] = KeyAlt(d);
+}
+
+/* Taktanfang: es gelten wieder nur die Vorzeichen der Tonart */
+static void
+AccReset(void)
+{
+    word i;
+    for (i = 0; i < ACC_N; i++) accSt[i] = keyTab[(i + 70 - ACC_OFS) % 7];
+}
+
+/***********************************************************************
+ *              AccShow
+ ***********************************************************************
+ * ZWECK:       Braucht ein Ton ein Vorzeichen? Wenn ja, welches.
+ * PARAMETER:   st, al  Stufe und Alteration
+ *              tied    Ton ist an den vorigen gebunden (dann nie)
+ * RUECKGABE:   ACC_NONE, ACC_SHARP, ...
+ * VORGEHEN:    Ein Vorzeichen gilt bis zum Taktende fuer diese Stufe
+ *              (in dieser Oktave). Steht schon das Richtige "im
+ *              Gedaechtnis" (Tonart oder frueheres Vorzeichen), braucht
+ *              der Ton keins; sonst bekommt er eins und das Gedaechtnis
+ *              merkt es sich.
+ ***********************************************************************/
+static byte
+AccShow(sword st, sword al, Boolean tied)
+{
+    sword i = st + ACC_OFS;
+
+    if (i < 0) i = 0;
+    if (i >= ACC_N) i = ACC_N - 1;
+    if (tied || accSt[i] == al) {
+        accSt[i] = (sbyte) al;
+        return ACC_NONE;
+    }
+    accSt[i] = (sbyte) al;
+    switch (al) {
+    case 1:  return ACC_SHARP;
+    case -1: return ACC_FLAT;
+    case 2:  return ACC_DSHARP;
+    case -2: return ACC_DFLAT;
+    }
+    return ACC_NAT;
+}
+
+/* Ist Ton st von Ereignis e an das vorige Ereignis gebunden? */
+static Boolean
+TiedFromPrev(word s, word e, sword st)
+{
+    const NEvent *p;
+    word i;
+
+    if (e == 0) return FALSE;
+    p = &ev[s][e - 1];
+    if (!(p->fl & EF_TIE) || (p->fl & EF_REST)) return FALSE;
+    for (i = 0; i < p->n; i++) if (p->st[i] == st) return TRUE;
+    return FALSE;
+}
+
+/* ---- Abstaende ---- */
+
+/* Grundabstand nach einer Spalte, abhaengig von der Zeit bis zur
+ * naechsten Spalte (gap in Ticks), in 1/16 Linienabstand */
+static word
+BaseSpace(dword gap)
+{
+    static const word gt[7] = { 6, 12, 24, 48, 96, 192, 384 };
+    static const word gs[7] = { 27, 34, 42, 53, 69, 90, 112 };
+    word i;
+
+    if (gap <= gt[0]) return gs[0];
+    for (i = 1; i < 7; i++) {
+        if (gap <= gt[i]) {
+            return gs[i - 1] + (word) (((gap - gt[i - 1]) * (gs[i] - gs[i - 1])) /
+                                       (gt[i] - gt[i - 1]));
+        }
+    }
+    return gs[6] + (word) ((gap - 384) / 24);
+}
+
+/* Platz fuer die Vorzeichen vor Spalte c */
+static sword
+AccW(word c)
+{
+    if (c >= nCol || col[c].kind != COL_NOTE) return 0;
+    return (sword) (col[c].fl & CF_ACCMASK) * (sp * 9 / 8);
+}
+
+/* Breite der geschweiften Klammer / eckigen Klammer links */
+static sword
+BraceW(void)
+{
+    return (hdr.nStaff > 1) ? sp * 3 / 2 : 0;
+}
+
+/***********************************************************************
+ *              HeaderW
+ ***********************************************************************
+ * ZWECK:       Breite des Zeilenanfangs: Schluessel, Tonart und (nur in
+ *              der ersten Zeile) Taktart.
+ ***********************************************************************/
+static sword
+HeaderW(Boolean first)
+{
+    sword w = sp * 4;                           /* Schluessel */
+    sword k = hdr.key < 0 ? -hdr.key : hdr.key;
+
+    if (k) w += k * sp + sp / 2;
+    if (first) w += sp * 3;
+    return w;
+}
+
+#pragma code_seg()
+
+#pragma code_seg("LayoutCode")
+
+/* Spalte anfuegen */
+static void
+AddCol(dword t, byte kind)
+{
+    if (nCol >= MAXCOL) return;
+    col[nCol].t = t;
+    col[nCol].kind = kind;
+    col[nCol].fl = 0;
+    col[nCol].x = 0;
+    nCol++;
+}
+
+/***********************************************************************
+ *              StaffExtent
+ ***********************************************************************
+ * ZWECK:       Wie weit ragen die Noten von Notenzeile s in System y
+ *              ueber bzw. unter die Notenlinien hinaus (mit Haelsen)?
+ * PARAMETER:   above, below  Ergebnis in internen Einheiten
+ ***********************************************************************/
+static void
+StaffExtent(word s, const Sys *y, sword *above, sword *below)
+{
+    word  e;
+    sword bot = clefBottom[hdr.clef[s]], hi, lo, top, low, a = 0, b = 0;
+    const NEvent *p;
+
+    for (e = y->e0[s]; e < stN[s] && ON(s, e) < y->t1; e++) {
+        p = &ev[s][e];
+        if ((p->fl & EF_REST) || !p->n) continue;
+        hi = p->st[p->n - 1] - bot;
+        lo = p->st[0] - bot;
+        top = hi;
+        low = lo;
+        if (p->dur != DU_1) {
+            if (hi + lo < 8) top = (lo + 7 > hi) ? lo + 7 : hi;     /* Hals hoch */
+            else low = (hi - 7 < lo) ? hi - 7 : lo;                 /* Hals runter */
+        }
+        if (top - 8 > a) a = top - 8;
+        if (-low > b) b = -low;
+    }
+    *above = a * sp / 2 + sp / 2;
+    *below = b * sp / 2 + sp / 2;
+}
+
+/***********************************************************************
+ *              Layout
+ ***********************************************************************
+ * ZWECK:       Setzt die ganze Partitur (siehe Kopf dieser Datei).
+ * AUFGERUFEN:  nach jeder Aenderung (Relayout), beim Laden
+ * RUECKGABE:   - (Ergebnis in col[], sys[], nCol, nSys, nPages)
+ ***********************************************************************/
+static void
+Layout(void)
+{
+    word   s, e, c, k, b, i, first, pos[MAXSTAFF];
+    dword  T = 0, t, tmin, tb, L, used, target, cum;
+    sword  avail0, avail, hw, lead, x0, mw, yPos, h, gTop, gap, minGap;
+    sword  ab[MAXSTAFF], be[MAXSTAFF], off[MAXSTAFF];
+    word   page, meas, firstOnPage;
+    byte   acc, nAcc;
+    Boolean isLast, sec;
+    const NEvent *p;
+    Sys   *y;
+
+    sp = (sword) hdr.size * UPP;
+    if (sp < 6 * UPP) sp = 6 * UPP;
+    KeyTabInit();
+    LockAll();
+
+    /* 1. Einsatzzeiten */
+    for (s = 0; s < hdr.nStaff; s++) {
+        t = 0;
+        for (e = 0; e < stN[s]; e++) {
+            ON(s, e) = t;
+            t += EvTicks(&ev[s][e]);
+        }
+        ON(s, stN[s]) = t;
+        if (t > T) T = t;
+    }
+
+    /* 2. Spalten: Zeitpunkte und Taktstriche */
+    L = MeasureTicks();
+    nCol = 0;
+    for (s = 0; s < MAXSTAFF; s++) pos[s] = 0;
+    tb = PickupTicks() ? PickupTicks() : L;
+    for (;;) {
+        tmin = 0xffffffffUL;
+        for (s = 0; s < hdr.nStaff; s++) {
+            if (pos[s] < stN[s] && ON(s, pos[s]) < tmin) tmin = ON(s, pos[s]);
+        }
+        if (tb < T && tb <= tmin) {
+            AddCol(tb, COL_BAR);
+            tb += L;
+            continue;
+        }
+        if (tmin == 0xffffffffUL || nCol >= MAXCOL - 1) break;
+        AddCol(tmin, COL_NOTE);
+        for (s = 0; s < hdr.nStaff; s++) {
+            if (pos[s] < stN[s] && ON(s, pos[s]) == tmin) pos[s]++;
+        }
+    }
+    AddCol(T, COL_END);
+
+    /* 3a. Was steht in jeder Spalte? (Vorzeichen, Punkte, Faehnchen) */
+    for (s = 0; s < hdr.nStaff; s++) {
+        c = 0;
+        AccReset();
+        for (e = 0; e < stN[s]; e++) {
+            t = ON(s, e);
+            while (c < nCol && (col[c].t < t || (col[c].t == t && col[c].kind != COL_NOTE))) {
+                if (col[c].kind == COL_BAR) AccReset();
+                c++;
+            }
+            if (c >= nCol) break;
+            p = &ev[s][e];
+            if (p->fl & EF_DOT) col[c].fl |= CF_DOT;
+            if ((p->fl & EF_REST) || !p->n) continue;
+            nAcc = 0;
+            sec = FALSE;
+            for (i = 0; i < p->n; i++) {
+                acc = AccShow(p->st[i], p->al[i], TiedFromPrev(s, e, p->st[i]));
+                if (acc) nAcc++;
+                if (i && p->st[i] - p->st[i - 1] <= 1) sec = TRUE;
+            }
+            if (nAcc > 3) nAcc = 3;
+            if (nAcc > (col[c].fl & CF_ACCMASK)) {
+                col[c].fl = (byte) ((col[c].fl & ~CF_ACCMASK) | nAcc);
+            }
+            if (sec) col[c].fl |= CF_SEC;
+            if (Beamable(p) && !BeamedWithNext(s, e) && !(e && BeamedWithNext(s, e - 1))) {
+                col[c].fl |= CF_FLAG;
+            }
+        }
+    }
+
+    /* 3b. Breite je Spalte (vorlaeufig in col[].x) */
+    for (c = 0; c < nCol; c++) {
+        switch (col[c].kind) {
+        case COL_NOTE:
+            mw = (sword) ((BaseSpace(col[c + 1].t - col[c].t) * (dword) sp) / 16);
+            if (col[c].fl & CF_DOT) mw += sp * 2 / 3;
+            if (col[c].fl & CF_FLAG) mw += sp * 2 / 3;
+            if (col[c].fl & CF_SEC) mw += sp;
+            break;
+        case COL_BAR:
+            mw = sp * 3 / 2;
+            if (c + 1 < nCol && col[c + 1].kind != COL_NOTE) mw = sp * 5;   /* leerer Takt */
+            break;
+        default:
+            mw = 0;
+            break;
+        }
+        col[c].x = mw + AccW(c + 1);
+    }
+
+    /* 4. Zeilenumbruch und Blocksatz */
+    avail0 = PG_W - MG_L - MG_R - BraceW();
+    nSys = 0;
+    c = 0;
+    meas = PickupTicks() ? 0 : 1;
+    for (s = 0; s < MAXSTAFF; s++) pos[s] = 0;
+    while (c < nCol && nSys < MAXSYS) {
+        y = &sys[nSys];
+        hw = HeaderW(nSys == 0);
+        avail = avail0 - hw;
+        lead = sp + AccW(c);
+        used = lead;
+        b = 0xffff;                             /* letzter Strich der Zeile */
+        k = c;
+        while (k < nCol) {
+            /* naechster Takt: Spalten k .. Strich e */
+            mw = 0;
+            e = k;
+            while (e < nCol - 1 && col[e].kind == COL_NOTE) {
+                mw += col[e].x;
+                e++;
+            }
+            if (b != 0xffff && (sdword) used + col[b].x + mw > avail) break;
+            if (b != 0xffff) used += col[b].x;
+            used += mw;
+            b = e;
+            k = e + 1;
+            if (col[e].kind == COL_END) break;
+        }
+        if (b == 0xffff) b = nCol - 1;
+        isLast = (col[b].kind == COL_END);
+        target = used;
+        if (!isLast || used * 10 > (dword) avail * 7) target = avail;
+        if (T == 0) target = sp * 2;            /* leer: Cursor gleich vorn */
+        if (target < 1) target = 1;
+        y->c0 = c;
+        y->c1 = b;
+        y->meas = meas;
+        y->xL = MG_L + BraceW();
+        x0 = y->xL + hw;
+        cum = lead;
+        for (i = c; i <= b; i++) {
+            mw = col[i].x;
+            col[i].x = x0 + (sword) ((cum * target) / (used ? used : 1));
+            cum += mw;
+            if (col[i].kind == COL_BAR) meas++;
+        }
+        y->t0 = col[c].t;
+        y->t1 = col[b].t;
+        for (s = 0; s < hdr.nStaff; s++) {
+            while (pos[s] < stN[s] && ON(s, pos[s]) < y->t0) pos[s]++;
+            y->e0[s] = pos[s];
+        }
+        nSys++;
+        c = b + 1;
+    }
+
+    /* 5. Hoehen und Seitenumbruch */
+    tooLong = FALSE;
+    page = 0;
+    firstOnPage = 0;
+    yPos = MG_T + ((hdr.title[0] || hdr.composer[0]) ? TITLE_H : sp * 2);
+    minGap = (hdr.preset == PR_PIANO) ? sp * 4 : sp * 5;
+    for (first = 0; first < nSys; first++) {
+        y = &sys[first];
+        for (s = 0; s < hdr.nStaff; s++) StaffExtent(s, y, &ab[s], &be[s]);
+        gTop = ab[0] + sp;
+        if (gTop < sp * 2) gTop = sp * 2;
+        off[0] = gTop;
+        for (s = 1; s < hdr.nStaff; s++) {
+            gap = be[s - 1] + ab[s] + sp * 3 / 2;
+            if (gap < minGap) gap = minGap;
+            off[s] = off[s - 1] + sp * 4 + gap;
+        }
+        h = off[hdr.nStaff - 1] + sp * 4 + ((be[hdr.nStaff - 1] + sp > sp * 2) ?
+                                            be[hdr.nStaff - 1] + sp : sp * 2);
+        if (yPos + h > PG_H - MG_B && first > firstOnPage) {
+            page++;
+            firstOnPage = first;
+            yPos = MG_T;
+        }
+        if (page >= MAXPAGES) {
+            nSys = first;
+            tooLong = TRUE;
+            page = MAXPAGES - 1;
+            break;
+        }
+        y->page = page;
+        for (s = 0; s < hdr.nStaff; s++) y->sy[s] = yPos + off[s];
+        y->yTop = yPos;
+        y->yBot = yPos + h;
+        yPos += h + sp;
+    }
+    nPages = page + 1;
+    UnlockAll();
+}
+
+#pragma code_seg()
+
+#pragma code_seg("QueryCode")
+
+/* ---- Bildschirm-Koordinaten (Punkte) ---- */
+
+static sword
+DocW(void)
+{
+    return DOC_M * 2 + 595;
+}
+
+static sword
+DocH(void)
+{
+    return DOC_M * 2 + nPages * 842 + (nPages - 1) * PAGE_GAP;
+}
+
+/* Oberkante von Seite p am Bildschirm */
+static sword
+PageTop(word p)
+{
+    return DOC_M + p * (842 + PAGE_GAP);
+}
+
+/***********************************************************************
+ *              Relayout
+ ***********************************************************************
+ * ZWECK:       Neu setzen; wenn sich die Seitenzahl aendert, die Groesse
+ *              der Partitur in der Ansicht anpassen und der
+ *              Druck-Steuerung die Seitenzahl melden.
+ ***********************************************************************/
+static void
+Relayout(void)
+{
+    word old = nPages;
+
+    Layout();
+    if (nPages != old) {
+        @call NScore::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID,
+                                           VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    @send NPrintControl::MSG_PRINT_CONTROL_SET_TOTAL_PAGE_RANGE(1, nPages);
+}
+
+/* ---- Abfragen fuer Eingabe, Maus und Zeichnen ---- */
+
+/* Einsatzzeit von Ereignis e (e = stN: Ende der Notenzeile) */
+static dword
+EvOnset(word s, word e)
+{
+    dword t;
+    LockAll();
+    t = ON(s, e);
+    UnlockAll();
+    return t;
+}
+
+/* erstes Ereignis von Notenzeile s, das zur Zeit t oder spaeter beginnt */
+static word
+EvAtTime(word s, dword t)
+{
+    word e;
+    LockAll();
+    for (e = 0; e < stN[s] && ON(s, e) < t; e++) ;
+    UnlockAll();
+    return e;
+}
+
+/***********************************************************************
+ *              ColX
+ ***********************************************************************
+ * ZWECK:       Waagrechte Lage zum Zeitpunkt t in System i: die
+ *              Notenspalte zu t, sonst die naechste Spalte danach.
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static sword
+ColX(word i, dword t)
+{
+    word c, last = sys[i].c1;
+
+    for (c = sys[i].c0; c < last; c++) {
+        if (col[c].t > t) break;
+        if (col[c].t == t && col[c].kind == COL_NOTE) break;
+    }
+    return col[c].x;
+}
+
+/* System, in dem Zeitpunkt t liegt (nach dem Ende: das letzte) */
+static word
+SysAt(dword t)
+{
+    word i;
+
+    for (i = 0; i < nSys; i++) {
+        if (t >= sys[i].t0 && t < sys[i].t1) return i;
+    }
+    return nSys ? nSys - 1 : 0;
+}
+
+/***********************************************************************
+ *              CursorX
+ ***********************************************************************
+ * ZWECK:       System und waagrechte Lage des Cursors (vor dem
+ *              Ereignis curPos der Notenzeile curStaff).
+ * VORAUSSETZUNG: LockAll(), nSys > 0
+ ***********************************************************************/
+static sword
+CursorX(word *si)
+{
+    dword t = ON(curStaff, curPos);
+    word  i = SysAt(t);
+
+    *si = i;
+    return ColX(i, t) - sp * 6 / 5;
+}
+
+/***********************************************************************
+ *              ShowCursor
+ ***********************************************************************
+ * ZWECK:       Rollt die Ansicht so, dass der Cursor zu sehen ist.
+ ***********************************************************************/
+static void
+ShowCursor(void)
+{
+    word  i;
+    sword x, yt, yb, top;
+
+    if (!nSys) return;
+    LockAll();
+    x = CursorX(&i);
+    top = PageTop(sys[i].page);
+    yt = top + (sys[i].sy[curStaff] - sp * 2) / UPP;
+    yb = top + (sys[i].sy[curStaff] + sp * 6) / UPP;
+    x = DOC_M + x / UPP;
+    UnlockAll();
+    /* Reihenfolge: y-Merkmale, y-Rand, x-Merkmale, x-Rand, unten,
+     * rechts, oben, links - gerollt wird nur, wenn noetig */
+    @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+                                                0, MRVM_50_PERCENT,
+                                                yb, x + 20, yt, x - 20);
+}
+
+/* Ergebnis einer Trefferpruefung mit der Maus */
+typedef struct {
+    byte    staff;                  /* Notenzeile */
+    word    ev;                     /* getroffenes Ereignis oder 0xffff */
+    word    pos;                    /* Einfuegestelle */
+    sword   step;                   /* Stufe unter dem Mauszeiger */
+    Boolean isNote;                 /* getroffenes Ereignis ist eine Note */
+} HitInfo;
+
+/***********************************************************************
+ *              HitTest
+ ***********************************************************************
+ * ZWECK:       Was liegt unter dem Mauszeiger?
+ * PARAMETER:   x, y  Lage in der Partitur (Punkte, Bildschirm)
+ *              h     Ergebnis
+ * RUECKGABE:   FALSE, wenn neben allen Systemen geklickt wurde
+ * VORGEHEN:    Seite -> System (dessen Hoehenbereich) -> naechste
+ *              Notenzeile -> Stufe aus der Hoehe -> Ereignis, dessen
+ *              Spalte hoechstens einen Linienabstand entfernt ist,
+ *              sonst die Einfuegestelle rechts vom Klick.
+ ***********************************************************************/
+static Boolean
+HitTest(sword x, sword y, HitInfo *h)
+{
+    word   p, i, s, e, best = 0xffff;
+    sword  px, py, d, bd, ex, bot;
+    sdword dd;
+    Sys   *q;
+
+    if (y < DOC_M || x < DOC_M || !nSys) return FALSE;
+    p = (word) ((y - DOC_M) / (842 + PAGE_GAP));
+    px = (x - DOC_M) * UPP;
+    py = (y - PageTop(p)) * UPP;
+    LockAll();
+    for (i = 0; i < nSys; i++) {
+        q = &sys[i];
+        if (q->page == p && py >= q->yTop - sp && py <= q->yBot + sp) break;
+    }
+    if (i >= nSys) {
+        UnlockAll();
+        return FALSE;
+    }
+    q = &sys[i];
+    /* naechste Notenzeile */
+    h->staff = 0;
+    bd = 0x7fff;
+    for (s = 0; s < hdr.nStaff; s++) {
+        d = py - (q->sy[s] + sp * 2);
+        if (d < 0) d = -d;
+        if (d < bd) {
+            bd = d;
+            h->staff = (byte) s;
+        }
+    }
+    s = h->staff;
+    bot = clefBottom[hdr.clef[s]];
+    dd = (sdword) (q->sy[s] + sp * 4) - py;
+    dd = (dd >= 0) ? (dd + sp / 4) / (sp / 2) : (dd - sp / 4) / (sp / 2);
+    h->step = bot + (sword) dd;
+    if (h->step < ST_MIN) h->step = ST_MIN;
+    if (h->step > ST_MAX) h->step = ST_MAX;
+    /* Ereignis oder Einfuegestelle */
+    h->ev = 0xffff;
+    h->isNote = FALSE;
+    bd = sp;
+    for (e = q->e0[s]; e < stN[s] && ON(s, e) < q->t1; e++) {
+        ex = ColX(i, ON(s, e));
+        d = px - ex;
+        if (d < 0) d = -d;
+        if (d < bd) {
+            bd = d;
+            best = e;
+        }
+    }
+    h->pos = e;
+    for (e = q->e0[s]; e < stN[s] && ON(s, e) < q->t1; e++) {
+        if (ColX(i, ON(s, e)) > px) {
+            h->pos = e;
+            break;
+        }
+    }
+    if (best != 0xffff) {
+        h->ev = best;
+        h->isNote = !(ev[s][best].fl & EF_REST) && ev[s][best].n;
+    }
+    UnlockAll();
+    return TRUE;
+}
+
+/***********************************************************************
+ *              UpdateStatus
+ ***********************************************************************
+ * ZWECK:       Statuszeile: Takt, Notenzeile mit Schluessel, Notenwert
+ *              fuer neue Noten, "markiert", "geaendert".
+ ***********************************************************************/
+static void
+UpdateStatus(void)
+{
+    char  buf[160], *p;
+
+    p = buf;
+    *p++ = ' ';
+    p = PutField(p, @StrStatus, 0);
+    *p++ = ' ';
+    p = PutNum(p, MeasNum(EvOnset(curStaff, curPos)), 1);
+    strcpy(p, "  |  ");
+    p += strlen(p);
+    p = PutField(p, @StrStatus, 1);
+    *p++ = ' ';
+    p = PutNum(p, curStaff + 1, 1);
+    strcpy(p, " (");
+    p += 2;
+    p = PutField(p, @StrClef, hdr.clef[curStaff]);
+    strcpy(p, ")  |  ");
+    p += strlen(p);
+    p = PutField(p, @StrDur, inDur);
+    if (inDot) {
+        *p++ = ' ';
+        p = PutField(p, @StrStatus, 2);
+    }
+    if (selEv != 0xffff) {
+        strcpy(p, "  |  ");
+        p += strlen(p);
+        p = PutField(p, @StrStatus, 5);
+    }
+    if (scoreDirty) {
+        strcpy(p, "  |  ");
+        p += strlen(p);
+        p = PutField(p, @StrStatus, 3);
+    }
+    if (tooLong) {
+        strcpy(p, "  |  ");
+        p += strlen(p);
+        p = PutField(p, @StrTooLong, 0);
+    }
+    *p = 0;
+    @call NStatus::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+#pragma code_seg()

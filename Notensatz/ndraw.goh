@@ -1,0 +1,936 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz 1.0 fuer FreeGEOS
+ *  DATEI:     ndraw.goh  -  Zeichnen einer Partiturseite (UI-Thread)
+ *
+ *  DrawPage zeichnet eine Seite in internen Einheiten (1/8 Punkt) in
+ *  einen GState - am Bildschirm (mit Cursor, Markierung und Farben)
+ *  wie in die Druckdatei. Alle Zeichen sind Vielecke, Linien und
+ *  Rechtecke; es wird keine Notenschrift gebraucht.
+ *
+ *  Reihenfolge je System: Notenlinien, Klammern, Schluessel, Tonart,
+ *  Taktart, Taktstriche, dann je Notenzeile die Noten (DrawStaffEvents).
+ *
+ ***********************************************************************/
+
+#pragma code_seg("GlyphCode")
+
+static GStateHandle curGs;
+static Boolean onScreen;            /* TRUE: Bildschirm, FALSE: Drucker */
+static Point   pbuf[160];           /* Punkte fuer Vielecke */
+
+/* Farben (GEOS-Farbnummern) */
+#define INK_BLACK   C_BLACK
+#define INK_SEL     C_BLUE          /* markierte Note */
+#define INK_PLAY    C_GREEN         /* klingt gerade (Wiedergabe) */
+#define INK_WARN    C_RED           /* Note reicht ueber den Taktstrich */
+#define INK_CURSOR  C_LIGHT_BLUE
+
+/* Ein Ereignis einer Zeile, wie es gezeichnet wird */
+typedef struct {
+    word  e;                        /* Index in der Notenzeile */
+    sword x;                        /* Kopfmitte */
+    sbyte dir;                      /* Hals: +1 hoch, -1 runter, 0 keiner */
+    byte  grp;                      /* Balkengruppe, 0xff = keine */
+    sword yEnd;                     /* Halsende */
+    sword xStem;                    /* Lage des Halses */
+    byte  ink;                      /* Farbe */
+    byte  lev;                      /* Balken/Faehnchen: 1 = Achtel .. 3 */
+} Item;
+
+static Item    it[MAXITEM];
+static word    nIt;
+
+/* ---- kleine Zeichenhilfen ---- */
+
+/* Farbe fuer Flaechen, Linien und Text zugleich */
+static void
+Ink(byte c)
+{
+    if (!onScreen) c = INK_BLACK;
+    GrSetAreaColor(curGs, CF_INDEX, c, 0, 0);
+    GrSetLineColor(curGs, CF_INDEX, c, 0, 0);
+    GrSetTextColor(curGs, CF_INDEX, c, 0, 0);
+}
+
+static sword   curLW = 1;           /* Strichstaerke (intern) */
+static sword   minLW = 1;           /* duennster Strich: 1 Bildpunkt */
+static FontID  curFid;
+static sword   curFSize;            /* Schriftgroesse (intern) */
+static TextStyle curFStyle;
+
+/* Strichstaerke fuer Line() setzen (intern, mindestens ein Bildpunkt) */
+static void
+LineW(sword w)
+{
+    curLW = (w < minLW) ? minLW : w;
+}
+
+/* Ganzzahlige Wurzel (fuer die Laenge schraeger Striche) */
+static word
+ISqrt(dword v)
+{
+    dword r = 0, b = 0x40000000UL;
+
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return (word) r;
+}
+
+/***********************************************************************
+ *              Line
+ ***********************************************************************
+ * ZWECK:       Strich der Staerke curLW von (x1,y1) nach (x2,y2).
+ * AUFGERUFEN:  alle Zeichenroutinen (Notenlinien, Haelse, Taktstriche,
+ *              Hilfslinien, Vorzeichen, Pausen, Klammern)
+ * PARAMETER:   x1, y1, x2, y2  Endpunkte (intern)
+ * RUECKGABE:   -
+ * VORGEHEN:    Am Bildschirm sind Striche von einem Bildpunkt
+ *              Haarlinien (GrDrawLine mit Staerke 0). Alles Dickere
+ *              (und beim Drucken alles) ist ein gefuelltes Rechteck
+ *              bzw. Viereck: FreeGEOS rechnet die Linienstaerke nicht
+ *              mit GrApplyScale um (die Striche wurden achtmal zu dick).
+ *              Waagrechte und senkrechte Striche: GrFillRect; schraege:
+ *              Viereck, quer zur Richtung um die halbe Staerke versetzt.
+ ***********************************************************************/
+static void
+Line(sword x1, sword y1, sword x2, sword y2)
+{
+    sword  h = curLW / 2, nx, ny;
+    sdword dx = (sdword) x2 - x1, dy = (sdword) y2 - y1;
+    word   len;
+
+    if (onScreen && curLW <= minLW) {
+        /* nur ein Bildpunkt dick: als Haarlinie (Staerke 0 = immer genau
+         * ein Bildpunkt). Ein 1 Bildpunkt schmales Rechteck kann beim
+         * Runden ganz verschwinden - so fehlten die Notenhaelse. */
+        GrSetLineWidth(curGs, MakeWWFixed(0));
+        GrDrawLine(curGs, x1, y1, x2, y2);
+        return;
+    }
+    if (dx == 0) {
+        GrFillRect(curGs, x1 - h, (y1 < y2) ? y1 : y2, x1 - h + curLW, (y1 < y2) ? y2 : y1);
+        return;
+    }
+    if (dy == 0) {
+        GrFillRect(curGs, (x1 < x2) ? x1 : x2, y1 - h, (x1 < x2) ? x2 : x1, y1 - h + curLW);
+        return;
+    }
+    len = ISqrt((dword) (dx * dx + dy * dy));
+    if (!len) return;
+    nx = (sword) ((-dy * curLW) / (2 * (sdword) len));
+    ny = (sword) ((dx * curLW) / (2 * (sdword) len));
+    pbuf[0].P_x = x1 + nx; pbuf[0].P_y = y1 + ny;
+    pbuf[1].P_x = x2 + nx; pbuf[1].P_y = y2 + ny;
+    pbuf[2].P_x = x2 - nx; pbuf[2].P_y = y2 - ny;
+    pbuf[3].P_x = x1 - nx; pbuf[3].P_y = y1 - ny;
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, 4);
+}
+
+/***********************************************************************
+ *              Glyph
+ ***********************************************************************
+ * ZWECK:       Zeichnet ein Notenzeichen aus nglyph.goh.
+ * PARAMETER:   tab, n  Punkte in 1/32 Linienabstand
+ *              x, y    Bezugspunkt (intern)
+ *              flip    TRUE: an der Waagrechten gespiegelt (Faehnchen
+ *                      fuer Haelse nach unten)
+ * VORGEHEN:    Punkte umrechnen, GrFillPolygon mit ODD_EVEN - so bleibt
+ *              das Loch in halben und ganzen Noten frei.
+ ***********************************************************************/
+static void
+Glyph(const sbyte (*tab)[2], word n, sword x, sword y, Boolean flip)
+{
+    word i;
+
+    if (n > 160) n = 160;
+    for (i = 0; i < n; i++) {
+        pbuf[i].P_x = x + (sword) (((sdword) tab[i][0] * sp) / 32);
+        pbuf[i].P_y = y + (sword) ((((sdword) (flip ? -tab[i][1] : tab[i][1])) * sp) / 32);
+    }
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, n);
+}
+
+/* Schluessel aus kdata.goh (Einheit 1/16 Linienabstand) */
+static void
+ClefGlyph(const sbyte (*tab)[2], word n, sword x, sword y)
+{
+    word i;
+
+    if (n > 160) n = 160;
+    for (i = 0; i < n; i++) {
+        pbuf[i].P_x = x + (sword) (((sdword) tab[i][0] * sp) / 16);
+        pbuf[i].P_y = y + (sword) (((sdword) tab[i][1] * sp) / 16);
+    }
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, n);
+}
+
+/* Viereck aus vier Punkten (schraeger Balken) */
+static void
+Quad(sword x1, sword y1, sword x2, sword y2, sword th)
+{
+    pbuf[0].P_x = x1; pbuf[0].P_y = y1;
+    pbuf[1].P_x = x2; pbuf[1].P_y = y2;
+    pbuf[2].P_x = x2; pbuf[2].P_y = y2 + th;
+    pbuf[3].P_x = x1; pbuf[3].P_y = y1 + th;
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, 4);
+}
+
+/* Schrift fuer TextBase/TextW merken (Groesse intern) */
+static void
+Font(FontID id, sword size, TextStyle st)
+{
+    curFid = id;
+    curFSize = size;
+    curFStyle = st;
+}
+
+/***********************************************************************
+ *              TextSetup
+ ***********************************************************************
+ * ZWECK:       Fuer Text die Verkleinerung 1/8 aufheben: Schrift in
+ *              normaler Punktgroesse, Grundlinie als Bezug.
+ * AUFGERUFEN:  TextBase, TextW (zwischen GrSaveState/GrRestoreState)
+ * PARAMETER:   x, y  Bezugspunkt (intern)
+ * RUECKGABE:   -
+ * VORGEHEN:    Wie bei den Linien rechnet FreeGEOS die Schriftgroesse
+ *              nicht mit GrApplyScale um. Darum: zum Bezugspunkt
+ *              verschieben, mit 8 vergroessern (= Punkte) und die
+ *              Schrift in Punkten setzen.
+ ***********************************************************************/
+static void
+TextSetup(sword x, sword y)
+{
+    GrApplyTranslation(curGs, MakeWWFixed(x), MakeWWFixed(y));
+    GrApplyScale(curGs, MakeWWFixed(UPP), MakeWWFixed(UPP));
+    GrSetFont(curGs, curFid, ((WWFixedAsDWord) curFSize << 16) / UPP);
+    GrSetTextStyle(curGs, curFStyle, (TextStyle) (~curFStyle & (TS_BOLD | TS_ITALIC)));
+    GrSetTextMode(curGs, TM_DRAW_BASE, TM_DRAW_BOTTOM | TM_DRAW_ACCENT);
+}
+
+/* Text mit Grundlinie bei (x, y) in der gemerkten Schrift */
+static void
+TextBase(sword x, sword y, const char *s, word len)
+{
+    GrSaveState(curGs);
+    TextSetup(x, y);
+    GrDrawText(curGs, 0, 0, s, len);
+    GrRestoreState(curGs);
+}
+
+/* Breite eines Texts in der gemerkten Schrift (intern) */
+static sword
+TextW(const char *s, word len)
+{
+    word w;
+
+    GrSaveState(curGs);
+    TextSetup(0, 0);
+    w = GrTextWidth(curGs, s, len);
+    GrRestoreState(curGs);
+    return (sword) w * UPP;
+}
+
+/* Hoehe von Stufe st in einer Notenzeile mit Oberkante top */
+static sword
+StepY(sword top, sword bot, sword st)
+{
+    return top + sp * 4 - (st - bot) * (sp / 2);
+}
+
+/* ---- Vorzeichen ---- */
+
+/***********************************************************************
+ *              DrawAcc
+ ***********************************************************************
+ * ZWECK:       Zeichnet ein Vorzeichen mit der Mitte bei (x, y).
+ ***********************************************************************/
+static void
+DrawAcc(byte acc, sword x, sword y)
+{
+    sword th = sp / 3, lw = sp / 9;
+
+    switch (acc) {
+    case ACC_SHARP:
+        LineW(lw);
+        Line(x - sp * 2 / 9, y - sp * 5 / 4, x - sp * 2 / 9, y + sp * 4 / 3);
+        Line(x + sp * 2 / 9, y - sp * 4 / 3, x + sp * 2 / 9, y + sp * 5 / 4);
+        Quad(x - sp / 2, y - sp * 3 / 8, x + sp / 2, y - sp * 5 / 8 - th / 2, th);
+        Quad(x - sp / 2, y + sp * 5 / 8 - th / 2, x + sp / 2, y + sp * 3 / 8 - th / 2, th);
+        break;
+    case ACC_NAT:
+        LineW(lw);
+        Line(x - sp / 4, y - sp * 4 / 3, x - sp / 4, y + sp / 2);
+        Line(x + sp / 4, y - sp / 2, x + sp / 4, y + sp * 4 / 3);
+        Quad(x - sp / 4, y - sp / 4 - th / 2, x + sp / 4, y - sp / 2 - th / 2, th);
+        Quad(x - sp / 4, y + sp / 2 - th / 2, x + sp / 4, y + sp / 4 - th / 2, th);
+        break;
+    case ACC_FLAT:
+        Glyph(g_flat, N_FLAT, x - sp * 3 / 8, y, FALSE);
+        break;
+    case ACC_DFLAT:
+        Glyph(g_flat, N_FLAT, x - sp * 7 / 8, y, FALSE);
+        Glyph(g_flat, N_FLAT, x, y, FALSE);
+        break;
+    case ACC_DSHARP:
+        LineW(sp / 5);
+        Line(x - sp * 2 / 5, y - sp * 2 / 5, x + sp * 2 / 5, y + sp * 2 / 5);
+        Line(x - sp * 2 / 5, y + sp * 2 / 5, x + sp * 2 / 5, y - sp * 2 / 5);
+        break;
+    }
+}
+
+/* halbe Breite eines Vorzeichens */
+static sword
+AccHalf(byte acc)
+{
+    switch (acc) {
+    case ACC_FLAT:  return sp * 2 / 5;
+    case ACC_NAT:   return sp / 3;
+    case ACC_DFLAT: return sp * 4 / 5;
+    }
+    return sp / 2;
+}
+
+/* ---- Zeilenanfang ---- */
+
+/***********************************************************************
+ *              DrawClef
+ ***********************************************************************
+ * ZWECK:       Schluessel einer Notenzeile (Oberkante top) bei x.
+ ***********************************************************************/
+static void
+DrawClef(byte clef, sword x, sword top)
+{
+    char eight[] = "8";
+
+    switch (clef) {
+    case CLEF_F:
+        ClefGlyph(clefF, NCLEFF, x + sp / 2, top + sp * 4);
+        break;
+    case CLEF_C:
+        Glyph(g_cBar, N_CBAR, x + sp / 4, top + sp * 2, FALSE);
+        GrFillRect(curGs, x + sp * 15 / 16, top, x + sp * 21 / 16, top + sp * 4);
+        Glyph(g_cUp, N_CUP, x + sp / 4, top + sp * 2, FALSE);
+        Glyph(g_cDown, N_CDOWN, x + sp / 4, top + sp * 2, FALSE);
+        break;
+    default:
+        ClefGlyph(clefG, NCLEFG, x + sp / 2, top + sp * 4);
+        if (clef == CLEF_G8) {
+            Font(FID_DTC_URW_ROMAN, sp * 3 / 2, TS_BOLD);
+            TextBase(x + sp * 6 / 5, top + sp * 7, eight, 1);
+        }
+        break;
+    }
+}
+
+/***********************************************************************
+ *              DrawKey
+ ***********************************************************************
+ * ZWECK:       Vorzeichen der Tonart am Zeilenanfang.
+ * RUECKGABE:   x hinter den Vorzeichen
+ * VORGEHEN:    Lage der Kreuze (f c g d a e h) und Be (h e a d g c f)
+ *              im Violinschluessel als Stufen ueber der untersten
+ *              Linie; Bass zwei, Alt eine Stufe tiefer.
+ ***********************************************************************/
+static sword
+DrawKey(byte clef, sword x, sword top)
+{
+    static const sbyte shOff[7] = { 8, 5, 9, 6, 3, 7, 4 };
+    static const sbyte flOff[7] = { 4, 7, 3, 6, 2, 5, 1 };
+    static const sbyte clefDelta[NCLEF] = { 0, -2, -1, 0 };
+    sword i, n = hdr.key < 0 ? -hdr.key : hdr.key, o;
+
+    for (i = 0; i < n; i++) {
+        o = (hdr.key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
+        DrawAcc(hdr.key > 0 ? ACC_SHARP : ACC_FLAT, x + sp / 2 + i * sp,
+                top + sp * 4 - o * (sp / 2));
+    }
+    return x + (n ? n * sp + sp / 2 : 0);
+}
+
+/* Taktart: Zaehler und Nenner uebereinander */
+static void
+DrawMeter(sword x, sword top)
+{
+    char  buf[4], *p;
+    word  w;
+
+    Font(FID_DTC_URW_ROMAN, sp * 11 / 4, TS_BOLD);
+    p = PutNum(buf, hdr.tsNum, 1);
+    w = TextW(buf, (word) (p - buf));
+    TextBase(x + sp * 5 / 4 - (sword) w / 2, top + sp * 2, buf, (word) (p - buf));
+    p = PutNum(buf, hdr.tsDen, 1);
+    w = TextW(buf, (word) (p - buf));
+    TextBase(x + sp * 5 / 4 - (sword) w / 2, top + sp * 4, buf, (word) (p - buf));
+}
+
+/***********************************************************************
+ *              DrawBrace
+ ***********************************************************************
+ * ZWECK:       Geschweifte Klammer (Klavier) von y0 bis y1 links von x.
+ ***********************************************************************/
+static void
+DrawBrace(sword x, sword y0, sword y1)
+{
+    word  i;
+    sword h = y1 - y0;
+
+    for (i = 0; i < N_BRACE; i++) {
+        pbuf[i].P_x = x - sp * 5 / 4 + (sword) (((sdword) g_brace[i][0] * sp) / 32);
+        pbuf[i].P_y = y0 + (sword) (((sdword) g_brace[i][1] * h) / 127);
+    }
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, N_BRACE);
+}
+
+/* Eckige Klammer (Chor, Duett) */
+static void
+DrawBracket(sword x, sword y0, sword y1)
+{
+    GrFillRect(curGs, x - sp * 5 / 4, y0 - sp / 2, x - sp * 3 / 4, y1 + sp / 2);
+    LineW(sp / 6);
+    Line(x - sp, y0 - sp / 2, x, y0 - sp);
+    Line(x - sp, y1 + sp / 2, x, y1 + sp);
+}
+
+/* ---- Noten einer Notenzeile ---- */
+
+/***********************************************************************
+ *              DrawRest
+ ***********************************************************************
+ * ZWECK:       Pause mit Notenwert dur bei x in der Notenzeile top.
+ ***********************************************************************/
+static void
+DrawRest(byte dur, Boolean dot, sword x, sword top)
+{
+    sword mid = top + sp * 2, k, y0, xr, j;
+
+    switch (dur) {
+    case DU_1:
+        GrFillRect(curGs, x - sp * 3 / 5, top + sp, x + sp * 3 / 5, top + sp * 3 / 2);
+        break;
+    case DU_2:
+        GrFillRect(curGs, x - sp * 3 / 5, mid - sp / 2, x + sp * 3 / 5, mid);
+        break;
+    case DU_4:
+        Glyph(g_restQ, N_RESTQ, x, mid, FALSE);
+        break;
+    default:
+        /* Achtel und kuerzer: Haken an einem schraegen Strich */
+        k = dur - DU_8 + 1;
+        y0 = mid - sp / 2 - (k - 1) * sp / 2;
+        xr = x + sp / 3;
+        LineW(sp / 8);
+        Line(xr, y0, xr - (k * sp) / 4 - sp / 4, y0 + k * sp + sp / 2);
+        for (j = 0; j < k; j++) {
+            Glyph(g_restHook, N_RESTHOOK, xr - (j * sp) / 4, y0 + j * sp, FALSE);
+        }
+        break;
+    }
+    if (dot) {
+        GrFillEllipse(curGs, x + sp, mid - sp / 2 - sp / 6, x + sp + sp / 3, mid - sp / 2 + sp / 6);
+    }
+}
+
+/***********************************************************************
+ *              DrawTie
+ ***********************************************************************
+ * ZWECK:       Haltebogen von x1 bis x2 auf Hoehe y; nach unten
+ *              gewoelbt (down = TRUE) oder nach oben.
+ * VORGEHEN:    Zwei Bezierkurven (aussen dick, innen duenn) als ein
+ *              Vieleck: in der Mitte dick, an den Enden spitz.
+ ***********************************************************************/
+static void
+DrawTie(sword x1, sword x2, sword y, Boolean down)
+{
+    sword  h, d = down ? 1 : -1, i, n = 12;
+    sdword t, u, a, b;
+
+    if (x2 - x1 < sp / 2) x2 = x1 + sp / 2;
+    h = (x2 - x1) / 6;
+    if (h > sp) h = sp;
+    if (h < sp / 2) h = sp / 2;
+    y += d * sp / 2;
+    for (i = 0; i <= n; i++) {
+        t = i;
+        u = n - i;
+        /* Bezier mit Kontrollpunkten auf Hoehe h: y = 3 t u h / n^2 */
+        a = (3 * t * u * h * 4) / (3 * n * n);
+        b = (3 * t * u * (h - sp / 5) * 4) / (3 * n * n);
+        pbuf[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / n);
+        pbuf[i].P_y = y + d * (sword) a;
+        pbuf[2 * n + 1 - i].P_x = pbuf[i].P_x;
+        pbuf[2 * n + 1 - i].P_y = y + d * (sword) b;
+    }
+    GrFillPolygon(curGs, ODD_EVEN, pbuf, 2 * n + 2);
+}
+
+#pragma code_seg()
+
+#pragma code_seg("DrawCode")
+
+/***********************************************************************
+ *              StemDir
+ ***********************************************************************
+ * ZWECK:       Halsrichtung einer einzelnen Note/eines Akkords.
+ * RUECKGABE:   +1 hoch, -1 runter
+ * VORGEHEN:    Der von der Mittellinie weiter entfernte Ton entscheidet:
+ *              liegt er darueber (oder gleich weit), Hals nach unten.
+ ***********************************************************************/
+static sbyte
+StemDir(const NEvent *p, sword bot)
+{
+    sword mid = bot + 4;
+    return ((p->st[p->n - 1] - mid) >= (mid - p->st[0])) ? -1 : 1;
+}
+
+/***********************************************************************
+ *              DrawStaffEvents
+ ***********************************************************************
+ * ZWECK:       Alle Noten und Pausen von Notenzeile s in System si.
+ * VORGEHEN:    1. Ereignisse der Zeile sammeln (it[]), Lage aus der
+ *                 Spalte, Farbe (markiert, klingt, Takt ueberfuellt).
+ *              2. Balkengruppen bilden; Halsrichtung je Gruppe aus der
+ *                 Summe der Abstaende zur Mittellinie; Balkenlinie
+ *                 durch die Halsenden, Steigung begrenzt, so weit
+ *                 verschoben, dass jeder Hals lang genug ist.
+ *              3. Je Ereignis: Hilfslinien, Koepfe (Sekunden neben
+ *                 dem Hals), Vorzeichen (gestaffelt), Punkte, Hals,
+ *                 Faehnchen, Haltebogen. Pausen.
+ *              4. Balken.
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static void
+DrawStaffEvents(word si, word s)
+{
+    Sys    *q = &sys[si];
+    sword   top = q->sy[s], bot = clefBottom[hdr.clef[s]], xR = col[q->c1].x;
+    sword   hw = sp * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
+    sword   ys[MAXCH], xs[MAXCH], ax, lw = sp / 8;
+    sdword  dy, dx, shift, lineY, need, minLen;
+    word    e, n;
+    byte    accs[MAXCH], accCol[MAXCH], c;
+    dword   t, nb;
+    Boolean disp[MAXCH], any;
+    const NEvent *p;
+    Item   *a, *b;
+
+    /* 1. sammeln */
+    nIt = 0;
+    AccReset();
+    nb = NextBar(q->t0);
+    for (e = q->e0[s]; e < stN[s] && ON(s, e) < q->t1 && nIt < MAXITEM; e++) {
+        a = &it[nIt++];
+        p = &ev[s][e];
+        t = ON(s, e);
+        a->e = e;
+        a->x = ColX(si, t);
+        a->grp = 0xff;
+        a->dir = 0;
+        a->lev = (p->dur >= DU_8) ? p->dur - DU_8 + 1 : 0;
+        a->ink = INK_BLACK;
+        if (t + EvTicks(p) > NextBar(t) && t + EvTicks(p) <= ON(s, stN[s])) a->ink = INK_WARN;
+        if (playing && playEv[s] == e) a->ink = INK_PLAY;
+        if (s == curStaff && e == selEv) a->ink = INK_SEL;
+    }
+
+    /* 2. Halsrichtung, Balkengruppen */
+    for (i = 0; i < (sword) nIt; i++) {
+        p = &ev[s][it[i].e];
+        if ((p->fl & EF_REST) || !p->n) continue;
+        if (p->dur != DU_1) it[i].dir = StemDir(p, bot);
+    }
+    g = 0;
+    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+        gEnd = i;
+        while (gEnd + 1 < (sword) nIt && BeamedWithNext(s, it[gEnd].e)) gEnd++;
+        p = &ev[s][it[i].e];
+        if ((p->fl & EF_REST) || !p->n || p->dur == DU_1) continue;
+        /* Halsende ohne Balken: 3,5 Linienabstaende, mindestens bis zur
+         * Mittellinie; 16tel/32tel etwas laenger */
+        if (gEnd == i) {
+            a = &it[i];
+            if (a->dir > 0) {
+                y = StepY(top, bot, p->st[p->n - 1]);
+                a->yEnd = y - sp * 7 / 2 - (a->lev > 1 ? (a->lev - 1) * sp / 2 : 0);
+                if (a->yEnd > top + sp * 2) a->yEnd = top + sp * 2;
+                a->xStem = a->x + hw - lw / 2;
+            } else {
+                y = StepY(top, bot, p->st[0]);
+                a->yEnd = y + sp * 7 / 2 + (a->lev > 1 ? (a->lev - 1) * sp / 2 : 0);
+                if (a->yEnd < top + sp * 2) a->yEnd = top + sp * 2;
+                a->xStem = a->x - hw + lw / 2;
+            }
+            continue;
+        }
+        /* Gruppe i .. gEnd: gemeinsame Richtung */
+        sum = 0;
+        for (j = i; j <= gEnd; j++) {
+            p = &ev[s][it[j].e];
+            sum += p->st[p->n - 1] + p->st[0] - 2 * (bot + 4);
+        }
+        for (j = i; j <= gEnd; j++) {
+            it[j].dir = (sum >= 0) ? -1 : 1;
+            it[j].grp = (byte) g;
+            it[j].xStem = it[j].x + (it[j].dir > 0 ? hw - lw / 2 : -hw + lw / 2);
+        }
+        a = &it[i];
+        b = &it[gEnd];
+        /* Balkenlinie durch die idealen Halsenden von erster und letzter Note */
+        p = &ev[s][a->e];
+        y = (a->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - sp * 7 / 2
+                         : StepY(top, bot, p->st[0]) + sp * 7 / 2;
+        p = &ev[s][b->e];
+        yy = (b->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - sp * 7 / 2
+                          : StepY(top, bot, p->st[0]) + sp * 7 / 2;
+        dy = yy - y;
+        if (dy > sp) dy = sp;
+        if (dy < -sp) dy = -sp;
+        dx = b->xStem - a->xStem;
+        if (dx < 1) dx = 1;
+        /* Verschieben: jeder Hals mindestens 2,5 sp (+ weitere Balken) */
+        shift = 0;
+        for (j = i; j <= gEnd; j++) {
+            p = &ev[s][it[j].e];
+            minLen = sp * 5 / 2 + (it[j].lev - 1) * (sp * 3 / 4);
+            lineY = y + (dy * (it[j].xStem - a->xStem)) / dx;
+            if (a->dir > 0) {
+                need = StepY(top, bot, p->st[p->n - 1]) - minLen - lineY;
+                if (need < shift) shift = need;
+            } else {
+                need = StepY(top, bot, p->st[0]) + minLen - lineY;
+                if (need > shift) shift = need;
+            }
+        }
+        for (j = i; j <= gEnd; j++) {
+            it[j].yEnd = y + (sword) ((dy * (it[j].xStem - a->xStem)) / dx + shift);
+        }
+        g++;
+    }
+
+    /* 3. zeichnen */
+    for (i = 0; i < (sword) nIt; i++) {
+        a = &it[i];
+        p = &ev[s][a->e];
+        t = ON(s, a->e);
+        if (t >= nb) {
+            AccReset();
+            nb = NextBar(t);
+        }
+        Ink(a->ink);
+        if ((p->fl & EF_REST) || !p->n) {
+            DrawRest(p->dur, (p->fl & EF_DOT) != 0, a->x, top);
+            continue;
+        }
+        n = p->n;
+        /* Koepfe: Sekunden auf die andere Seite des Halses */
+        for (j = 0; j < (sword) n; j++) {
+            ys[j] = StepY(top, bot, p->st[j]);
+            disp[j] = FALSE;
+        }
+        if (a->dir >= 0) {
+            for (j = 1; j < (sword) n; j++) {
+                if (p->st[j] - p->st[j - 1] <= 1 && !disp[j - 1]) disp[j] = TRUE;
+            }
+        } else {
+            for (j = (sword) n - 2; j >= 0; j--) {
+                if (p->st[j + 1] - p->st[j] <= 1 && !disp[j + 1]) disp[j] = TRUE;
+            }
+        }
+        any = FALSE;
+        for (j = 0; j < (sword) n; j++) {
+            xs[j] = a->x;
+            if (disp[j]) {
+                xs[j] += (a->dir >= 0) ? 2 * hw - lw : -2 * hw + lw;
+                any = TRUE;
+            }
+        }
+        /* Hilfslinien */
+        LineW(sp / 8);
+        for (j = 0; j < (sword) n; j++) {
+            ln = p->st[j] - bot;
+            for (k = 10; k <= ln; k += 2) {
+                yy = top + sp * 4 - k * (sp / 2);
+                Line(xs[j] - hw - sp * 2 / 5, yy, xs[j] + hw + sp * 2 / 5, yy);
+            }
+            for (k = -2; k >= ln; k -= 2) {
+                yy = top + sp * 4 - k * (sp / 2);
+                Line(xs[j] - hw - sp * 2 / 5, yy, xs[j] + hw + sp * 2 / 5, yy);
+            }
+        }
+        /* Koepfe */
+        for (j = 0; j < (sword) n; j++) {
+            if (p->dur == DU_1) Glyph(g_headWhole, N_HEADWHOLE, xs[j], ys[j], FALSE);
+            else if (p->dur == DU_2) Glyph(g_headHalf, N_HEADHALF, xs[j], ys[j], FALSE);
+            else Glyph(g_headBlack, N_HEADBLACK, xs[j], ys[j], FALSE);
+        }
+        /* Vorzeichen, von oben nach unten gestaffelt */
+        for (j = (sword) n - 1; j >= 0; j--) {
+            accs[j] = AccShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
+            accCol[j] = 0;
+            if (!accs[j]) continue;
+            for (c = 0; c < 3; c++) {
+                for (k = (sword) n - 1; k > j; k--) {
+                    if (accs[k] && accCol[k] == c && p->st[k] - p->st[j] < 6) break;
+                }
+                if (k == j) break;
+            }
+            accCol[j] = c;
+            ax = a->x - hw - sp / 4 - AccHalf(accs[j]) - c * (sp * 9 / 8);
+            if (any && a->dir < 0) ax -= 2 * hw;
+            DrawAcc(accs[j], ax, ys[j]);
+        }
+        /* Punkte: im Zwischenraum rechts neben dem Kopf */
+        if (p->fl & EF_DOT) {
+            for (j = 0; j < (sword) n; j++) {
+                yy = ys[j];
+                if (((p->st[j] - bot) & 1) == 0) yy -= sp / 2;
+                x = a->x + hw + sp / 2 + ((any && a->dir > 0) ? 2 * hw : 0);
+                GrFillEllipse(curGs, x - sp / 6, yy - sp / 6, x + sp / 6, yy + sp / 6);
+            }
+        }
+        /* Hals und Faehnchen */
+        if (a->dir) {
+            y = (a->dir > 0) ? ys[0] - sp / 6 : ys[n - 1] + sp / 6;
+            LineW(lw);
+            Line(a->xStem, y, a->xStem, a->yEnd);
+            if (a->grp == 0xff && a->lev) {
+                for (k = 0; k < (sword) a->lev; k++) {
+                    yy = a->yEnd + (a->dir > 0 ? k : -k) * (sp * 3 / 4);
+                    Glyph(g_flag, N_FLAG, a->xStem + lw / 2 - lw, yy, a->dir < 0);
+                }
+            }
+        }
+        /* Haltebogen zum naechsten Ereignis (gleiche Stufe) */
+        if ((p->fl & EF_TIE) && a->e + 1 < stN[s]) {
+            b = (i + 1 < (sword) nIt) ? &it[i + 1] : 0;
+            tieX2 = b ? b->x - hw - sp / 6 : xR - sp / 3;
+            for (j = 0; j < (sword) n; j++) {
+                for (k = 0; k < (sword) ev[s][a->e + 1].n; k++) {
+                    if (ev[s][a->e + 1].st[k] == p->st[j]) break;
+                }
+                if (k >= (sword) ev[s][a->e + 1].n) continue;
+                DrawTie(xs[j] + hw + sp / 6, tieX2, ys[j],
+                        (n > 1) ? (j < (sword) n / 2) : (a->dir > 0));
+            }
+        }
+    }
+
+    /* 4. Balken */
+    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+        gEnd = i;
+        if (it[i].grp == 0xff) continue;
+        while (gEnd + 1 < (sword) nIt && it[gEnd + 1].grp == it[i].grp) gEnd++;
+        a = &it[i];
+        b = &it[gEnd];
+        dx = b->xStem - a->xStem;
+        if (dx < 1) dx = 1;
+        dy = b->yEnd - a->yEnd;
+        for (k = 1; k <= 3; k++) {
+            /* Balken Nr. k: zwischen Nachbarn, die beide mindestens k haben */
+            yy = (a->dir > 0) ? (k - 1) * (sp * 3 / 4) : -(k - 1) * (sp * 3 / 4) - sp / 2;
+            for (j = i; j <= gEnd; j++) {
+                Item *c1 = &it[j], *c2;
+                sword xa, xb;
+                if (c1->lev < k) continue;
+                Ink(c1->ink);
+                if (j < gEnd && it[j + 1].lev >= k) {
+                    c2 = &it[j + 1];
+                    xa = c1->xStem - lw / 2;
+                    xb = c2->xStem + lw / 2;
+                } else if ((j == i || it[j - 1].lev < k) && k > 1) {
+                    /* Stummel: nach rechts, beim letzten nach links */
+                    if (j < gEnd) {
+                        xa = c1->xStem - lw / 2;
+                        xb = c1->xStem + sp;
+                    } else {
+                        xa = c1->xStem - sp;
+                        xb = c1->xStem + lw / 2;
+                    }
+                } else {
+                    continue;
+                }
+                Quad(xa, a->yEnd + (sword) (dy * (xa - a->xStem) / dx) + yy,
+                     xb, a->yEnd + (sword) (dy * (xb - a->xStem) / dx) + yy, sp / 2);
+            }
+        }
+    }
+}
+
+#pragma code_seg()
+
+#pragma code_seg("PageCode")
+
+/***********************************************************************
+ *              DrawSystem
+ ***********************************************************************
+ * ZWECK:       Zeichnet System si: Linien, Klammern, Zeilenanfang,
+ *              Taktstriche, Taktnummer, Noten, Cursor.
+ ***********************************************************************/
+static void
+DrawSystem(word si)
+{
+    Sys    *q = &sys[si];
+    sword   xL = q->xL, xR = col[q->c1].x, x, y0, y1, top, k;
+    word    s, c, last = hdr.nStaff - 1;
+    char    buf[8], *p;
+    Boolean vocal = (hdr.preset == PR_CHOIR);
+    Boolean empty = (col[q->c1].t == 0);    /* noch keine Note: leere Zeile */
+
+    if (empty) xR = PG_W - MG_R;
+    Ink(INK_BLACK);
+    /* Notenlinien */
+    LineW(sp / 10);
+    for (s = 0; s <= last; s++) {
+        for (k = 0; k < 5; k++) {
+            Line(xL, q->sy[s] + k * sp, xR, q->sy[s] + k * sp);
+        }
+    }
+    y0 = q->sy[0];
+    y1 = q->sy[last] + sp * 4;
+    /* Klammern und Anfangsstrich */
+    if (last) {
+        LineW(sp / 8);
+        Line(xL, y0, xL, y1);
+        if (hdr.preset == PR_PIANO) {
+            DrawBrace(xL, y0, y1);
+        } else if (hdr.preset == PR_SOLO_PNO) {
+            DrawBrace(xL, q->sy[1], y1);
+        } else {
+            DrawBracket(xL, y0, y1);
+        }
+    }
+    /* Schluessel, Tonart, Taktart */
+    for (s = 0; s <= last; s++) {
+        top = q->sy[s];
+        DrawClef(hdr.clef[s], xL + sp / 2, top);
+        x = DrawKey(hdr.clef[s], xL + sp * 4, top);
+        if (si == 0) DrawMeter(x, top);
+    }
+    /* Taktnummer am Zeilenanfang (ausser in der ersten Zeile) */
+    if (si > 0) {
+        Font(FID_DTC_URW_SANS, sp * 3 / 2, TS_ITALIC);
+        p = PutNum(buf, q->meas, 1);
+        TextBase(xL, y0 - sp, buf, (word) (p - buf));
+    }
+    /* Taktstriche */
+    LineW(sp / 8);
+    for (c = q->c0; c <= q->c1 && !empty; c++) {
+        if (col[c].kind == COL_NOTE) continue;
+        x = col[c].x;
+        if (col[c].kind == COL_END && c == q->c1) {
+            GrFillRect(curGs, x - sp / 2, y0, x, y1);
+            x -= sp;
+        }
+        if (vocal) {
+            for (s = 0; s <= last; s++) Line(x, q->sy[s], x, q->sy[s] + sp * 4);
+        } else {
+            Line(x, y0, x, y1);
+        }
+    }
+    /* Noten */
+    for (s = 0; s <= last; s++) DrawStaffEvents(si, s);
+}
+
+/***********************************************************************
+ *              DrawTitle
+ ***********************************************************************
+ * ZWECK:       Kopf der ersten Seite: Titel (Mitte), Komponist (rechts),
+ *              Tempoangabe (links: Viertelnote = Zahl).
+ ***********************************************************************/
+static void
+DrawTitle(void)
+{
+    char  buf[16], *p;
+    word  w;
+    sword y = MG_T + 22 * UPP, x;
+
+    Ink(INK_BLACK);
+    if (hdr.title[0]) {
+        Font(FID_DTC_URW_ROMAN, 20 * UPP, TS_BOLD);
+        w = TextW(hdr.title, strlen(hdr.title));
+        TextBase((PG_W - (sword) w) / 2, y, hdr.title, strlen(hdr.title));
+    }
+    y += 26 * UPP;
+    if (hdr.composer[0]) {
+        Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);
+        w = TextW(hdr.composer, strlen(hdr.composer));
+        TextBase(PG_W - MG_R - (sword) w, y, hdr.composer, strlen(hdr.composer));
+    }
+    if (hdr.title[0] || hdr.composer[0]) {
+        /* Viertelnote mit Hals, dann " = 100" */
+        x = MG_L + sp;
+        Glyph(g_headBlack, N_HEADBLACK, x, y - sp / 3, FALSE);
+        LineW(sp / 8);
+        Line(x + sp * 3 / 5 - sp / 16, y - sp / 3, x + sp * 3 / 5 - sp / 16, y - sp * 3);
+        Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);
+        buf[0] = ' ';
+        buf[1] = '=';
+        buf[2] = ' ';
+        p = PutNum(buf + 3, hdr.tempo, 1);
+        TextBase(x + sp, y, buf, (word) (p - buf));
+    }
+}
+
+/***********************************************************************
+ *              DrawPage
+ ***********************************************************************
+ * ZWECK:       Zeichnet Seite pg in gs (interne Einheiten).
+ * PARAMETER:   screen   TRUE: Bildschirm (Cursor, Farben)
+ *              cy0, cy1 sichtbarer Bereich (intern): Systeme ausserhalb
+ *                       werden uebersprungen
+ ***********************************************************************/
+static void
+DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
+{
+    word  i, ci;
+    sword x;
+    char  buf[16], *p;
+    word  w;
+
+    curGs = gs;
+    onScreen = screen;
+    /* duennster Strich: am Bildschirm 1 Bildpunkt (je nach Ansicht),
+     * beim Drucker 1/8 Punkt */
+    minLW = screen ? (sword) ((UPP * 100 + sZoom - 1) / sZoom) : 1;
+    LockAll();
+    KeyTabInit();
+    GrSetLineEnd(curGs, LE_BUTTCAP);
+    if (pg == 0) DrawTitle();
+    for (i = 0; i < nSys; i++) {
+        if (sys[i].page != pg) continue;
+        if (sys[i].yBot < cy0 || sys[i].yTop > cy1) continue;
+        DrawSystem(i);
+    }
+    /* Cursor */
+    if (screen && nSys && !playing) {
+        x = CursorX(&ci);
+        if (sys[ci].page == pg) {
+            Ink(INK_CURSOR);
+            GrFillRect(curGs, x - sp / 10, sys[ci].sy[curStaff] - sp,
+                       x + sp / 10, sys[ci].sy[curStaff] + sp * 5);
+        }
+    }
+    /* Seitenzahl ab Seite 2 */
+    if (pg > 0) {
+        Ink(INK_BLACK);
+        Font(FID_DTC_URW_ROMAN, 10 * UPP, 0);
+        strcpy(buf, "- ");
+        p = PutNum(buf + 2, pg + 1, 1);
+        strcpy(p, " -");
+        w = TextW(buf, strlen(buf));
+        TextBase((PG_W - (sword) w) / 2, PG_H - 28 * UPP, buf, strlen(buf));
+    }
+    UnlockAll();
+    curGs = NullHandle;
+}
+
+#pragma code_seg()

@@ -1,0 +1,835 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz 1.0 fuer FreeGEOS
+ *  DATEI:     nfile.goh  -  Partiturdateien (*.NOT), MIDI-Dateien,
+ *                           Abspielen
+ *
+ *  PARTITURDATEI (*.NOT, DOS-Datei, Intel-Bytefolge)
+ *    8 Byte   "NOTSATZ1"
+ *    128 Byte ScoreHdr (Titel, Komponist, Tempo, Tonart, Takt, ...)
+ *    je Notenzeile (hdr.nStaff mal):
+ *      2 Byte  Zahl der Ereignisse n
+ *      n * 16 Byte NEvent
+ *
+ *  MIDI-DATEI (Standard-MIDI-Datei, Format 1, 480 Ticks je Viertel)
+ *    Spur 0: Tempo, Taktart, Tonart, Titel
+ *    Spur 1..: je Notenzeile eine Spur auf eigenem Kanal mit dem
+ *              GM-Programm des gewaehlten Klangs. Gebundene Noten
+ *              klingen durch.
+ *
+ *  ABSPIELEN
+ *    BuildPlay macht aus der Partitur eine nach der Zeit geordnete
+ *    Liste von "Ton an"/"Ton aus" (in ms). Ein Zeitgeber (jeder
+ *    Uhr-Tick, 1/60 s) ruft SeqTick, das die faelligen Toene an den
+ *    Prozess-Thread (Klang) schickt und die klingenden Noten gruen
+ *    zeichnen laesst.
+ *
+ ***********************************************************************/
+
+#pragma code_seg("FileCode")
+
+/* GM-Programm je Klang (wie im Klavier) */
+static const byte gmProg[NINSTR] = { 0, 4, 6, 19, 16, 20, 21, 8, 11, 10, 48, 46 };
+
+/* ---- gepuffertes Schreiben (MIDI) ---- */
+
+static FileHandle mf;
+static byte    fbuf[512];
+static word    fpos;
+static Boolean ferr;
+static dword   nWritten;
+
+static void
+WrFlush(void)
+{
+    if (fpos && !ferr) {
+        if (FileWrite(mf, fbuf, fpos, FALSE) != fpos) ferr = TRUE;
+    }
+    fpos = 0;
+}
+
+static void
+WrByte(byte b)
+{
+    fbuf[fpos++] = b;
+    nWritten++;
+    if (fpos >= sizeof(fbuf)) WrFlush();
+}
+
+/* Zahl mit n Bytes, hoechstes zuerst (MIDI) */
+static void
+WrBig(dword v, word n)
+{
+    while (n--) WrByte((byte) (v >> (8 * n)));
+}
+
+/* Zahl variabler Laenge (MIDI-Zeitabstaende) */
+static void
+WrVlq(dword v)
+{
+    byte b[4];
+    word n = 0;
+    b[n++] = (byte) (v & 0x7f);
+    while ((v >>= 7) != 0 && n < 4) b[n++] = (byte) (0x80 | (v & 0x7f));
+    while (n) WrByte(b[--n]);
+}
+
+/* Spurlaenge an Stelle pos nachtragen */
+static void
+PatchLen(dword pos, dword len)
+{
+    byte b[4];
+
+    WrFlush();
+    b[0] = (byte) (len >> 24);
+    b[1] = (byte) (len >> 16);
+    b[2] = (byte) (len >> 8);
+    b[3] = (byte) len;
+    FilePos(mf, pos, FILE_POS_START);
+    if (FileWrite(mf, b, 4, FALSE) != 4) ferr = TRUE;
+    FilePos(mf, 0, FILE_POS_END);
+}
+
+/***********************************************************************
+ *              WriteMidi
+ ***********************************************************************
+ * ZWECK:       Schreibt die Partitur als Standard-MIDI-Datei nach mf.
+ * RUECKGABE:   TRUE, wenn alles geschrieben wurde
+ * VORGEHEN:    Format 1. Spur 0 mit Tempo/Takt/Tonart/Titel, dann je
+ *              Notenzeile eine Spur. Fuer jedes Ereignis: "Ton an" zu
+ *              Beginn (ausser fuer Toene, die vom vorigen her gebunden
+ *              sind), "Ton aus" am Ende (ausser fuer Toene, die zum
+ *              naechsten gebunden sind). Pausen schieben nur die Zeit.
+ * VORAUSSETZUNG: Layout ist aktuell (onT)
+ ***********************************************************************/
+static Boolean
+WriteMidi(void)
+{
+    word   s, e, j, k, ch;
+    dword  t, last, lenPos, start, d;
+    dword  us = 60000000UL / hdr.tempo;
+    byte   den = 0, m;
+    const NEvent *p, *q;
+    Boolean tiedNext;
+
+    fpos = 0;
+    ferr = FALSE;
+    nWritten = 0;
+    LockAll();
+    for (d = hdr.tsDen; d > 1; d >>= 1) den++;
+
+    WrBig(0x4d546864UL, 4);                     /* MThd */
+    WrBig(6, 4);
+    WrBig(1, 2);                                /* Format 1 */
+    WrBig(hdr.nStaff + 1, 2);
+    WrBig(480, 2);                              /* Ticks je Viertel */
+
+    /* Spur 0: Tempo, Takt, Tonart, Titel */
+    WrBig(0x4d54726bUL, 4);
+    lenPos = nWritten;
+    WrBig(0, 4);
+    start = nWritten;
+    WrVlq(0); WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
+    WrVlq(0); WrByte(0xff); WrByte(0x58); WrByte(4);
+    WrByte(hdr.tsNum); WrByte(den); WrByte(24); WrByte(8);
+    WrVlq(0); WrByte(0xff); WrByte(0x59); WrByte(2);
+    WrByte((byte) hdr.key); WrByte(0);
+    if (hdr.title[0]) {
+        WrVlq(0); WrByte(0xff); WrByte(0x03);
+        WrVlq(strlen(hdr.title));
+        for (j = 0; hdr.title[j]; j++) WrByte((byte) hdr.title[j]);
+    }
+    WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
+    PatchLen(lenPos, nWritten - start);
+
+    /* je Notenzeile eine Spur */
+    for (s = 0; s < hdr.nStaff; s++) {
+        ch = (s >= 9) ? s + 1 : s;              /* Kanal 10 ist Schlagzeug */
+        WrBig(0x4d54726bUL, 4);
+        lenPos = nWritten;
+        WrBig(0, 4);
+        start = nWritten;
+        WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(gmProg[hdr.instr]);
+        last = 0;
+        for (e = 0; e < stN[s]; e++) {
+            p = &ev[s][e];
+            if ((p->fl & EF_REST) || !p->n) continue;
+            t = ON(s, e) * 10;
+            for (j = 0; j < p->n; j++) {
+                if (TiedFromPrev(s, e, p->st[j])) continue;
+                WrVlq(t - last);
+                last = t;
+                WrByte((byte) (0x90 | ch));
+                WrByte(StepMidi(p->st[j], p->al[j]));
+                WrByte(80);
+            }
+            t = ON(s, e + 1) * 10;
+            for (j = 0; j < p->n; j++) {
+                tiedNext = FALSE;
+                if ((p->fl & EF_TIE) && e + 1 < stN[s]) {
+                    q = &ev[s][e + 1];
+                    for (k = 0; k < q->n; k++) {
+                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                    }
+                }
+                if (tiedNext) continue;
+                m = StepMidi(p->st[j], p->al[j]);
+                WrVlq(t - last);
+                last = t;
+                WrByte((byte) (0x80 | ch));
+                WrByte(m);
+                WrByte(64);
+            }
+        }
+        WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
+        PatchLen(lenPos, nWritten - start);
+    }
+    WrFlush();
+    UnlockAll();
+    return !ferr;
+}
+
+/***********************************************************************
+ *              WriteScore
+ ***********************************************************************
+ * ZWECK:       Schreibt die Partitur als *.NOT-Datei nach mf.
+ ***********************************************************************/
+static Boolean
+WriteScore(void)
+{
+    word    s, n;
+    Boolean ok = TRUE;
+
+    if (FileWrite(mf, NOT_MAGIC, 8, FALSE) != 8) return FALSE;
+    if (FileWrite(mf, &hdr, sizeof(hdr), FALSE) != sizeof(hdr)) return FALSE;
+    for (s = 0; s < hdr.nStaff && ok; s++) {
+        n = stN[s];
+        if (FileWrite(mf, &n, 2, FALSE) != 2) ok = FALSE;
+        if (ok && n) {
+            if (FileWrite(mf, MemLock(stH[s]), n * sizeof(NEvent), FALSE) !=
+                n * sizeof(NEvent)) ok = FALSE;
+            MemUnlock(stH[s]);
+        }
+    }
+    return ok;
+}
+
+/***********************************************************************
+ *              ReadScore
+ ***********************************************************************
+ * ZWECK:       Liest eine *.NOT-Datei aus mf.
+ * RUECKGABE:   FERR_OK oder FERR_FORMAT
+ * VORGEHEN:    Erst alles pruefen (Kennung, Werte im erlaubten
+ *              Bereich), unsinnige Werte im Kopf ersetzen; die
+ *              Ereignisse jeder Notenzeile direkt in ihren Block.
+ ***********************************************************************/
+static word
+ReadScore(void)
+{
+    char     magic[8];
+    ScoreHdr h;
+    word     s, n, i, k;
+    NEvent  *e;
+
+    if (FileRead(mf, magic, 8, FALSE) != 8 || memcmp(magic, NOT_MAGIC, 8) != 0) {
+        return FERR_FORMAT;
+    }
+    if (FileRead(mf, &h, sizeof(h), FALSE) != sizeof(h)) return FERR_FORMAT;
+    if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
+    h.title[sizeof(h.title) - 1] = 0;
+    h.composer[sizeof(h.composer) - 1] = 0;
+    if (h.tempo < 30 || h.tempo > 240) h.tempo = 100;
+    if (h.key < -7 || h.key > 7) h.key = 0;
+    if (h.tsNum < 1 || h.tsNum > 12) h.tsNum = 4;
+    if (h.tsDen != 2 && h.tsDen != 4 && h.tsDen != 8) h.tsDen = 4;
+    if (h.instr >= NINSTR) h.instr = 0;
+    if (h.preset >= NPRESET) h.preset = PR_TREBLE;
+    if (h.size < 6 || h.size > 8) h.size = 7;
+    for (s = 0; s < MAXSTAFF; s++) if (h.clef[s] >= NCLEF) h.clef[s] = CLEF_G;
+    for (s = 0; s < MAXSTAFF; s++) stN[s] = 0;
+    for (s = 0; s < h.nStaff; s++) {
+        if (FileRead(mf, &n, 2, FALSE) != 2 || n > MAXEV) return FERR_FORMAT;
+        if (!StaffEnsure(s, n)) return FERR_FORMAT;
+        if (n) {
+            e = (NEvent *) MemLock(stH[s]);
+            k = FileRead(mf, e, n * sizeof(NEvent), FALSE);
+            /* jedes Ereignis in Ordnung bringen */
+            for (i = 0; i < n; i++) {
+                if (e[i].dur >= NDUR) e[i].dur = DU_4;
+                if (e[i].n > MAXCH) e[i].n = MAXCH;
+                if (e[i].fl & EF_REST) e[i].n = 0;
+                for (k = 0; k < e[i].n; k++) {
+                    if (e[i].st[k] < ST_MIN || e[i].st[k] > ST_MAX) e[i].st[k] = 0;
+                    if (e[i].al[k] < -2 || e[i].al[k] > 2) e[i].al[k] = 0;
+                }
+            }
+            MemUnlock(stH[s]);
+        }
+        stN[s] = n;
+    }
+    hdr = h;
+    return FERR_OK;
+}
+
+/***********************************************************************
+ *              Abspielen (UI-Thread)
+ ***********************************************************************/
+
+static word runStart[MAXSTAFF + 1];
+
+/* Ereignis an die Abspielliste haengen (Block ungesperrt) */
+static Boolean
+PlayAdd(dword t, byte st, byte d1, byte d2)
+{
+    PEvent *p;
+
+    if (nPlay >= MAXPEV) return FALSE;
+    p = (PEvent *) MemLock(hPlay) + nPlay;
+    p->t = t;
+    p->st = st;
+    p->d1 = d1;
+    p->d2 = d2;
+    p->d3 = 0;
+    MemUnlock(hPlay);
+    nPlay++;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              BuildPlay
+ ***********************************************************************
+ * ZWECK:       Abspielliste ab Zeitpunkt from (Ticks) aufbauen.
+ * VORGEHEN:    Je Notenzeile "an"/"aus" in Zeitfolge (wie bei MIDI),
+ *              dann alle Notenzeilen zusammenfuehren; bei gleicher Zeit
+ *              kommt "aus" vor "an", damit ein gleich hoher Ton einer
+ *              anderen Notenzeile nicht abgeschnitten wird. Zuletzt
+ *              Ticks in ms umrechnen.
+ ***********************************************************************/
+static void
+BuildPlay(dword from)
+{
+    word    s, e, j, k, i, best, pos[MAXSTAFF];
+    dword   t;
+    const NEvent *p, *q;
+    Boolean tiedNext;
+    PEvent *src, *dst;
+    MemHandle hOut;
+
+    if (hPlay) MemFree(hPlay);
+    hPlay = MemAlloc(MAXPEV * sizeof(PEvent), HF_SWAPABLE, 0);
+    nPlay = 0;
+    if (!hPlay) return;
+    LockAll();
+    for (s = 0; s < hdr.nStaff; s++) {
+        runStart[s] = nPlay;
+        for (e = 0; e < stN[s]; e++) {
+            p = &ev[s][e];
+            t = ON(s, e);
+            if ((p->fl & EF_REST) || !p->n || t < from) continue;
+            for (j = 0; j < p->n; j++) {
+                if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= from) continue;
+                PlayAdd(t - from, EV_ON, StepMidi(p->st[j], p->al[j]), (byte) s);
+            }
+            for (j = 0; j < p->n; j++) {
+                tiedNext = FALSE;
+                if ((p->fl & EF_TIE) && e + 1 < stN[s]) {
+                    q = &ev[s][e + 1];
+                    for (k = 0; k < q->n; k++) {
+                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                    }
+                }
+                if (!tiedNext) {
+                    PlayAdd(ON(s, e + 1) - from, EV_OFF, StepMidi(p->st[j], p->al[j]),
+                            (byte) s);
+                }
+            }
+        }
+    }
+    runStart[hdr.nStaff] = nPlay;
+    UnlockAll();
+
+    /* Notenzeilen nach der Zeit zusammenfuehren */
+    if (hdr.nStaff > 1 && nPlay) {
+        hOut = MemAlloc(MAXPEV * sizeof(PEvent), HF_SWAPABLE, 0);
+        if (hOut) {
+            src = (PEvent *) MemLock(hPlay);
+            dst = (PEvent *) MemLock(hOut);
+            for (s = 0; s < hdr.nStaff; s++) pos[s] = runStart[s];
+            for (i = 0; i < nPlay; i++) {
+                best = 0xffff;
+                for (s = 0; s < hdr.nStaff; s++) {
+                    if (pos[s] >= runStart[s + 1]) continue;
+                    if (best == 0xffff) {
+                        best = s;
+                        continue;
+                    }
+                    if (src[pos[s]].t < src[pos[best]].t ||
+                        (src[pos[s]].t == src[pos[best]].t && src[pos[s]].st == EV_OFF &&
+                         src[pos[best]].st == EV_ON)) best = s;
+                }
+                dst[i] = src[pos[best]++];
+            }
+            MemUnlock(hOut);
+            MemUnlock(hPlay);
+            MemFree(hPlay);
+            hPlay = hOut;
+        }
+    }
+    /* Ticks -> ms */
+    src = (PEvent *) MemLock(hPlay);
+    for (i = 0; i < nPlay; i++) src[i].t = (src[i].t * 1250UL) / hdr.tempo;
+    MemUnlock(hPlay);
+}
+
+/* Partiturzeit (Ticks) der Wiedergabe */
+static dword
+PlayTicks(void)
+{
+    dword ms = ((TimerGetCount() - playT0) * 50UL) / 3;
+    return playTick0 + (ms * hdr.tempo) / 1250;
+}
+
+/***********************************************************************
+ *              InvalEvent
+ ***********************************************************************
+ * ZWECK:       Laesst die Stelle von Ereignis e der Notenzeile s neu
+ *              zeichnen (gruene Wiedergabe-Farbe an/aus).
+ ***********************************************************************/
+static void
+InvalEvent(GStateHandle gs, word s, word e)
+{
+    word  i;
+    sword x, y, top;
+    dword t;
+
+    if (e >= stN[s] || !nSys) return;
+    t = ON(s, e);
+    i = SysAt(t);
+    x = DOC_M + ColX(i, t) / UPP;
+    top = PageTop(sys[i].page);
+    y = top + sys[i].sy[s] / UPP;
+    GrInvalRect(gs, x - (sp * 4) / UPP, y - (sp * 5) / UPP,
+                x + (sp * 3) / UPP, y + (sp * 9) / UPP);
+}
+
+/***********************************************************************
+ *              StopPlay
+ ***********************************************************************
+ * ZWECK:       Wiedergabe beenden: Zeitgeber aus, alle Toene aus,
+ *              gruene Noten wieder schwarz.
+ ***********************************************************************/
+static void
+StopPlay(void)
+{
+    if (!playing) return;
+    playing = FALSE;
+    if (seqTimer) {
+        TimerStop(seqTimer, seqTimerId);
+        seqTimer = NullHandle;
+    }
+    @send process::MSG_NP_ALL_OFF();
+    @send NContent::MSG_NC_REDRAW();
+}
+
+/***********************************************************************
+ *              StartPlay
+ ***********************************************************************
+ * ZWECK:       Wiedergabe starten - vom Anfang oder vom Anfang des
+ *              Takts, in dem der Cursor steht.
+ ***********************************************************************/
+static void
+StartPlay(Boolean fromCursor)
+{
+    dword from = 0;
+    word  s;
+
+    StopPlay();
+    @call NContent::MSG_NC_PREVIEW_OFF();
+    if (fromCursor) from = MeasStart(EvOnset(curStaff, curPos));
+    BuildPlay(from);
+    if (!nPlay) return;
+    for (s = 0; s < MAXSTAFF; s++) playEv[s] = 0xffff;
+    playPos = 0;
+    playTick0 = from;
+    playT0 = TimerGetCount();
+    playing = TRUE;
+    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, @NContent, 1, MSG_NC_TICK,
+                          1, &seqTimerId);
+    @send NContent::MSG_NC_REDRAW();
+}
+
+/***********************************************************************
+ *              SeqTick
+ ***********************************************************************
+ * ZWECK:       Jeder Uhr-Tick waehrend der Wiedergabe: faellige Toene
+ *              an den Klang schicken, klingende Noten gruen zeichnen,
+ *              die Ansicht mitrollen, am Ende anhalten.
+ ***********************************************************************/
+static void
+SeqTick(void)
+{
+    dword   ms, tk, last;
+    PEvent *p;
+    word    s, e, old;
+    GStateHandle gs;
+
+    if (!playing) return;
+    ms = ((TimerGetCount() - playT0) * 50UL) / 3;
+    p = (PEvent *) MemLock(hPlay);
+    while (playPos < nPlay && p[playPos].t <= ms) {
+        @send process::MSG_NP_NOTE(p[playPos].d1, p[playPos].st == EV_ON ? 90 : 0);
+        playPos++;
+    }
+    last = p[nPlay - 1].t;
+    MemUnlock(hPlay);
+
+    /* klingende Ereignisse je Notenzeile */
+    tk = PlayTicks();
+    gs = NullHandle;
+    LockAll();
+    for (s = 0; s < hdr.nStaff; s++) {
+        e = (playEv[s] == 0xffff) ? 0 : playEv[s];
+        while (e < stN[s] && ON(s, e + 1) <= tk) e++;
+        if (e < stN[s] && ON(s, e) > tk) e = 0xffff;
+        if (e >= stN[s]) e = 0xffff;
+        if (e != playEv[s]) {
+            old = playEv[s];
+            playEv[s] = e;
+            if (!gs) gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+            if (gs) {
+                if (old != 0xffff) InvalEvent(gs, s, old);
+                if (e != 0xffff) InvalEvent(gs, s, e);
+            }
+            /* Ansicht mitrollen (erste Notenzeile) */
+            if (s == 0 && e != 0xffff && nSys) {
+                word  i = SysAt(ON(s, e));
+                sword top = PageTop(sys[i].page);
+                @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
+                        0, MRVM_0_PERCENT,
+                        top + sys[i].yBot / UPP, DOC_M + 595, top + sys[i].yTop / UPP,
+                        DOC_M);
+            }
+        }
+    }
+    UnlockAll();
+    if (gs) GrDestroyState(gs);
+    if (playPos >= nPlay && ms > last + 400) StopPlay();
+}
+
+#pragma code_seg()
+
+/***********************************************************************
+ *              Inhalt: Dateien (UI-Thread, vom Prozess mit @call)
+ ***********************************************************************/
+
+/* Neue, leere Partitur */
+@method NContentClass, MSG_NC_NEW
+{
+    StopPlay();
+    ScoreInit();
+    @send process::MSG_NP_SET_INSTR(hdr.instr);
+    Relayout();
+    Changed(FALSE);
+    @send self::MSG_NC_SET_TITLE_BAR();
+}
+
+@method NContentClass, MSG_NC_IS_MODIFIED
+{
+    return scoreDirty;
+}
+
+@method NContentClass, MSG_NC_WRITE_FILE
+{
+    Boolean ok;
+
+    mf = fh;
+    ok = WriteScore();
+    if (ok) scoreDirty = FALSE;
+    return ok;
+}
+
+/***********************************************************************
+ *              MSG_NC_READ_FILE
+ ***********************************************************************
+ * ZWECK:       Partitur aus der geoeffneten Datei fh lesen.
+ * RUECKGABE:   FERR_OK oder FERR_FORMAT (dann ist die Partitur leer)
+ ***********************************************************************/
+@method NContentClass, MSG_NC_READ_FILE
+{
+    word err;
+
+    StopPlay();
+    mf = fh;
+    err = ReadScore();
+    if (err) ScoreInit();
+    curStaff = 0;
+    curPos = 0;
+    selEv = 0xffff;
+    undoStaff = 0xff;
+    scoreDirty = FALSE;
+    @send process::MSG_NP_SET_INSTR(hdr.instr);
+    Relayout();
+    Changed(FALSE);
+    return err;
+}
+
+@method NContentClass, MSG_NC_WRITE_MIDI
+{
+    mf = fh;
+    return WriteMidi();
+}
+
+/***********************************************************************
+ *              Prozess: Datei-Menue (Prozess-Thread)
+ ***********************************************************************/
+
+static char fsPath[PATH_BUFFER_SIZE];
+static char fsName[FILE_LONGNAME_BUFFER_SIZE + 6];
+
+/* Meldung (Fehler, Hinweis) */
+static void
+KMessage(optr text, word type)
+{
+    UserStandardDialog(0, 0, 0, 0, STR(text),
+                       (type << CDBF_DIALOG_TYPE_OFFSET) |
+                       (GIT_NOTIFICATION << CDBF_INTERACTION_TYPE_OFFSET));
+}
+
+/* Ja/Nein-Frage; arg ersetzt \001 im Text */
+static Boolean
+Confirm(optr text, char *arg)
+{
+    return UserStandardDialog(0, 0, 0, arg, STR(text),
+                              (CDT_QUESTION << CDBF_DIALOG_TYPE_OFFSET) |
+                              (GIT_AFFIRMATION << CDBF_INTERACTION_TYPE_OFFSET))
+           == IC_YES;
+}
+
+/* Darf die jetzige Partitur verworfen werden? */
+static Boolean
+CheckDiscard(void)
+{
+    if (@call NContent::MSG_NC_IS_MODIFIED()) return Confirm(@StrDiscard, 0);
+    return TRUE;
+}
+
+/***********************************************************************
+ *              GetName
+ ***********************************************************************
+ * ZWECK:       Dateiname aus einem Namensfeld holen; fehlt die Endung,
+ *              wird ext (".NOT" oder ".MID") angehaengt.
+ * RUECKGABE:   FALSE, wenn das Feld leer ist
+ ***********************************************************************/
+static Boolean
+GetName(optr text, const char *ext)
+{
+    word    n;
+    Boolean dot = FALSE;
+
+    n = @call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName);
+    if (!n) return FALSE;
+    fsName[12] = 0;
+    for (n = 0; fsName[n]; n++) if (fsName[n] == '.') dot = TRUE;
+    if (!dot && n <= 8) strcat(fsName, ext);
+    return TRUE;
+}
+
+/* Name ohne Endung, mit neuer Endung, in ein Namensfeld setzen */
+static void
+SetName(optr text, const char *ext)
+{
+    char buf[16];
+    word i;
+
+    if (!docName[0]) strcpy(buf, "LIED");
+    else {
+        for (i = 0; docName[i] && docName[i] != '.' && i < 8; i++) buf[i] = docName[i];
+        buf[i] = 0;
+    }
+    strcat(buf, ext);
+    @call text::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
+}
+
+/***********************************************************************
+ *              CreateFile
+ ***********************************************************************
+ * ZWECK:       Legt Datei fsName im Ordner der Dateiauswahl sel an;
+ *              fragt vorher, ob eine vorhandene Datei ueberschrieben
+ *              werden soll.
+ * RUECKGABE:   Dateihandle oder 0; der Ordner bleibt aktuell
+ *              (FilePushDir), der Aufrufer ruft FilePopDir.
+ ***********************************************************************/
+static FileHandle
+CreateFile(optr sel, DiskHandle *disk)
+{
+    FileHandle fh;
+
+    @call sel::MSG_GEN_PATH_GET(fsPath, sizeof(fsPath));
+    *disk = @call sel::MSG_GEN_PATH_GET_DISK_HANDLE();
+    FilePushDir();
+    FileSetCurrentPath(*disk, fsPath);
+    FileGetAttributes(fsName);
+    if (ThreadGetError() != ERROR_FILE_NOT_FOUND) {
+        if (!Confirm(@StrExists, fsName)) return NullHandle;
+    }
+    fh = FileCreate(fsName, FILE_CREATE_TRUNCATE | FCF_NATIVE |
+                    FILE_ACCESS_W | FILE_DENY_RW, 0);
+    return fh;
+}
+
+/***********************************************************************
+ *              SaveTo
+ ***********************************************************************
+ * ZWECK:       Speichert die Partitur unter docName in docDisk/docPath.
+ ***********************************************************************/
+static void
+SaveTo(void)
+{
+    FileHandle fh;
+    Boolean    ok = FALSE;
+
+    FilePushDir();
+    FileSetCurrentPath(docDisk, docPath);
+    fh = FileCreate(docName, FILE_CREATE_TRUNCATE | FCF_NATIVE |
+                    FILE_ACCESS_W | FILE_DENY_RW, 0);
+    if (fh) {
+        ok = @call NContent::MSG_NC_WRITE_FILE(fh);
+        FileClose(fh, FALSE);
+    }
+    FilePopDir();
+    if (!ok) KMessage(@StrErrSave, CDT_ERROR);
+    @send NContent::MSG_NC_SET_TITLE_BAR();
+}
+
+/***********************************************************************
+ *              OpenSelected
+ ***********************************************************************
+ * ZWECK:       Oeffnet die im Dialog "Partitur oeffnen" gewaehlte Datei.
+ ***********************************************************************/
+static void
+OpenSelected(void)
+{
+    dword      flags;
+    DiskHandle disk;
+    FileHandle fh;
+    word       err;
+
+    flags = @call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName);
+    if (GFS_GET_ENTRY_TYPE((word) flags) != GFSET_FILE) return;
+    if (!CheckDiscard()) return;
+    @call NOpenSel::MSG_GEN_PATH_GET(fsPath, sizeof(fsPath));
+    disk = @call NOpenSel::MSG_GEN_PATH_GET_DISK_HANDLE();
+    FilePushDir();
+    FileSetCurrentPath(disk, fsPath);
+    fh = FileOpen(fsName, FILE_ACCESS_R | FILE_DENY_W);
+    FilePopDir();
+    if (!fh) {
+        KMessage(@StrErrOpen, CDT_ERROR);
+        return;
+    }
+    err = @call NContent::MSG_NC_READ_FILE(fh);
+    FileClose(fh, FALSE);
+    if (err) {
+        docName[0] = 0;
+        KMessage(@StrErrFormat, CDT_ERROR);
+    } else {
+        strncpy(docName, fsName, sizeof(docName) - 1);
+        docName[sizeof(docName) - 1] = 0;
+        strcpy(docPath, fsPath);
+        docDisk = disk;
+    }
+    @send NContent::MSG_NC_SET_TITLE_BAR();
+}
+
+@method NProcessClass, MSG_NP_NEW
+{
+    if (!CheckDiscard()) return;
+    @call NContent::MSG_NC_NEW();
+    docName[0] = 0;
+    @send NContent::MSG_NC_SET_TITLE_BAR();
+}
+
+@method NProcessClass, MSG_NP_OPEN
+{
+    OpenSelected();
+}
+
+/* Doppelklick auf eine Datei im Auswahlfenster */
+@method NProcessClass, MSG_NP_OPEN_SELECTED
+{
+    if ((entryFlags & GFSEF_OPEN) && !(entryFlags & (GFSEF_ERROR | GFSEF_NO_ENTRIES)) &&
+        GFS_GET_ENTRY_TYPE(entryFlags) == GFSET_FILE) {
+        @call NOpenDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+        OpenSelected();
+    }
+}
+
+/* Speichern: unter dem bisherigen Namen, sonst wie "Speichern unter" */
+@method NProcessClass, MSG_NP_SAVE
+{
+    if (!docName[0]) {
+        @send self::MSG_NP_INIT_SAVE_AS();
+        return;
+    }
+    SaveTo();
+}
+
+@method NProcessClass, MSG_NP_INIT_SAVE_AS
+{
+    SetName(@NSaveName, ".NOT");
+    @call NSaveDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "Speichern" im Dialog "Speichern unter" */
+@method NProcessClass, MSG_NP_SAVE_AS
+{
+    FileHandle fh;
+    DiskHandle disk;
+    Boolean    ok = FALSE;
+
+    if (!GetName(@NSaveName, ".NOT")) return;
+    fh = CreateFile(@NSaveSel, &disk);
+    if (fh) {
+        ok = @call NContent::MSG_NC_WRITE_FILE(fh);
+        FileClose(fh, FALSE);
+        if (ok) {
+            strcpy(docName, fsName);
+            strcpy(docPath, fsPath);
+            docDisk = disk;
+        }
+    }
+    FilePopDir();
+    if (fh && !ok) KMessage(@StrErrSave, CDT_ERROR);
+    @send NContent::MSG_NC_SET_TITLE_BAR();
+    @call NSaveSel::MSG_GEN_FILE_SELECTOR_RESCAN();
+}
+
+@method NProcessClass, MSG_NP_INIT_SAVE_MIDI
+{
+    SetName(@NMidiName, ".MID");
+    @call NMidiDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "Speichern" im Dialog "Als MIDI-Datei speichern" */
+@method NProcessClass, MSG_NP_SAVE_MIDI
+{
+    FileHandle fh;
+    DiskHandle disk;
+    Boolean    ok = FALSE;
+
+    if (!GetName(@NMidiName, ".MID")) return;
+    fh = CreateFile(@NMidiSel, &disk);
+    if (fh) {
+        ok = @call NContent::MSG_NC_WRITE_MIDI(fh);
+        FileClose(fh, FALSE);
+    }
+    FilePopDir();
+    if (fh && !ok) KMessage(@StrErrSave, CDT_ERROR);
+    @call NMidiSel::MSG_GEN_FILE_SELECTOR_RESCAN();
+}
+
+/* Meldung fuer den UI-Thread anzeigen (Dialoge nur im Prozess-Thread) */
+@method NProcessClass, MSG_NP_NOTIFY
+{
+    KMessage(text, CDT_WARNING);
+}

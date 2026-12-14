@@ -1,0 +1,47 @@
+NOTENSATZ 1.0 FöR FREEGEOS
+==========================
+
+Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
+Tastatur oder der Maus eingeben, das Programm setzt sie selbst
+(Taktstriche, Zeilen- und Seitenumbruch, HÑlse, Balken, Vorzeichen,
+Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4), als MIDI-Datei
+speichern, mit den KlÑngen des Klaviers abspielen.
+
+INSTALLATION
+  notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
+  Ordner WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und
+  im GeoManager "Notensatz" îffnen. Beispiele (MENUETT.NOT, ENTCHEN.NOT)
+  in den Ordner DOCUMENT kopieren und mit Datei/ôffnen laden.
+  FÅr den vollen Klang: Soundkarte mit Sample-Wiedergabe (DOSBox: Sound
+  Blaster 16) und genug Rechenzeit (DOSBox cycles=max).
+
+EINGABE
+  c d e f g a h     Note (Oktave nahe der vorigen Note, Tonart gilt)
+  b                 h mit Be
+  Umschalt+Buchst.  Ton zum Akkord hinzufÅgen
+  1 2 4 8 6 3       ganze, halbe, Viertel, Achtel, 16tel, 32tel
+  .                 Punkt an der eben eingegebenen Note
+  # + / - / =       Kreuz / Be / Auflîsungszeichen
+  t                 Haltebogen
+  Leertaste, p      Pause
+  Pfeil hoch/runter Note eine Stufe (mit Umschalt: Oktave) verschieben
+  Pfeil li/re       Cursor (mit Umschalt: markieren)
+  Bild hoch/runter  andere Notenzeile
+  RÅckschritt/Entf  lîschen
+  Strg+Z            RÅckgÑngig
+  F5 / F6 / Esc     Abspielen / ab Cursor / Stopp
+
+  Maus: "Zeiger" markiert Noten und setzt den Cursor, "Noten setzen"
+  setzt eine Note der angeklickten Hîhe.
+
+PARTITUR EINRICHTEN (MenÅ Partitur)
+  Titel, Komponist, Besetzung (Violin-, Bass-, AltschlÅssel, Klavier,
+  Duett, Chor SATB, Melodie und Klavier), Tonart, Taktart, Auftakt,
+  Tempo, Klang, Notengrî·e.
+
+DATEIEN
+  *.NOT  Partitur (eigenes Format)
+  *.MID  Standard-MIDI-Datei (Datei/Als MIDI-Datei speichern)
+  Drucken Åber Datei/Drucken.
+
+2026 (c) Johannes Mîller, Syhra - Apache-2.0
