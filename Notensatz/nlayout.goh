@@ -93,8 +93,11 @@ static Boolean tooLong;             /* mehr als MAXPAGES Seiten */
 static sbyte   keyTab[7];           /* Vorzeichen der Tonart je Stammton */
 static sbyte   accSt[ACC_N];        /* Vorzeichengedaechtnis im Takt */
 
-/* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, stN[s]) = Ende */
-#define ON(s, e)   onT[(word) (s) * (MAXEV + 1) + (e)]
+/* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, stN[s]) = Ende.
+ * Je Notenzeile onStride Eintraege (LayoutSize). */
+static word    onStride = 1;
+static word    colCap, sysCap;      /* Platz in den Bloecken (LayoutSize) */
+#define ON(s, e)   onT[(word) (s) * onStride + (e)]
 
 /***********************************************************************
  *              LayoutAlloc / LayoutFree
@@ -106,11 +109,14 @@ static sbyte   accSt[ACC_N];        /* Vorzeichengedaechtnis im Takt */
 static void
 LayoutAlloc(void)
 {
-    hCol = MemAlloc(MAXCOL * sizeof(Col), HF_SWAPABLE, HAF_ZERO_INIT);
-    hSys = MemAlloc(MAXSYS * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
-    hOn = MemAlloc(MAXSTAFF * (MAXEV + 1) * sizeof(dword), HF_SWAPABLE,
-                   HAF_ZERO_INIT);
-    hLw = MemAlloc(MAXCOL, HF_SWAPABLE, HAF_ZERO_INIT);
+    /* klein anfangen; LayoutSize vergroessert nach Bedarf */
+    colCap = 64;
+    sysCap = 4;
+    onStride = 64;
+    hCol = MemAlloc(colCap * sizeof(Col), HF_SWAPABLE, HAF_ZERO_INIT);
+    hSys = MemAlloc(sysCap * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
+    hOn = MemAlloc(MAXSTAFF * onStride * sizeof(dword), HF_SWAPABLE, HAF_ZERO_INIT);
+    hLw = MemAlloc(colCap, HF_SWAPABLE, HAF_ZERO_INIT);
 }
 
 static void
@@ -121,6 +127,63 @@ LayoutFree(void)
     if (hOn) MemFree(hOn);
     if (hLw) MemFree(hLw);
     hCol = hSys = hOn = hLw = NullHandle;
+}
+
+/***********************************************************************
+ *              LayoutSize
+ ***********************************************************************
+ * ZWECK:       Die Satz-Bloecke so gross machen, wie diese Partitur sie
+ *              braucht - nicht immer so gross wie hoechstens moeglich.
+ *              (Mit festen 56 KB fuer die Spalten und 24 KB fuer die
+ *              Einsatzzeiten, alle zugleich gesperrt, war beim Drucken
+ *              in eine PDF-Datei der Speicher unter 640 K voll: KR-16.)
+ * AUFGERUFEN:  Layout, bevor es sperrt (MemReAlloc braucht ungesperrte
+ *              Bloecke)
+ * RUECKGABE:   FALSE, wenn der Speicher nicht reicht
+ * VORGEHEN:    Spalten hoechstens: alle Ereignisse + Taktstriche + Ende;
+ *              Systeme hoechstens: Takte + 1; Einsatzzeiten: laengste
+ *              Notenzeile + 1, dazu etwas Luft fuer neue Noten.
+ ***********************************************************************/
+static Boolean
+LayoutSize(void)
+{
+    word   s, e, maxN = 0, cols, syss, stride;
+    dword  T = 0, t, L = MeasureTicks(), bars;
+    NEvent *p;
+
+    if (lockDepth) return TRUE;         /* gesperrt: so lassen */
+    cols = 4;
+    for (s = 0; s < hdr.nStaff; s++) {
+        if (stN[s] > maxN) maxN = stN[s];
+        cols += stN[s];
+        t = 0;
+        p = (NEvent *) MemLock(stH[s]);
+        for (e = 0; e < stN[s]; e++) t += EvTicks(&p[e]);
+        MemUnlock(stH[s]);
+        if (t > T) T = t;
+    }
+    bars = T / (L ? L : 1) + 3;
+    if (bars > MAXCOL) bars = MAXCOL;
+    cols += (word) bars;
+    if (cols > MAXCOL) cols = MAXCOL;
+    syss = (bars > MAXSYS) ? MAXSYS : (word) bars;
+    stride = maxN + 1 + 16;
+    if (stride > MAXEV + 1) stride = MAXEV + 1;
+
+    if (cols > colCap || cols + 256 < colCap) {
+        if (!MemReAlloc(hCol, cols * sizeof(Col), 0)) return FALSE;
+        if (!MemReAlloc(hLw, cols, 0)) return FALSE;
+        colCap = cols;
+    }
+    if (syss > sysCap || syss + 32 < sysCap) {
+        if (!MemReAlloc(hSys, syss * sizeof(Sys), 0)) return FALSE;
+        sysCap = syss;
+    }
+    if (stride > onStride || stride + 128 < onStride) {
+        if (!MemReAlloc(hOn, MAXSTAFF * stride * sizeof(dword), 0)) return FALSE;
+        onStride = stride;
+    }
+    return TRUE;
 }
 
 /***********************************************************************
@@ -696,7 +759,7 @@ SlotIndex(word s, word e)
 static void
 AddCol(dword t, byte kind)
 {
-    if (nCol >= MAXCOL) return;
+    if (nCol >= colCap) return;
     col[nCol].t = t;
     col[nCol].kind = kind;
     col[nCol].fl = 0;
@@ -762,16 +825,17 @@ Layout(void)
     sp = (sword) hdr.size * UPP;
     if (sp < 6 * UPP) sp = 6 * UPP;
     KeyTabInit();
+    LayoutSize();                           /* Bloecke passend machen */
     LockAll();
 
-    /* 1. Einsatzzeiten */
+    /* 1. Einsatzzeiten (nie ueber den Block hinaus schreiben) */
     for (s = 0; s < hdr.nStaff; s++) {
         t = 0;
-        for (e = 0; e < stN[s]; e++) {
+        for (e = 0; e < stN[s] && e + 1 < onStride; e++) {
             ON(s, e) = t;
             t += EvTicks(&ev[s][e]);
         }
-        ON(s, stN[s]) = t;
+        ON(s, e) = t;
         if (t > T) T = t;
     }
 
@@ -790,7 +854,7 @@ Layout(void)
             tb += L;
             continue;
         }
-        if (tmin == 0xffffffffUL || nCol >= MAXCOL - 1) break;
+        if (tmin == 0xffffffffUL || nCol >= colCap - 1) break;
         AddCol(tmin, COL_NOTE);
         for (s = 0; s < hdr.nStaff; s++) {
             if (pos[s] < stN[s] && ON(s, pos[s]) == tmin) pos[s]++;
@@ -899,7 +963,7 @@ Layout(void)
     c = 0;
     meas = PickupTicks() ? 0 : 1;
     for (s = 0; s < MAXSTAFF; s++) pos[s] = 0;
-    while (c < nCol && nSys < MAXSYS) {
+    while (c < nCol && nSys < sysCap) {
         y = &sys[nSys];
         hw = HeaderW(nSys == 0);
         avail = avail0 - hw;

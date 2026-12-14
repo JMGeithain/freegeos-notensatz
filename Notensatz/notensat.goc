@@ -3522,9 +3522,10 @@ ClipY(sword d)
 
 
     StopPlay();
-    /* ohne Platzhalter und Schreibmarke setzen */
+    /* ohne Platzhalter und Schreibmarke setzen (nur mit dem Text-Werkzeug
+     * noetig) */
     printing = TRUE;
-    Relayout();
+    if (sMouse == MM_TEXT) Relayout();
     @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE(595, 842);
     /* Seitenbereich: die Nachricht liefert PCPageRange in cx.dx. Als
      * Struktur zurueckgegeben kam beim C-Aufruf nur Unsinn an (z.B.
@@ -3550,7 +3551,7 @@ ClipY(sword d)
         GrNewPage(gstate, PEC_FORM_FEED);
     }
     printing = FALSE;
-    Relayout();
+    if (sMouse == MM_TEXT) Relayout();
     if (go) @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_COMPLETED();
     else @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_CANCELLED();
 }
