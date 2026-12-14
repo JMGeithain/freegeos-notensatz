@@ -36,6 +36,7 @@ resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
 resource ScoreCode    code read-only shared
 resource LyricCode    code read-only shared
+resource TextCode     code read-only shared
 resource LayoutCode   code read-only shared
 resource QueryCode    code read-only shared
 resource GlyphCode    code read-only shared

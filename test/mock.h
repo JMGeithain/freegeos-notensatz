@@ -33,6 +33,8 @@ typedef struct { word flags; } MouseReturnParams;
 #define ODD_EVEN 0
 #define TS_BOLD 0x20
 #define TS_ITALIC 0x10
+#define TS_UNDERLINE 0x01
+#define FID_DTC_URW_MONO 0x1a00
 #define FID_DTC_URW_SANS 0x1200
 #define FID_DTC_URW_ROMAN 0x1000
 #define CS_CONTROL 0xff
@@ -53,6 +55,24 @@ typedef struct { word flags; } MouseReturnParams;
 #define VC_NEXT 0x97
 #define VC_DEL 0x9a
 #define VC_BACKSPACE 0x08
+#define VC_TAB 0x09
+#define VC_ENTER 0x0d
+#define VC_INS 0x98
+#define GIGS_NONE 0xffff
+#define FID_NAME_LEN 20
+#define FEF_ALPHABETIZE 0x80
+#define FEF_OUTLINES 0x01
+typedef struct { FontID FES_ID; char FES_name[FID_NAME_LEN]; } FontEnumStruct;
+/* drei Schriften wie in FreeGEOS */
+static inline word GrEnumFonts(FontEnumStruct *b, word n, byte fl, word fam)
+{
+    static const FontEnumStruct f[3] = {
+        { FID_DTC_URW_MONO, "URW Mono" }, { FID_DTC_URW_ROMAN, "URW Roman" },
+        { FID_DTC_URW_SANS, "URW Sans" } };
+    word i;
+    for (i = 0; i < 3 && i < n; i++) b[i] = f[i];
+    return i;
+}
 #define SS_LSHIFT 0x08
 #define SS_RSHIFT 0x04
 #define HT_NORMAL_HELP 0
@@ -118,6 +138,7 @@ static inline word GrTextWidth(GStateHandle g, const char *s, word n)
 static inline void GrSaveState(GStateHandle g) { fprintf(LOG, "SAVE\n"); }
 static inline void GrRestoreState(GStateHandle g) { fprintf(LOG, "RESTORE\n"); }
 static inline void GrDestroyState(GStateHandle g) {}
+static inline GStateHandle GrCreateState(word win) { return 2; }
 static inline void GrApplyTranslation(GStateHandle g, WWFixedAsDWord x, WWFixedAsDWord y) { fprintf(LOG, "TRANS %f %f\n", (int32_t) x / 65536.0, (int32_t) y / 65536.0); }
 static inline void GrApplyScale(GStateHandle g, WWFixedAsDWord x, WWFixedAsDWord y) { fprintf(LOG, "SCALE %f %f\n", (int32_t) x / 65536.0, (int32_t) y / 65536.0); }
 static inline void GrSetTextMode(GStateHandle g, int set, int clr) { fprintf(LOG, "TMODE %d %d\n", set, clr); }

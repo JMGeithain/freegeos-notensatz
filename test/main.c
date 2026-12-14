@@ -27,6 +27,12 @@ static void ctl(int vc, int shift)
                                     CF_FIRST_PRESS | (shift ? SS_LSHIFT << 8 : 0), 0);
 }
 
+/* Zeichen ohne Sonderbedeutung tippen (Text-Werkzeug) */
+static void keys(const char *s)
+{
+    for (; *s; s++) key((byte) *s);
+}
+
 /* Tasten nacheinander; | nur zur Lesbarkeit, ^ und _ = Umschalt+Pfeil
  * hoch/runter (Oktave), > = naechste Notenzeile */
 static void type(const char *s)
@@ -396,6 +402,120 @@ int main(void)
         UnlockAll();
         snap("09-choral-text", 0, 1.5, FALSE);
         snap("09b-choral-text-s2", 1, 1.5, FALSE);
+    }
+
+    /* ---------- 9. Text-Werkzeug: Silben tippen, Kopfzeilen, Schrift ---------- */
+    newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+    type("4cdef2gg|4aaaa1g|4aaaa1g|4ffff2ee|4dddd1c");
+    {
+        MouseReturnParams r;
+        sword y0, x, y, yT, yS, yN, yM;
+        LockAll();
+        y0 = sys[0].yTop;
+        UnlockAll();
+        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
+        LockAll();
+        CHECK(sys[0].yTop > y0, "Text-Werkzeug: kein Platz fuer die Kopfzeilen (Platzhalter)");
+        /* unter die erste Note klicken */
+        x = DOC_M + ColX(0, ON(0, 0)) / UPP;
+        y = PageTop(0) + (sys[0].ly[0] + LyrLineH() / 2) / UPP;
+        UnlockAll();
+        NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
+        CHECK(txEdit && txEl == TE_LYRICS && lyS == 0 && lyV == 0 && lyK == 0,
+              "Text-Werkzeug: Klick unter die Note setzt keine Schreibmarke (%d %d %d)", txEdit, lyV, lyK);
+        keys("Al-le mei-ne Ent-chen schwim-mxn");
+        ctl(VC_BACKSPACE, 0); ctl(VC_BACKSPACE, 0);
+        keys("en");
+        LockAll();
+        CHECK(lyrLen[0] && !strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men"),
+              "Text-Werkzeug: Strophe 1 = \"%s\"", lyr[0] ? lyr[0] : "");
+        UnlockAll();
+        CHECK(lyK == 7, "Text-Werkzeug: Schreibmarke an Silbe %d statt 8", lyK + 1);
+        ctl(VC_DOWN, 0); ctl(VC_HOME, 0);
+        keys("Al-le mei-ne _ chen");
+        LockAll();
+        CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
+              "Text-Werkzeug: Strophe 2 = \"%s\"", lyr[0]);
+        CHECK(nVerse[0] == 2, "Text-Werkzeug: %d Strophen", nVerse[0]);
+        UnlockAll();
+        /* Entf nimmt Silbe 5 heraus, Einfg setzt eine leere davor */
+        ctl(VC_LEFT, 0);                        /* auf "_" (Silbe 5) */
+        ctl(VC_DEL, 0);
+        LockAll();
+        CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne chen"),
+              "Entf: \"%s\"", lyr[0]);
+        UnlockAll();
+        ctl(VC_INS, 0);
+        LockAll();
+        CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
+              "Einfg: \"%s\"", lyr[0]);
+        UnlockAll();
+        snap("10-textwerkzeug", 0, 1.5, TRUE);
+        /* Rueckgaengig: Strophe 2 (seit dem Wechsel der Strophe) weg */
+        NContentClass_MSG_NC_UNDO();
+        LockAll();
+        CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men"), "Rueckgaengig Text: \"%s\"", lyr[0]);
+        UnlockAll();
+        NContentClass_MSG_NC_UNDO();            /* und wieder her */
+        LockAll();
+        CHECK(VerseCount(0) == 2, "Wiederherstellen Text");
+        UnlockAll();
+        ctl(VC_ESCAPE, 0);
+        CHECK(!txEdit, "Esc beendet die Texteingabe nicht");
+
+        /* Kopfzeilen: auf den Platzhalter "Titel" klicken */
+        TitleRows(&yT, &yS, &yN, &yM);
+        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
+                                          PageTop(0) + (yT - 5 * UPP) / UPP, 0, &r);
+        CHECK(txEdit && txEl == TE_TITLE, "Klick auf den Titel (%d %d)", txEdit, txEl);
+        keys("Alle meine Entchen");
+        ctl(VC_TAB, 0);
+        keys("Kinderlied");
+        ctl(VC_DOWN, 0);
+        keys("Text: volkst\237mlich");
+        ctl(VC_HOME, 0); ctl(VC_DEL, 0); keys("T");
+        ctl(VC_ESCAPE, 0);
+        CHECK(!strcmp(hdr.title, "Alle meine Entchen") && !strcmp(htx.subtitle, "Kinderlied")
+              && !strcmp(htx.lyricist, "Text: volkst\237mlich"),
+              "Kopfzeilen: \"%s\" \"%s\" \"%s\"", hdr.title, htx.subtitle, htx.lyricist);
+        TitleRows(&yT, &yS, &yN, &yM);
+        NScoreClass_MSG_META_START_SELECT(DOC_M + (PG_W - MG_R) / UPP - 10,
+                                          PageTop(0) + (yN - 4 * UPP) / UPP, 0, &r);
+        CHECK(txEdit && txEl == TE_COMPOSER, "Klick rechts: Komponist (%d)", txEl);
+        keys("Melodie: Volkslied");
+        /* Schrift-Menues fuer den Komponisten: 14 Punkt, kursiv */
+        NContentClass_MSG_NC_SET_SIZE(14);
+        NContentClass_MSG_NC_SET_STYLE(TS_ITALIC);
+        CHECK(htx.fmt[TE_COMPOSER].size == 14 && htx.fmt[TE_COMPOSER].style == TS_ITALIC
+              && htx.fmt[TE_COMPOSER].fid == FID_DTC_URW_ROMAN, "Schrift Komponist");
+        /* Titel: Groesse 24 - fett bleibt */
+        TxSetEl(TE_TITLE);
+        NContentClass_MSG_NC_SET_SIZE(24);
+        CHECK(htx.fmt[TE_TITLE].style == TS_BOLD && ElPt(TE_TITLE) == 24, "Titel 24 fett");
+        /* Liedtext in URW Sans (Eintrag 2 der Liste) */
+        TxSetEl(TE_LYRICS);
+        NContentClass_MSG_NC_SET_FONT(2);
+        CHECK(htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS, "Liedtext URW Sans");
+        ctl(VC_ESCAPE, 0);
+        /* Rechte unten anklicken */
+        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
+                                          PageTop(0) + (RIGHTS_Y - 3 * UPP) / UPP, 0, &r);
+        CHECK(txEdit && txEl == TE_RIGHTS, "Klick auf die Rechte (%d)", txEl);
+        keys("gemeinfrei");
+        snap("11-kopfzeilen", 0, 1.5, TRUE);
+        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+        CHECK(!txEdit, "Zeiger: Schreibmarke bleibt");
+        snap("12-text-druck", 0, 1.5, FALSE);
+        /* speichern und laden: Schriften bleiben */
+        fh = FileCreate("TEXT.NOT", 0, 0);
+        CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Text: Speichern");
+        FileClose(fh, 0);
+        NContentClass_MSG_NC_NEW();
+        fh = FileOpen("TEXT.NOT", 0);
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && htx.fmt[TE_COMPOSER].size == 14
+              && htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && !strcmp(htx.rights, "gemeinfrei"),
+              "Text: Schriften nach dem Laden anders");
+        FileClose(fh, 0);
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

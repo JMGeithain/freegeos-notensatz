@@ -622,6 +622,7 @@ SeqTick(void)
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
+    UpdateTextMenus();
     @send self::MSG_NC_SET_TITLE_BAR();
 }
 
@@ -662,6 +663,7 @@ SeqTick(void)
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
+    UpdateTextMenus();
     return err;
 }
 

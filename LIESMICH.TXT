@@ -31,8 +31,17 @@ EINGABE
   Strg+Z            RÅckgÑngig
   F5 / F6 / Esc     Abspielen / ab Cursor / Stopp
 
-  Maus: "Zeiger" markiert Noten und setzt den Cursor, "Noten setzen"
-  setzt eine Note der angeklickten Hîhe.
+  Werkzeuge in der Bedienleiste (wie GeoDraw):
+    Pfeil  Zeiger: Noten markieren, Cursor setzen
+    Note   Noten setzen: Note der angeklickten Hîhe
+    A      Text: unter eine Note klicken und Silben tippen
+           (Leertaste/- = nÑchste Note, _ = ohne Silbe, Pfeil hoch/runter
+           = Strophe, Esc = fertig); Titel, Untertitel, Texter,
+           Komponist, Rechte direkt auf der Seite anklicken und Ñndern.
+
+SCHRIFT (MenÅs Schriftart, Grî·e, Stil - wie in GeoWrite)
+  Gilt fÅr den Text, in dem man zuletzt mit dem Text-Werkzeug war:
+  eine Kopfzeile oder den Liedtext.
 
 PARTITUR EINRICHTEN (MenÅ Partitur)
   Titel, Untertitel, Texter, Komponist, Rechte, Besetzung (Violin-,

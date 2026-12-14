@@ -48,6 +48,8 @@ sig = {
     'MSG_GEN_PROCESS_CLOSE_APPLICATION': 'word %s(void)',
     'MSG_NC_SET_TITLE_BAR': 'void %s(void)',
     'MSG_NC_SET_ZOOM': 'void %s(word selection, word num, word flags)',
+    'MSG_NC_SET_STYLE': 'void %s(word selectedBooleans)',
+    'MSG_NC_FONT_QUERY': 'void %s(optr list, word item)',
 }
 
 

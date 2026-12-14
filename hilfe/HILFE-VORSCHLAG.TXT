@@ -72,7 +72,8 @@ Gedruckt werden sie schwarz.
 --------------------------------------------------------------------
 Seite MAUS: Mit der Maus arbeiten
 --------------------------------------------------------------------
-In der Bedienleiste w„hlen Sie, was ein Mausklick tut:
+In der Bedienleiste w„hlen Sie mit den drei Werkzeugen (Pfeil, Note,
+"A"), was ein Mausklick tut:
 
 Zeiger: Ein Klick auf eine Note markiert sie (und spielt sie an), ein
 Klick daneben setzt den Cursor dorthin.
@@ -80,6 +81,9 @@ Klick daneben setzt den Cursor dorthin.
 Noten setzen: Ein Klick setzt eine Note mit dem eingestellten
 Notenwert in der angeklickten H”he. Ein Klick auf eine vorhandene Note
 fgt den angeklickten Ton dem Akkord hinzu.
+
+Text: Ein Klick unter eine Note setzt die Schreibmarke in deren Silbe,
+ein Klick auf eine Kopfzeile in diese (siehe Seite LIEDTEXT).
 
 --------------------------------------------------------------------
 Seite PARTITUR: Partitur einrichten
@@ -117,6 +121,31 @@ Silbe.
                           Ende eines Wortes zieht eine Linie bis dorthin.
   wie~ein                 Die Tilde wird zum Leerzeichen: zwei W”rter
                           unter einer Note.
+
+Schneller geht es direkt auf der Seite: Werkzeug "A" in der
+Bedienleiste w„hlen und unter eine Note klicken (unter der richtigen
+Strophe; unter der letzten beginnt eine neue). Dann:
+
+  Buchstaben         an die Silbe anh„ngen
+  Leertaste          Wortende, weiter zur n„chsten Note
+  -                  Silbe getrennt, weiter zur n„chsten Note
+  _                  Note ohne Silbe, weiter
+  Rckschritt        Zeichen l”schen; am Anfang zurck zur vorigen Note
+  Pfeil links/rechts andere Note
+  Pfeil hoch/runter  andere Strophe
+  Entf / Einfg       Silbe herausnehmen / leere Silbe einfgen
+  Esc oder Eingabe   fertig
+
+Mit dem Werkzeug "A" stehen auch leere Kopfzeilen als graue Platzhalter
+da (Titel, Untertitel, Texter, Komponist, Rechte). Klicken Sie hinein
+und schreiben Sie; Pfeil hoch/runter oder Tab wechselt die Zeile.
+Strg+Z nimmt die letzte Eingabe zurck. Die Platzhalter werden nicht
+gedruckt.
+
+Schrift: Die Mens Schriftart, Gr”áe und Stil gelten - wie in GeoWrite
+- fr den Text, in dem Sie zuletzt mit dem Werkzeug "A" waren: eine
+Kopfzeile oder den Liedtext (alle Strophen). "Vorgabe" im Men Gr”áe
+stellt die ursprngliche Gr”áe wieder her.
 
 Fgen Sie sp„ter Noten ein oder l”schen welche, rutscht der Text
 einfach mit. Im Chorsatz kann unter jeder Stimme Text stehen. Bei

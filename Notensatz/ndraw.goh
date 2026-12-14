@@ -193,6 +193,18 @@ Font(FontID id, sword size, TextStyle st)
     curFStyle = st;
 }
 
+/* Schrift einer Textart fuer TextBase/TextW setzen */
+static void
+ElFont(byte el)
+{
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
+
+    ElFmt(el, &fid, &pt, &st);
+    Font(fid, pt * UPP, st);
+}
+
 /***********************************************************************
  *              TextSetup
  ***********************************************************************
@@ -212,7 +224,8 @@ TextSetup(sword x, sword y)
     GrApplyTranslation(curGs, MakeWWFixed(x), MakeWWFixed(y));
     GrApplyScale(curGs, MakeWWFixed(UPP), MakeWWFixed(UPP));
     GrSetFont(curGs, curFid, ((WWFixedAsDWord) curFSize << 16) / UPP);
-    GrSetTextStyle(curGs, curFStyle, (TextStyle) (~curFStyle & (TS_BOLD | TS_ITALIC)));
+    GrSetTextStyle(curGs, curFStyle,
+                   (TextStyle) (~curFStyle & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
     GrSetTextMode(curGs, TM_DRAW_BASE, TM_DRAW_BOTTOM | TM_DRAW_ACCENT);
 }
 
@@ -799,14 +812,16 @@ SylTextW(const char *p, word len)
  * ZWECK:       Liedtext unter Notenzeile s in System si, je Strophe
  *              eine Zeile.
  * VORGEHEN:    Die Strophe von vorn lesen und die Silben wie beim Satz
- *              auf die Noten verteilen; gezeichnet werden nur die
- *              Silben dieses Systems, mittig unter dem Notenkopf.
- *              Zwischen getrennten Silben ein Bindestrich in der Mitte
- *              der Luecke (am Zeilenende gleich hinter der Silbe).
- *              Folgt auf das Ende eines Wortes "_", zieht ein Strich
- *              (Fortsetzungslinie) bis zur letzten Note der Silbe.
- *              Vor der ersten Silbe einer Strophe die Strophennummer,
- *              wenn es mehrere Strophen gibt.
+ *              auf die Noten verteilen (k zaehlt die Noten mit Silbe);
+ *              gezeichnet werden nur die Silben dieses Systems, mittig
+ *              unter dem Notenkopf. Zwischen getrennten Silben ein
+ *              Bindestrich in der Mitte der Luecke (am Zeilenende gleich
+ *              hinter der Silbe). Folgt auf das Ende eines Wortes "_",
+ *              zieht ein Strich (Fortsetzungslinie) bis zur letzten Note
+ *              der Silbe. Vor der ersten Silbe einer Strophe die
+ *              Strophennummer, wenn es mehrere Strophen gibt.
+ *              Text-Werkzeug: an Silbe lyK ein hellblauer Rahmen mit der
+ *              Schreibmarke am Ende der Silbe.
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
 static void
@@ -814,38 +829,53 @@ DrawLyrics(word si, word s)
 {
     Sys        *q = &sys[si];
     const char *lp, *sy;
-    word        v, e, len, nSyl;
+    word        v, e, len, nSyl, k;
     byte        sf, pf;
-    sword       x, y, w, xa, pxR, extEnd, hyW, pt = LyrPt();
+    sword       x, y, w, xa, pxR, extEnd, hyW, pt = LyrPt(), cx, cw;
     char        num[8], *np;
-    Boolean     have;
+    Boolean     have, caret;
 
-    Ink(INK_BLACK);
-    Font(FID_DTC_URW_ROMAN, pt * UPP, 0);
+    ElFont(TE_LYRICS);
     hyW = TextW("-", 1);
     LineW(sp / 12);
     for (v = 0; v < nVerse[s]; v++) {
         lp = VerseStart(s, v);
         y = q->ly[s] + v * LyrLineH() + pt * UPP;
+        caret = onScreen && txEdit && txEl == TE_LYRICS && s == lyS && v == lyV;
         have = FALSE;
         pf = 0;
         pxR = 0;
         extEnd = 0;
         nSyl = 0;
-        for (e = 0; e < stN[s] && lp; e++) {
+        k = 0;
+        cx = -1;
+        cw = 0;
+        for (e = 0; e < stN[s]; e++) {
             if (!LyrSlot(s, e)) continue;
-            sy = NextSyl(&lp, &len, &sf);
-            if (!sy) break;
+            sy = lp ? NextSyl(&lp, &len, &sf) : NULL;
+            if (!sy) {
+                lp = NULL;
+                len = 0;
+                sf = SY_SKIP;
+            }
             if (e < q->e0[s] || ON(s, e) >= q->t1) {
                 if (!(sf & SY_SKIP)) nSyl++;
+                k++;
                 if (ON(s, e) >= q->t1) break;
                 continue;
             }
             x = ColX(si, ON(s, e));
+            if (k == lyK && caret) {
+                cx = x;
+                cw = 0;
+            }
+            k++;
             if (sf & SY_SKIP) {
-                if (have && !(pf & SY_HYPH)) extEnd = x + sp * 3 / 5;
+                if (have && !(pf & SY_HYPH) && sy) extEnd = x + sp * 3 / 5;
+                if (!lp && !caret) break;
                 continue;
             }
+            Ink(INK_BLACK);
             w = SylTextW(sy, len);
             xa = x - w / 2;
             if (have && (pf & SY_HYPH)) {
@@ -861,16 +891,34 @@ DrawLyrics(word si, word s)
                          (word) (np - num));
             }
             SylText(xa, y, sy, len);
+            if (cx == x) cw = w;
             pxR = xa + w;
             pf = sf;
             have = TRUE;
             extEnd = 0;
             nSyl++;
         }
+        Ink(INK_BLACK);
         if (have && (pf & SY_HYPH)) {
             TextBase(pxR + hyW, y, "-", 1);
         } else if (have && extEnd > pxR + sp / 2) {
             Line(pxR + sp / 6, y + UPP, extEnd, y + UPP);
+        }
+        if (cx >= 0) {
+            /* Rahmen um die Silbe, Schreibmarke an ihrem Ende (leer:
+             * unter dem Notenkopf) */
+            x = cw ? cx + cw / 2 : cx;
+            if (cw < sp * 2) cw = sp * 2;
+            Ink(INK_CURSOR);
+            LineW(UPP);
+            xa = cx - cw / 2 - UPP * 2;
+            w = cw + UPP * 4;
+            Line(xa, y + pt * UPP / 3, xa + w, y + pt * UPP / 3);
+            Line(xa, y - pt * UPP, xa + w, y - pt * UPP);
+            Line(xa, y - pt * UPP, xa, y + pt * UPP / 3);
+            Line(xa + w, y - pt * UPP, xa + w, y + pt * UPP / 3);
+            GrFillRect(curGs, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+            LineW(sp / 12);
         }
     }
 }
@@ -954,42 +1002,74 @@ DrawSystem(word si)
 }
 
 /***********************************************************************
+ *              DrawHdLine
+ ***********************************************************************
+ * ZWECK:       Eine Kopfzeile zeichnen: Text in seiner Schrift, links-,
+ *              rechtsbuendig oder mittig; leer und mit dem Text-
+ *              Werkzeug als grauer Platzhalter; mit Schreibmarke, wenn
+ *              sie gerade bearbeitet wird.
+ * PARAMETER:   el     Textart (TE_...)
+ *              align  0 = links ab MG_L, 1 = Mitte, 2 = rechts bis MG_R
+ *              y      Grundlinie (intern)
+ *              ph     Platzhalter-Text
+ ***********************************************************************/
+static void
+DrawHdLine(byte el, word align, sword y, const char *ph)
+{
+    word        max, len;
+    sword       w, x, pt = ElPt(el);
+    const char *t = ElText(el, &max);
+
+    len = strlen(t);
+    ElFont(el);
+    if (!len) {
+        if (!onScreen || !HdShowAll()) return;
+        Ink(C_LIGHT_GRAY);
+        t = ph;
+        len = strlen(ph);
+    } else {
+        Ink(INK_BLACK);
+    }
+    w = TextW(t, len);
+    x = (align == 0) ? MG_L : (align == 1) ? (PG_W - w) / 2 : PG_W - MG_R - w;
+    TextBase(x, y, t, len);
+    if (onScreen && txEdit && txEl == el) {
+        /* Schreibmarke: senkrechter Strich vor Zeichen hdCaret */
+        if (!t[0] || t == ph) {
+            x = (align == 0) ? MG_L : (align == 1) ? PG_W / 2 : PG_W - MG_R;
+        } else {
+            x += TextW(t, (hdCaret < len) ? hdCaret : len);
+        }
+        Ink(INK_CURSOR);
+        GrFillRect(curGs, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+    }
+}
+
+/***********************************************************************
  *              DrawTitle
  ***********************************************************************
  * ZWECK:       Kopf der ersten Seite: Titel und Untertitel (Mitte),
  *              Texter (links), Komponist (rechts), Tempoangabe
  *              (Viertelnote = Zahl); Rechte unten auf der Seite.
- * VORGEHEN:    Die Lage der Zeilen kommt aus TitleRows (wie im Satz).
+ * VORGEHEN:    Die Lage der Zeilen kommt aus TitleRows (wie im Satz),
+ *              die Schrift je Zeile aus ElFmt.
  ***********************************************************************/
 static void
 DrawTitle(void)
 {
     char  buf[16], *p;
-    word  w;
     sword yT, yS, yN, yM, x;
 
-    Ink(INK_BLACK);
     TitleRows(&yT, &yS, &yN, &yM);
-    if (hdr.title[0]) {
-        Font(FID_DTC_URW_ROMAN, 20 * UPP, TS_BOLD);
-        w = TextW(hdr.title, strlen(hdr.title));
-        TextBase((PG_W - (sword) w) / 2, yT, hdr.title, strlen(hdr.title));
-    }
-    if (htx.subtitle[0]) {
-        Font(FID_DTC_URW_ROMAN, 13 * UPP, 0);
-        w = TextW(htx.subtitle, strlen(htx.subtitle));
-        TextBase((PG_W - (sword) w) / 2, yS, htx.subtitle, strlen(htx.subtitle));
-    }
-    Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);
-    if (htx.lyricist[0]) {
-        TextBase(MG_L, yN, htx.lyricist, strlen(htx.lyricist));
-    }
-    if (hdr.composer[0]) {
-        w = TextW(hdr.composer, strlen(hdr.composer));
-        TextBase(PG_W - MG_R - (sword) w, yN, hdr.composer, strlen(hdr.composer));
+    if (yT) DrawHdLine(TE_TITLE, 1, yT, "Titel");
+    if (yS) DrawHdLine(TE_SUBTITLE, 1, yS, "Untertitel");
+    if (yN) {
+        DrawHdLine(TE_LYRICIST, 0, yN, "Texter");
+        DrawHdLine(TE_COMPOSER, 2, yN, "Komponist");
     }
     if (yM) {
         /* Viertelnote mit Hals, dann " = 100" */
+        Ink(INK_BLACK);
         x = MG_L + sp;
         Glyph(g_headBlack, N_HEADBLACK, x, yM - sp / 3, FALSE);
         LineW(sp / 8);
@@ -1001,12 +1081,8 @@ DrawTitle(void)
         p = PutNum(buf + 3, hdr.tempo, 1);
         TextBase(x + sp, yM, buf, (word) (p - buf));
     }
-    if (htx.rights[0]) {
-        /* Rechte: klein, mittig am Fuss der ersten Seite */
-        Font(FID_DTC_URW_ROMAN, 8 * UPP, 0);
-        w = TextW(htx.rights, strlen(htx.rights));
-        TextBase((PG_W - (sword) w) / 2, PG_H - 30 * UPP, htx.rights, strlen(htx.rights));
-    }
+    /* Rechte: mittig am Fuss der ersten Seite */
+    DrawHdLine(TE_RIGHTS, 1, RIGHTS_Y, "Rechte");
 }
 
 /***********************************************************************
@@ -1040,7 +1116,7 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
         DrawSystem(i);
     }
     /* Cursor */
-    if (screen && nSys && !playing) {
+    if (screen && nSys && !playing && sMouse != MM_TEXT) {
         x = CursorX(&ci);
         if (sys[ci].page == pg) {
             Ink(INK_CURSOR);

@@ -14,7 +14,9 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 
 [Am Bildschirm](bilder/bildschirm.png) · [Alle meine Entchen](bilder/entchen.png) ·
 [Vorzeichen, Pausen, Akkorde](bilder/vorzeichen.png) ·
-[Liedtext mit zwei Strophen](bilder/liedtext.png)
+[Liedtext mit zwei Strophen](bilder/liedtext.png) ·
+[Text-Werkzeug mit Platzhaltern](bilder/textwerkzeug.png) ·
+[Schriften der Kopfzeilen](bilder/kopfzeilen.png)
 
 ## Installation
 
@@ -56,11 +58,15 @@ Vorzeichen, Pfeil ↑/↓, Punkt und Haltebogen wirken auf die **markierte** Not
 sonst auf die Note links vom Cursor – also auf die, die Sie gerade getippt
 haben: `f #` ergibt fis, `2 a .` eine punktierte Halbe.
 
-**Maus:** In der Bedienleiste *Zeiger* – ein Klick auf eine Note markiert sie
+**Werkzeuge:** In der Bedienleiste stehen drei Werkzeuge wie in GeoDraw
+(Symbole Pfeil, Note, „A“). *Zeiger* – ein Klick auf eine Note markiert sie
 (ihr Notenwert lässt sich dann mit den Ziffern oder der Bedienleiste ändern),
 ein Klick daneben setzt den Cursor. *Noten setzen* – ein Klick setzt eine
 Note der angeklickten Höhe; ein Klick auf eine vorhandene Note fügt den Ton
-dem Akkord hinzu.
+dem Akkord hinzu. *Text* – Liedtext und Kopfzeilen direkt auf der Seite
+schreiben (siehe unten).
+
+![Werkzeuge](icon/werkzeuge.png)
 
 ## Partitur einrichten
 
@@ -88,6 +94,35 @@ keine.
 | `Al-le mei-ne Ent-chen` | `-` trennt Silben; dazwischen steht ein Bindestrich |
 | `Eh-ren, _ _` | `_` = Note ohne Silbe (Melisma); nach einem Wortende zieht eine Linie bis dorthin |
 | `wie~ein` | `~` = Leerzeichen innerhalb einer Silbe (zwei Wörter unter einer Note) |
+
+**Text-Werkzeug:** Klick unter eine Note setzt die Schreibmarke in die
+Silbe dieser Note (in der Zeile der angeklickten Strophe; unter der letzten
+Strophe beginnt eine neue). Dann tippen:
+
+| Taste | Wirkung |
+|---|---|
+| Buchstaben | an die Silbe anhängen |
+| Leertaste | Wortende, weiter zur nächsten Note |
+| `-` | Silbe getrennt (Bindestrich), weiter zur nächsten Note |
+| `_` | Note ohne Silbe (Melisma), weiter |
+| Rückschritt | Zeichen löschen; am Silbenanfang zurück zur vorigen Note |
+| ← → Tab, Pos1/Ende | andere Note |
+| ↑ ↓ | andere Strophe |
+| Entf / Einfg | Silbe herausnehmen (folgende rücken vor) / leere Silbe einfügen |
+| Esc, Eingabe | fertig |
+
+Mit dem Text-Werkzeug erscheinen auch leere Kopfzeilen als graue Platzhalter
+(*Titel*, *Untertitel*, *Texter*, *Komponist*, *Rechte*). Ein Klick setzt die
+Schreibmarke an die angeklickte Stelle; Pfeile, Pos1/Ende, Rückschritt, Entf
+wie in einem Textfeld, ↑ ↓ und Tab wechseln die Zeile. Strg+Z nimmt die
+letzte Eingabe zurück. Gedruckt werden die Platzhalter nicht.
+
+**Schrift:** Die Menüs *Schriftart* (alle installierten Outline-Schriften),
+*Größe* (8 bis 36 Punkt oder *Vorgabe*) und *Stil* (*Normal*, *Fett*,
+*Kursiv*, *Unterstrichen*) gelten wie in GeoWrite für den Text, in dem man
+zuletzt mit dem Text-Werkzeug war – Titel, Untertitel, Texter, Komponist,
+Rechte oder den Liedtext (alle Strophen). Die Schriften werden mit der
+Partitur gespeichert; der Satz misst die Silben in der gewählten Schrift.
 
 Weil der Text erst beim Satz verteilt wird, rutscht er beim Einfügen oder
 Löschen von Noten einfach mit. Unter jeder Notenzeile kann Text stehen (im
@@ -136,7 +171,8 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
 Partituren werden als DOS-Dateien `*.NOT` gespeichert (Name 8.3, `.NOT` wird
 angehängt): Kennung `NOTSATZ2`, 128 Byte Kopf (Titel, Komponist, Tempo,
 Tonart, Takt, Auftakt, Klang, Besetzung, Schlüssel), 256 Byte weitere
-Kopfzeilen (Untertitel, Texter, Rechte), dann je Notenzeile die Zahl der
+Kopfzeilen (Untertitel, Texter, Rechte, Schrift je Textart), dann je
+Notenzeile die Zahl der
 Ereignisse, die Ereignisse zu je 16 Byte (Notenwert, Punkt, Pause,
 Haltebogen, bis zu 6 Töne als Stufe und Alteration), die Länge des
 Liedtexts und der Liedtext (Strophen durch Zeilenende getrennt). Ältere
