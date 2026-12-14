@@ -168,8 +168,23 @@ die Noten bei der Eingabe angespielt werden.
 --------------------------------------------------------------------
 Seite DATEIEN: Drucken und Speichern
 --------------------------------------------------------------------
-Datei, Speichern (Strg+S) speichert die Partitur als *.NOT-Datei,
-™ffnen (Strg+O) l„dt sie wieder.
+Partituren sind GEOS-Dokumente. Beim Start fragt Notensatz, ob Sie
+eine neue Partitur anlegen, eine Vorlage verwenden oder eine
+vorhandene ”ffnen wollen. Im Men Datei finden Sie Neu, ™ffnen,
+Schlieáen, Speichern (Strg+S), Speichern unter und "Zurck zur
+gespeicherten Fassung". Notensatz sichert zwischendurch automatisch.
+
+Mit "Benutzerebene" (im Startdialog oder im Men Ansicht) legen Sie
+fest, wie viel Notensatz zeigt: Einsteiger (Noten, Liedtext, Drucken),
+Fortgeschritten (dazu Schriftart, Gr”áe, Stil) oder Profi (alles,
+auch die Grafik-Werkzeuge).
+
+Bearbeiten, Rckg„ngig (Strg+Z) nimmt bis zu 50 Schritte zurck,
+Wiederholen (Strg+Y) bringt sie wieder.
+
+Partituren aus frheren Fassungen (*.NOT) holen Sie mit Datei,
+"*.NOT-Datei importieren ..." in das offene Dokument; "Als *.NOT-Datei
+exportieren ..." schreibt eine.
 
 Datei, "Als MIDI-Datei speichern ..." schreibt eine MIDI-Datei, die
 jedes Musikprogramm lesen kann.

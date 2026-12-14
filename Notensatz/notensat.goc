@@ -49,6 +49,7 @@
 #include <sound.h>
 #include <geode.h>
 #include <file.h>
+#include <token.h>
 #include <uDialog.h>
 
 /***********************************************************************
@@ -293,10 +294,8 @@ typedef struct {
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_OUTPUT;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_HALL;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_VOLUME;
-    @message void MSG_NP_NEW();
     @message void MSG_NP_OPEN();
     @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_OPEN_SELECTED;
-    @message void MSG_NP_SAVE();
     @message void MSG_NP_SAVE_AS();
     @message void MSG_NP_SAVE_MIDI();
     @message void MSG_NP_INIT_SAVE_AS();
@@ -319,6 +318,7 @@ typedef struct {
     @message void MSG_NC_TIE();
     @message void MSG_NC_DELETE();
     @message void MSG_NC_UNDO();
+    @message void MSG_NC_REDO();
     @message void MSG_NC_PLAY();
     @message void MSG_NC_PLAY_CURSOR();
     @message void MSG_NC_STOP();
@@ -338,6 +338,10 @@ typedef struct {
     @message void MSG_NC_STYLE_PLAIN();
     /* vom Prozess (Dateien) */
     @message void MSG_NC_NEW();
+    @message MemHandle MSG_NC_DOC_PACK();
+    @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
+    @message word MSG_NC_IMPORT_FILE(FileHandle fh);
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
     @message Boolean MSG_NC_IS_MODIFIED();
     @message Boolean MSG_NC_WRITE_FILE(FileHandle fh);
     @message word MSG_NC_READ_FILE(FileHandle fh);
@@ -375,8 +379,12 @@ typedef struct {
     GI_comp = @NPrimary;
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_WINDOWS) = @NPrimary;
     /* Die Druck-Steuerung muss ihre Einstellungen laden und aktiv sein */
-    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NPrintControl;
-    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NPrintControl;
+    /* Dokument- und Druck-Steuerung muessen ihre Einstellungen laden
+     * und aktiv sein; die Dokument-Steuerung zeigt beim Start den
+     * Dialog Neu/Oeffnen */
+    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NDocControl, @NPrintControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_APP_STARTUP) = @NDocControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl;
     ATTR_GEN_APPLICATION_PRINT_CONTROL = @NPrintControl;
     ATTR_GEN_HELP_FILE = HELP_FILE;
 }
@@ -387,6 +395,9 @@ typedef struct {
 
 @start ICONRESOURCE, data;
 @include "ntool.goh"
+/* Symbol der Partitur-Dokumente im GeoManager */
+@visMoniker NDocMonikerList = list { @NLargeIconMoniker, @NSmallIconMoniker,
+                                     @NTinyIconMoniker };
 @include "nicon.goh"
 @include "klogo.goh"
 @end ICONRESOURCE;
@@ -409,9 +420,6 @@ typedef struct {
 @chunk char StrErrSave[]  = "Die Datei konnte nicht gespeichert werden.";
 @chunk char StrExists[]   = "Die Datei \"\001\" gibt es schon. Soll sie "
                             "\237berschrieben werden?";
-@chunk char StrDiscard[]  = "Die Partitur wurde ge\212ndert und noch nicht "
-                            "gespeichert. Die \216nderungen gehen verloren. "
-                            "Trotzdem fortfahren?";
 @chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
                             "Pausen).";
 @chunk char StrTooLong[]  = "nur die ersten 30 Seiten werden gezeigt";
@@ -445,34 +453,38 @@ typedef struct {
 /* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
 
 @object GenInteractionClass NFileMenu = {
-    GI_comp = @NFileGroup, @NMidiTrigger, @NPrintControl, @NInfoTrigger;
+    GI_comp = @NDocControl, @NImpExGroup, @NPrintControl, @NInfoTrigger;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
 }
-@object GenInteractionClass NFileGroup = {
-    GI_comp = @NNewTrigger, @NOpenTrigger, @NSaveTrigger, @NSaveAsTrigger;
+/* Die GEOS-Dokumentsteuerung bringt Neu, Oeffnen, Schliessen, Speichern,
+ * Speichern unter, Vorlagen, Zurueck ... und den Startdialog mit. Die
+ * Partitur steht als ein VM-Block in der Dokumentdatei (siehe nfile.goh). */
+@object GenDocumentControlClass NDocControl = {
+    GDCI_documentToken = { "NOTD", 16506 };
+    GDCI_noNameText = "Keine Partitur";
+    GDCI_documentGroup = NDocGroup;
+    GDCI_enableDisableList = NEnableList;
+    GDCI_userLevelGroup = NLevelDialog;
+}
+/* nur bedienbar, wenn ein Dokument offen ist */
+@chunk optr NEnableList[] = {
+    @NEditMenu, @NScoreMenu, @NFontMenu, @NSizeMenu, @NStyleMenu,
+    @NToolbar, @NImpExGroup
+};
+/* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
+@object GenInteractionClass NImpExGroup = {
+    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiTrigger;
     GII_visibility = GIV_SUB_GROUP;
 }
-@object GenTriggerClass NNewTrigger = {
-    GI_visMoniker = 'N', "Neu";
-    GTI_destination = process;
-    GTI_actionMsg = MSG_NP_NEW;
-}
-@object GenTriggerClass NOpenTrigger = {
-    GI_visMoniker = 'f', "\205ffnen ...";
-    GI_kbdAccelerator = control 'o';
+@object GenTriggerClass NImportTrigger = {
+    GI_visMoniker = 'm', "*.NOT-Datei importieren ...";
     GTI_destination = @NOpenDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
-@object GenTriggerClass NSaveTrigger = {
-    GI_visMoniker = 'S', "Speichern";
-    GI_kbdAccelerator = control 's';
-    GTI_destination = process;
-    GTI_actionMsg = MSG_NP_SAVE;
-}
-@object GenTriggerClass NSaveAsTrigger = {
-    GI_visMoniker = 'u', "Speichern unter ...";
+@object GenTriggerClass NExportTrigger = {
+    GI_visMoniker = 'x', "Als *.NOT-Datei exportieren ...";
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -526,7 +538,7 @@ typedef struct {
 
 /* Partitur oeffnen (*.NOT) */
 @object GenInteractionClass NOpenDialog = {
-    GI_visMoniker = "Partitur \232ffnen";
+    GI_visMoniker = "*.NOT-Datei importieren";
     GI_comp = @NOpenSel, @NOpenOK, @NOpenCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -542,7 +554,7 @@ typedef struct {
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
 }
 @object GenTriggerClass NOpenOK = {
-    GI_visMoniker = 'f', "\205ffnen";
+    GI_visMoniker = 'I', "Importieren";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_OPEN;
@@ -555,9 +567,9 @@ typedef struct {
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
 
-/* Partitur speichern unter (DOS-Datei, Name 8.3) */
+/* Als *.NOT-Datei exportieren (DOS-Datei, Name 8.3) */
 @object GenInteractionClass NSaveDialog = {
-    GI_visMoniker = "Partitur speichern unter";
+    GI_visMoniker = "Als *.NOT-Datei exportieren";
     GI_comp = @NSaveSel, @NSaveName, @NSaveOK, @NSaveCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -583,7 +595,7 @@ typedef struct {
     HINT_DEFAULT_FOCUS;
 }
 @object GenTriggerClass NSaveOK = {
-    GI_visMoniker = 'p', "Speichern";
+    GI_visMoniker = 'E', "Exportieren";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_SAVE_AS;
@@ -641,14 +653,22 @@ typedef struct {
 
 @object GenInteractionClass NEditMenu = {
     GI_visMoniker = 'B', "Bearbeiten";
-    GI_comp = @NUndoTrigger, @NNoteGroup;
+    GI_comp = @NUndoTrigger, @NRedoTrigger, @NNoteGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NUndoTrigger = {
     GI_visMoniker = 'R', "R\237ckg\212ngig";
+    GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_UNDO;
+}
+@object GenTriggerClass NRedoTrigger = {
+    GI_visMoniker = 'W', "Wiederholen";
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'y';
+    GTI_destination = @NContent;
+    GTI_actionMsg = MSG_NC_REDO;
 }
 @object GenInteractionClass NNoteGroup = {
     GI_comp = @NMenuSharp, @NMenuFlat, @NMenuNat, @NMenuTie, @NMenuRest,
@@ -1011,7 +1031,54 @@ typedef struct {
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
 
+/* Benutzerebene: wie viel von Notensatz zu sehen ist (auch ueber den
+ * Knopf "Benutzerebene" im Startdialog der Dokumentsteuerung) */
+@object GenInteractionClass NLevelDialog = {
+    GI_visMoniker = "Benutzerebene";
+    GI_comp = @NLevelText, @NLevelList;
+    GII_type = GIT_PROPERTIES;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_MODAL;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenGlyphClass NLevelText = {
+    GI_visMoniker = "Wie viele Werkzeuge soll Notensatz zeigen?";
+}
+@object GenItemGroupClass NLevelList = {
+    GI_comp = @NLv0, @NLv1, @NLv2;
+    GIGI_selection = 2;
+    GIGI_destination = @NContent;
+    GIGI_applyMsg = MSG_NC_SET_LEVEL;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NLv0 = {
+    GI_visMoniker = 'E', "Einsteiger: Noten, Liedtext, Drucken, MIDI";
+    GII_identifier = 0;
+}
+@object GenItemClass NLv1 = {
+    GI_visMoniker = 'F', "Fortgeschritten: dazu Schriftart, Gr\232\247e, Stil";
+    GII_identifier = 1;
+}
+@object GenItemClass NLv2 = {
+    GI_visMoniker = 'P', "Profi: alles, auch die Grafik-Werkzeuge";
+    GII_identifier = 2;
+}
+
 @end DialogUI;
+
+/* Die Dokumentgruppe laeuft im Prozess-Thread und meldet ihm Neu,
+ * Oeffnen, Speichern, Schliessen (MSG_META_DOC_OUTPUT_...) */
+@start DocGroupUI;
+
+@object GenDocumentGroupClass NDocGroup = {
+    GDGI_untitledName = "Unbenannte Partitur";
+    GDGI_protocolMajor = 1;
+    GDGI_protocolMinor = 0;
+    GDGI_output = process;
+    GDGI_documentControl = NDocControl;
+}
+
+@end DocGroupUI;
 
 @start Interface;
 
@@ -1091,8 +1158,14 @@ typedef struct {
 
 @object GenInteractionClass NViewMenu = {
     GI_visMoniker = 'A', "Ansicht";
-    GI_comp = @NZoomList;
+    GI_comp = @NZoomList, @NLevelTrigger;
     GII_visibility = GIV_POPUP;
+}
+@object GenTriggerClass NLevelTrigger = {
+    GI_visMoniker = 'B', "Benutzerebene ...";
+    GTI_destination = @NLevelDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenItemGroupClass NZoomList = {
     GI_comp = @NZ50, @NZ75, @NZ100, @NZ125, @NZ150, @NZ200;
@@ -1267,8 +1340,6 @@ static Boolean scoreDirty;          /* seit dem Speichern geaendert */
 
 /* Name der Partiturdatei (Prozess setzt ihn, beide lesen ihn) */
 static char    docName[FILE_LONGNAME_BUFFER_SIZE];
-static char    docPath[PATH_BUFFER_SIZE];
-static DiskHandle docDisk;
 
 /* Eingabe: Cursor, Markierung, Notenwert fuer neue Noten */
 static byte    curStaff;            /* Notenzeile mit dem Cursor */
@@ -1286,21 +1357,21 @@ static word    lyK;                 /* ... Silbe (k-te Note mit Silbe) */
 static word    hdCaret;             /* Kopfzeile: Schreibmarke (Zeichen davor) */
 static Boolean txUndoSaved;         /* Stand vor dieser Eingabe schon gesichert */
 static Boolean printing;            /* beim Drucken: keine Platzhalter */
+static optr    curDoc;              /* offenes GEOS-Dokument (0: keins) */
+static byte    sLevel = 2;          /* Benutzerebene 0..2 */
 static MemHandle fontH;             /* FontEnumStruct[] der Outline-Schriften */
 static word    nFonts;
 #define MAXFONTS    60
 
-/* Rueckgaengig: Kopie einer Notenzeile vor der letzten Aenderung */
-static MemHandle undoH;
+/* Rueckgaengig/Wiederholen: Schnappschuesse der ganzen Partitur (wie in
+ * der Datei) vor jeder Aenderung; hoechstens UNDO_MAX Schritte bzw.
+ * UNDO_BYTES zusammen, die aeltesten fallen weg */
+#define UNDO_MAX    50
+#define UNDO_BYTES  400000UL
+static MemHandle undoSt[UNDO_MAX];  /* zurueck: juengster zuletzt */
 static word    undoN;
-static byte    undoStaff = 0xff;
-static word    undoPos;
-static byte    undoKind;            /* UK_... was rueckgaengig gemacht wird */
-static MemHandle undoTxH;           /* Kopie Liedtext bzw. Kopfzeilen */
-static word    undoTxLen;
-#define UK_EVENTS   0               /* Noten einer Notenzeile */
-#define UK_LYRICS   1               /* Liedtext von Notenzeile undoStaff */
-#define UK_HEADER   2               /* Titel, Komponist und ScoreText */
+static MemHandle redoSt[UNDO_MAX];  /* wieder vor */
+static word    redoN;
 
 /* Abspielen (UI-Thread) */
 static MemHandle hPlay;             /* PEvent[] nach Zeit geordnet */
@@ -1334,7 +1405,12 @@ static Boolean LyrSet(word s, const char *text, word len);
 static void    ShowTextCaret(void);
 static Boolean TextKey(word character, word flags);
 static void    UpdateTextMenus(void);
-static void    TxUndo(void);
+static void    UndoPush(void);
+static void    UndoClear(void);
+static void    DoUndo(void);
+static void    UndoFree(MemHandle *st, word *n);
+static void    UndoUpdateUI(void);
+static void    ApplyLevel(void);
 static sbyte   KeyAlt(word deg);
 static word    StepDeg(sword st);
 static byte    StepMidi(sword st, sword al);
@@ -1441,10 +1517,6 @@ ScoreInit(void)
     curPos = 0;
     selEv = 0xffff;
     actSt = 127;
-    undoStaff = 0xff;
-    undoKind = UK_EVENTS;
-    if (undoTxH) MemFree(undoTxH);
-    undoTxH = NullHandle;
     txEdit = FALSE;
     txUndoSaved = FALSE;
     txEl = TE_LYRICS;
@@ -1543,71 +1615,118 @@ MeasureTicks(void)
     return (word) hdr.tsNum * (4 * TPQ / hdr.tsDen);
 }
 
-/***********************************************************************
- *              SaveUndo
- ***********************************************************************
- * ZWECK:       Merkt sich Notenzeile s vor einer Aenderung, damit
- *              "Rueckgaengig" sie wiederherstellen kann.
- ***********************************************************************/
+/* Stapel leeren (Block fuer Block freigeben) */
 static void
-SaveUndo(word s)
+UndoFree(MemHandle *st, word *n)
 {
-    NEvent *src, *dst;
+    while (*n) MemFree(st[--*n]);
+}
 
-    if (!undoH) undoH = MemAlloc(MAXEV * sizeof(NEvent), HF_SWAPABLE, 0);
-    if (!undoH) return;
-    src = (NEvent *) MemLock(stH[s]);
-    dst = (NEvent *) MemLock(undoH);
-    memcpy(dst, src, stN[s] * sizeof(NEvent));
-    MemUnlock(undoH);
-    MemUnlock(stH[s]);
-    undoN = stN[s];
-    undoStaff = (byte) s;
-    undoPos = curPos;
-    undoKind = UK_EVENTS;
-    txUndoSaved = FALSE;
+/* auf einen Stapel legen; ist er voll, faellt der aelteste weg */
+static void
+UndoPut(MemHandle *st, word *n, MemHandle h)
+{
+    dword sum = 0;
+    word  i;
+
+    for (i = 0; i < *n; i++) sum += SnapSize(st[i]);
+    sum += SnapSize(h);
+    while (*n && (*n >= UNDO_MAX || sum > UNDO_BYTES)) {
+        sum -= SnapSize(st[0]);
+        MemFree(st[0]);
+        for (i = 1; i < *n; i++) st[i - 1] = st[i];
+        (*n)--;
+    }
+    st[(*n)++] = h;
+}
+
+/* Menue Bearbeiten: Rueckgaengig/Wiederholen nur, wenn es etwas gibt */
+static void
+UndoUpdateUI(void)
+{
+    if (undoN) @send NUndoTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else @send NUndoTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    if (redoN) @send NRedoTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else @send NRedoTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
 }
 
 /***********************************************************************
- *              DoUndo
+ *              UndoPush
  ***********************************************************************
- * ZWECK:       Tauscht die gemerkte Notenzeile mit der aktuellen; ein
- *              zweites "Rueckgaengig" stellt die Aenderung also wieder
- *              her.
+ * ZWECK:       Vor einer Aenderung: jetzigen Stand fuer Rueckgaengig
+ *              sichern; Wiederholen verfaellt.
+ * AUFGERUFEN:  vor jeder Aenderung an Noten, Text, Einstellungen, Grafik
+ ***********************************************************************/
+static void
+UndoPush(void)
+{
+    MemHandle h = SnapTake();
+
+    if (!h) return;
+    UndoPut(undoSt, &undoN, h);
+    UndoFree(redoSt, &redoN);
+    UndoUpdateUI();
+}
+
+/* Alles vergessen (neue oder geladene Partitur) */
+static void
+UndoClear(void)
+{
+    UndoFree(undoSt, &undoN);
+    UndoFree(redoSt, &redoN);
+    UndoUpdateUI();
+}
+
+/* alter Name: vor dem Aendern einer Notenzeile */
+#define SaveUndo(s)     UndoPush()
+
+/***********************************************************************
+ *              DoUndo / DoRedo
+ ***********************************************************************
+ * ZWECK:       Einen Schritt zurueck bzw. wieder vor.
+ * VORGEHEN:    Jetzigen Stand auf den anderen Stapel legen, dann den
+ *              obersten Schnappschuss dieses Stapels einlesen.
  ***********************************************************************/
 static void
 DoUndo(void)
 {
-    NEvent *a, *b, tmp;
-    word    s = undoStaff, i, n, oldN, oldPos;
+    MemHandle cur, h;
 
-    if (undoKind != UK_EVENTS) {        /* zuletzt Text geaendert */
-        TxUndo();
-        scoreDirty = TRUE;
-        return;
+    if (!undoN) return;
+    cur = SnapTake();
+    h = undoSt[--undoN];
+    if (SnapRestore(h)) {
+        MemFree(h);
+        if (cur) UndoPut(redoSt, &redoN, cur);
+    } else {
+        undoSt[undoN++] = h;
+        if (cur) MemFree(cur);
     }
-    if (s >= MAXSTAFF || !undoH) return;
-    oldN = stN[s];
-    oldPos = curPos;
-    n = (undoN > oldN) ? undoN : oldN;
-    if (!StaffEnsure(s, n)) return;
-    a = (NEvent *) MemLock(stH[s]);
-    b = (NEvent *) MemLock(undoH);
-    for (i = 0; i < n; i++) {
-        tmp = a[i];
-        a[i] = b[i];
-        b[i] = tmp;
-    }
-    MemUnlock(undoH);
-    MemUnlock(stH[s]);
-    stN[s] = undoN;
-    undoN = oldN;
-    curStaff = (byte) s;
-    curPos = undoPos;
-    undoPos = oldPos;
-    if (curPos > stN[s]) curPos = stN[s];
-    selEv = 0xffff;
+    txUndoSaved = FALSE;
+    txEdit = FALSE;
     scoreDirty = TRUE;
+    UndoUpdateUI();
+}
+
+static void
+DoRedo(void)
+{
+    MemHandle cur, h;
+
+    if (!redoN) return;
+    cur = SnapTake();
+    h = redoSt[--redoN];
+    if (SnapRestore(h)) {
+        MemFree(h);
+        if (cur) UndoPut(undoSt, &undoN, cur);
+    } else {
+        redoSt[redoN++] = h;
+        if (cur) MemFree(cur);
+    }
+    txUndoSaved = FALSE;
+    txEdit = FALSE;
+    scoreDirty = TRUE;
+    UndoUpdateUI();
 }
 
 #pragma code_seg()
@@ -1642,6 +1761,7 @@ ReadSettings(void)
     if (sZoom != 50 && sZoom != 75 && sZoom != 125 && sZoom != 150 &&
         sZoom != 200) sZoom = 100;
     sPreview = (byte) ReadInt("Anspielen", 1, 1);
+    sLevel = (byte) ReadInt("Benutzerebene", 2, 2);
 }
 
 static void
@@ -1653,6 +1773,7 @@ WriteSettings(void)
     InitFileWriteInteger(INI_CAT, "Ausgabe", sOut);
     InitFileWriteInteger(INI_CAT, "Ansicht", sZoom);
     InitFileWriteInteger(INI_CAT, "Anspielen", sPreview);
+    InitFileWriteInteger(INI_CAT, "Benutzerebene", sLevel);
     InitFileCommit();
 }
 
@@ -1699,6 +1820,8 @@ WriteSettings(void)
         @call NOutDigital::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     }
     @send NFontList::MSG_GEN_DYNAMIC_LIST_INITIALIZE(nFonts);
+    @call NLevelList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sLevel, FALSE);
+    ApplyLevel();
     @send NContent::MSG_NC_SET_ZOOM(sZoom, 1, 0);
     @send NContent::MSG_NC_SET_TITLE_BAR();
     @send NContent::MSG_NC_REDRAW();
@@ -1723,10 +1846,8 @@ WriteSettings(void)
         if (lyrH[s]) MemFree(lyrH[s]);
         lyrH[s] = NullHandle;
     }
-    if (undoH) MemFree(undoH);
-    undoH = NullHandle;
-    if (undoTxH) MemFree(undoTxH);
-    undoTxH = NullHandle;
+    UndoFree(undoSt, &undoN);
+    UndoFree(redoSt, &redoN);
     if (fontH) MemFree(fontH);
     fontH = NullHandle;
     LayoutFree();
@@ -1806,7 +1927,9 @@ Changed(Boolean dirty)
     if (dirty) {
         if (!scoreDirty) {
             scoreDirty = TRUE;
-            @send NContent::MSG_NC_SET_TITLE_BAR();
+            /* die Dokumentsteuerung fragt dann beim Schliessen nach und
+             * gibt "Speichern" frei */
+            if (curDoc) @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
         }
         Relayout();
     }
@@ -2511,85 +2634,14 @@ SylAt(word s, word v, word k, word *len, byte *fl)
     }
 }
 
-/***********************************************************************
- *              TxUndoSave
- ***********************************************************************
- * ZWECK:       Vor der ersten Aenderung einer Eingabe den Liedtext der
- *              Notenzeile bzw. alle Kopfzeilen sichern (Strg+Z holt den
- *              Stand vor dem Klick zurueck).
- ***********************************************************************/
+/* Vor der ersten Aenderung einer Text-Eingabe sichern (eine Eingabe =
+ * ein Schritt Rueckgaengig, nicht jedes Zeichen) */
 static void
 TxUndoSave(void)
 {
-    char *d;
-
     if (txUndoSaved) return;
-    if (undoTxH) MemFree(undoTxH);
-    undoTxH = NullHandle;
-    if (txEl == TE_LYRICS) {
-        undoTxLen = lyrLen[lyS];
-        undoTxH = MemAlloc(undoTxLen + 1, HF_SWAPABLE, 0);
-        if (!undoTxH) return;
-        d = (char *) MemLock(undoTxH);
-        memcpy(d, MemLock(lyrH[lyS]), undoTxLen + 1);
-        MemUnlock(lyrH[lyS]);
-        MemUnlock(undoTxH);
-        undoKind = UK_LYRICS;
-        undoStaff = lyS;
-    } else {
-        undoTxLen = sizeof(htx) + sizeof(hdr.title) + sizeof(hdr.composer);
-        undoTxH = MemAlloc(undoTxLen, HF_SWAPABLE, 0);
-        if (!undoTxH) return;
-        d = (char *) MemLock(undoTxH);
-        memcpy(d, &htx, sizeof(htx));
-        memcpy(d + sizeof(htx), hdr.title, sizeof(hdr.title));
-        memcpy(d + sizeof(htx) + sizeof(hdr.title), hdr.composer, sizeof(hdr.composer));
-        MemUnlock(undoTxH);
-        undoKind = UK_HEADER;
-    }
+    UndoPush();
     txUndoSaved = TRUE;
-}
-
-/***********************************************************************
- *              TxUndo
- ***********************************************************************
- * ZWECK:       Rueckgaengig fuer Text: gesicherten Stand und jetzigen
- *              tauschen (ein zweites Strg+Z stellt die Aenderung wieder
- *              her, wie bei den Noten).
- ***********************************************************************/
-static void
-TxUndo(void)
-{
-    MemHandle h;
-    char     *d, *o;
-    word      n, i;
-    char      c;
-
-    if (!undoTxH) return;
-    if (undoKind == UK_LYRICS && undoStaff < MAXSTAFF) {
-        n = lyrLen[undoStaff];
-        h = MemAlloc(n + 1, HF_SWAPABLE, 0);
-        if (!h) return;
-        memcpy(MemLock(h), MemLock(lyrH[undoStaff]), n + 1);
-        MemUnlock(lyrH[undoStaff]);
-        MemUnlock(h);
-        LyrSet(undoStaff, (char *) MemLock(undoTxH), undoTxLen);
-        MemUnlock(undoTxH);
-        MemFree(undoTxH);
-        undoTxH = h;
-        undoTxLen = n;
-    } else if (undoKind == UK_HEADER) {
-        d = (char *) MemLock(undoTxH);
-        o = (char *) &htx;
-        for (i = 0; i < sizeof(htx); i++) { c = o[i]; o[i] = d[i]; d[i] = c; }
-        d += sizeof(htx);
-        for (i = 0; i < sizeof(hdr.title); i++) { c = hdr.title[i]; hdr.title[i] = d[i]; d[i] = c; }
-        d += sizeof(hdr.title);
-        for (i = 0; i < sizeof(hdr.composer); i++) { c = hdr.composer[i]; hdr.composer[i] = d[i]; d[i] = c; }
-        MemUnlock(undoTxH);
-        hdCaret = 0;
-    }
-    txUndoSaved = FALSE;
 }
 
 /***********************************************************************
@@ -3103,6 +3155,8 @@ FmtChanged(void)
     FmtChanged();
 }
 
+#pragma code_seg("UICode")
+
 /***********************************************************************
  *              Partitur einrichten
  ***********************************************************************/
@@ -3141,6 +3195,7 @@ FmtChanged(void)
     word v;
 
     StopPlay();
+    UndoPush();
     @call NPTitle::MSG_VIS_TEXT_GET_ALL_PTR(hdr.title);
     @call NPComposer::MSG_VIS_TEXT_GET_ALL_PTR(hdr.composer);
     hdr.title[sizeof(hdr.title) - 1] = 0;
@@ -3215,6 +3270,7 @@ FmtChanged(void)
     n = @call NLyrText::MSG_VIS_TEXT_GET_TEXT_SIZE();
     h = @call NLyrText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
     if (!h) return;
+    UndoPush();
     if (n > LYR_MAX) n = LYR_MAX;
     LyrSet(curStaff, (char *) MemLock(h), (word) n);
     MemUnlock(h);
@@ -3255,6 +3311,34 @@ FmtChanged(void)
         @send self::MSG_NC_REDRAW();
     }
     UpdateStatus();
+}
+
+/***********************************************************************
+ *              ApplyLevel
+ ***********************************************************************
+ * ZWECK:       Benutzerebene anwenden: Einsteiger sehen die Schrift-
+ *              Menues und die Grafik-Werkzeuge nicht, Fortgeschrittene
+ *              keine Grafik-Werkzeuge, Profis alles.
+ ***********************************************************************/
+static void
+ApplyLevel(void)
+{
+    if (sLevel >= 1) {
+        @send NFontMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NSizeMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NStyleMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    } else {
+        @send NFontMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NSizeMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NStyleMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+}
+
+/* Benutzerebene gewaehlt (Dialog "Benutzerebene") */
+@method NContentClass, MSG_NC_SET_LEVEL
+{
+    sLevel = (byte) ((selection <= 2) ? selection : 2);
+    ApplyLevel();
 }
 
 @method NContentClass, MSG_NC_SET_OPTIONS
@@ -3314,6 +3398,15 @@ FmtChanged(void)
     StopPlay();
     DoUndo();
     Changed(TRUE);
+    UpdateTextMenus();
+}
+
+@method NContentClass, MSG_NC_REDO
+{
+    StopPlay();
+    DoRedo();
+    Changed(TRUE);
+    UpdateTextMenus();
 }
 
 @method NContentClass, MSG_NC_PLAY
@@ -3352,18 +3445,11 @@ FmtChanged(void)
 /***********************************************************************
  *              MSG_NC_SET_TITLE_BAR
  ***********************************************************************
- * ZWECK:       Fenstertitel: "Notensatz - NAME.NOT" (mit * wenn
- *              geaendert).
+ * ZWECK:       (frueher Fenstertitel; jetzt Sache der Dokumentsteuerung)
  ***********************************************************************/
 @method NContentClass, MSG_NC_SET_TITLE_BAR
 {
-    char buf[48];
-
-    strcpy(buf, STR(@StrBrand));
-    strcat(buf, " - ");
-    strcat(buf, docName[0] ? docName : STR(@StrUntitled));
-    if (scoreDirty) strcat(buf, " *");
-    @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    /* den Namen im Fenstertitel setzt jetzt die Dokumentsteuerung */
 }
 
 /***********************************************************************
@@ -3562,3 +3648,5 @@ ClipY(sword d)
     @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_NAME(
         hdr.title[0] ? hdr.title : (docName[0] ? docName : STR(@StrUntitled)));
 }
+
+#pragma code_seg()

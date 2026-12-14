@@ -242,6 +242,146 @@ WriteMidi(void)
 }
 
 /***********************************************************************
+ *              Lesen und Schreiben: Datei oder Speicher
+ ***********************************************************************
+ * Die Partitur wird immer gleich geschrieben und gelesen (WriteScore,
+ * ReadScore) - in eine Datei (mf) oder, wenn ioH gesetzt ist, in einen
+ * Speicherblock: fuer Rueckgaengig/Wiederholen (Schnappschuesse) und
+ * fuer GEOS-Dokumente.
+ ***********************************************************************/
+
+#define IO_MAX      65000       /* groesster Speicherblock */
+
+static MemHandle ioH;               /* NullHandle: Datei mf */
+static word    ioPos, ioLen, ioCap;
+static Boolean ioErr;
+
+static word
+IoWrite(const void *p, word n)
+{
+    word cap;
+
+    if (!ioH) return FileWrite(mf, p, n, FALSE);
+    if ((dword) ioPos + n > IO_MAX) {
+        ioErr = TRUE;
+        return 0;
+    }
+    if (ioPos + n > ioCap) {
+        cap = ioPos + n + 1024;
+        if (cap > IO_MAX) cap = IO_MAX;
+        if (!MemReAlloc(ioH, cap, 0)) {
+            ioErr = TRUE;
+            return 0;
+        }
+        ioCap = cap;
+    }
+    memcpy((char *) MemLock(ioH) + ioPos, p, n);
+    MemUnlock(ioH);
+    ioPos += n;
+    if (ioPos > ioLen) ioLen = ioPos;
+    return n;
+}
+
+static word
+IoRead(void *p, word n)
+{
+    if (!ioH) return FileRead(mf, p, n, FALSE);
+    if (ioPos + n > ioLen) n = ioLen - ioPos;
+    memcpy(p, (char *) MemLock(ioH) + ioPos, n);
+    MemUnlock(ioH);
+    ioPos += n;
+    return n;
+}
+
+static Boolean WriteScore(void);
+static word    ReadScore(void);
+
+/* Stellung von Cursor und Text-Schreibmarke im Schnappschuss */
+typedef struct {
+    word  len;                  /* Laenge des ganzen Schnappschusses */
+    word  curPos, lyK;
+    byte  curStaff, lyS, lyV, txEl;
+} SnapHead;
+
+/***********************************************************************
+ *              SnapTake
+ ***********************************************************************
+ * ZWECK:       Die ganze Partitur (wie in der Datei) mit Cursor in einen
+ *              neuen Speicherblock schreiben.
+ * RUECKGABE:   Block oder NullHandle (kein Speicher, groesser als 64 KB)
+ ***********************************************************************/
+static MemHandle
+SnapTake(void)
+{
+    MemHandle h = MemAlloc(2048, HF_SWAPABLE, 0);
+    SnapHead  sh;
+    Boolean   ok;
+
+    if (!h) return NullHandle;
+    ioH = h;
+    ioPos = ioLen = 0;
+    ioCap = 2048;
+    ioErr = FALSE;
+    sh.len = 0;
+    sh.curPos = curPos;
+    sh.lyK = lyK;
+    sh.curStaff = curStaff;
+    sh.lyS = lyS;
+    sh.lyV = lyV;
+    sh.txEl = txEl;
+    IoWrite(&sh, sizeof(sh));
+    ok = WriteScore() && !ioErr;
+    ioH = NullHandle;
+    if (!ok) {
+        MemFree(h);
+        return NullHandle;
+    }
+    ((SnapHead *) MemLock(h))->len = ioLen;
+    MemUnlock(h);
+    MemReAlloc(h, ioLen, 0);
+    return h;
+}
+
+/* Groesse eines Schnappschusses (Byte) */
+static word
+SnapSize(MemHandle h)
+{
+    word n = ((SnapHead *) MemLock(h))->len;
+
+    MemUnlock(h);
+    return n;
+}
+
+/***********************************************************************
+ *              SnapRestore
+ ***********************************************************************
+ * ZWECK:       Partitur und Cursor aus einem Schnappschuss holen.
+ ***********************************************************************/
+static Boolean
+SnapRestore(MemHandle h)
+{
+    SnapHead sh;
+    word     err;
+
+    ioH = h;
+    ioPos = 0;
+    ioLen = sizeof(sh);
+    IoRead(&sh, sizeof(sh));
+    ioLen = sh.len;
+    err = ReadScore();
+    ioH = NullHandle;
+    if (err) return FALSE;
+    curStaff = (sh.curStaff < hdr.nStaff) ? sh.curStaff : 0;
+    curPos = (sh.curPos <= stN[curStaff]) ? sh.curPos : stN[curStaff];
+    lyS = (sh.lyS < hdr.nStaff) ? sh.lyS : 0;
+    lyV = (sh.lyV < MAXVERSE) ? sh.lyV : 0;
+    lyK = sh.lyK;
+    txEl = (sh.txEl < NTE) ? sh.txEl : TE_LYRICS;
+    selEv = 0xffff;
+    return TRUE;
+}
+
+/***********************************************************************
  *              WriteScore
  ***********************************************************************
  * ZWECK:       Schreibt die Partitur als *.NOT-Datei nach mf.
@@ -256,22 +396,22 @@ WriteScore(void)
     word    s, n;
     Boolean ok = TRUE;
 
-    if (FileWrite(mf, NOT_MAGIC, 8, FALSE) != 8) return FALSE;
-    if (FileWrite(mf, &hdr, sizeof(hdr), FALSE) != sizeof(hdr)) return FALSE;
-    if (FileWrite(mf, &htx, sizeof(htx), FALSE) != sizeof(htx)) return FALSE;
+    if (IoWrite(NOT_MAGIC, 8) != 8) return FALSE;
+    if (IoWrite(&hdr, sizeof(hdr)) != sizeof(hdr)) return FALSE;
+    if (IoWrite(&htx, sizeof(htx)) != sizeof(htx)) return FALSE;
     for (s = 0; s < hdr.nStaff && ok; s++) {
         n = stN[s];
-        if (FileWrite(mf, &n, 2, FALSE) != 2) ok = FALSE;
+        if (IoWrite(&n, 2) != 2) ok = FALSE;
         if (ok && n) {
-            if (FileWrite(mf, MemLock(stH[s]), n * sizeof(NEvent), FALSE) !=
+            if (IoWrite(MemLock(stH[s]), n * sizeof(NEvent)) !=
                 n * sizeof(NEvent)) ok = FALSE;
             MemUnlock(stH[s]);
         }
         /* Liedtext: Laenge, dann die Zeichen (ohne 0) */
         n = lyrLen[s];
-        if (ok && FileWrite(mf, &n, 2, FALSE) != 2) ok = FALSE;
+        if (ok && IoWrite(&n, 2) != 2) ok = FALSE;
         if (ok && n) {
-            if (FileWrite(mf, MemLock(lyrH[s]), n, FALSE) != n) ok = FALSE;
+            if (IoWrite(MemLock(lyrH[s]), n) != n) ok = FALSE;
             MemUnlock(lyrH[s]);
         }
     }
@@ -299,12 +439,12 @@ ReadScore(void)
     MemHandle tb;
     char    *tp;
 
-    if (FileRead(mf, magic, 8, FALSE) != 8) return FERR_FORMAT;
+    if (IoRead(magic, 8) != 8) return FERR_FORMAT;
     v2 = (memcmp(magic, NOT_MAGIC, 8) == 0);
     if (!v2 && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
-    if (FileRead(mf, &h, sizeof(h), FALSE) != sizeof(h)) return FERR_FORMAT;
+    if (IoRead(&h, sizeof(h)) != sizeof(h)) return FERR_FORMAT;
     memset(&x, 0, sizeof(x));
-    if (v2 && FileRead(mf, &x, sizeof(x), FALSE) != sizeof(x)) return FERR_FORMAT;
+    if (v2 && IoRead(&x, sizeof(x)) != sizeof(x)) return FERR_FORMAT;
     x.subtitle[sizeof(x.subtitle) - 1] = 0;
     x.lyricist[sizeof(x.lyricist) - 1] = 0;
     x.rights[sizeof(x.rights) - 1] = 0;
@@ -324,11 +464,11 @@ ReadScore(void)
         LyrSet(s, "", 0);
     }
     for (s = 0; s < h.nStaff; s++) {
-        if (FileRead(mf, &n, 2, FALSE) != 2 || n > MAXEV) return FERR_FORMAT;
+        if (IoRead(&n, 2) != 2 || n > MAXEV) return FERR_FORMAT;
         if (!StaffEnsure(s, n)) return FERR_FORMAT;
         if (n) {
             e = (NEvent *) MemLock(stH[s]);
-            k = FileRead(mf, e, n * sizeof(NEvent), FALSE);
+            k = IoRead(e, n * sizeof(NEvent));
             /* jedes Ereignis in Ordnung bringen */
             for (i = 0; i < n; i++) {
                 if (e[i].dur >= NDUR) e[i].dur = DU_4;
@@ -344,12 +484,12 @@ ReadScore(void)
         stN[s] = n;
         if (v2) {
             /* Liedtext: ueber einen eigenen Block einlesen */
-            if (FileRead(mf, &n, 2, FALSE) != 2 || n > LYR_MAX) return FERR_FORMAT;
+            if (IoRead(&n, 2) != 2 || n > LYR_MAX) return FERR_FORMAT;
             if (n) {
                 tb = MemAlloc(n, HF_SWAPABLE, 0);
                 if (!tb) return FERR_FORMAT;
                 tp = (char *) MemLock(tb);
-                k = FileRead(mf, tp, n, FALSE);
+                k = IoRead(tp, n);
                 for (i = 0; i < n; i++) if (!tp[i]) tp[i] = ' ';
                 if (k == n) LyrSet(s, tp, n);
                 MemUnlock(tb);
@@ -610,6 +750,8 @@ SeqTick(void)
 
 #pragma code_seg()
 
+#pragma code_seg("DocCode")
+
 /***********************************************************************
  *              Inhalt: Dateien (UI-Thread, vom Prozess mit @call)
  ***********************************************************************/
@@ -619,6 +761,7 @@ SeqTick(void)
 {
     StopPlay();
     ScoreInit();
+    UndoClear();
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
@@ -636,8 +779,7 @@ SeqTick(void)
     Boolean ok;
 
     mf = fh;
-    ok = WriteScore();
-    if (ok) scoreDirty = FALSE;
+    ok = WriteScore();                  /* Export: das Dokument bleibt geaendert */
     return ok;
 }
 
@@ -658,11 +800,79 @@ SeqTick(void)
     curStaff = 0;
     curPos = 0;
     selEv = 0xffff;
-    undoStaff = 0xff;
+    UndoClear();
     scoreDirty = FALSE;
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
+    UpdateTextMenus();
+    return err;
+}
+
+/***********************************************************************
+ *              MSG_NC_DOC_PACK / MSG_NC_DOC_UNPACK
+ ***********************************************************************
+ * ZWECK:       Die Partitur fuer das GEOS-Dokument in einen Speicher-
+ *              block schreiben bzw. aus einem lesen - im selben Format
+ *              wie die Schnappschuesse fuer Rueckgaengig (SnapHead +
+ *              *.NOT-Inhalt). Den VM-Block der Datei bedient der
+ *              Prozess (DocSave, DocLoad).
+ * RUECKGABE:   PACK: neuer Block (der Prozess gibt ihn frei) oder 0;
+ *              UNPACK: FALSE, wenn der Inhalt nicht lesbar war
+ ***********************************************************************/
+@method NContentClass, MSG_NC_DOC_PACK
+{
+    MemHandle h;
+
+    StopPlay();
+    h = SnapTake();
+    if (h) scoreDirty = FALSE;
+    return h;
+}
+
+@method NContentClass, MSG_NC_DOC_UNPACK
+{
+    Boolean ok;
+
+    StopPlay();
+    ok = SnapRestore(h);
+    if (!ok) ScoreInit();
+    txEdit = FALSE;
+    UndoClear();
+    scoreDirty = FALSE;
+    @send process::MSG_NP_SET_INSTR(hdr.instr);
+    Relayout();
+    Changed(FALSE);
+    UpdateTextMenus();
+    return ok;
+}
+
+/***********************************************************************
+ *              MSG_NC_IMPORT_FILE
+ ***********************************************************************
+ * ZWECK:       *.NOT-Datei fh in das offene Dokument lesen (ersetzt die
+ *              Partitur; Rueckgaengig holt die alte zurueck).
+ * RUECKGABE:   FERR_OK oder FERR_FORMAT (dann bleibt die alte Partitur)
+ ***********************************************************************/
+@method NContentClass, MSG_NC_IMPORT_FILE
+{
+    word err;
+
+    StopPlay();
+    UndoPush();
+    mf = fh;
+    err = ReadScore();
+    if (err) {
+        DoUndo();                       /* alte Partitur zurueck */
+        UndoFree(redoSt, &redoN);
+        UndoUpdateUI();
+    }
+    curStaff = 0;
+    curPos = 0;
+    selEv = 0xffff;
+    txEdit = FALSE;
+    @send process::MSG_NP_SET_INSTR(hdr.instr);
+    Changed(TRUE);
     UpdateTextMenus();
     return err;
 }
@@ -699,14 +909,6 @@ Confirm(optr text, char *arg)
            == IC_YES;
 }
 
-/* Darf die jetzige Partitur verworfen werden? */
-static Boolean
-CheckDiscard(void)
-{
-    if (@call NContent::MSG_NC_IS_MODIFIED()) return Confirm(@StrDiscard, 0);
-    return TRUE;
-}
-
 /***********************************************************************
  *              GetName
  ***********************************************************************
@@ -735,11 +937,17 @@ SetName(optr text, const char *ext)
     char buf[16];
     word i;
 
-    if (!docName[0]) strcpy(buf, "LIED");
-    else {
-        for (i = 0; docName[i] && docName[i] != '.' && i < 8; i++) buf[i] = docName[i];
-        buf[i] = 0;
+    char c;
+    word n = 0;
+
+    /* aus dem (langen) Dokumentnamen nur Buchstaben und Ziffern, gross */
+    for (i = 0; docName[i] && n < 8; i++) {
+        c = docName[i];
+        if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) buf[n++] = c;
     }
+    buf[n] = 0;
+    if (!n) strcpy(buf, "LIED");
     strcat(buf, ext);
     @call text::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
 }
@@ -772,33 +980,10 @@ CreateFile(optr sel, DiskHandle *disk)
 }
 
 /***********************************************************************
- *              SaveTo
- ***********************************************************************
- * ZWECK:       Speichert die Partitur unter docName in docDisk/docPath.
- ***********************************************************************/
-static void
-SaveTo(void)
-{
-    FileHandle fh;
-    Boolean    ok = FALSE;
-
-    FilePushDir();
-    FileSetCurrentPath(docDisk, docPath);
-    fh = FileCreate(docName, FILE_CREATE_TRUNCATE | FCF_NATIVE |
-                    FILE_ACCESS_W | FILE_DENY_RW, 0);
-    if (fh) {
-        ok = @call NContent::MSG_NC_WRITE_FILE(fh);
-        FileClose(fh, FALSE);
-    }
-    FilePopDir();
-    if (!ok) KMessage(@StrErrSave, CDT_ERROR);
-    @send NContent::MSG_NC_SET_TITLE_BAR();
-}
-
-/***********************************************************************
  *              OpenSelected
  ***********************************************************************
- * ZWECK:       Oeffnet die im Dialog "Partitur oeffnen" gewaehlte Datei.
+ * ZWECK:       Importiert die im Dialog "*.NOT-Datei importieren"
+ *              gewaehlte Datei in das offene Dokument.
  ***********************************************************************/
 static void
 OpenSelected(void)
@@ -810,7 +995,6 @@ OpenSelected(void)
 
     flags = @call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName);
     if (GFS_GET_ENTRY_TYPE((word) flags) != GFSET_FILE) return;
-    if (!CheckDiscard()) return;
     @call NOpenSel::MSG_GEN_PATH_GET(fsPath, sizeof(fsPath));
     disk = @call NOpenSel::MSG_GEN_PATH_GET_DISK_HANDLE();
     FilePushDir();
@@ -821,26 +1005,9 @@ OpenSelected(void)
         KMessage(@StrErrOpen, CDT_ERROR);
         return;
     }
-    err = @call NContent::MSG_NC_READ_FILE(fh);
+    err = @call NContent::MSG_NC_IMPORT_FILE(fh);
     FileClose(fh, FALSE);
-    if (err) {
-        docName[0] = 0;
-        KMessage(@StrErrFormat, CDT_ERROR);
-    } else {
-        strncpy(docName, fsName, sizeof(docName) - 1);
-        docName[sizeof(docName) - 1] = 0;
-        strcpy(docPath, fsPath);
-        docDisk = disk;
-    }
-    @send NContent::MSG_NC_SET_TITLE_BAR();
-}
-
-@method NProcessClass, MSG_NP_NEW
-{
-    if (!CheckDiscard()) return;
-    @call NContent::MSG_NC_NEW();
-    docName[0] = 0;
-    @send NContent::MSG_NC_SET_TITLE_BAR();
+    if (err) KMessage(@StrErrFormat, CDT_ERROR);
 }
 
 @method NProcessClass, MSG_NP_OPEN
@@ -858,23 +1025,13 @@ OpenSelected(void)
     }
 }
 
-/* Speichern: unter dem bisherigen Namen, sonst wie "Speichern unter" */
-@method NProcessClass, MSG_NP_SAVE
-{
-    if (!docName[0]) {
-        @send self::MSG_NP_INIT_SAVE_AS();
-        return;
-    }
-    SaveTo();
-}
-
 @method NProcessClass, MSG_NP_INIT_SAVE_AS
 {
     SetName(@NSaveName, ".NOT");
     @call NSaveDialog::MSG_GEN_INTERACTION_INITIATE();
 }
 
-/* "Speichern" im Dialog "Speichern unter" */
+/* "Exportieren" im Dialog "Als *.NOT-Datei exportieren" */
 @method NProcessClass, MSG_NP_SAVE_AS
 {
     FileHandle fh;
@@ -886,15 +1043,9 @@ OpenSelected(void)
     if (fh) {
         ok = @call NContent::MSG_NC_WRITE_FILE(fh);
         FileClose(fh, FALSE);
-        if (ok) {
-            strcpy(docName, fsName);
-            strcpy(docPath, fsPath);
-            docDisk = disk;
-        }
     }
     FilePopDir();
     if (fh && !ok) KMessage(@StrErrSave, CDT_ERROR);
-    @send NContent::MSG_NC_SET_TITLE_BAR();
     @call NSaveSel::MSG_GEN_FILE_SELECTOR_RESCAN();
 }
 
@@ -927,3 +1078,134 @@ OpenSelected(void)
 {
     KMessage(text, CDT_WARNING);
 }
+
+/***********************************************************************
+ *              GEOS-Dokument (Prozess-Thread)
+ ***********************************************************************
+ * Die Dokumentgruppe meldet dem Prozess, was mit dem Dokument geschieht.
+ * Die Partitur liegt als ein VM-Block (die Map der Datei) darin: der
+ * Schnappschuss aus MSG_NC_DOC_PACK. Waehrend der Arbeit steht sie im
+ * Speicher; geschrieben wird beim Speichern und beim automatischen
+ * Sichern (WRITE_CACHED_DATA_TO_FILE).
+ ***********************************************************************/
+
+/* Partitur in die Dokumentdatei: alte Map weg, neuer Block */
+static Boolean
+DocSave(FileHandle file)
+{
+    MemHandle     h, mh;
+    VMBlockHandle vb;
+    word          n;
+    byte         *d;
+
+    h = @call NContent::MSG_NC_DOC_PACK();
+    if (!h) return FALSE;
+    n = SnapSize(h);
+    vb = VMGetMapBlock(file);
+    if (vb) VMFree(file, vb);
+    vb = VMAlloc(file, n, 0);
+    d = (byte *) VMLock(file, vb, &mh);
+    memcpy(d, MemLock(h), n);
+    MemUnlock(h);
+    VMDirty(mh);
+    VMUnlock(mh);
+    VMSetMapBlock(file, vb);
+    MemFree(h);
+    return TRUE;
+}
+
+/* Partitur aus der Dokumentdatei (keine Map: leere Partitur) */
+static Boolean
+DocLoad(FileHandle file)
+{
+    MemHandle     h, mh;
+    VMBlockHandle vb;
+    word          n;
+    byte         *src;
+    Boolean       ok;
+
+    vb = VMGetMapBlock(file);
+    if (!vb) {
+        @call NContent::MSG_NC_NEW();
+        return TRUE;
+    }
+    src = (byte *) VMLock(file, vb, &mh);
+    n = ((SnapHead *) src)->len;
+    if (n < sizeof(SnapHead) || (dword) n > MemGetInfo(mh, MGIT_SIZE)) {
+        VMUnlock(mh);
+        @call NContent::MSG_NC_NEW();
+        return FALSE;
+    }
+    h = MemAlloc(n, HF_SWAPABLE, 0);
+    if (!h) {
+        VMUnlock(mh);
+        return FALSE;
+    }
+    memcpy(MemLock(h), src, n);
+    MemUnlock(h);
+    VMUnlock(mh);
+    ok = @call NContent::MSG_NC_DOC_UNPACK(h);
+    MemFree(h);
+    return ok;
+}
+
+/* Neues Dokument: leere Partitur hineinschreiben */
+@method NProcessClass, MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE
+{
+    @call NContent::MSG_NC_NEW();
+    return !DocSave(file);
+}
+
+/* Dokument geoeffnet (auch neu, aus Vorlage, nach Neustart) */
+@method NProcessClass, MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT
+{
+    curDoc = document;
+    @call document::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+    if (!DocLoad(file)) KMessage(@StrErrFormat, CDT_ERROR);
+}
+
+/* Dokument geschlossen: leere Partitur, bis das naechste kommt */
+@method NProcessClass, MSG_META_DOC_OUTPUT_DETACH_UI_FROM_DOCUMENT
+{
+    curDoc = NullOptr;
+    docName[0] = 0;
+    @call NContent::MSG_NC_NEW();
+}
+
+/* Speichern, automatisch Sichern */
+@method NProcessClass, MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE
+{
+    DocSave(file);
+}
+
+/* "Zurueck zur gespeicherten Fassung" */
+@method NProcessClass, MSG_META_DOC_OUTPUT_READ_CACHED_DATA_FROM_FILE
+{
+    DocLoad(file);
+}
+
+/* "Speichern unter": neuer Name */
+@method NProcessClass, MSG_META_DOC_OUTPUT_SAVE_AS_COMPLETED
+{
+    @call document::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+}
+
+/***********************************************************************
+ *              MSG_GEN_PROCESS_INSTALL_TOKEN
+ ***********************************************************************
+ * ZWECK:       Symbol der Partitur-Dokumente (Kennung NOTD) in die
+ *              Token-Datenbank, damit der GeoManager sie mit Bild zeigt.
+ ***********************************************************************/
+@method NProcessClass, MSG_GEN_PROCESS_INSTALL_TOKEN
+{
+    dword      tc;
+    TokenFlags tf;
+
+    @callsuper();
+    tc = TOKEN_CHARS('N', 'O', 'T', 'D');
+    if (!TokenGetTokenInfo(tc, 16506, &tf)) {
+        TokenDefineToken(tc, 16506, @NDocMonikerList, 0);
+    }
+}
+
+#pragma code_seg()

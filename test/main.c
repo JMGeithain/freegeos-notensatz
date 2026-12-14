@@ -11,6 +11,7 @@ char mockSelName[64], mockSaveName[64];
 unsigned char capBuf[11025 * 120];
 long capN, capMax = sizeof capBuf;
 static int fails;
+int mockDirty;
 
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FEHLER: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -456,7 +457,7 @@ int main(void)
         LockAll();
         CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men"), "Rueckgaengig Text: \"%s\"", lyr[0]);
         UnlockAll();
-        NContentClass_MSG_NC_UNDO();            /* und wieder her */
+        NContentClass_MSG_NC_REDO();            /* und wieder her */
         LockAll();
         CHECK(VerseCount(0) == 2, "Wiederherstellen Text");
         UnlockAll();
@@ -516,6 +517,69 @@ int main(void)
               && htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && !strcmp(htx.rights, "gemeinfrei"),
               "Text: Schriften nach dem Laden anders");
         FileClose(fh, 0);
+    }
+
+    /* ---------- 10. Rueckgaengig in vielen Schritten, Wiederholen ---------- */
+    newScore(PR_TREBLE, 0, 4, 4, 0, "Undo", "");
+    UndoClear();
+    type("4cdefgahc");
+    CHECK(stN[0] == 8 && undoN == 8, "Undo: %d Noten, %d Schritte", stN[0], undoN);
+    for (e = 0; e < 5; e++) NContentClass_MSG_NC_UNDO();
+    CHECK(stN[0] == 3 && undoN == 3 && redoN == 5, "Undo 5x: %d Noten (%d/%d)", stN[0], undoN, redoN);
+    NContentClass_MSG_NC_REDO();
+    NContentClass_MSG_NC_REDO();
+    CHECK(stN[0] == 5 && E(0, 4)->st[0] == 4 && curPos == 5, "Redo 2x: %d Noten, Cursor %d", stN[0], curPos);
+    type("4e");                             /* neue Aenderung: Wiederholen verfaellt */
+    CHECK(redoN == 0 && stN[0] == 6, "Nach Aenderung: Redo %d", redoN);
+    strcpy(hdr.title, "X");
+    NContentClass_MSG_NC_PROPS_APPLY();     /* Dialog-OK ist auch ein Schritt */
+    for (e = 0; e < 60; e++) type("4c");
+    CHECK(undoN == UNDO_MAX, "Undo: %d Schritte statt hoechstens %d", undoN, UNDO_MAX);
+    for (e = 0; e < 70; e++) NContentClass_MSG_NC_UNDO();
+    CHECK(stN[0] == 66 - UNDO_MAX, "Undo bis zum Anfang: %d Noten", stN[0]);
+
+    /* ---------- 11. GEOS-Dokument: speichern, schliessen, oeffnen, importieren ---------- */
+    {
+        word n0;
+        char t0[64];
+        curDoc = 0x10001;
+        mockDirty = 0;
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Dokument", "Komponist");
+        type("4cdefg");
+        LyrSet(0, "eins zwei drei", 14);
+        strcpy(htx.rights, "Rechte");
+        Changed(TRUE);
+        CHECK(mockDirty == 1 && scoreDirty, "Dokument: als geaendert gemeldet %d", mockDirty);
+        n0 = stN[0];
+        strcpy(t0, hdr.title);
+        NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 1);
+        CHECK(mockVMMap && !scoreDirty, "Dokument: nicht gespeichert");
+        NProcessClass_MSG_META_DOC_OUTPUT_DETACH_UI_FROM_DOCUMENT(curDoc, 1);
+        CHECK(!curDoc && stN[0] == 0, "Dokument schliessen");
+        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT(0x10001, 1);
+        LockAll();
+        CHECK(curDoc && stN[0] == n0 && !strcmp(hdr.title, t0) && !strcmp(htx.rights, "Rechte")
+              && lyr[0] && !strcmp(lyr[0], "eins zwei drei") && !undoN && !scoreDirty,
+              "Dokument oeffnen: Partitur anders (%d Noten)", stN[0]);
+        UnlockAll();
+        /* neues Dokument */
+        mockVMMap = 0;
+        CHECK(!NProcessClass_MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE(0x10002, 2) && mockVMMap,
+              "Neues Dokument: Map fehlt");
+        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT(0x10002, 2);
+        CHECK(stN[0] == 0 && !hdr.title[0], "Neues Dokument nicht leer");
+        /* *.NOT importieren, Rueckgaengig */
+        fh = FileOpen("ENTCHENT.NOT", 0);
+        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_OK && stN[0] == 27 && scoreDirty,
+              "Import: %d Noten", stN[0]);
+        FileClose(fh, 0);
+        NContentClass_MSG_NC_UNDO();
+        CHECK(stN[0] == 0, "Import rueckgaengig");
+        fh = FileOpen("ENTCHEN.MID", 0);
+        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_FORMAT && stN[0] == 0,
+              "Import einer falschen Datei");
+        FileClose(fh, 0);
+        curDoc = 0;
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

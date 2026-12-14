@@ -157,20 +157,20 @@ static inline dword TimerGetCount(void) { return mockTime; }
 static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id) { return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
 static inline void *LMemDeref(optr o) { return (void *) o; }
-static inline MemHandle OptrToHandle(optr o) { return 63; }
+static inline MemHandle OptrToHandle(optr o) { return 1023; }
 static inline void HelpSendHelpNotification(word t, const char *c, const char *f) {}
 static inline Boolean InitFileReadInteger(const char *c, const char *k, word *w) { return TRUE; }
 static inline void InitFileWriteInteger(const char *c, const char *k, word v) {}
 static inline void InitFileCommit(void) {}
 
 /* Speicherbloecke */
-static void *memTab[64]; static int memLocks[64];
+static void *memTab[1024]; static int memLocks[1024]; static word memSize[1024];
 #define HF_SWAPABLE 0
 #define HAF_ZERO_INIT 1
-static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; for (i = 1; i < 64; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); return i; } return 0; }
+static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
 static inline void *MemLock(MemHandle h) { if (!h) return 0; memLocks[h]++; return memTab[h]; }
 static inline void MemUnlock(MemHandle h) { if (h) memLocks[h]--; }
-static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h]) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size); return h; }
+static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h]) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
 static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "Free gesperrt!\n"); exit(2); } free(memTab[h]); memTab[h] = 0; }
 
 /* Dateien */
@@ -264,3 +264,22 @@ typedef struct { byte DS_displayType; } DisplayScheme;
 #define MRVM_25_PERCENT 0x3fff
 #define MRVM_50_PERCENT 0x7fff
 #define HAF_ZERO_INIT_ 1
+
+/* GEOS-Dokument: eine VM-Datei mit einer Map (Bloecke = Speicherbloecke) */
+typedef word VMBlockHandle;
+#define MGIT_SIZE 0
+static word mockVMMap;
+static inline VMBlockHandle VMGetMapBlock(FileHandle f) { return mockVMMap; }
+static inline void VMSetMapBlock(FileHandle f, VMBlockHandle b) { mockVMMap = b; }
+static inline VMBlockHandle VMAlloc(FileHandle f, word size, word id) { return MemAlloc(size, 0, 0); }
+static inline void VMFree(FileHandle f, VMBlockHandle b) { MemFree(b); }
+static inline void *VMLock(FileHandle f, VMBlockHandle b, MemHandle *mh) { *mh = b; return MemLock(b); }
+static inline void VMUnlock(MemHandle mh) { MemUnlock(mh); }
+static inline void VMDirty(MemHandle mh) {}
+static inline dword MemGetInfo(MemHandle h, int t) { return memSize[h]; }
+typedef word TokenFlags;
+#define TOKEN_CHARS(a, b, c, d) ((dword) (a) | ((dword) (b) << 8) | ((dword) (c) << 16) | ((dword) (d) << 24))
+static inline Boolean TokenGetTokenInfo(dword t, word m, TokenFlags *f) { return TRUE; }
+static inline void TokenDefineToken(dword t, word m, optr o, word f) {}
+#define NullOptr 0
+extern int mockDirty;

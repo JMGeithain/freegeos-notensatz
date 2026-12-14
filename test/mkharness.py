@@ -50,6 +50,11 @@ sig = {
     'MSG_NC_SET_ZOOM': 'void %s(word selection, word num, word flags)',
     'MSG_NC_SET_STYLE': 'void %s(word selectedBooleans)',
     'MSG_NC_FONT_QUERY': 'void %s(optr list, word item)',
+    'MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE': 'Boolean %s(optr document, FileHandle file)',
+    'MSG_NC_DOC_PACK': 'MemHandle %s(void)',
+    'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
+    'MSG_NC_IMPORT_FILE': 'word %s(FileHandle fh)',
+    'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',
 }
 
 
@@ -58,6 +63,8 @@ def meth(m):
     name = cls + '_' + msg
     if msg in sig:
         return sig[msg] % name
+    if msg.startswith('MSG_META_DOC_OUTPUT_'):
+        return 'void %s(optr document, FileHandle file)' % name
     if msg.startswith('MSG_NC_SET') or msg.startswith('MSG_NP_SET'):
         return 'void %s(word selection)' % name
     return 'void %s(void)' % name
@@ -81,6 +88,7 @@ s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
 s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@(?:call|send)\s+\w+::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s)

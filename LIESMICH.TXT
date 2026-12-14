@@ -57,8 +57,18 @@ LIEDTEXT (Men Partitur, "Liedtext ...")
   Pausen und angebundene Noten bekommen keine Silbe.
 
 DATEIEN
-  *.NOT  Partitur (eigenes Format)
+  Partituren sind GEOS-Dokumente: beim Start Dialog Neu / Vorlage /
+  ™ffnen / Benutzerebene; Datei-Men mit Speichern, Speichern unter,
+  Zurck zur gespeicherten Fassung usw.
+  *.NOT  frhere Notensatz-Dateien: Datei/*.NOT-Datei importieren,
+         Datei/Als *.NOT-Datei exportieren
   *.MID  Standard-MIDI-Datei (Datei/Als MIDI-Datei speichern)
   Drucken ber Datei/Drucken.
+
+RšCKGNGIG
+  Strg+Z bis zu 50 Schritte zurck, Strg+Y wieder vor.
+
+BENUTZEREBENE (Startdialog oder Ansicht/Benutzerebene)
+  Einsteiger, Fortgeschritten (mit Schrift-Mens), Profi (alles).
 
 2026 (c) Johannes M”ller, Syhra - Apache-2.0

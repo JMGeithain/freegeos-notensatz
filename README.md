@@ -168,8 +168,27 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
 
 ## Dateien
 
-Partituren werden als DOS-Dateien `*.NOT` gespeichert (Name 8.3, `.NOT` wird
-angehängt): Kennung `NOTSATZ2`, 128 Byte Kopf (Titel, Komponist, Tempo,
+Partituren sind **GEOS-Dokumente** wie bei GeoWrite und GeoDraw: Beim Start
+erscheint der Dialog *Neu / Vorlage verwenden / Öffnen / Benutzerebene*; das
+Menü *Datei* hat Neu, Öffnen, Schließen, Speichern, Speichern unter,
+*Zurück zur gespeicherten Fassung*, Vorlagen und was die Dokumentsteuerung
+sonst anbietet. Lange Namen, eigenes Symbol im GeoManager (Kennung `NOTD`),
+automatisches Sichern. In der Datei steht die Partitur als ein VM-Block (der
+Inhalt wie unten, mit vorangestellter Cursorstellung).
+
+**Benutzerebene** (Startdialog oder *Ansicht → Benutzerebene …*):
+*Einsteiger* sehen Noten, Liedtext, Drucken und MIDI; *Fortgeschrittene*
+zusätzlich die Menüs Schriftart, Größe und Stil; *Profis* alles, auch die
+Grafik-Werkzeuge.
+
+**Rückgängig** (Strg+Z) geht bis zu 50 Schritte zurück, **Wiederholen**
+(Strg+Y) wieder vor – für Noten, Liedtext, Kopfzeilen, Schriften und die
+Einstellungen der Partitur. Eine Texteingabe mit dem Text-Werkzeug zählt als
+ein Schritt.
+
+Frühere Notensatz-Dateien `*.NOT` holt *Datei → \*.NOT-Datei importieren …*
+in das offene Dokument; *Als \*.NOT-Datei exportieren …* schreibt eine. Das
+Format: Kennung `NOTSATZ2`, 128 Byte Kopf (Titel, Komponist, Tempo,
 Tonart, Takt, Auftakt, Klang, Besetzung, Schlüssel), 256 Byte weitere
 Kopfzeilen (Untertitel, Texter, Rechte, Schrift je Textart), dann je
 Notenzeile die Zahl der
