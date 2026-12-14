@@ -312,6 +312,10 @@ typedef struct {
 @class NScoreClass, VisClass;
 @endc;
 
+/* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
+ * (siehe MSG_PRINT_START_PRINTING) */
+@prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
+
 @classdecl NProcessClass, neverSaved;
 @classdecl NContentClass;
 @classdecl NScoreClass;
@@ -2354,12 +2358,26 @@ ClipY(sword d)
 @method NContentClass, MSG_PRINT_START_PRINTING
 {
     PCPageRange pr;
+    dword       rng;
     word        p;
     Boolean     go = TRUE;
 
+
     StopPlay();
     @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE(595, 842);
-    pr = @call printCtrlOD::MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE();
+    /* Seitenbereich: die Nachricht liefert PCPageRange in cx.dx. Als
+     * Struktur zurueckgegeben kam beim C-Aufruf nur Unsinn an (z.B.
+     * "von 16235 bis 12392", es wurde gar nichts gedruckt) - darum als
+     * dword holen: obere Haelfte cx = erste, untere dx = letzte Seite. */
+    rng = @call {NC_PAGE_RANGE_PROTO} printCtrlOD::MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE();
+    pr.PCPR_firstPage = (word) (rng >> 16);
+    pr.PCPR_lastPage = (word) rng;
+    /* sicherheitshalber: unsinniger Bereich = alle Seiten */
+    if (pr.PCPR_firstPage < 1 || pr.PCPR_firstPage > nPages ||
+        pr.PCPR_lastPage < pr.PCPR_firstPage) {
+        pr.PCPR_firstPage = 1;
+        pr.PCPR_lastPage = nPages;
+    }
     for (p = pr.PCPR_firstPage; p <= pr.PCPR_lastPage && p <= nPages; p++) {
         if (p < 1) continue;
         go = @call printCtrlOD::MSG_PRINT_CONTROL_REPORT_PROGRESS(PCPT_PAGE, p);

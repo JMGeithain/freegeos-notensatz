@@ -75,6 +75,8 @@ rep = {
 }
 for a, b in rep.items():
     s = s.replace(a, b)
+s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
+s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
