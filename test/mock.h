@@ -100,7 +100,20 @@ static inline void GrDrawLine(GStateHandle g, sword a, sword b, sword c, sword d
 static inline void GrSetLineWidth(GStateHandle g, WWFixedAsDWord w) { fprintf(LOG, "LW %d\n", (int) (w >> 16)); }
 static inline void GrFillPolygon(GStateHandle g, int rule, const Point *p, word n) { word i; fprintf(LOG, "FPOLY %d", n); for (i = 0; i < n; i++) fprintf(LOG, " %d %d", p[i].P_x, p[i].P_y); fprintf(LOG, "\n"); }
 static inline void GrDrawText(GStateHandle g, sword x, sword y, const char *s, word n) { if (!n) n = strlen(s); fprintf(LOG, "TEXT %d %d %.*s\n", x, y, n, s); }
-static inline word GrTextWidth(GStateHandle g, const char *s, word n) { return (word) (n * curFont * 0.55 + 0.5); }
+/* Breite etwa wie Times (URW Roman): grobe Zeichenklassen */
+static inline word GrTextWidth(GStateHandle g, const char *s, word n)
+{
+    double w = 0;
+    while (n--) {
+        unsigned char c = (unsigned char) *s++;
+        if (c && strchr("ijlrtfI.,;:!'-", c)) w += 0.30;
+        else if (c == 'm' || c == 'w' || c == 'M' || c == 'W') w += 0.76;
+        else if (c >= 'A' && c <= 'Z') w += 0.68;
+        else if (c == ' ') w += 0.25;
+        else w += 0.48;
+    }
+    return (word) (w * curFont + 0.5);
+}
 
 static inline void GrSaveState(GStateHandle g) { fprintf(LOG, "SAVE\n"); }
 static inline void GrRestoreState(GStateHandle g) { fprintf(LOG, "RESTORE\n"); }

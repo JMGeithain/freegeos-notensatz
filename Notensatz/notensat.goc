@@ -123,13 +123,14 @@
 #define MG_R        (40 * UPP)
 #define MG_T        (46 * UPP)
 #define MG_B        (52 * UPP)
-#define TITLE_H     (64 * UPP)  /* Platz fuer Titel und Komponist */
 #define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
 #define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
 #define MAXPAGES    30          /* Bildschirmkoordinaten bleiben 16 Bit */
 #define MAXCOL      7000        /* Spalten (Zeitpunkte und Taktstriche) */
 #define MAXSYS      300         /* Systeme (Zeilen) */
 #define MAXITEM     160         /* Ereignisse je Zeile und Notenzeile */
+#define MAXVERSE    6           /* Strophen je Notenzeile */
+#define LYR_MAX     3000        /* Zeichen Liedtext je Notenzeile */
 
 /* Spaltenarten */
 #define COL_NOTE    0
@@ -162,7 +163,8 @@
 #define MM_NOTE     1           /* Noten setzen */
 
 /* Dateien */
-#define NOT_MAGIC   "NOTSATZ1"
+#define NOT_MAGIC   "NOTSATZ2"  /* Kennung der *.NOT-Dateien (mit Liedtext) */
+#define NOT_MAGIC1  "NOTSATZ1"  /* aeltere Dateien ohne Liedtext */
 #define FERR_OK     0
 #define FERR_OPEN   1
 #define FERR_FORMAT 2
@@ -214,6 +216,14 @@ typedef struct {
     byte  res[8];               /* frei (0) */
 } ScoreHdr;
 
+/* Weitere Kopfzeilen; folgt in der Datei auf ScoreHdr (256 Byte) */
+typedef struct {
+    char  subtitle[64];         /* Untertitel (unter dem Titel) */
+    char  lyricist[64];         /* Texter (links ueber den Noten) */
+    char  rights[96];           /* Rechte (unten auf der ersten Seite) */
+    byte  res[32];              /* frei (0) */
+} ScoreText;
+
 /* Eine Spalte des Satzes: ein Zeitpunkt, an dem in mindestens einer
  * Notenzeile ein Ereignis beginnt, oder ein Taktstrich (8 Byte) */
 typedef struct {
@@ -232,6 +242,7 @@ typedef struct {
     sword yTop, yBot;           /* belegter Bereich (fuer die Maus) */
     sword xL;                   /* linker Rand der Notenlinien */
     word  e0[MAXSTAFF];         /* erstes Ereignis je Notenzeile */
+    sword ly[MAXSTAFF];         /* Oberkante des Liedtexts je Notenzeile */
     dword t0, t1;               /* Zeitspanne [t0, t1) */
 } Sys;
 
@@ -294,6 +305,9 @@ typedef struct {
     /* Partitur einrichten */
     @message void MSG_NC_PROPS_LOAD();
     @message void MSG_NC_PROPS_APPLY();
+    /* Liedtext */
+    @message void MSG_NC_LYR_LOAD();
+    @message void MSG_NC_LYR_APPLY();
     /* vom Prozess (Dateien) */
     @message void MSG_NC_NEW();
     @message Boolean MSG_NC_IS_MODIFIED();
@@ -385,7 +399,7 @@ typedef struct {
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NToolbar, @NView, @NStatus,
               @NAboutDialog, @NOpenDialog, @NSaveDialog, @NMidiDialog,
-              @NPropsDialog;
+              @NPropsDialog, @NLyrDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
     HINT_CENTER_WINDOW;
     ATTR_GEN_HELP_CONTEXT = "TOC";
@@ -639,13 +653,19 @@ typedef struct {
 
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = 'P', "Partitur";
-    GI_comp = @NPropsTrigger, @NPlayGroup;
+    GI_comp = @NPropsTrigger, @NLyrTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
     GI_visMoniker = 'e', "Partitur einrichten ...";
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PROPS_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NLyrTrigger = {
+    GI_visMoniker = 'L', "Liedtext ...";
+    GTI_destination = @NContent;
+    GTI_actionMsg = MSG_NC_LYR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenInteractionClass NPlayGroup = {
@@ -668,11 +688,18 @@ typedef struct {
     GTI_actionMsg = MSG_NC_STOP;
 }
 
+@end Interface;
+
+/* Die beiden Dialoge in einem eigenen Block, damit "Interface" nicht zu
+ * gross wird */
+@start DialogUI;
+
 /* Dialog "Partitur einrichten": der Inhalt fuellt ihn beim Oeffnen
  * (MSG_NC_PROPS_LOAD) und liest ihn bei "OK" (MSG_NC_PROPS_APPLY). */
 @object GenInteractionClass NPropsDialog = {
     GI_visMoniker = "Partitur einrichten";
-    GI_comp = @NPTitle, @NPComposer, @NPPresetBox, @NPKeyBox, @NPMeter,
+    GI_comp = @NPTitle, @NPSubtitle, @NPLyricist, @NPComposer, @NPRights,
+              @NPPresetBox, @NPKeyBox, @NPMeter,
               @NPPickup, @NPTempo, @NPInstrBox, @NPSizeBox, @NPOK, @NPCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -687,10 +714,31 @@ typedef struct {
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
     HINT_DEFAULT_FOCUS;
 }
+@object GenTextClass NPSubtitle = {
+    GI_visMoniker = 'n', "Untertitel:";
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 63;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+/* Texter steht links, Komponist rechts ueber den Noten - so, wie sie
+ * eingegeben sind (z.B. "Text: Paul Gerhardt 1653") */
+@object GenTextClass NPLyricist = {
+    GI_visMoniker = 'x', "Texter:";
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 63;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
 @object GenTextClass NPComposer = {
     GI_visMoniker = 'K', "Komponist:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 39;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+/* Rechte: klein unten auf der ersten Seite */
+@object GenTextClass NPRights = {
+    GI_visMoniker = 'R', "Rechte:";
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 95;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
 @object GenInteractionClass NPPresetBox = {
@@ -824,6 +872,52 @@ typedef struct {
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
+
+/* Dialog "Liedtext": Text fuer die Notenzeile mit dem Cursor; jede
+ * Zeile ist eine Strophe (MSG_NC_LYR_LOAD / MSG_NC_LYR_APPLY). */
+@object GenInteractionClass NLyrDialog = {
+    GI_visMoniker = "Liedtext";
+    GI_comp = @NLyrStaff, @NLyrText, @NLyrHelp1, @NLyrHelp2, @NLyrHelp3,
+              @NLyrOK, @NLyrCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NLyrStaff = {
+    GI_visMoniker = "Notenzeile 1";
+}
+@object GenTextClass NLyrText = {
+    GTXI_attrs = @default | GTA_INIT_SCROLLING;
+    GTXI_maxLength = LYR_MAX;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 64, SST_LINES_OF_TEXT | 9, 9 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenGlyphClass NLyrHelp1 = {
+    GI_visMoniker = "Jede Zeile ist eine Strophe (bis zu 6). Silben mit - trennen:";
+}
+@object GenGlyphClass NLyrHelp2 = {
+    GI_visMoniker = "  Al-le mei-ne Ent-chen    _ = Note ohne Silbe    ~ = Leerzeichen in einer Silbe";
+}
+@object GenGlyphClass NLyrHelp3 = {
+    GI_visMoniker = "Pausen und angebundene Noten bekommen keine Silbe.";
+}
+@object GenTriggerClass NLyrOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = @NContent;
+    GTI_actionMsg = MSG_NC_LYR_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NLyrCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+@end DialogUI;
+
+@start Interface;
 
 /* ---------- Klang (wie im Klavier) ---------- */
 
@@ -1053,7 +1147,11 @@ static byte    sMouse = MM_POINTER;
 
 /* Die Partitur (nur der UI-Thread fasst sie an) */
 static ScoreHdr hdr;
-static MemHandle stH[MAXSTAFF];     /* Ereignisse je Notenzeile */
+static ScoreText htx;               /* Untertitel, Texter, Rechte */
+static MemHandle lyrH[MAXSTAFF];    /* Liedtext je Notenzeile: alle Strophen,
+                                     * je Strophe eine Zeile (C_CR), mit 0 am
+                                     * Ende */
+static word    lyrLen[MAXSTAFF];    /* ... Laenge ohne die 0 */static MemHandle stH[MAXSTAFF];     /* Ereignisse je Notenzeile */
 static word    stN[MAXSTAFF];       /* ... Anzahl */
 static word    stCap[MAXSTAFF];     /* ... Platz im Block */
 static Boolean scoreDirty;          /* seit dem Speichern geaendert */
@@ -1105,6 +1203,7 @@ static const sbyte clefBottom[NCLEF] = { 2, -10, -4, -5 };
 static void    Changed(Boolean dirty);
 static void    ScoreInit(void);
 static Boolean StaffEnsure(word s, word need);
+static Boolean LyrSet(word s, const char *text, word len);
 static sbyte   KeyAlt(word deg);
 static word    StepDeg(sword st);
 static byte    StepMidi(sword st, sword al);
@@ -1149,6 +1248,39 @@ StaffEnsure(word s, word need)
 }
 
 /***********************************************************************
+ *              LyrSet
+ ***********************************************************************
+ * ZWECK:       Liedtext von Notenzeile s ersetzen.
+ * AUFGERUFEN:  Dialog "Liedtext", Datei lesen, neue Partitur
+ * PARAMETER:   text, len  neuer Text (len Zeichen, ohne 0)
+ * RUECKGABE:   FALSE, wenn kein Speicher da war (Text bleibt leer)
+ * VORGEHEN:    Block auf len + 1 Byte bringen (nicht gesperrt, also
+ *              vor LockAll), Text hinein, 0 dahinter.
+ ***********************************************************************/
+static Boolean
+LyrSet(word s, const char *text, word len)
+{
+    char *p;
+
+    if (s >= MAXSTAFF || !lyrH[s]) return FALSE;
+    if (len > LYR_MAX) len = LYR_MAX;
+    if (!MemReAlloc(lyrH[s], len + 1, 0)) {
+        len = 0;
+        lyrLen[s] = 0;
+        p = (char *) MemLock(lyrH[s]);
+        *p = 0;
+        MemUnlock(lyrH[s]);
+        return FALSE;
+    }
+    p = (char *) MemLock(lyrH[s]);
+    if (len) memcpy(p, text, len);
+    p[len] = 0;
+    MemUnlock(lyrH[s]);
+    lyrLen[s] = len;
+    return TRUE;
+}
+
+/***********************************************************************
  *              ScoreInit
  ***********************************************************************
  * ZWECK:       Legt eine leere Partitur an (Violinschluessel, C-Dur,
@@ -1161,6 +1293,8 @@ ScoreInit(void)
     word s;
 
     memset(&hdr, 0, sizeof(hdr));
+    memset(&htx, 0, sizeof(htx));
+    for (s = 0; s < MAXSTAFF; s++) LyrSet(s, "", 0);
     hdr.tempo = 100;
     hdr.tsNum = 4;
     hdr.tsDen = 4;
@@ -1392,6 +1526,7 @@ WriteSettings(void)
     for (s = 0; s < MAXSTAFF; s++) {
         stH[s] = MemAlloc(EV_STEP * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
         stCap[s] = EV_STEP;
+        lyrH[s] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
     }
     LayoutAlloc();
     ScoreInit();
@@ -1431,6 +1566,8 @@ WriteSettings(void)
     for (s = 0; s < MAXSTAFF; s++) {
         if (stH[s]) MemFree(stH[s]);
         stH[s] = NullHandle;
+        if (lyrH[s]) MemFree(lyrH[s]);
+        lyrH[s] = NullHandle;
     }
     if (undoH) MemFree(undoH);
     undoH = NullHandle;
@@ -2037,6 +2174,9 @@ HandleKey(word character, word flags)
 {
     @call NPTitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(hdr.title, 0);
     @call NPComposer::MSG_VIS_TEXT_REPLACE_ALL_PTR(hdr.composer, 0);
+    @call NPSubtitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(htx.subtitle, 0);
+    @call NPLyricist::MSG_VIS_TEXT_REPLACE_ALL_PTR(htx.lyricist, 0);
+    @call NPRights::MSG_VIS_TEXT_REPLACE_ALL_PTR(htx.rights, 0);
     @call NPPreset::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(hdr.preset, FALSE);
     @call NPKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(hdr.key + 7, FALSE);
     @call NPTsNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(hdr.tsNum, FALSE);
@@ -2062,6 +2202,12 @@ HandleKey(word character, word flags)
     @call NPComposer::MSG_VIS_TEXT_GET_ALL_PTR(hdr.composer);
     hdr.title[sizeof(hdr.title) - 1] = 0;
     hdr.composer[sizeof(hdr.composer) - 1] = 0;
+    @call NPSubtitle::MSG_VIS_TEXT_GET_ALL_PTR(htx.subtitle);
+    @call NPLyricist::MSG_VIS_TEXT_GET_ALL_PTR(htx.lyricist);
+    @call NPRights::MSG_VIS_TEXT_GET_ALL_PTR(htx.rights);
+    htx.subtitle[sizeof(htx.subtitle) - 1] = 0;
+    htx.lyricist[sizeof(htx.lyricist) - 1] = 0;
+    htx.rights[sizeof(htx.rights) - 1] = 0;
     v = @call NPPreset::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v != hdr.preset) ApplyPreset((byte) v);
     v = @call NPKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
@@ -2082,6 +2228,54 @@ HandleKey(word character, word flags)
     }
     v = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v >= 6 && v <= 8) hdr.size = (byte) v;
+    Changed(TRUE);
+}
+
+/***********************************************************************
+ *              MSG_NC_LYR_LOAD
+ ***********************************************************************
+ * ZWECK:       Oeffnet den Dialog "Liedtext" fuer die Notenzeile mit
+ *              dem Cursor: Ueberschrift "Notenzeile 2 (Bassschluessel)",
+ *              bisheriger Text.
+ ***********************************************************************/
+@method NContentClass, MSG_NC_LYR_LOAD
+{
+    char  buf[64], *p;
+
+    StopPlay();
+    p = PutField(buf, @StrStatus, 1);
+    *p++ = ' ';
+    p = PutNum(p, curStaff + 1, 1);
+    strcpy(p, " (");
+    p += 2;
+    p = PutField(p, @StrClef, hdr.clef[curStaff]);
+    strcpy(p, ")");
+    @call NLyrStaff::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    p = (char *) MemLock(lyrH[curStaff]);
+    @call NLyrText::MSG_VIS_TEXT_REPLACE_ALL_PTR(p, 0);
+    MemUnlock(lyrH[curStaff]);
+    @call NLyrDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/***********************************************************************
+ *              MSG_NC_LYR_APPLY
+ ***********************************************************************
+ * ZWECK:       "OK" im Dialog "Liedtext": Text uebernehmen, neu setzen.
+ * VORGEHEN:    Text als eigenen Block holen (kann lang sein), in den
+ *              Liedtext-Block der Notenzeile kopieren.
+ ***********************************************************************/
+@method NContentClass, MSG_NC_LYR_APPLY
+{
+    MemHandle h;
+    dword     n;
+
+    n = @call NLyrText::MSG_VIS_TEXT_GET_TEXT_SIZE();
+    h = @call NLyrText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!h) return;
+    if (n > LYR_MAX) n = LYR_MAX;
+    LyrSet(curStaff, (char *) MemLock(h), (word) n);
+    MemUnlock(h);
+    MemFree(h);
     Changed(TRUE);
 }
 

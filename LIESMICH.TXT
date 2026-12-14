@@ -35,9 +35,17 @@ EINGABE
   setzt eine Note der angeklickten Hîhe.
 
 PARTITUR EINRICHTEN (MenÅ Partitur)
-  Titel, Komponist, Besetzung (Violin-, Bass-, AltschlÅssel, Klavier,
-  Duett, Chor SATB, Melodie und Klavier), Tonart, Taktart, Auftakt,
-  Tempo, Klang, Notengrî·e.
+  Titel, Untertitel, Texter, Komponist, Rechte, Besetzung (Violin-,
+  Bass-, AltschlÅssel, Klavier, Duett, Chor SATB, Melodie und Klavier),
+  Tonart, Taktart, Auftakt, Tempo, Klang, Notengrî·e.
+
+LIEDTEXT (MenÅ Partitur, "Liedtext ...")
+  Text fÅr die Notenzeile mit dem Cursor; jede Zeile eine Strophe
+  (bis zu 6). Die Silben kommen der Reihe nach auf die Noten.
+    Al-le mei-ne Ent-chen   - trennt Silben
+    Eh-ren, _ _             _ = Note ohne Silbe (Melisma)
+    wie~ein                 ~ = Leerzeichen in einer Silbe
+  Pausen und angebundene Noten bekommen keine Silbe.
 
 DATEIEN
   *.NOT  Partitur (eigenes Format)

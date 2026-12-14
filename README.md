@@ -13,7 +13,8 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 *(Bilder aus dem Prüfstand; in FreeGEOS mit URW Roman und URW Sans)*
 
 [Am Bildschirm](bilder/bildschirm.png) · [Alle meine Entchen](bilder/entchen.png) ·
-[Vorzeichen, Pausen, Akkorde](bilder/vorzeichen.png)
+[Vorzeichen, Pausen, Akkorde](bilder/vorzeichen.png) ·
+[Liedtext mit zwei Strophen](bilder/liedtext.png)
 
 ## Installation
 
@@ -63,11 +64,35 @@ dem Akkord hinzu.
 
 ## Partitur einrichten
 
-Menü *Partitur → Partitur einrichten …*: Titel, Komponist, **Besetzung**
+Menü *Partitur → Partitur einrichten …*: Titel, Untertitel, Texter,
+Komponist, Rechte, **Besetzung**
 (Violin-, Bass- oder Altschlüssel; Klavier; Duett; Chor mit Sopran, Alt,
 Tenor (Violinschlüssel mit 8) und Bass; Melodie und Klavier), **Tonart**
 (bis 7 Kreuze oder Be), **Taktart** (1 bis 12 / 2, 4 oder 8), **Auftakt**
 (in Achteln), **Tempo**, Klang und Notengröße.
+
+Titel und Untertitel stehen mittig über den Noten, der Texter links, der
+Komponist rechts – so, wie sie eingegeben sind (z. B. „Text: Paul Gerhardt
+1653“, „Melodie: Johann Crüger 1647“). Die Rechte stehen klein unten auf der
+ersten Seite.
+
+## Liedtext
+
+Menü *Partitur → Liedtext …* öffnet den Text für die Notenzeile mit dem
+Cursor. **Jede Zeile ist eine Strophe** (bis zu 6). Die Silben werden der
+Reihe nach auf die Noten verteilt; Pausen und angebundene Noten bekommen
+keine.
+
+| Eingabe | Bedeutung |
+|---|---|
+| `Al-le mei-ne Ent-chen` | `-` trennt Silben; dazwischen steht ein Bindestrich |
+| `Eh-ren, _ _` | `_` = Note ohne Silbe (Melisma); nach einem Wortende zieht eine Linie bis dorthin |
+| `wie~ein` | `~` = Leerzeichen innerhalb einer Silbe (zwei Wörter unter einer Note) |
+
+Weil der Text erst beim Satz verteilt wird, rutscht er beim Einfügen oder
+Löschen von Noten einfach mit. Unter jeder Notenzeile kann Text stehen (im
+Chor also auch unter Alt, Tenor und Bass); bei mehreren Strophen steht vor der
+ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
 
 ## Was der Satz kann
 
@@ -75,7 +100,9 @@ Tenor (Violinschlüssel mit 8) und Bass; Melodie und Klavier), **Tonart**
   richtet sich nach dem Notenwert (eine Halbe bekommt mehr als ein Achtel)
   und nach Vorzeichen, Punkten, Fähnchen und Sekunden.
 - Zeilenumbruch nach ganzen Takten, Blocksatz; Seitenumbruch, Taktnummern am
-  Zeilenanfang, Seitenzahlen ab Seite 2, Titel, Komponist und Tempoangabe.
+  Zeilenanfang, Seitenzahlen ab Seite 2, Titel, Untertitel, Texter,
+  Komponist, Rechte und Tempoangabe; Liedtext mit Bindestrichen und
+  Fortsetzungslinien.
 - Halsrichtung nach der Lage zur Mittellinie, Hälse mindestens bis zur
   Mittellinie; Achtel und kürzer werden je Schlag mit Balken verbunden (im
   6/8-Takt je punktierte Viertel), Sechzehntel mit zweitem Balken und
@@ -95,8 +122,10 @@ Tenor (Violinschlüssel mit 8) und Bass; Melodie und Klavier), **Tonart**
 - **Drucken** (Menü *Datei*): wie jedes FreeGEOS-Programm, Seitenauswahl
   inklusive. Gedruckt wird ohne Cursor und Farben.
 - **Als MIDI-Datei speichern …**: Standard-MIDI-Datei, Format 1, 480 Ticks je
-  Viertel, Spur 0 mit Tempo, Takt- und Tonart und Titel, dann eine Spur je
-  Notenzeile mit dem GM-Programm des Klangs. Gebundene Noten klingen durch.
+  Viertel, Spur 0 mit Tempo, Takt- und Tonart, Titel, Rechten und den
+  Kopfzeilen als Text, dann eine Spur je Notenzeile mit dem GM-Programm des
+  Klangs und der 1. Strophe als Liedtext (Karaoke-Silben). Gebundene Noten
+  klingen durch.
 - **Abspielen** (Bedienleiste, F5) mit den zwölf Klängen des Klaviers
   (Flügel bis Harfe), Hall und Lautstärke im Menü *Klang*. Die klingenden
   Noten werden grün, die Ansicht rollt mit. Beim Eingeben spielt das
@@ -105,10 +134,13 @@ Tenor (Violinschlüssel mit 8) und Bass; Melodie und Klavier), **Tonart**
 ## Dateien
 
 Partituren werden als DOS-Dateien `*.NOT` gespeichert (Name 8.3, `.NOT` wird
-angehängt): Kennung `NOTSATZ1`, 128 Byte Kopf (Titel, Komponist, Tempo,
-Tonart, Takt, Auftakt, Klang, Besetzung, Schlüssel), dann je Notenzeile die
-Zahl der Ereignisse und die Ereignisse zu je 16 Byte (Notenwert, Punkt,
-Pause, Haltebogen, bis zu 6 Töne als Stufe und Alteration).
+angehängt): Kennung `NOTSATZ2`, 128 Byte Kopf (Titel, Komponist, Tempo,
+Tonart, Takt, Auftakt, Klang, Besetzung, Schlüssel), 256 Byte weitere
+Kopfzeilen (Untertitel, Texter, Rechte), dann je Notenzeile die Zahl der
+Ereignisse, die Ereignisse zu je 16 Byte (Notenwert, Punkt, Pause,
+Haltebogen, bis zu 6 Töne als Stufe und Alteration), die Länge des
+Liedtexts und der Liedtext (Strophen durch Zeilenende getrennt). Ältere
+Dateien mit der Kennung `NOTSATZ1` (ohne Liedtext) lassen sich weiter öffnen.
 
 Einstellungen (Klang, Hall, Lautstärke, Ausgabe, Ansicht, Anspielen) stehen
 beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
@@ -152,7 +184,7 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Liedtext, zweite Stimme in einer Notenzeile, Triolen, Dynamik und
+Zweite Stimme in einer Notenzeile, Triolen, Dynamik und
 Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
 MIDI-Dateien öffnen, Kopieren und Einfügen, Transponieren.
 

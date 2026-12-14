@@ -291,6 +291,113 @@ int main(void)
     CHECK(stN[0] == 1 && E(0, 0)->n == 2, "Rueckgaengig nach Entf");
     snap("07-maus", 0, 1.5, TRUE);
 
+    /* ---------- 7. Liedtext: zwei Strophen, Kopfzeilen, Rechte ---------- */
+    newScore(PR_TREBLE, 0, 4, 4, 0, "Alle meine Entchen", "Melodie: Volkslied");
+    strcpy(htx.subtitle, "Kinderlied");
+    strcpy(htx.lyricist, "Text: volkst\237mlich");
+    strcpy(htx.rights, "Gemeinfrei - Satz: Notensatz f\237r FreeGEOS");
+    type("4cdef2gg|4aaaa1g|4aaaa1g|4ffff2ee|4dddd1c");
+    {
+        static const char t[] =
+            "Al-le mei-ne Ent-chen schwim-men auf dem See, schwim-men auf dem See,"
+            " K\232pf-chen in das Was-ser, Schw\212nz-chen in die H\232h.\r"
+            "Al-le mei-ne T\212ub-chen sit-zen auf dem Dach, sit-zen auf dem Dach,"
+            " flie-gen durch die L\237f-te, ma-chen gro-\247en Krach.\r\r";
+        sword h0;
+        LockAll();
+        h0 = sys[0].yBot - sys[0].yTop;
+        UnlockAll();
+        CHECK(LyrSet(0, t, strlen(t)), "Liedtext: LyrSet fehlgeschlagen");
+        Changed(TRUE);
+        LockAll();
+        CHECK(nVerse[0] == 2, "Liedtext: %d Strophen statt 2", nVerse[0]);
+        CHECK(sys[0].yBot - sys[0].yTop > h0 + 2 * LyrLineH(),
+              "Liedtext: kein Platz unter den Noten (%d -> %d)", h0, sys[0].yBot - sys[0].yTop);
+        CHECK(sys[0].ly[0] > sys[0].sy[0] + sp * 4, "Liedtext: Lage falsch");
+        /* keine zwei Silben einer Strophe ueberlappen (Schaetzbreite) */
+        {
+            word v, e, len, i, ov = 0;
+            byte sf;
+            const char *lp, *sy;
+            for (v = 0; v < 2; v++) {
+                sword px = -32000;
+                word psys = 0xffff;
+                lp = VerseStart(0, v);
+                for (e = 0; e < stN[0]; e++) {
+                    sword x, w;
+                    if (!LyrSlot(0, e)) continue;
+                    sy = NextSyl(&lp, &len, &sf);
+                    if (!sy || (sf & SY_SKIP)) continue;
+                    for (i = 0; i < nSys && !(ON(0, e) >= sys[i].t0 && ON(0, e) < sys[i].t1); i++) ;
+                    x = ColX(i, ON(0, e));
+                    w = SylW(sy, len, LyrPt());
+                    if (i == psys && x - w / 2 < px) ov++;
+                    px = x + w / 2;
+                    psys = i;
+                }
+            }
+            CHECK(ov == 0, "Liedtext: %d Silben ueberlappen", ov);
+        }
+        UnlockAll();
+        snap("08-liedtext", 0, 1.5, FALSE);
+        /* speichern und laden */
+        fh = FileCreate("ENTCHENT.NOT", 0, 0);
+        CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Liedtext: Speichern fehlgeschlagen");
+        FileClose(fh, 0);
+        fh = FileCreate("ENTCHEN.MID", 0, 0);
+        CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "Liedtext: MIDI fehlgeschlagen");
+        FileClose(fh, 0);
+        NContentClass_MSG_NC_NEW();
+        CHECK(lyrLen[0] == 0 && !htx.rights[0], "Neu: Liedtext/Kopf nicht geleert");
+        fh = FileOpen("ENTCHENT.NOT", 0);
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "Liedtext: Laden fehlgeschlagen");
+        FileClose(fh, 0);
+        LockAll();
+        CHECK(lyrLen[0] == strlen(t) && !memcmp(lyr[0], t, strlen(t)), "Liedtext: geladen anders");
+        UnlockAll();
+        CHECK(!strcmp(htx.lyricist, "Text: volkst\237mlich") && !strcmp(htx.subtitle, "Kinderlied"),
+              "Kopfzeilen: geladen anders");
+        /* alte Datei (NOTSATZ1) laesst sich noch lesen */
+        fh = FileCreate("ALT.NOT", 0, 0);
+        FileWrite(fh, NOT_MAGIC1, 8, FALSE);
+        FileWrite(fh, &hdr, sizeof hdr, FALSE);
+        { word n = stN[0]; FileWrite(fh, &n, 2, FALSE); FileWrite(fh, E(0, 0), n * sizeof(NEvent), FALSE); }
+        FileClose(fh, 0);
+        fh = FileOpen("ALT.NOT", 0);
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && stN[0] == 27 && lyrLen[0] == 0
+              && !htx.subtitle[0], "Alte Datei (NOTSATZ1) nicht gelesen");
+        FileClose(fh, 0);
+    }
+
+    /* ---------- 8. Choral mit Text, Haltebogen und Melisma ---------- */
+    newScore(PR_CHOIR, -1, 3, 4, 0, "Lobe den Herren", "Melodie: Stralsund 1665");
+    strcpy(htx.lyricist, "Text: Joachim Neander 1680");
+    type("2f4f|2c4a|4g.8f4e|2d4c|2d4e|2f4g|4e.8d4e|2f.");
+    ctl(VC_NEXT, 0);
+    type("2c4c|2c4c|4ccc|4hcc|4cch|2c4c|4chc|2c.");
+    ctl(VC_NEXT, 0);
+    type("2a4a|2g4f|4efg|2f4e|2f4g|2a4c|4gfg|2a.");
+    ctl(VC_NEXT, 0);
+    type("2f4f|2e4f|4cdc|2d4a|2b4g|2f4e|4ccc|2f_.");
+    {
+        static const char s1[] =
+            "Lo-be den Her-ren, den m\212ch-ti-gen K\232-nig der Eh-ren, _\r"
+            "Lo-be den Her-ren, der al-les so herr-lich re-gie-ret,\r"
+            "Lo-be den Her-ren, der k\237nst-lich und fein dich be-rei-tet,";
+        static const char s4[] = "Lo-be den Her-ren, den m\212ch-ti-gen K\232-nig der Eh-ren";
+        LyrSet(0, s1, strlen(s1));
+        LyrSet(3, s4, strlen(s4));
+        Changed(TRUE);
+        LockAll();
+        CHECK(nVerse[0] == 3 && nVerse[3] == 1 && nVerse[1] == 0, "Choral: Strophen %d %d %d",
+              nVerse[0], nVerse[1], nVerse[3]);
+        CHECK(sys[0].sy[1] - sys[0].sy[0] > sp * 4 + 3 * LyrLineH(),
+              "Choral: Alt-Zeile ueberdeckt den Text");
+        UnlockAll();
+        snap("09-choral-text", 0, 1.5, FALSE);
+        snap("09b-choral-text-s2", 1, 1.5, FALSE);
+    }
+
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();
     printf("%s (%d Fehler)\n", fails ? "FEHLER" : "alles gut", fails);
     return fails != 0;

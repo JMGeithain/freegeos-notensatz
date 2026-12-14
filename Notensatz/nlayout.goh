@@ -20,6 +20,14 @@
  *       Hilfslinien und Haelse brauchen; Seitenumbruch, wenn die Zeile
  *       nicht mehr auf die Seite passt.
  *
+ *  Liedtext: je Notenzeile ein Text, jede Zeile eine Strophe. Die
+ *  Silben werden beim Satz der Reihe nach auf die Noten verteilt
+ *  (Pausen und angebundene Noten bekommen keine). Darum muss beim
+ *  Einfuegen oder Loeschen von Noten nichts umgerechnet werden.
+ *    "Al-le mei-ne Ent-chen"  - trennt Silben (mit Bindestrich)
+ *    "Herr _ _"               _ = Note ohne Silbe (Melisma)
+ *    "wie~ein"                ~ = Leerzeichen innerhalb einer Silbe
+ *
  *  Alle Lagen sind interne Einheiten (1/8 Punkt) auf der Seite.
  *
  ***********************************************************************/
@@ -72,6 +80,11 @@ static Col    *col;                 /* Spalten */
 static Sys    *sys;                 /* Systeme */
 static dword  *onT;                 /* Einsatzzeiten, siehe ON() */
 static NEvent *ev[MAXSTAFF];        /* gesperrte Notenzeilen */
+static char   *lyr[MAXSTAFF];       /* gesperrter Liedtext je Notenzeile */
+static MemHandle hLw;
+static byte   *lwc;                 /* je Spalte: halbe Silbenbreite (Punkte),
+                                     * Bit 7 = Bindestrich folgt */
+static byte    nVerse[MAXSTAFF];    /* Strophen je Notenzeile (beim Satz) */
 static word    lockDepth;
 static word    nCol, nSys;
 static word    nPages = 1;
@@ -97,6 +110,7 @@ LayoutAlloc(void)
     hSys = MemAlloc(MAXSYS * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
     hOn = MemAlloc(MAXSTAFF * (MAXEV + 1) * sizeof(dword), HF_SWAPABLE,
                    HAF_ZERO_INIT);
+    hLw = MemAlloc(MAXCOL, HF_SWAPABLE, HAF_ZERO_INIT);
 }
 
 static void
@@ -105,7 +119,8 @@ LayoutFree(void)
     if (hCol) MemFree(hCol);
     if (hSys) MemFree(hSys);
     if (hOn) MemFree(hOn);
-    hCol = hSys = hOn = NullHandle;
+    if (hLw) MemFree(hLw);
+    hCol = hSys = hOn = hLw = NullHandle;
 }
 
 /***********************************************************************
@@ -121,8 +136,12 @@ LockAll(void)
     word s;
 
     if (lockDepth++) return;
-    for (s = 0; s < MAXSTAFF; s++) ev[s] = (NEvent *) MemLock(stH[s]);
+    for (s = 0; s < MAXSTAFF; s++) {
+        ev[s] = (NEvent *) MemLock(stH[s]);
+        lyr[s] = lyrH[s] ? (char *) MemLock(lyrH[s]) : NULL;
+    }
     col = (Col *) MemLock(hCol);
+    lwc = (byte *) MemLock(hLw);
     sys = (Sys *) MemLock(hSys);
     onT = (dword *) MemLock(hOn);
 }
@@ -133,8 +152,13 @@ UnlockAll(void)
     word s;
 
     if (!lockDepth || --lockDepth) return;
-    for (s = 0; s < MAXSTAFF; s++) MemUnlock(stH[s]);
+    for (s = 0; s < MAXSTAFF; s++) {
+        MemUnlock(stH[s]);
+        if (lyrH[s]) MemUnlock(lyrH[s]);
+        lyr[s] = NULL;
+    }
     MemUnlock(hCol);
+    MemUnlock(hLw);
     MemUnlock(hSys);
     MemUnlock(hOn);
 }
@@ -347,6 +371,191 @@ HeaderW(Boolean first)
 
 #pragma code_seg()
 
+#pragma code_seg("LyricCode")
+
+/* ---- Liedtext (siehe Kopf dieser Datei) ---- */
+
+#define SY_HYPH     1           /* Silbe mit Bindestrich zur naechsten */
+#define SY_SKIP     2           /* "_": diese Note bekommt keine Silbe */
+
+/* Schriftgroesse des Liedtexts (Punkte) und Zeilenabstand (intern) */
+#define LyrPt()     ((sword) hdr.size + 3)
+#define LyrLineH()  ((sword) (LyrPt() * UPP * 13 / 10))
+
+/***********************************************************************
+ *              VerseStart
+ ***********************************************************************
+ * ZWECK:       Anfang von Strophe v (0 = erste) im Liedtext von
+ *              Notenzeile s.
+ * RUECKGABE:   Zeiger in den Text oder NULL (keine solche Strophe)
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static const char *
+VerseStart(word s, word v)
+{
+    const char *p = lyr[s];
+
+    if (!p) return NULL;
+    while (v) {
+        while (*p && *p != '\r') p++;
+        if (!*p) return NULL;
+        p++;
+        v--;
+    }
+    return p;
+}
+
+/***********************************************************************
+ *              VerseCount
+ ***********************************************************************
+ * ZWECK:       Zahl der Strophen von Notenzeile s: Zeilen bis zur
+ *              letzten, in der etwas steht (hoechstens MAXVERSE).
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static word
+VerseCount(word s)
+{
+    const char *p = lyr[s];
+    word        n = 0, v = 0;
+    Boolean     any = FALSE;
+
+    if (!p) return 0;
+    for (;; p++) {
+        if (*p == '\r' || !*p) {
+            v++;
+            if (any) n = v;
+            any = FALSE;
+            if (!*p) break;
+        } else if (*p != ' ' && *p != '\t') {
+            any = TRUE;
+        }
+    }
+    return (n > MAXVERSE) ? MAXVERSE : n;
+}
+
+/***********************************************************************
+ *              NextSyl
+ ***********************************************************************
+ * ZWECK:       Naechste Silbe einer Strophe.
+ * PARAMETER:   pp   Lesestelle (wird weitergesetzt)
+ *              len  Laenge der Silbe (0 bei "_")
+ *              fl   SY_HYPH (Bindestrich folgt), SY_SKIP ("_")
+ * RUECKGABE:   Anfang der Silbe, NULL am Ende der Strophe
+ * VORGEHEN:    Leerzeichen ueberspringen; "_" ist ein Zeichen fuer
+ *              sich; sonst bis Leerzeichen, "-", "_" oder Zeilenende.
+ *              Ein "-" gehoert zur Silbe davor. Ein einzelnes "-"
+ *              zaehlt wie "_".
+ ***********************************************************************/
+static const char *
+NextSyl(const char **pp, word *len, byte *fl)
+{
+    const char *p = *pp, *q;
+
+    *fl = 0;
+    *len = 0;
+    if (!p) return NULL;
+    while (*p == ' ' || *p == '\t') p++;
+    if (!*p || *p == '\r') {
+        *pp = p;
+        return NULL;
+    }
+    if (*p == '_') {
+        *pp = p + 1;
+        *fl = SY_SKIP;
+        return p;
+    }
+    q = p;
+    while (*q && *q != '\r' && *q != ' ' && *q != '\t' && *q != '-' && *q != '_') q++;
+    *len = (word) (q - p);
+    if (*q == '-') {
+        *fl = SY_HYPH;
+        q++;
+    }
+    if (!*len) *fl = SY_SKIP;
+    *pp = q;
+    return p;
+}
+
+/* Bekommt Ereignis e eine Silbe? (keine Pause, nicht ganz angebunden) */
+static Boolean
+LyrSlot(word s, word e)
+{
+    const NEvent *p = &ev[s][e];
+    word i;
+
+    if ((p->fl & EF_REST) || !p->n) return FALSE;
+    for (i = 0; i < p->n; i++) {
+        if (!TiedFromPrev(s, e, p->st[i])) return TRUE;
+    }
+    return FALSE;
+}
+
+/***********************************************************************
+ *              SylW
+ ***********************************************************************
+ * ZWECK:       Geschaetzte Breite einer Silbe (intern) fuer den Satz,
+ *              ohne GState: Zeichenbreiten der Times-Schrift grob
+ *              in Hundertstel der Schriftgroesse, eher etwas zu breit.
+ ***********************************************************************/
+static sword
+SylW(const char *p, word len, sword pt)
+{
+    dword w = 0;
+    byte  c;
+
+    while (len--) {
+        c = (byte) *p++;
+        if (c == 'i' || c == 'j' || c == 'l' || c == 'r' || c == 't' ||
+            c == 'f' || c == 'I' || c == '.' || c == ',' || c == ';' ||
+            c == ':' || c == '!' || c == '\'') {
+            w += 30;
+        } else if (c == 'm' || c == 'w' || c == 'M' || c == 'W') {
+            w += 82;
+        } else if (c >= 'A' && c <= 'Z') {
+            w += 70;
+        } else if (c == ' ' || c == '~') {
+            w += 28;
+        } else {
+            w += 52;
+        }
+    }
+    return (sword) ((w * pt * UPP) / 100);
+}
+
+/***********************************************************************
+ *              TitleRows
+ ***********************************************************************
+ * ZWECK:       Aufteilung des Kopfs der ersten Seite: Grundlinien
+ *              (intern) von Titel, Untertitel, Zeile "Texter links,
+ *              Komponist rechts" und Tempoangabe (0 = entfaellt).
+ * AUFGERUFEN:  Layout (Hoehe), DrawTitle (Zeichnen)
+ * RUECKGABE:   Abstand vom oberen Rand bis zum ersten System
+ ***********************************************************************/
+static sword
+TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo)
+{
+    sword   y = MG_T;
+    Boolean names = htx.lyricist[0] || hdr.composer[0];
+
+    *yTitle = *ySub = *yNames = *yTempo = 0;
+    if (!hdr.title[0] && !htx.subtitle[0] && !names) return sp * 2;
+    if (hdr.title[0]) {
+        y += 22 * UPP;
+        *yTitle = y;
+    }
+    if (htx.subtitle[0]) {
+        y += (hdr.title[0] ? 18 : 14) * UPP;
+        *ySub = y;
+    }
+    y += (htx.subtitle[0] ? 22 : 26) * UPP;
+    if (names) *yNames = y;
+    if (htx.lyricist[0]) y += 26 * UPP;     /* Tempo unter den Texter (Hals!) */
+    *yTempo = y;
+    return y - MG_T + 16 * UPP;
+}
+
+#pragma code_seg()
+
 #pragma code_seg("LayoutCode")
 
 /* Spalte anfuegen */
@@ -407,8 +616,10 @@ Layout(void)
     dword  T = 0, t, tmin, tb, L, used, target, cum;
     sword  avail0, avail, hw, lead, x0, mw, yPos, h, gTop, gap, minGap;
     sword  ab[MAXSTAFF], be[MAXSTAFF], off[MAXSTAFF];
-    word   page, meas, firstOnPage;
-    byte   acc, nAcc;
+    word   page, meas, firstOnPage, v, len;
+    sword  lo[MAXSTAFF], need, dummy;
+    byte   acc, nAcc, sf, hw2;
+    const char *lp, *sy;
     Boolean isLast, sec;
     const NEvent *p;
     Sys   *y;
@@ -484,6 +695,31 @@ Layout(void)
         }
     }
 
+    /* 3c. Liedtext: halbe Breite der Silben je Spalte (in Punkten,
+     *     Bit 7 = Bindestrich zur naechsten Silbe) */
+    memset(lwc, 0, nCol);
+    for (s = 0; s < hdr.nStaff; s++) {
+        nVerse[s] = (byte) VerseCount(s);
+        for (v = 0; v < nVerse[s]; v++) {
+            lp = VerseStart(s, v);
+            c = 0;
+            for (e = 0; e < stN[s] && lp; e++) {
+                if (!LyrSlot(s, e)) continue;
+                sy = NextSyl(&lp, &len, &sf);
+                if (!sy) break;
+                if (sf & SY_SKIP) continue;
+                t = ON(s, e);
+                while (c < nCol && (col[c].t < t || (col[c].t == t && col[c].kind != COL_NOTE))) c++;
+                if (c >= nCol) break;
+                need = SylW(sy, len, LyrPt()) / (2 * UPP) + 1;
+                if (need > 127) need = 127;
+                hw2 = (byte) need;
+                if (hw2 < (lwc[c] & 0x7f)) hw2 = lwc[c] & 0x7f;
+                lwc[c] = hw2 | (byte) ((lwc[c] & 0x80) | ((sf & SY_HYPH) ? 0x80 : 0));
+            }
+        }
+    }
+
     /* 3b. Breite je Spalte (vorlaeufig in col[].x) */
     for (c = 0; c < nCol; c++) {
         switch (col[c].kind) {
@@ -492,10 +728,20 @@ Layout(void)
             if (col[c].fl & CF_DOT) mw += sp * 2 / 3;
             if (col[c].fl & CF_FLAG) mw += sp * 2 / 3;
             if (col[c].fl & CF_SEC) mw += sp;
+            /* Platz fuer die Silben bis zur naechsten Spalte */
+            if (lwc[c]) {
+                need = (lwc[c] & 0x7f) * UPP + ((lwc[c] & 0x80) ? sp * 2 : sp * 3 / 4);
+                if (c + 1 < nCol && col[c + 1].kind == COL_NOTE) need += (lwc[c + 1] & 0x7f) * UPP;
+                if (mw < need) mw = need;
+            }
             break;
         case COL_BAR:
             mw = sp * 3 / 2;
             if (c + 1 < nCol && col[c + 1].kind != COL_NOTE) mw = sp * 5;   /* leerer Takt */
+            if (c + 1 < nCol && col[c + 1].kind == COL_NOTE && lwc[c + 1]) {
+                need = (lwc[c + 1] & 0x7f) * UPP + sp / 2;
+                if (mw < need) mw = need;
+            }
             break;
         default:
             mw = 0;
@@ -565,11 +811,20 @@ Layout(void)
     tooLong = FALSE;
     page = 0;
     firstOnPage = 0;
-    yPos = MG_T + ((hdr.title[0] || hdr.composer[0]) ? TITLE_H : sp * 2);
+    yPos = MG_T + TitleRows(&dummy, &dummy, &dummy, &dummy);
     minGap = (hdr.preset == PR_PIANO) ? sp * 4 : sp * 5;
     for (first = 0; first < nSys; first++) {
         y = &sys[first];
-        for (s = 0; s < hdr.nStaff; s++) StaffExtent(s, y, &ab[s], &be[s]);
+        for (s = 0; s < hdr.nStaff; s++) {
+            StaffExtent(s, y, &ab[s], &be[s]);
+            /* Liedtext unter der Notenzeile: Abstand nach den tiefsten
+             * Noten, dann je Strophe eine Zeile */
+            lo[s] = 0;
+            if (nVerse[s]) {
+                lo[s] = sp * 4 + ((be[s] > sp * 3 / 2) ? be[s] : sp * 3 / 2) + sp / 2;
+                be[s] = lo[s] - sp * 4 + nVerse[s] * LyrLineH();
+            }
+        }
         gTop = ab[0] + sp;
         if (gTop < sp * 2) gTop = sp * 2;
         off[0] = gTop;
@@ -592,7 +847,10 @@ Layout(void)
             break;
         }
         y->page = page;
-        for (s = 0; s < hdr.nStaff; s++) y->sy[s] = yPos + off[s];
+        for (s = 0; s < hdr.nStaff; s++) {
+            y->sy[s] = yPos + off[s];
+            y->ly[s] = y->sy[s] + lo[s];
+        }
         y->yTop = yPos;
         y->yBot = yPos + h;
         yPos += h + sp;

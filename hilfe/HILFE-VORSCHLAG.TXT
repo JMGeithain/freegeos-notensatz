@@ -16,6 +16,7 @@ die Musik anhîren und als MIDI-Datei speichern.
   - Noten Ñndern (Seite AENDERN)
   - Mit der Maus arbeiten (Seite MAUS)
   - Partitur einrichten (Seite PARTITUR)
+  - Liedtext (Seite LIEDTEXT)
   - Abspielen (Seite ABSPIELEN)
   - Drucken und Speichern (Seite DATEIEN)
 
@@ -85,7 +86,10 @@ Seite PARTITUR: Partitur einrichten
 --------------------------------------------------------------------
 MenÅ Partitur, "Partitur einrichten ...":
 
-  Titel, Komponist   stehen oben auf der ersten Seite
+  Titel, Untertitel  stehen mittig oben auf der ersten Seite
+  Texter, Komponist  links bzw. rechts darunter, so wie eingegeben
+                     (z. B. "Text: Paul Gerhardt 1653")
+  Rechte             klein unten auf der ersten Seite
   Besetzung          Violin-, Bass- oder AltschlÅssel; Klavier;
                      Duett; Chor (Sopran, Alt, Tenor, Bass);
                      Melodie und Klavier
@@ -95,6 +99,32 @@ MenÅ Partitur, "Partitur einrichten ...":
   Tempo              Viertel je Minute (auch fÅr das Abspielen)
   Klang              FlÅgel, Orgel, Cembalo, Streicher ...
   Notengrî·e         klein, mittel, gro·
+
+--------------------------------------------------------------------
+Seite LIEDTEXT: Liedtext
+--------------------------------------------------------------------
+MenÅ Partitur, "Liedtext ...": der Text fÅr die Notenzeile, in der der
+Cursor steht. Jede Zeile ist eine Strophe (bis zu 6 Strophen).
+
+Die Silben kommen der Reihe nach auf die Noten. Pausen und Noten, die
+mit einem Haltebogen an die vorige angebunden sind, bekommen keine
+Silbe.
+
+  Al-le mei-ne Ent-chen   Der Strich trennt die Silben eines Wortes;
+                          zwischen ihnen steht ein Bindestrich.
+  Eh-ren, _ _             Der Unterstrich lÑsst eine Note ohne Silbe
+                          (eine Silbe Åber mehrere Noten). Nach dem
+                          Ende eines Wortes zieht eine Linie bis dorthin.
+  wie~ein                 Die Tilde wird zum Leerzeichen: zwei Wîrter
+                          unter einer Note.
+
+FÅgen Sie spÑter Noten ein oder lîschen welche, rutscht der Text
+einfach mit. Im Chorsatz kann unter jeder Stimme Text stehen. Bei
+mehreren Strophen steht vor der ersten Silbe die Nummer der Strophe.
+Lange Silben bekommen beim Setzen mehr Platz.
+
+Die erste Strophe kommt auch in die MIDI-Datei (als Liedtext, den
+Karaoke-Programme anzeigen).
 
 --------------------------------------------------------------------
 Seite ABSPIELEN: Abspielen

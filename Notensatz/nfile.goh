@@ -102,6 +102,40 @@ PatchLen(dword pos, dword len)
  *              naechsten gebunden sind). Pausen schieben nur die Zeit.
  * VORAUSSETZUNG: Layout ist aktuell (onT)
  ***********************************************************************/
+/* Zeichen fuer MIDI-Texte: GEOS-Zeichensatz -> ISO 8859-1 (Umlaute,
+ * ss, haeufige Akzente), "~" -> Leerzeichen, sonst Unbekanntes -> "?" */
+static byte
+MidiCh(char c)
+{
+    switch ((byte) c) {
+    case 0x80: return 0xc4;     /* Ae */
+    case 0x85: return 0xd6;     /* Oe */
+    case 0x86: return 0xdc;     /* Ue */
+    case 0x8a: return 0xe4;     /* ae */
+    case 0x9a: return 0xf6;     /* oe */
+    case 0x9f: return 0xfc;     /* ue */
+    case 0xa7: return 0xdf;     /* ss */
+    case 0x8e: return 0xe9;     /* e Akut */
+    case 0x8f: return 0xe8;     /* e Gravis */
+    case 0x83: return 0xc9;     /* E Akut */
+    case 0xa9: return 0xa9;     /* (c) */
+    case '~':  return ' ';
+    }
+    return ((byte) c < 0x80) ? (byte) c : '?';
+}
+
+/* Text-Ereignis (FF typ) zur Zeit 0 in Spur 0 */
+static void
+WrMeta0(byte type, const char *txt)
+{
+    word j;
+
+    if (!txt[0]) return;
+    WrVlq(0); WrByte(0xff); WrByte(type);
+    WrVlq(strlen(txt));
+    for (j = 0; txt[j]; j++) WrByte(MidiCh(txt[j]));
+}
+
 static Boolean
 WriteMidi(void)
 {
@@ -111,6 +145,9 @@ WriteMidi(void)
     byte   den = 0, m;
     const NEvent *p, *q;
     Boolean tiedNext;
+    const char *lp, *sy;
+    word   len;
+    byte   sf;
 
     fpos = 0;
     ferr = FALSE;
@@ -134,11 +171,11 @@ WriteMidi(void)
     WrByte(hdr.tsNum); WrByte(den); WrByte(24); WrByte(8);
     WrVlq(0); WrByte(0xff); WrByte(0x59); WrByte(2);
     WrByte((byte) hdr.key); WrByte(0);
-    if (hdr.title[0]) {
-        WrVlq(0); WrByte(0xff); WrByte(0x03);
-        WrVlq(strlen(hdr.title));
-        for (j = 0; hdr.title[j]; j++) WrByte((byte) hdr.title[j]);
-    }
+    WrMeta0(0x03, hdr.title);                   /* Name der Spur */
+    WrMeta0(0x02, htx.rights);                  /* Rechte */
+    WrMeta0(0x01, htx.subtitle);                /* Text */
+    WrMeta0(0x01, htx.lyricist);
+    WrMeta0(0x01, hdr.composer);
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, nWritten - start);
 
@@ -151,10 +188,25 @@ WriteMidi(void)
         start = nWritten;
         WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(gmProg[hdr.instr]);
         last = 0;
+        lp = VerseStart(s, 0);                  /* 1. Strophe als Liedtext */
         for (e = 0; e < stN[s]; e++) {
             p = &ev[s][e];
             if ((p->fl & EF_REST) || !p->n) continue;
             t = ON(s, e) * 10;
+            if (lp && LyrSlot(s, e)) {
+                sy = NextSyl(&lp, &len, &sf);
+                if (!sy) {
+                    lp = NULL;
+                } else if (!(sf & SY_SKIP)) {
+                    /* Silbe (FF 05), mit "-" bzw. " " dahinter */
+                    WrVlq(t - last);
+                    last = t;
+                    WrByte(0xff); WrByte(0x05);
+                    WrVlq(len + 1);
+                    for (j = 0; j < len; j++) WrByte(MidiCh(sy[j]));
+                    WrByte((sf & SY_HYPH) ? '-' : ' ');
+                }
+            }
             for (j = 0; j < p->n; j++) {
                 if (TiedFromPrev(s, e, p->st[j])) continue;
                 WrVlq(t - last);
@@ -193,6 +245,10 @@ WriteMidi(void)
  *              WriteScore
  ***********************************************************************
  * ZWECK:       Schreibt die Partitur als *.NOT-Datei nach mf.
+ * AUFBAU:      "NOTSATZ2", ScoreHdr (128 Byte), ScoreText (256 Byte),
+ *              dann je Notenzeile: Zahl der Ereignisse (word), die
+ *              Ereignisse (je 16 Byte), Laenge des Liedtexts (word),
+ *              der Liedtext.
  ***********************************************************************/
 static Boolean
 WriteScore(void)
@@ -202,6 +258,7 @@ WriteScore(void)
 
     if (FileWrite(mf, NOT_MAGIC, 8, FALSE) != 8) return FALSE;
     if (FileWrite(mf, &hdr, sizeof(hdr), FALSE) != sizeof(hdr)) return FALSE;
+    if (FileWrite(mf, &htx, sizeof(htx), FALSE) != sizeof(htx)) return FALSE;
     for (s = 0; s < hdr.nStaff && ok; s++) {
         n = stN[s];
         if (FileWrite(mf, &n, 2, FALSE) != 2) ok = FALSE;
@@ -209,6 +266,13 @@ WriteScore(void)
             if (FileWrite(mf, MemLock(stH[s]), n * sizeof(NEvent), FALSE) !=
                 n * sizeof(NEvent)) ok = FALSE;
             MemUnlock(stH[s]);
+        }
+        /* Liedtext: Laenge, dann die Zeichen (ohne 0) */
+        n = lyrLen[s];
+        if (ok && FileWrite(mf, &n, 2, FALSE) != 2) ok = FALSE;
+        if (ok && n) {
+            if (FileWrite(mf, MemLock(lyrH[s]), n, FALSE) != n) ok = FALSE;
+            MemUnlock(lyrH[s]);
         }
     }
     return ok;
@@ -228,13 +292,22 @@ ReadScore(void)
 {
     char     magic[8];
     ScoreHdr h;
+    ScoreText x;
     word     s, n, i, k;
     NEvent  *e;
+    Boolean  v2;
+    MemHandle tb;
+    char    *tp;
 
-    if (FileRead(mf, magic, 8, FALSE) != 8 || memcmp(magic, NOT_MAGIC, 8) != 0) {
-        return FERR_FORMAT;
-    }
+    if (FileRead(mf, magic, 8, FALSE) != 8) return FERR_FORMAT;
+    v2 = (memcmp(magic, NOT_MAGIC, 8) == 0);
+    if (!v2 && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
     if (FileRead(mf, &h, sizeof(h), FALSE) != sizeof(h)) return FERR_FORMAT;
+    memset(&x, 0, sizeof(x));
+    if (v2 && FileRead(mf, &x, sizeof(x), FALSE) != sizeof(x)) return FERR_FORMAT;
+    x.subtitle[sizeof(x.subtitle) - 1] = 0;
+    x.lyricist[sizeof(x.lyricist) - 1] = 0;
+    x.rights[sizeof(x.rights) - 1] = 0;
     if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
     h.title[sizeof(h.title) - 1] = 0;
     h.composer[sizeof(h.composer) - 1] = 0;
@@ -246,7 +319,10 @@ ReadScore(void)
     if (h.preset >= NPRESET) h.preset = PR_TREBLE;
     if (h.size < 6 || h.size > 8) h.size = 7;
     for (s = 0; s < MAXSTAFF; s++) if (h.clef[s] >= NCLEF) h.clef[s] = CLEF_G;
-    for (s = 0; s < MAXSTAFF; s++) stN[s] = 0;
+    for (s = 0; s < MAXSTAFF; s++) {
+        stN[s] = 0;
+        LyrSet(s, "", 0);
+    }
     for (s = 0; s < h.nStaff; s++) {
         if (FileRead(mf, &n, 2, FALSE) != 2 || n > MAXEV) return FERR_FORMAT;
         if (!StaffEnsure(s, n)) return FERR_FORMAT;
@@ -266,8 +342,24 @@ ReadScore(void)
             MemUnlock(stH[s]);
         }
         stN[s] = n;
+        if (v2) {
+            /* Liedtext: ueber einen eigenen Block einlesen */
+            if (FileRead(mf, &n, 2, FALSE) != 2 || n > LYR_MAX) return FERR_FORMAT;
+            if (n) {
+                tb = MemAlloc(n, HF_SWAPABLE, 0);
+                if (!tb) return FERR_FORMAT;
+                tp = (char *) MemLock(tb);
+                k = FileRead(mf, tp, n, FALSE);
+                for (i = 0; i < n; i++) if (!tp[i]) tp[i] = ' ';
+                if (k == n) LyrSet(s, tp, n);
+                MemUnlock(tb);
+                MemFree(tb);
+                if (k != n) return FERR_FORMAT;
+            }
+        }
     }
     hdr = h;
+    htx = x;
     return FERR_OK;
 }
 

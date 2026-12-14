@@ -85,7 +85,7 @@ def render(path):
             x, y = int(a[0]), int(a[1])
             s = l.split(' ', 3)[3] if len(l.split(' ', 3)) > 3 else ''
             s = ''.join(GEOSCH.get(ord(ch), ch) for ch in s)
-            fam = 'DejaVu Serif' if fid == 0x1000 else 'DejaVu Sans'
+            fam = 'Liberation Serif' if fid == 0x1000 else 'DejaVu Sans'
             cr.select_font_face(fam, cairo.FONT_SLANT_ITALIC if ital else cairo.FONT_SLANT_NORMAL,
                                 cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
             cr.set_font_size(size)
