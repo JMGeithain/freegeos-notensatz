@@ -65,6 +65,7 @@ sig = {
     'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
     'MSG_NC_IMPORT_FILE': 'word %s(FileHandle fh)',
     'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',
+    'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
 

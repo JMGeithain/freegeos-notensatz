@@ -168,7 +168,19 @@ static void *memTab[1024]; static int memLocks[1024]; static word memSize[1024];
 #define HF_SWAPABLE 0
 #define HAF_ZERO_INIT 1
 static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
-static inline void *MemLock(MemHandle h) { if (!h) return 0; memLocks[h]++; return memTab[h]; }
+static int mockMove;                 /* 1: unverriegelte Bloecke wandern (wie im GEOS-Heap) */
+static inline void *MemLock(MemHandle h)
+{
+    if (!h) return 0;
+    if (mockMove && !memLocks[h] && memTab[h]) {
+        void *n = malloc(memSize[h] ? memSize[h] : 1);
+        memcpy(n, memTab[h], memSize[h] ? memSize[h] : 1);
+        free(memTab[h]);
+        memTab[h] = n;
+    }
+    memLocks[h]++;
+    return memTab[h];
+}
 static inline void MemUnlock(MemHandle h) { if (h) memLocks[h]--; }
 static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h]) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
 static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "Free gesperrt!\n"); exit(2); } free(memTab[h]); memTab[h] = 0; }

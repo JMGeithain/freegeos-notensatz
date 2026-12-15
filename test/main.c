@@ -131,6 +131,20 @@ int main(void)
     LOG = fopen("/dev/null", "w");
     NProcessClass_MSG_GEN_PROCESS_OPEN_APPLICATION();
     sPreview = 0;
+    mockMove = getenv("NS_MOVE") != 0;
+    if (getenv("NS_SNAP")) {            /* Dokument-Inhalt laden (Fehlersuche) */
+        FILE *f = fopen(getenv("NS_SNAP"), "rb");
+        MemHandle h = MemAlloc(65000, 0, 0);
+        long n = fread(MemLock(h), 1, 65000, f);
+        MemUnlock(h);
+        fclose(f);
+        printf("geladen %ld Byte: %d\n", n, NContentClass_MSG_NC_DOC_UNPACK(h));
+        printf("Zeilen %d, Ereignisse %d %d, Grafik %d, Systeme %d, Seiten %d\n",
+               hdr.nStaff, stN[0], hdr.nStaff > 1 ? stN[1] : 0, gN, nSys, nPages);
+        snap("99-dok", 0, 1.0, TRUE);
+        snapScreen("99-dok-schirm");
+        return 0;
+    }
     CHECK(nSys == 1 && nPages == 1, "Start: leere Partitur nicht gesetzt (%d Systeme)", nSys);
     snap("00-start", 0, 1.0, TRUE);
 

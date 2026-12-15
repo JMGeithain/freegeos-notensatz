@@ -1870,6 +1870,8 @@ static void    GfxClear(void);
 static void    SendSelectNotify(Boolean force);
 static void    DocTokenInstall(void);
 
+#define NUI_STACK   6000            /* Stapel des UI-Threads (Byte) */
+
 /* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
 #define ViewFocus()     @send NView::MSG_META_GRAB_FOCUS_EXCL()
 static word    GfxSelCount(void);
@@ -2248,6 +2250,20 @@ WriteSettings(void)
  *              Notenzeilen und den Satz holen, Klang vorbereiten,
  *              Bedienelemente auf die Einstellungen setzen.
  ***********************************************************************/
+/***********************************************************************
+ *              MSG_PROCESS_CREATE_UI_THREAD
+ ***********************************************************************
+ * ZWECK:       Der UI-Thread setzt und zeichnet die Partitur (Satz,
+ *              Liedtext, Druck). Die Vorgabe von 2000 Byte Stapel reicht
+ *              dafuer nicht: bei mehreren Notenzeilen mit Strophen lief
+ *              er ueber (Absturz KR-07/KR-03 beim Oeffnen). Daher 6000.
+ ***********************************************************************/
+@method NProcessClass, MSG_PROCESS_CREATE_UI_THREAD
+{
+    if (stackSize < NUI_STACK) stackSize = NUI_STACK;
+    return @callsuper();
+}
+
 /***********************************************************************
  *              DocTokenInstall
  ***********************************************************************
