@@ -747,6 +747,24 @@ int main(void)
         CHECK(gN == 7 && gob[6].type == GO_TEXT && gob[6].tf.size == 16 &&
               !memcmp(gdat + gob[6].dOfs, "Widmung:", 8), "Grafik nach dem Laden anders (%d)", gN);
         GfxUnlockAll();
+        /* Map zeigt auf einen freien Block (Datei "Wenn es droehnt"):
+         * Laden findet die Partitur trotzdem und repariert die Map */
+        {
+            VMBlockHandle good = mockVMMap, bad = VMAlloc(3, 16, 0);
+            word n0 = gN;
+            word h;
+            for (h = 0x2c; h < 1023; h += 12)      /* nur diese "Datei" */
+                if (mockIsVM[h] && h != good && h != bad) VMFree(3, h);
+            VMFree(3, bad);
+            mockVMMap = bad;
+            NContentClass_MSG_NC_NEW();
+            NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D3", 3);
+            CHECK(gN == n0 && mockVMMap == good, "Kaputte Map: Partitur nicht gefunden (%d, Map %d)", gN, mockVMMap);
+            /* Speichern behaelt den Block (nur Groesse) */
+            NContentClass_MSG_NC_G_DEL();
+            NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 3);
+            CHECK(mockVMMap == good, "Speichern legt neuen Block an");
+        }
         curDoc = 0;
 
         /* ---- 13: Zwischenablage (Strg+X/C/V ueber die Bearbeiten-Steuerung) ---- */

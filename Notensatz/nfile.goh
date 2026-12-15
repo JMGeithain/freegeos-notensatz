@@ -1148,7 +1148,68 @@ OpenSelected(void)
  * Sichern (WRITE_CACHED_DATA_TO_FILE).
  ***********************************************************************/
 
-/* Partitur in die Dokumentdatei: alte Map weg, neuer Block */
+/***********************************************************************
+ *              DocMapOk
+ ***********************************************************************
+ * ZWECK:       Ist vb ein belegter Block der Datei, der mit einem
+ *              Partitur-Schnappschuss (SnapHead + "NOTSATZ") beginnt?
+ * VORGEHEN:    VMInfo prueft den Block, ohne ihn zu laden (ein freier
+ *              Block fuehrte bei VMLock zum Absturz KR-07).
+ ***********************************************************************/
+static Boolean
+DocMapOk(FileHandle file, VMBlockHandle vb)
+{
+    VMInfoStruct vi;
+    MemHandle    mh;
+    byte        *d;
+    Boolean      ok;
+
+    if (!vb || !VMInfo(file, vb, &vi) || vi.size < sizeof(SnapHead) + 8) return FALSE;
+    d = (byte *) VMLock(file, vb, &mh);
+    ok = ((SnapHead *) d)->len >= sizeof(SnapHead) + 8 &&
+         ((SnapHead *) d)->len <= vi.size &&
+         memcmp(d + sizeof(SnapHead), NOT_MAGIC, 7) == 0;
+    VMUnlock(mh);
+    return ok;
+}
+
+/***********************************************************************
+ *              DocFindScore
+ ***********************************************************************
+ * ZWECK:       Den Block mit der Partitur finden. Normal ist es der
+ *              Map-Block. Zeigt die Map ins Leere (Dateien, die eine
+ *              fruehere Fassung beim Sichern verdorben hat), werden die
+ *              Bloecke der Datei durchsucht und die Map repariert.
+ * RUECKGABE:   Block oder 0 (keine Partitur in der Datei)
+ ***********************************************************************/
+static Boolean docRepaired;         /* DocFindScore hat die Map repariert */
+
+static VMBlockHandle
+DocFindScore(FileHandle file)
+{
+    VMBlockHandle vb = VMGetMapBlock(file), h;
+
+    if (DocMapOk(file, vb)) return vb;
+    /* Blockkennungen: ab 0x20 (Kopf) in Schritten von 12 Byte */
+    for (h = 0x2c; h < 0x2c + 12 * 600; h += 12) {
+        if (DocMapOk(file, h)) {
+            VMSetMapBlock(file, h);
+            docRepaired = TRUE;
+            return h;
+        }
+    }
+    return 0;
+}
+
+/***********************************************************************
+ *              DocSave
+ ***********************************************************************
+ * ZWECK:       Partitur in die Dokumentdatei schreiben.
+ * VORGEHEN:    Immer derselbe Map-Block, nur in der Groesse angepasst
+ *              (frueher: alten Block freigeben, neuen anlegen - das
+ *              konnte im Sicherungsmodus der GEOS-Dokumente eine Map
+ *              auf einen freien Block hinterlassen).
+ ***********************************************************************/
 static Boolean
 DocSave(FileHandle file)
 {
@@ -1161,19 +1222,36 @@ DocSave(FileHandle file)
     if (!h) return FALSE;
     n = SnapSize(h);
     vb = VMGetMapBlock(file);
-    if (vb) VMFree(file, vb);
-    vb = VMAlloc(file, n, 0);
-    d = (byte *) VMLock(file, vb, &mh);
+    if (vb && DocMapOk(file, vb)) {
+        d = (byte *) VMLock(file, vb, &mh);
+        if (!MemReAlloc(mh, n, 0)) {
+            VMUnlock(mh);
+            MemFree(h);
+            return FALSE;
+        }
+        d = (byte *) MemDeref(mh);
+    } else {
+        vb = VMAlloc(file, n, 0);
+        if (!vb) {
+            MemFree(h);
+            return FALSE;
+        }
+        d = (byte *) VMLock(file, vb, &mh);
+        VMSetMapBlock(file, vb);
+    }
     memcpy(d, MemLock(h), n);
     MemUnlock(h);
     VMDirty(mh);
     VMUnlock(mh);
-    VMSetMapBlock(file, vb);
     MemFree(h);
     return TRUE;
 }
 
-/* Partitur aus der Dokumentdatei (keine Map: leere Partitur) */
+/***********************************************************************
+ *              DocLoad
+ ***********************************************************************
+ * ZWECK:       Partitur aus der Dokumentdatei (keine: leere Partitur).
+ ***********************************************************************/
 static Boolean
 DocLoad(FileHandle file)
 {
@@ -1183,18 +1261,13 @@ DocLoad(FileHandle file)
     byte         *src;
     Boolean       ok;
 
-    vb = VMGetMapBlock(file);
+    vb = DocFindScore(file);
     if (!vb) {
         @call NContent::MSG_NC_NEW();
-        return TRUE;
+        return VMGetMapBlock(file) == 0;    /* leere Datei ist kein Fehler */
     }
     src = (byte *) VMLock(file, vb, &mh);
     n = ((SnapHead *) src)->len;
-    if (n < sizeof(SnapHead) || (dword) n > MemGetInfo(mh, MGIT_SIZE)) {
-        VMUnlock(mh);
-        @call NContent::MSG_NC_NEW();
-        return FALSE;
-    }
     h = MemAlloc(n, HF_SWAPABLE, 0);
     if (!h) {
         VMUnlock(mh);
@@ -1220,7 +1293,10 @@ DocLoad(FileHandle file)
 {
     curDoc = document;
     @call document::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+    docRepaired = FALSE;
     if (!DocLoad(file)) KMessage(@StrErrFormat, CDT_ERROR);
+    /* reparierte Datei beim naechsten Speichern richtig schreiben */
+    if (docRepaired) @send document::MSG_GEN_DOCUMENT_MARK_DIRTY();
 }
 
 /* Dokument geschlossen: leere Partitur, bis das naechste kommt */

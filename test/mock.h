@@ -164,6 +164,7 @@ static inline void InitFileWriteInteger(const char *c, const char *k, word v) {}
 static inline void InitFileCommit(void) {}
 
 /* Speicherbloecke */
+static char mockIsVM[1024];
 static void *memTab[1024]; static int memLocks[1024]; static word memSize[1024];
 #define HF_SWAPABLE 0
 #define HAF_ZERO_INIT 1
@@ -182,7 +183,7 @@ static inline void *MemLock(MemHandle h)
     return memTab[h];
 }
 static inline void MemUnlock(MemHandle h) { if (h) memLocks[h]--; }
-static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h]) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
+static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h] > (mockIsVM[h] ? 1 : 0)) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
 static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "Free gesperrt!\n"); exit(2); } free(memTab[h]); memTab[h] = 0; }
 
 /* Dateien */
@@ -283,8 +284,24 @@ typedef word VMBlockHandle;
 static word mockVMMap;
 static inline VMBlockHandle VMGetMapBlock(FileHandle f) { return mockVMMap; }
 static inline void VMSetMapBlock(FileHandle f, VMBlockHandle b) { mockVMMap = b; }
-static inline VMBlockHandle VMAlloc(FileHandle f, word size, word id) { return MemAlloc(size, 0, 0); }
-static inline void VMFree(FileHandle f, VMBlockHandle b) { MemFree(b); }
+/* VM-Bloecke: Kennungen wie in GEOS (0x2c, 0x38, ... in Schritten von 12) */
+static inline VMBlockHandle VMAlloc(FileHandle f, word size, word id)
+{
+    word i;
+    for (i = 0x2c; i < 1023; i += 12) if (!memTab[i]) {
+        memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; mockIsVM[i] = 1; return i;
+    }
+    return 0;
+}
+typedef struct { MemHandle mh; word size; word userId; } VMInfoStruct;
+static inline Boolean VMInfo(FileHandle f, VMBlockHandle b, VMInfoStruct *vi)
+{
+    if (b >= 1024 || !memTab[b] || !mockIsVM[b]) return FALSE;
+    vi->mh = b; vi->size = memSize[b]; vi->userId = 0;
+    return TRUE;
+}
+static inline void *MemDeref(MemHandle h) { return memTab[h]; }
+static inline void VMFree(FileHandle f, VMBlockHandle b) { MemFree(b); mockIsVM[b] = 0; }
 static inline void *VMLock(FileHandle f, VMBlockHandle b, MemHandle *mh) { *mh = b; return MemLock(b); }
 static inline void VMUnlock(MemHandle mh) { MemUnlock(mh); }
 static inline void VMDirty(MemHandle mh) {}
