@@ -46,6 +46,17 @@ GRAFIK (wie GeoDraw, Benutzerebene Profi)
   MenÅ Grafik: vorn/hinten, hinter die Noten, ausrichten, gruppieren,
   duplizieren (Strg+D).
 
+BEARBEITEN
+  Ausschneiden Strg+X, Kopieren Strg+C, EinfÅgen Strg+V (GEOS-
+  Zwischenablage, auch mit GeoWrite): in Kopfzeile, Textrahmen oder
+  Liedtext an der Schreibmarke; sonst markierte Grafik. Text ohne
+  Schreibmarke wird ein neuer Textrahmen.
+
+WERKZEUGLEISTEN (Optionen/Werkzeugleisten einrichten)
+  GEOS-Werkzeuge fÅr Datei, Bearbeiten, Drucken, Schrift - in der
+  Leiste oder im schwebenden Werkzeugkasten. Ein Klick in die Noten-
+  leiste lÑsst den Cursor in der Partitur.
+
 SCHRIFT (MenÅs Schriftart, Grî·e, Stil - wie in GeoWrite)
   Gilt fÅr den Text, in dem man zuletzt mit dem Text-Werkzeug war:
   eine Kopfzeile oder den Liedtext.
@@ -75,7 +86,7 @@ DATEIEN
 RöCKGéNGIG
   Strg+Z bis zu 50 Schritte zurÅck, Strg+Y wieder vor.
 
-BENUTZEREBENE (Startdialog oder Ansicht/Benutzerebene)
+BENUTZEREBENE (Startdialog oder Optionen/Benutzerebene)
   Einsteiger, Fortgeschritten (mit Schrift-MenÅs), Profi (alles).
 
 2026 (c) Johannes Mîller, Syhra - Apache-2.0

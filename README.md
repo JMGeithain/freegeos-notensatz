@@ -118,9 +118,9 @@ Schreibmarke an die angeklickte Stelle; Pfeile, Pos1/Ende, Rückschritt, Entf
 wie in einem Textfeld, ↑ ↓ und Tab wechseln die Zeile. Strg+Z nimmt die
 letzte Eingabe zurück. Gedruckt werden die Platzhalter nicht.
 
-**Schrift:** Die Menüs *Schriftart* (alle installierten Outline-Schriften),
-*Größe* (8 bis 36 Punkt oder *Vorgabe*) und *Stil* (*Normal*, *Fett*,
-*Kursiv*, *Unterstrichen*) gelten wie in GeoWrite für den Text, in dem man
+**Schrift:** Die Menüs *Schriftart*, *Größe* und *Stil* sind die
+GEOS-eigenen Steuerungen wie in GeoWrite (mit *Kleiner*/*Größer* und
+*Andere Größe …*) und gelten für den Text, in dem man
 zuletzt mit dem Text-Werkzeug war – Titel, Untertitel, Texter, Komponist,
 Rechte oder den Liedtext (alle Strophen). Die Schriften werden mit der
 Partitur gespeichert; der Satz misst die Silben in der gewählten Schrift.
@@ -192,6 +192,25 @@ Ausrichten (links, mittig, rechts, oben, mittig, unten); Gruppieren und
 Gruppierung aufheben. Alles lässt sich rückgängig machen, wird gedruckt
 (farbig, wo der Drucker es kann) und im Dokument gespeichert.
 
+## Bearbeiten, Werkzeugleisten
+
+Das Menü *Bearbeiten* ist die GEOS-Bearbeiten-Steuerung: **Ausschneiden
+(Strg+X), Kopieren (Strg+C), Einfügen (Strg+V)**, Löschen, Alles markieren.
+Text geht über die GEOS-Zwischenablage, also auch von und zu GeoWrite:
+Steht die Schreibmarke in einer Kopfzeile oder einem Textrahmen, wird dort
+eingefügt; im Liedtext verteilen sich eingefügte Silben wie beim Tippen
+(`Al-le mei-ne`). Kopiert wird der ganze Text dieser Zeile bzw. die
+Strophe. Ohne Schreibmarke werden markierte Grafiken kopiert und eingefügt;
+eingefügter Text wird dann ein neuer Textrahmen.
+
+Oben im Fenster liegt die GEOS-Werkzeugleiste mit den Werkzeugen der
+Steuerungen (Datei, Bearbeiten, Drucken, Schriftart, Größe, Stil). Unter
+*Optionen → Werkzeugleisten einrichten …* wählt man wie in GeoDraw, welche
+Gruppen in der Leiste oder im schwebenden Werkzeugkasten stehen. Die
+Notenleiste und die Grafikleiste darunter sind Werkzeugkästen: ein Klick
+auf einen Notenwert nimmt die Tastatur nicht aus der Partitur – der Cursor
+bleibt, wo er war, und man tippt einfach weiter.
+
 ## Dateien
 
 Partituren sind **GEOS-Dokumente** wie bei GeoWrite und GeoDraw: Beim Start
@@ -202,7 +221,7 @@ sonst anbietet. Lange Namen, eigenes Symbol im GeoManager (Kennung `NOTD`),
 automatisches Sichern. In der Datei steht die Partitur als ein VM-Block (der
 Inhalt wie unten, mit vorangestellter Cursorstellung).
 
-**Benutzerebene** (Startdialog oder *Ansicht → Benutzerebene …*):
+**Benutzerebene** (Startdialog oder *Optionen → Benutzerebene …*):
 *Einsteiger* sehen Noten, Liedtext, Drucken und MIDI; *Fortgeschrittene*
 zusätzlich die Menüs Schriftart, Größe und Stil; *Profis* alles, auch die
 Grafik-Werkzeuge.

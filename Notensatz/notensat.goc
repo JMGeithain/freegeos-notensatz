@@ -42,6 +42,8 @@
 @include <stdapp.goh>
 @include <Objects/helpCC.goh>
 @include <spool.goh>
+@include <Objects/Text/tCtrlC.goh>
+@include <Objects/clipbrd.goh>
 #include <timer.h>
 #include <string.h>
 #include <input.h>
@@ -406,11 +408,6 @@ typedef struct {
     @message void MSG_NC_LYR_LOAD();
     @message void MSG_NC_LYR_APPLY();
     /* Schrift-Menues */
-    @message (GEN_DYNAMIC_LIST_QUERY_MSG) MSG_NC_FONT_QUERY;
-    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_FONT;
-    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_SIZE;
-    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_STYLE;
-    @message void MSG_NC_STYLE_PLAIN();
     /* vom Prozess (Dateien) */
     @message void MSG_NC_NEW();
     @message MemHandle MSG_NC_DOC_PACK();
@@ -484,7 +481,9 @@ typedef struct {
      * Dialog Neu/Oeffnen */
     gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NDocControl, @NPrintControl;
     gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_APP_STARTUP) = @NDocControl;
-    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_STARTUP_LOAD_OPTIONS) = @NToolControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
+            @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl;
     ATTR_GEN_APPLICATION_PRINT_CONTROL = @NPrintControl;
     ATTR_GEN_HELP_FILE = HELP_FILE;
 }
@@ -553,11 +552,12 @@ typedef struct {
 
 @object GenPrimaryClass NPrimary = {
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
-              @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
-              @NToolbar, @NGfxBar, @NView, @NStatus,
+              @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
+              @NTopBar, @NToolbar, @NGfxBar, @NView, @NStatus,
               @NAboutDialog, @NOpenDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog;
-    HINT_SIZE_WINDOW_AS_DESIRED;
+    /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
+    HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
     HINT_CENTER_WINDOW;
     ATTR_GEN_HELP_CONTEXT = "TOC";
 }
@@ -763,10 +763,18 @@ typedef struct {
 
 /* ---------- Bearbeiten ---------- */
 
+/* Bearbeiten: Rueckgaengig/Wiederholen (eigene, viele Schritte), dann
+ * die GEOS-Bearbeiten-Steuerung (Ausschneiden, Kopieren, Einfuegen,
+ * Loeschen, Alles markieren; sendet MSG_META_CLIPBOARD_... an NContent) */
 @object GenInteractionClass NEditMenu = {
-    GI_visMoniker = 'B', "Bearbeiten";
-    GI_comp = @NUndoTrigger, @NRedoTrigger, @NNoteGroup;
+    GI_comp = @NUndoTrigger, @NRedoTrigger, @NEditControl, @NNoteGroup;
     GII_visibility = GIV_POPUP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_EDIT_MENU);
+}
+@object GenEditControlClass NEditControl = {
+    GCI_output = @NContent;
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (GECF_UNDO | GECF_CLIP_ART | GECF_CHAR_MAP);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (GECTF_UNDO);
 }
 @object GenTriggerClass NUndoTrigger = {
     GI_visMoniker = 'R', "R\237ckg\212ngig";
@@ -820,62 +828,42 @@ typedef struct {
 
 /* ---------- Schriftart, Groesse, Stil (wie in GeoWrite) ---------- */
 
+/* Die GEOS-Steuerungen fuer Schrift (wie in GeoWrite); sie senden
+ * MSG_VIS_TEXT_SET_FONT_ID, ..._POINT_SIZE, ..._TEXT_STYLE an NContent
+ * und zeigen, was SendFontNotify meldet (nclip.goh). */
 @object GenInteractionClass NFontMenu = {
     GI_visMoniker = 'S', "Schriftart";
-    GI_comp = @NFontList;
+    GI_comp = @NFontControl;
     GII_visibility = GIV_POPUP;
 }
-/* installierte Schriften; Eintraege fragt die Liste beim Inhalt ab */
-@object GenDynamicListClass NFontList = {
-    GIGI_destination = @NContent;
-    GIGI_applyMsg = MSG_NC_SET_FONT;
-    GDLI_queryMsg = MSG_NC_FONT_QUERY;
-    GDLI_numItems = 0;
+@object FontControlClass NFontControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = @NContent;
 }
 @object GenInteractionClass NSizeMenu = {
     GI_visMoniker = 'G', "Gr\232\247e";
-    GI_comp = @NSizeList;
+    GI_comp = @NSizeControl;
     GII_visibility = GIV_POPUP;
 }
-@object GenItemGroupClass NSizeList = {
-    GI_comp = @NSz0, @NSz8, @NSz9, @NSz10, @NSz11, @NSz12, @NSz14, @NSz16,
-              @NSz18, @NSz20, @NSz24, @NSz28, @NSz36;
-    GIGI_selection = 0;
-    GIGI_destination = @NContent;
-    GIGI_applyMsg = MSG_NC_SET_SIZE;
+@object PointSizeControlClass NSizeControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = @NContent;
 }
-@object GenItemClass NSz0  = { GI_visMoniker = 'V', "Vorgabe"; GII_identifier = 0; }
-@object GenItemClass NSz8  = { GI_visMoniker = "8 Punkt";  GII_identifier = 8; }
-@object GenItemClass NSz9  = { GI_visMoniker = "9 Punkt";  GII_identifier = 9; }
-@object GenItemClass NSz10 = { GI_visMoniker = "10 Punkt"; GII_identifier = 10; }
-@object GenItemClass NSz11 = { GI_visMoniker = "11 Punkt"; GII_identifier = 11; }
-@object GenItemClass NSz12 = { GI_visMoniker = "12 Punkt"; GII_identifier = 12; }
-@object GenItemClass NSz14 = { GI_visMoniker = "14 Punkt"; GII_identifier = 14; }
-@object GenItemClass NSz16 = { GI_visMoniker = "16 Punkt"; GII_identifier = 16; }
-@object GenItemClass NSz18 = { GI_visMoniker = "18 Punkt"; GII_identifier = 18; }
-@object GenItemClass NSz20 = { GI_visMoniker = "20 Punkt"; GII_identifier = 20; }
-@object GenItemClass NSz24 = { GI_visMoniker = "24 Punkt"; GII_identifier = 24; }
-@object GenItemClass NSz28 = { GI_visMoniker = "28 Punkt"; GII_identifier = 28; }
-@object GenItemClass NSz36 = { GI_visMoniker = "36 Punkt"; GII_identifier = 36; }
-
 @object GenInteractionClass NStyleMenu = {
     GI_visMoniker = 't', "Stil";
-    GI_comp = @NStylePlain, @NStyleGroup;
+    GI_comp = @NStyleControl;
     GII_visibility = GIV_POPUP;
 }
-@object GenTriggerClass NStylePlain = {
-    GI_visMoniker = 'N', "Normal";
-    GTI_destination = @NContent;
-    GTI_actionMsg = MSG_NC_STYLE_PLAIN;
+@object TextStyleControlClass NStyleControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = @NContent;
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (TSCF_STRIKE_THRU | TSCF_SUBSCRIPT | TSCF_SUPERSCRIPT |
+                                    TSCF_BOXED | TSCF_BUTTON | TSCF_INDEX | TSCF_ALL_CAP |
+                                    TSCF_SMALL_CAP);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (TSCTF_STRIKE_THRU | TSCTF_SUBSCRIPT |
+                                    TSCTF_SUPERSCRIPT | TSCTF_BOXED | TSCTF_BUTTON |
+                                    TSCTF_INDEX | TSCTF_ALL_CAP | TSCTF_SMALL_CAP);
 }
-@object GenBooleanGroupClass NStyleGroup = {
-    GI_comp = @NStBold, @NStItalic, @NStUnder;
-    GBGI_destination = @NContent;
-    GBGI_applyMsg = MSG_NC_SET_STYLE;
-}
-@object GenBooleanClass NStBold   = { GI_visMoniker = 'F', "Fett";          GBI_identifier = TS_BOLD; }
-@object GenBooleanClass NStItalic = { GI_visMoniker = 'K', "Kursiv";        GBI_identifier = TS_ITALIC; }
-@object GenBooleanClass NStUnder  = { GI_visMoniker = 'U', "Unterstrichen"; GBI_identifier = TS_UNDERLINE; }
 
 /* ---------- Partitur ---------- */
 
@@ -1178,6 +1166,90 @@ typedef struct {
 
 @end DialogUI;
 
+/* ---------- Werkzeugleisten wie in den GEOS-Programmen ---------- */
+
+@start ToolUI;
+
+/* Optionen: Werkzeugleisten einrichten, Benutzerebene */
+@object GenInteractionClass NOptMenu = {
+    GI_comp = @NToolCtrlBox, @NLevelTrigger, @NFloatBox;
+    GII_visibility = GIV_POPUP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
+}
+@object GenInteractionClass NToolCtrlBox = {
+    GI_visMoniker = 'W', "Werkzeugleisten einrichten";
+    GI_comp = @NToolControl;
+    GII_visibility = GIV_DIALOG;
+}
+/* GEOS-Steuerung, mit der man die Werkzeuge der Steuerungen auf die
+ * Leisten verteilt oder ausblendet */
+@object GenToolControlClass NToolControl = {
+    GTCI_toolboxList = @NToolboxList;
+    GTCI_toolGroupList = @NToolGroupList;
+    HINT_SAME_CATEGORY_AS_PARENT;
+}
+@chunk ToolboxInfo NToolboxList[] = {
+    { @NTopBar, @NTopBarName },
+    { @NFloatBox, @NFloatBoxName }
+};
+@chunk char NTopBarName[] = "Werkzeugleiste";
+@chunk char NFloatBoxName[] = "Schwebender Werkzeugkasten";
+@chunk ToolGroupInfo NToolGroupList[] = {
+    { @NDocTools }, { @NEditTools }, { @NPrintTools },
+    { @NFontTools }, { @NSizeTools }, { @NStyleTools }
+};
+/* obere Leiste: die Werkzeuge der GEOS-Steuerungen */
+@object GenInteractionClass NTopBar = {
+    GI_comp = @NDocTools, @NEditTools, @NPrintTools, @NFontTools, @NSizeTools, @NStyleTools;
+    HINT_TOOLBOX;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenToolGroupClass NDocTools = {
+    GTGI_controller = @NDocControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NEditTools = {
+    GTGI_controller = @NEditControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NPrintTools = {
+    GTGI_controller = @NPrintControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NFontTools = {
+    GTGI_controller = @NFontControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NSizeTools = {
+    GTGI_controller = @NSizeControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NStyleTools = {
+    GTGI_controller = @NStyleControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+/* schwebender Werkzeugkasten (die Steuerung kann Werkzeuge hierher legen) */
+@object GenInteractionClass NFloatBox = {
+    GI_visMoniker = 'S', "Schwebender Werkzeugkasten";
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_ORGANIZATIONAL;
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_WINDOW;
+    HINT_INTERACTION_MAKE_RESIZABLE;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+
+@end ToolUI;
+
 /* ---------- Grafik wie in GeoDraw: Menue und Bedienleiste ---------- */
 
 @start GfxUI;
@@ -1295,6 +1367,7 @@ typedef struct {
 /* Bedienleiste Grafik: Linie (Staerke, Art, Farbe, Pfeile), Flaeche
  * (Farbe, Muster). Gilt fuer die markierten Objekte und alle neuen. */
 @object GenInteractionClass NGfxBar = {
+    HINT_TOOLBOX;
     GI_comp = @NLineWBox, @NDashBox, @NLineColBox, @NArrowBox, @NFillColBox, @NPatBox;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -1523,7 +1596,7 @@ typedef struct {
 
 @object GenInteractionClass NViewMenu = {
     GI_visMoniker = 'A', "Ansicht";
-    GI_comp = @NZoomList, @NLevelTrigger;
+    GI_comp = @NZoomList;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NLevelTrigger = {
@@ -1547,9 +1620,12 @@ typedef struct {
 
 /* ---------- Bedienleiste ---------- */
 
+/* eigene Werkzeugleiste: Noten und Werkzeuge (als Werkzeugkasten, damit
+ * ein Klick darauf den Tasten-Fokus nicht aus der Partitur nimmt) */
 @object GenInteractionClass NToolbar = {
     GI_comp = @NDurList, @NDotGroup, @NAccGroup, @NTieTrigger,
               @NRestTrigger, @NMouseList, @NPlayTrigger, @NStopTrigger;
+    HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
@@ -1661,7 +1737,7 @@ typedef struct {
     GVI_color = { C_LIGHT_GRAY, 0, 0, 0 };
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
     HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
-    HINT_INITIAL_SIZE = { SST_PIXELS | 630, SST_PIXELS | 380, 0 };
+    HINT_INITIAL_SIZE = { SST_PIXELS | 480, SST_PIXELS | 300, 0 };
     HINT_MINIMUM_SIZE = { SST_PIXELS | 240, SST_PIXELS | 120, 0 };
     HINT_DEFAULT_FOCUS;
     HINT_DEFAULT_TARGET;
@@ -1732,9 +1808,7 @@ static Boolean txUndoSaved;         /* Stand vor dieser Eingabe schon gesichert 
 static Boolean printing;            /* beim Drucken: keine Platzhalter */
 static optr    curDoc;              /* offenes GEOS-Dokument (0: keins) */
 static byte    sLevel = 2;          /* Benutzerebene 0..2 */
-static MemHandle fontH;             /* FontEnumStruct[] der Outline-Schriften */
-static word    nFonts;
-#define MAXFONTS    60
+static Boolean txBatch;             /* Einfuegen: erst am Ende neu setzen */
 
 /* Rueckgaengig/Wiederholen: Schnappschuesse der ganzen Partitur (wie in
  * der Datei) vor jeder Aenderung; hoechstens UNDO_MAX Schritte bzw.
@@ -1788,6 +1862,11 @@ static void    TxUndoSave(void);
 static void    DrawGfx(word pg, Boolean back);
 static void    GfxFmtGet(FontID *fid, sword *pt, TextStyle *st);
 static void    GfxClear(void);
+static void    SendSelectNotify(Boolean force);
+static void    DocTokenInstall(void);
+
+/* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
+#define ViewFocus()     @send NView::MSG_META_GRAB_FOCUS_EXCL()
 static word    GfxSelCount(void);
 static sbyte   KeyAlt(word deg);
 static word    StepDeg(sword st);
@@ -2164,6 +2243,20 @@ WriteSettings(void)
  *              Notenzeilen und den Satz holen, Klang vorbereiten,
  *              Bedienelemente auf die Einstellungen setzen.
  ***********************************************************************/
+/***********************************************************************
+ *              DocTokenInstall
+ ***********************************************************************
+ * ZWECK:       Symbol der Partitur-Dokumente (Kennung NOTD) in die
+ *              Token-Datenbank - bei jedem Start (INSTALL_TOKEN kommt
+ *              nur, solange das Programmsymbol fehlt).
+ ***********************************************************************/
+static void
+DocTokenInstall(void)
+{
+    /* immer neu eintragen: ersetzt auch einen alten, leeren Eintrag */
+    TokenDefineToken(TOKEN_CHARS('N', 'O', 'T', 'D'), 16506, @NDocMonikerList, 0);
+}
+
 @method NProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
     word s;
@@ -2179,13 +2272,7 @@ WriteSettings(void)
     GfxAlloc();
     ScoreInit();
     Layout();                               /* leere Notenzeile gleich zeigen */
-    /* installierte Outline-Schriften fuer das Menue Schriftart */
-    fontH = MemAlloc(MAXFONTS * sizeof(FontEnumStruct), HF_SWAPABLE, HAF_ZERO_INIT);
-    if (fontH) {
-        nFonts = GrEnumFonts((FontEnumStruct *) MemLock(fontH), MAXFONTS,
-                             FEF_OUTLINES | FEF_ALPHABETIZE, 0);
-        MemUnlock(fontH);
-    }
+    DocTokenInstall();                      /* Symbol der Dokumente */
     SoundInit();
     if (!hStream) sOut = OUT_SYNTH;
 
@@ -2200,7 +2287,7 @@ WriteSettings(void)
         /* keine Soundkarte mit Sample-Wiedergabe */
         @call NOutDigital::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     }
-    @send NFontList::MSG_GEN_DYNAMIC_LIST_INITIALIZE(nFonts);
+    ClipboardAddToNotificationList(@NContent);
     @call NLevelList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sLevel, FALSE);
     ApplyLevel();
     @send NContent::MSG_NC_SET_ZOOM(sZoom, 1, 0);
@@ -2229,8 +2316,7 @@ WriteSettings(void)
     }
     UndoFree(undoSt, &undoN);
     UndoFree(redoSt, &redoN);
-    if (fontH) MemFree(fontH);
-    fontH = NullHandle;
+    ClipboardRemoveFromNotificationList(@NContent);
     GfxFree();
     LayoutFree();
     MemUnlock(OptrToHandle(@StrBrand));
@@ -3074,6 +3160,7 @@ ShowTextCaret(void)
 static void
 TxChanged(Boolean dirty)
 {
+    if (txBatch) return;                /* Einfuegen: Changed kommt am Ende */
     if (dirty) {
         Changed(TRUE);
     } else {
@@ -3407,45 +3494,28 @@ TextClick(sword x, sword y)
 
 #pragma code_seg("TextCode")
 
-/* Zeiger auf die Schriftliste (Block gesperrt solange benutzt) */
-static FontEnumStruct *
-FontsLock(void)
-{
-    return fontH ? (FontEnumStruct *) MemLock(fontH) : NULL;
-}
+#pragma code_seg()
+@include "nclip.goh"
+#pragma code_seg("TextCode")
 
 /***********************************************************************
  *              UpdateTextMenus
  ***********************************************************************
- * ZWECK:       Die Menues Schriftart, Groesse und Stil zeigen die
- *              Schrift der aktiven Textart an.
+ * ZWECK:       Die Steuerungen Schriftart, Groesse und Stil zeigen die
+ *              Schrift der aktiven Textart an (Meldung wie ein Text-
+ *              objekt sie schickt, siehe SendFontNotify in nclip.goh).
  ***********************************************************************/
 static void
 UpdateTextMenus(void)
 {
-    FontID          fid;
-    sword           pt;
-    TextStyle       st;
-    FontEnumStruct *f;
-    word            i, sel = GIGS_NONE;
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
 
     if (txEl > TE_GOBJ) txEl = TE_LYRICS;
     ElFmt(txEl, &fid, &pt, &st);
-    f = FontsLock();
-    for (i = 0; f && i < nFonts; i++) {
-        if (f[i].FES_ID == fid) sel = i;
-    }
-    if (f) MemUnlock(fontH);
-    if (sel != GIGS_NONE) {
-        @call NFontList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sel, FALSE);
-    } else {
-        @call NFontList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
-    }
-    @call NSizeList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
-              (txEl < NTE) ? htx.fmt[txEl].size : (word) pt, FALSE);
-    @call NStyleGroup::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(
-              st & (TS_BOLD | TS_ITALIC | TS_UNDERLINE),
-              (word) (~st & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
+    SendFontNotify(fid, pt, st & (TS_BOLD | TS_ITALIC | TS_UNDERLINE));
+    SendSelectNotify(FALSE);
 }
 
 /***********************************************************************
@@ -3472,93 +3542,123 @@ FmtFor(void)
     return f;
 }
 
-/* Nach einer Schriftaenderung: Rueckgaengig sichern war vorher; neu setzen */
+/***********************************************************************
+ *              TxSetFont / TxSetSize / TxSetStyle
+ ***********************************************************************
+ * ZWECK:       Schrift der aktiven Textart aendern (aus den GEOS-
+ *              Steuerungen Schriftart, Groesse, Stil); Textrahmen der
+ *              Grafik haben ihre eigene Schrift.
+ ***********************************************************************/
 static void
-FmtChanged(void)
+TxSetFont(FontID fid)
 {
+    StopPlay();
+    if (txEl == TE_GOBJ) {
+        GfxSetFmt(0, fid);
+    } else {
+        txUndoSaved = FALSE;
+        TxUndoSave();
+        FmtFor()->fid = fid;
+        Changed(TRUE);
+    }
     UpdateTextMenus();
-    Changed(TRUE);
+}
+
+static void
+TxSetSize(word pt)
+{
+    if (pt < 4) pt = 4;
+    if (pt > 127) pt = 127;
+    StopPlay();
+    if (txEl == TE_GOBJ) {
+        GfxSetFmt(1, pt);
+    } else {
+        txUndoSaved = FALSE;
+        TxUndoSave();
+        FmtFor()->size = (byte) pt;
+        Changed(TRUE);
+    }
+    UpdateTextMenus();
+}
+
+static void
+TxSetStyle(TextStyle st)
+{
+    st &= (TS_BOLD | TS_ITALIC | TS_UNDERLINE);
+    StopPlay();
+    if (txEl == TE_GOBJ) {
+        GfxSetFmt(2, st);
+    } else {
+        txUndoSaved = FALSE;
+        TxUndoSave();
+        FmtFor()->style = (byte) st;
+        Changed(TRUE);
+    }
+    UpdateTextMenus();
 }
 
 #pragma code_seg()
 
-/* Die Liste fragt nach dem Namen von Eintrag item */
-@method NContentClass, MSG_NC_FONT_QUERY
+/* Schriftart-Steuerung */
+@method NContentClass, MSG_VIS_TEXT_SET_FONT_ID
 {
-    FontEnumStruct *f = FontsLock();
-    char            name[FID_NAME_LEN + 1];
-
-    name[0] = 0;
-    if (f && item < nFonts) {
-        memcpy(name, f[item].FES_name, FID_NAME_LEN);
-        name[FID_NAME_LEN] = 0;
-    }
-    if (f) MemUnlock(fontH);
-    @call list::MSG_GEN_DYNAMIC_LIST_REPLACE_ITEM_TEXT(item, name);
+    TxSetFont(fid);
 }
 
-/* Schriftart gewaehlt */
-@method NContentClass, MSG_NC_SET_FONT
+/* Groessen-Steuerung (auch kleiner/groesser) */
+@method NContentClass, MSG_VIS_TEXT_SET_POINT_SIZE
 {
-    FontEnumStruct *f = FontsLock();
-
-    if (f && selection < nFonts) {
-        StopPlay();
-        if (txEl == TE_GOBJ) {
-            GfxSetFmt(0, f[selection].FES_ID);
-        } else {
-            txUndoSaved = FALSE;
-            TxUndoSave();
-            FmtFor()->fid = f[selection].FES_ID;
-        }
-    }
-    if (f) MemUnlock(fontH);
-    FmtChanged();
+    TxSetSize((word) pointSize.WWF_int);
 }
 
-/* Groesse gewaehlt (0 = Vorgabe) */
-@method NContentClass, MSG_NC_SET_SIZE
+/* Stil-Steuerung: Bits setzen bzw. loeschen */
+@method NContentClass, MSG_VIS_TEXT_SET_TEXT_STYLE
+{
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
+
+    ElFmt(txEl, &fid, &pt, &st);
+    TxSetStyle((TextStyle) ((st & ~styleBitsToClear) | styleBitsToSet));
+}
+
+/* ---- Bearbeiten-Steuerung (nclip.goh) ---- */
+
+@method NContentClass, MSG_META_CLIPBOARD_CUT
 {
     StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(1, selection);
-        UpdateTextMenus();
-        return;
-    }
-    txUndoSaved = FALSE;
-    TxUndoSave();
-    FmtFor()->size = (byte) selection;
-    FmtChanged();
+    ClipCopy(TRUE);
 }
 
-/* Fett, kursiv, unterstrichen */
-@method NContentClass, MSG_NC_SET_STYLE
+@method NContentClass, MSG_META_CLIPBOARD_COPY
 {
-    StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(2, selectedBooleans & (TS_BOLD | TS_ITALIC | TS_UNDERLINE));
-        UpdateTextMenus();
-        return;
-    }
-    txUndoSaved = FALSE;
-    TxUndoSave();
-    FmtFor()->style = (byte) (selectedBooleans & (TS_BOLD | TS_ITALIC | TS_UNDERLINE));
-    FmtChanged();
+    ClipCopy(FALSE);
 }
 
-/* "Normal": kein Stil */
-@method NContentClass, MSG_NC_STYLE_PLAIN
+@method NContentClass, MSG_META_CLIPBOARD_PASTE
 {
     StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(2, 0);
-        UpdateTextMenus();
-        return;
-    }
-    txUndoSaved = FALSE;
-    TxUndoSave();
-    FmtFor()->style = 0;
-    FmtChanged();
+    ClipPaste();
+}
+
+/* Loeschen: im Text wie Entf, sonst die markierte Grafik */
+@method NContentClass, MSG_META_DELETE
+{
+    StopPlay();
+    ClipDelete();
+}
+
+/* Alles markieren: die ganze Grafik */
+@method NContentClass, MSG_META_SELECT_ALL
+{
+    GfxArrange(GC_SELALL);
+    SendSelectNotify(TRUE);
+}
+
+/* Inhalt der Zwischenablage hat sich geaendert: "Einfuegen" neu pruefen */
+@method NContentClass, MSG_META_CLIPBOARD_NOTIFY_NORMAL_TRANSFER_ITEM_CHANGED
+{
+    SendSelectNotify(TRUE);
 }
 
 #pragma code_seg("UICode")
@@ -3690,6 +3790,7 @@ FmtChanged(void)
 
 @method NContentClass, MSG_NC_SET_DUR
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     SetInputDur((byte) selection);
 }
 
@@ -3697,6 +3798,7 @@ FmtChanged(void)
 {
     Boolean on = (selectedBooleans & 1) != 0;
 
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     if (selEv != 0xffff) {
         SetEventFlags(selEv, 0xff, on ? EF_DOT : 0, on ? 0 : EF_DOT, 0);
     }
@@ -3710,6 +3812,7 @@ FmtChanged(void)
 {
     Boolean wasText = (sMouse == MM_TEXT);
 
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     sMouse = (byte) selection;
     if (sMouse != MM_TEXT) txEdit = FALSE;
     /* Grafik: Vieleck verwerfen, Textrahmen fertig, Markierung bleibt
@@ -3788,27 +3891,33 @@ ApplyLevel(void)
 
 @method NContentClass, MSG_NC_REST
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     InsertEvent(TRUE, 0, 0);
 }
 
 @method NContentClass, MSG_NC_SHARP
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 1, FALSE);
 }
 
 @method NContentClass, MSG_NC_FLAT
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, -1, FALSE);
 }
 
 @method NContentClass, MSG_NC_NATURAL
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 0, TRUE);
 }
 
 @method NContentClass, MSG_NC_TIE
 {
     word t = Target();
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     if (t != 0xffff) SetEventFlags(t, 0xff, 0, 0, EF_TIE);
 }
 
@@ -4214,31 +4323,37 @@ ClipY(sword d)
 
 @method NContentClass, MSG_NC_G_LINEW
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_LINEW, (byte) selection);
 }
 
 @method NContentClass, MSG_NC_G_DASH
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_DASH, (byte) selection);
 }
 
 @method NContentClass, MSG_NC_G_LINECOL
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_LINECOL, (byte) selection);
 }
 
 @method NContentClass, MSG_NC_G_FILLCOL
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_FILLCOL, (byte) selection);
 }
 
 @method NContentClass, MSG_NC_G_PAT
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_PAT, (byte) selection);
 }
 
 @method NContentClass, MSG_NC_G_ARROWS
 {
+    ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_ARROWS, (byte) selection);
 }
 

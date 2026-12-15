@@ -1316,6 +1316,7 @@ UpdateStatus(void)
 {
     char  buf[160], *p;
 
+    SendSelectNotify(FALSE);            /* Bearbeiten-Steuerung auf Stand */
     p = buf;
     *p++ = ' ';
     if (IS_GFX_TOOL(sMouse) || (sMouse == MM_POINTER && GfxSelCount())) {

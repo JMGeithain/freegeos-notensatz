@@ -24,6 +24,7 @@ library ui
 library ansic
 library sound
 library spool
+library text
 
 resource AppResource  ui-object
 resource Interface    ui-object
@@ -35,6 +36,7 @@ resource ICONRESOURCE ui-object
 resource ToolIcons    ui-object
 resource DocGroupUI   object
 resource GfxUI        ui-object
+resource ToolUI       ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
 resource ScoreCode    code read-only shared
@@ -45,6 +47,7 @@ resource UICode       code read-only shared
 resource GfxCode      code read-only shared
 resource GfxEditCode  code read-only shared
 resource GfxCmdCode   code read-only shared
+resource ClipCode     code read-only shared
 resource PlayCode     code read-only shared
 resource GfxDrawCode  code read-only shared
 resource LayoutCode   code read-only shared

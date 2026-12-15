@@ -1257,14 +1257,8 @@ DocLoad(FileHandle file)
  ***********************************************************************/
 @method NProcessClass, MSG_GEN_PROCESS_INSTALL_TOKEN
 {
-    dword      tc;
-    TokenFlags tf;
-
     @callsuper();
-    tc = TOKEN_CHARS('N', 'O', 'T', 'D');
-    if (!TokenGetTokenInfo(tc, 16506, &tf)) {
-        TokenDefineToken(tc, 16506, @NDocMonikerList, 0);
-    }
+    DocTokenInstall();
 }
 
 #pragma code_seg()

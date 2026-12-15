@@ -13,6 +13,9 @@ long capN, capMax = sizeof capBuf;
 static int fails;
 int mockDirty;
 
+/* Punktgroesse fuer die Groessen-Steuerung */
+static WWFixed WW(int pt) { WWFixed w; w.WWF_frac = 0; w.WWF_int = pt; return w; }
+
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FEHLER: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 /* Taste druecken: Zeichen (Buchstabe, Ziffer ...) */
@@ -485,18 +488,26 @@ int main(void)
         CHECK(txEdit && txEl == TE_COMPOSER, "Klick rechts: Komponist (%d)", txEl);
         keys("Melodie: Volkslied");
         /* Schrift-Menues fuer den Komponisten: 14 Punkt, kursiv */
-        NContentClass_MSG_NC_SET_SIZE(14);
-        NContentClass_MSG_NC_SET_STYLE(TS_ITALIC);
+        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(14), 0, 0);
+        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
         CHECK(htx.fmt[TE_COMPOSER].size == 14 && htx.fmt[TE_COMPOSER].style == TS_ITALIC
               && htx.fmt[TE_COMPOSER].fid == FID_DTC_URW_ROMAN, "Schrift Komponist");
         /* Titel: Groesse 24 - fett bleibt */
         TxSetEl(TE_TITLE);
-        NContentClass_MSG_NC_SET_SIZE(24);
+        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(24), 0, 0);
         CHECK(htx.fmt[TE_TITLE].style == TS_BOLD && ElPt(TE_TITLE) == 24, "Titel 24 fett");
+        CHECK(mockNP.NPSC_pointSize == MakeWWFixed(24) && mockNS.NTSC_styles == TS_BOLD,
+              "Meldung an Groesse/Stil-Steuerung (%ld)", (long) (mockNP.NPSC_pointSize >> 16));
+        /* Stil-Steuerung: kursiv dazu, dann fett weg */
+        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0, TS_ITALIC, 0, 0);
+        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_BOLD, 0, 0, 0);
+        CHECK(htx.fmt[TE_TITLE].style == TS_ITALIC, "Stil-Bits setzen/loeschen (%d)", htx.fmt[TE_TITLE].style);
+        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_ITALIC, TS_BOLD, 0, 0);
         /* Liedtext in URW Sans (Eintrag 2 der Liste) */
         TxSetEl(TE_LYRICS);
-        NContentClass_MSG_NC_SET_FONT(2);
-        CHECK(htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS, "Liedtext URW Sans");
+        NContentClass_MSG_VIS_TEXT_SET_FONT_ID(FID_DTC_URW_SANS, 0, 0);
+        CHECK(htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && mockNF.NFC_fontID == FID_DTC_URW_SANS,
+              "Liedtext URW Sans");
         ctl(VC_ESCAPE, 0);
         /* Rechte unten anklicken */
         NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
@@ -653,8 +664,8 @@ int main(void)
         ctl(VC_ENTER, 0);
         keys("f\237r Anna");
         TxSetEl(TE_GOBJ);
-        NContentClass_MSG_NC_SET_SIZE(16);
-        NContentClass_MSG_NC_SET_STYLE(TS_ITALIC);
+        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(16), 0, 0);
+        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
         GfxLockAll();
         CHECK(gob[6].type == GO_TEXT && gob[6].dLen == 17 && !memcmp(gdat + gob[6].dOfs, "Widmung:\rf\237r Anna", 17)
               && gob[6].tf.size == 16 && gob[6].tf.style == TS_ITALIC,
@@ -723,6 +734,94 @@ int main(void)
               !memcmp(gdat + gob[6].dOfs, "Widmung:", 8), "Grafik nach dem Laden anders (%d)", gN);
         GfxUnlockAll();
         curDoc = 0;
+
+        /* ---- 13: Zwischenablage (Strg+X/C/V ueber die Bearbeiten-Steuerung) ---- */
+        printf("13: Zwischenablage\n");
+        /* Grafik: eins markieren, kopieren, einfuegen */
+        GfxSelNone();
+        GfxSelect(6, FALSE);
+        mockSelCount = 0;
+        NContentClass_MSG_META_CLIPBOARD_COPY();
+        CHECK(mockClipKind == 2 && mockSel.NSSC_pasteable && mockSel.NSSC_clipboardableSelection
+              && mockSelCount > 0, "Kopieren Grafik / Meldung");
+        NContentClass_MSG_META_CLIPBOARD_PASTE();
+        GfxLockAll();
+        CHECK(gN == 8 && gob[7].type == GO_TEXT && (gob[7].flags & GF_SEL) && gob[7].dLen == 17 &&
+              !memcmp(gdat + gob[7].dOfs, "Widmung:\rf\237r Anna", 17), "Einfuegen Grafik (%d)", gN);
+        GfxUnlockAll();
+        CHECK(GfxSelCount() == 1, "Eingefuegtes nicht markiert");
+        NContentClass_MSG_NC_UNDO();
+        CHECK(gN == 7, "Rueckgaengig Einfuegen (%d)", gN);
+        /* Ausschneiden: weg und wieder da */
+        GfxSelNone();
+        GfxSelect(0, FALSE);            /* gehoert zur Gruppe: beide */
+        CHECK(GfxSelCount() == 2, "Gruppe markiert (%d)", GfxSelCount());
+        NContentClass_MSG_META_CLIPBOARD_CUT();
+        CHECK(gN == 5, "Ausschneiden Grafik (%d)", gN);
+        NContentClass_MSG_META_CLIPBOARD_PASTE();
+        CHECK(gN == 7, "Einfuegen nach Ausschneiden (%d)", gN);
+        /* Alles markieren, Loeschen */
+        NContentClass_MSG_META_SELECT_ALL();
+        CHECK(GfxSelCount() == 7, "Alles markieren (%d)", GfxSelCount());
+        NContentClass_MSG_NC_UNDO();
+        NContentClass_MSG_NC_UNDO();
+        /* Kopfzeile Titel: kopieren, ausschneiden, zweimal einfuegen */
+        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
+        {
+            sword yT, yS, yN, yM;
+            char  was[64];
+            TitleRows(&yT, &yS, &yN, &yM);
+            NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
+                                              PageTop(0) + (yT - 5 * UPP) / UPP, 0, &r);
+            CHECK(txEdit && txEl == TE_TITLE, "Zwischenablage: Titel nicht aktiv (%d)", txEl);
+            strcpy(was, hdr.title);
+            CHECK(was[0], "Titel leer");
+            NContentClass_MSG_META_CLIPBOARD_COPY();
+            CHECK(mockClipKind == 1 && mockClipLen == strlen(was) && !memcmp(mockClipText, was, mockClipLen),
+                  "Titel kopieren");
+            CHECK(mockSel.NSSC_selectionType == SDT_TEXT, "Meldung: Text");
+            NContentClass_MSG_META_CLIPBOARD_CUT();
+            CHECK(!hdr.title[0], "Titel ausschneiden");
+            NContentClass_MSG_META_CLIPBOARD_PASTE();
+            keys(" - ");
+            NContentClass_MSG_META_CLIPBOARD_PASTE();
+            CHECK(strlen(hdr.title) == 2 * strlen(was) + 3 && !strncmp(hdr.title, was, strlen(was)),
+                  "Titel einfuegen: \"%s\"", hdr.title);
+            NContentClass_MSG_NC_UNDO();
+            CHECK(!strcmp(hdr.title, was), "Rueckgaengig Titel: \"%s\"", hdr.title);
+            ctl(VC_ESCAPE, 0);
+        }
+        /* Text ohne Schreibmarke: wird ein Textrahmen */
+        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+        GfxSelNone();
+        mock_clip_set("Fine", 4);
+        mockClipKind = 1;
+        NContentClass_MSG_META_CLIPBOARD_PASTE();
+        GfxLockAll();
+        CHECK(gN == 8 && gob[7].type == GO_TEXT && gob[7].dLen == 4 && !memcmp(gdat + gob[7].dOfs, "Fine", 4),
+              "Text als Textrahmen (%d)", gN);
+        GfxUnlockAll();
+        /* Liedtext: eingefuegt wie getippt (Silben verteilen sich) */
+        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
+        {
+            sword x, y;
+            char  v[200];
+            LockAll();
+            x = DOC_M + ColX(0, ON(0, 0)) / UPP;
+            y = PageTop(0) + (sys[0].ly[0] + LyrLineH() / 2) / UPP;
+            UnlockAll();
+            NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
+            CHECK(txEdit && txEl == TE_LYRICS, "Liedtext-Schreibmarke");
+            mock_clip_set("Hal-lo Welt", 11);
+            mockClipKind = 1;
+            NContentClass_MSG_META_CLIPBOARD_PASTE();
+            VerseText(0, lyV, v, sizeof v);
+            CHECK(strstr(v, "Hal") && strstr(v, "lo") && strstr(v, "Welt"), "Liedtext einfuegen: \"%s\"", v);
+            NContentClass_MSG_META_CLIPBOARD_COPY();
+            CHECK(mockClipKind == 1 && strstr(mockClipText, "Welt"), "Strophe kopieren");
+            ctl(VC_ESCAPE, 0);
+        }
+        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

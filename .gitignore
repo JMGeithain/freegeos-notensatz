@@ -3,3 +3,4 @@ test/harness_gen.c
 test/t.c
 test/out/
 __pycache__/
+test/harness_asan

@@ -185,6 +185,29 @@ Noten legen (farbige Fl„chen unter den Noten), Vor die Noten holen,
 Ausrichten, Gruppieren und Gruppierung aufheben.
 
 --------------------------------------------------------------------
+Seite BEARBEITEN: Ausschneiden, Kopieren, Einfgen
+--------------------------------------------------------------------
+Im Men Bearbeiten (und in der Werkzeugleiste) stehen Ausschneiden
+(Strg+X), Kopieren (Strg+C), Einfgen (Strg+V), L”schen und Alles
+markieren. Text geht ber die GEOS-Zwischenablage, also auch aus
+GeoWrite heraus und wieder hinein.
+
+  Schreibmarke in einer Kopfzeile   Einfgen an der Schreibmarke;
+                                    Kopieren nimmt die ganze Zeile
+  Schreibmarke in einem Textrahmen  ebenso, mit Zeilenumbrchen
+  Schreibmarke im Liedtext          die Silben verteilen sich wie beim
+                                    Tippen; Kopieren nimmt die Strophe
+  keine Schreibmarke                markierte Grafiken kopieren und
+                                    einfgen; eingefgter Text wird
+                                    ein neuer Textrahmen
+
+Unter Optionen, "Werkzeugleisten einrichten ..." legen Sie wie in
+GeoDraw fest, welche Werkzeuge (Datei, Bearbeiten, Drucken, Schrift-
+art, Gr”áe, Stil) oben in der Leiste oder im schwebenden Werkzeug-
+kasten stehen. Ein Klick auf einen Notenwert oder ein Werkzeug l„sst
+den Cursor, wo er war - Sie tippen einfach weiter.
+
+--------------------------------------------------------------------
 Seite ABSPIELEN: Abspielen
 --------------------------------------------------------------------
 "Abspielen" in der Bedienleiste (oder F5) spielt die ganze Partitur,
@@ -203,7 +226,7 @@ vorhandene ”ffnen wollen. Im Men Datei finden Sie Neu, ™ffnen,
 Schlieáen, Speichern (Strg+S), Speichern unter und "Zurck zur
 gespeicherten Fassung". Notensatz sichert zwischendurch automatisch.
 
-Mit "Benutzerebene" (im Startdialog oder im Men Ansicht) legen Sie
+Mit "Benutzerebene" (im Startdialog oder im Men Optionen) legen Sie
 fest, wie viel Notensatz zeigt: Einsteiger (Noten, Liedtext, Drucken),
 Fortgeschritten (dazu Schriftart, Gr”áe, Stil) oder Profi (alles,
 auch die Grafik-Werkzeuge).

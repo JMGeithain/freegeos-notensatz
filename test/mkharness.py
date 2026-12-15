@@ -13,7 +13,7 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh'):
+for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
@@ -57,7 +57,9 @@ sig = {
     'MSG_NC_SET_TITLE_BAR': 'void %s(void)',
     'MSG_NC_SET_ZOOM': 'void %s(word selection, word num, word flags)',
     'MSG_NC_SET_STYLE': 'void %s(word selectedBooleans)',
-    'MSG_NC_FONT_QUERY': 'void %s(optr list, word item)',
+    'MSG_VIS_TEXT_SET_FONT_ID': 'void %s(FontID fid, dword rangeEnd, dword rangeStart)',
+    'MSG_VIS_TEXT_SET_POINT_SIZE': 'void %s(WWFixed pointSize, dword rangeEnd, dword rangeStart)',
+    'MSG_VIS_TEXT_SET_TEXT_STYLE': 'void %s(word extBitsToClear, word extBitsToSet, TextStyle styleBitsToClear, TextStyle styleBitsToSet, dword rangeEnd, dword rangeStart)',
     'MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE': 'Boolean %s(optr document, FileHandle file)',
     'MSG_NC_DOC_PACK': 'MemHandle %s(void)',
     'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
@@ -84,6 +86,10 @@ for m in re.finditer(r'^@method (\w+), (\w+)', s, flags=re.M):
 s = re.sub(r'^@method (\w+), (\w+)', meth, s, flags=re.M)
 
 rep = {
+    '@call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len)': 'mock_clip_set(t, len)',
+    '(word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
+    '@call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
+    'ev = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); ev = 0;',
     '@call NScore::MSG_VIS_VUP_CREATE_GSTATE()': 'mock_create_gstate()',
     '@call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName)': 'mock_getsel(fsName)',
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',

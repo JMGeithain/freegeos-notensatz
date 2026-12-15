@@ -300,3 +300,124 @@ static inline void GrSetMixMode(GStateHandle g, int m) {}
 static inline void GrDrawRect(GStateHandle g, sword l, sword t, sword r, sword b) {}
 #define C_YELLOW 14
 #define C_LIGHT_GREEN 10
+
+/* ---- Meldungen an die GEOS-Steuerungen und Zwischenablage ---- */
+typedef word EventHandle;
+typedef struct { word WWF_frac; sword WWF_int; } WWFixed;
+typedef word VMFileHandle;
+#ifndef HF_DYNAMIC
+#define HF_DYNAMIC 0
+#define HF_SHARABLE 0
+#define HAF_STANDARD_NO_ERR 0
+#endif
+typedef struct { FontID NFC_fontID; byte NFC_diffs; } NotifyFontChange;
+typedef struct { WWFixedAsDWord NPSC_pointSize; byte NPSC_diffs; } NotifyPointSizeChange;
+typedef struct { TextStyle NTSC_styles; TextStyle NTSC_indeterminates; } NotifyTextStyleChange;
+typedef struct { byte NSSC_selectionType, NSSC_clipboardableSelection, NSSC_selectAllAvailable,
+                 NSSC_deleteableSelection, NSSC_pasteable; } NotifySelectStateChange;
+#define SDT_TEXT 0
+#define SDT_GRAPHICS 1
+enum { GWNT_FONT_CHANGE = 1, GWNT_POINT_SIZE_CHANGE, GWNT_TEXT_STYLE_CHANGE, GWNT_SELECT_STATE_CHANGE };
+#define GAGCNLT_APP_TARGET_NOTIFY_FONT_CHANGE 0x6818
+#define GAGCNLT_APP_TARGET_NOTIFY_POINT_SIZE_CHANGE 0x681a
+#define GAGCNLT_APP_TARGET_NOTIFY_TEXT_STYLE_CHANGE 0x6816
+#define GAGCNLT_APP_TARGET_NOTIFY_SELECT_STATE_CHANGE 0x6804
+#define MANUFACTURER_ID_GEOWORKS 0
+static inline void MemInitRefCount(MemHandle h, word c) {}
+/* letzte Meldungen (Test schaut nach) */
+static NotifyFontChange mockNF;
+static NotifyPointSizeChange mockNP;
+static NotifyTextStyleChange mockNS;
+static NotifySelectStateChange mockSel;
+static int mockSelCount;
+static inline void mock_notify(word type, MemHandle h)
+{
+    void *p = MemLock(h);
+    switch (type) {
+    case GWNT_FONT_CHANGE: mockNF = *(NotifyFontChange *) p; break;
+    case GWNT_POINT_SIZE_CHANGE: mockNP = *(NotifyPointSizeChange *) p; break;
+    case GWNT_TEXT_STYLE_CHANGE: mockNS = *(NotifyTextStyleChange *) p; break;
+    case GWNT_SELECT_STATE_CHANGE: mockSel = *(NotifySelectStateChange *) p; mockSelCount++; break;
+    }
+    MemUnlock(h);
+    MemFree(h);
+}
+
+typedef dword ClipboardItemFormatID;
+typedef dword TransferBlockID;
+typedef dword VMChain;
+#define TIF_NORMAL 0
+#define CIF_TEXT 0
+#define FormatIDFromManufacturerAndType(m, t) (((dword) (m) << 16) | (t))
+#define BlockIDFromFileAndBlock(f, b) ((dword) (b))
+#define VMCHAIN_GET_VM_BLOCK(c) ((VMBlockHandle) ((c) >> 16))
+#define VMCHAIN_MAKE_FROM_VM_BLOCK(b) ((VMChain) (b) << 16)
+#define TEXT_ADDRESS_PAST_END 0x00ffffffL
+#define TCO_COPY 0
+#define TCO_RETURN_NOTHING 1
+typedef struct { char GT_chars[4]; word GT_manufID; } GeodeToken;
+typedef struct { ClipboardItemFormatID CIFI_format; word CIFI_extra1, CIFI_extra2;
+                 VMChain CIFI_vmChain; GeodeToken CIFI_renderer; } ClipboardItemFormatInfo;
+typedef struct { optr CIH_owner; word CIH_flags; char CIH_name[33]; word CIH_formatCount;
+                 optr CIH_sourceID; ClipboardItemFormatInfo CIH_formats[10]; dword CIH_reserved; } ClipboardItemHeader;
+typedef struct { word CQA_numFormats; optr CQA_owner; TransferBlockID CQA_header; } ClipboardQueryArgs;
+typedef struct { FileHandle CRA_file; VMChain CRA_data; word CRA_extra1, CRA_extra2; } ClipboardRequestArgs;
+
+/* Zwischenablage zum Testen: Text als Puffer, Grafik als Kopfblock */
+static char mockClipText[2048];
+static word mockClipLen;
+static int  mockClipKind;            /* 0 leer, 1 Text, 2 Grafik */
+static VMBlockHandle mockClipHdr;
+static inline FileHandle ClipboardGetClipboardFile(void) { return 7; }
+static inline optr TextAllocClipboardObject(FileHandle f, word a, word b) { return (optr) "C"; }
+static inline void TextFinishWithClipboardObject(optr o, word how, optr owner, const char *n)
+{
+    if (how == TCO_COPY) mockClipKind = 1;
+}
+static inline void mock_clip_set(const char *t, word len)
+{
+    if (len >= sizeof(mockClipText)) len = sizeof(mockClipText) - 1;
+    memcpy(mockClipText, t, len);
+    mockClipLen = len;
+}
+static inline word mock_clip_len(void) { return mockClipLen; }
+static inline MemHandle mock_clip_block(void)
+{
+    MemHandle h = MemAlloc(mockClipLen + 1, 0, 0);
+    char *p = (char *) MemLock(h);
+    memcpy(p, mockClipText, mockClipLen);
+    p[mockClipLen] = 0;
+    MemUnlock(h);
+    return h;
+}
+static inline void ClipboardQueryItem(word fl, ClipboardQueryArgs *q)
+{
+    q->CQA_numFormats = mockClipKind ? 1 : 0;
+    q->CQA_owner = 0;
+    q->CQA_header = mockClipKind;
+}
+static inline Boolean ClipboardTestItemFormat(TransferBlockID h, ClipboardItemFormatID f)
+{
+    return (h == 1 && f == FormatIDFromManufacturerAndType(MANUFACTURER_ID_GEOWORKS, CIF_TEXT)) ||
+           (h == 2 && f == FormatIDFromManufacturerAndType(16506, 1));
+}
+static inline void ClipboardRequestItemFormat(ClipboardItemFormatID f, TransferBlockID h, ClipboardRequestArgs *r)
+{
+    MemHandle mh;
+    ClipboardItemHeader *ch;
+    r->CRA_file = 7;
+    r->CRA_data = 0;
+    if (h == 2) {
+        ch = (ClipboardItemHeader *) VMLock(7, mockClipHdr, &mh);
+        r->CRA_data = ch->CIH_formats[0].CIFI_vmChain;
+        VMUnlock(mh);
+    }
+}
+static inline void ClipboardDoneWithItem(TransferBlockID h) {}
+static inline void ClipboardRegisterItem(TransferBlockID b, word fl)
+{
+    mockClipHdr = (VMBlockHandle) b;
+    mockClipKind = 2;
+}
+static inline void ClipboardAddToNotificationList(optr o) {}
+static inline void ClipboardRemoveFromNotificationList(optr o) {}
