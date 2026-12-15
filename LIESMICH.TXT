@@ -39,6 +39,13 @@ EINGABE
            = Strophe, Esc = fertig); Titel, Untertitel, Texter,
            Komponist, Rechte direkt auf der Seite anklicken und „ndern.
 
+GRAFIK (wie GeoDraw, Benutzerebene Profi)
+  Werkzeuge Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse,
+  Vieleck, Textrahmen; zweite Bedienleiste fr Linie und Fl„che.
+  Zeiger: markieren, verschieben, Gr”áe an den Griffen, Entf l”scht.
+  Men Grafik: vorn/hinten, hinter die Noten, ausrichten, gruppieren,
+  duplizieren (Strg+D).
+
 SCHRIFT (Mens Schriftart, Gr”áe, Stil - wie in GeoWrite)
   Gilt fr den Text, in dem man zuletzt mit dem Text-Werkzeug war:
   eine Kopfzeile oder den Liedtext.

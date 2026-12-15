@@ -17,6 +17,7 @@ die Musik anhîren und als MIDI-Datei speichern.
   - Mit der Maus arbeiten (Seite MAUS)
   - Partitur einrichten (Seite PARTITUR)
   - Liedtext (Seite LIEDTEXT)
+  - Grafik (Seite GRAFIK)
   - Abspielen (Seite ABSPIELEN)
   - Drucken und Speichern (Seite DATEIEN)
 
@@ -154,6 +155,34 @@ Lange Silben bekommen beim Setzen mehr Platz.
 
 Die erste Strophe kommt auch in die MIDI-Datei (als Liedtext, den
 Karaoke-Programme anzeigen).
+
+--------------------------------------------------------------------
+Seite GRAFIK: Grafik wie in GeoDraw
+--------------------------------------------------------------------
+(Benutzerebene Profi) In der Bedienleiste stehen nach Zeiger, Note
+und "A" sieben Grafik-Werkzeuge: Linie, Pfeil, Rechteck, abgerundetes
+Rechteck, Ellipse, Vieleck und Textrahmen.
+
+  Formen        mit gedrÅckter Maustaste aufziehen
+  Vieleck       Punkte anklicken; Doppelklick, Eingabe oder Klick auf
+                den ersten Punkt = fertig
+  Textrahmen    Rahmen aufziehen und schreiben; Eingabe = neue Zeile,
+                Esc = fertig; Schrift aus den MenÅs Schriftart, Grî·e,
+                Stil
+
+Die zweite Bedienleiste stellt Linie (StÑrke, Strichart, Farbe,
+Pfeilspitzen) und FlÑche (Farbe, Raster) ein - fÅr das, was markiert
+ist, und fÅr alles Neue.
+
+Mit dem Zeiger: Klick markiert, Umschalt+Klick nimmt dazu, Ziehen
+verschiebt, die kleinen Quadrate (Griffe) Ñndern die Grî·e,
+Doppelklick auf einen Textrahmen Ñndert den Text. Entf lîscht,
+Pfeiltasten schieben (mit Umschalt weiter).
+
+MenÅ Grafik: Alle Grafiken markieren, Duplizieren (Strg+D), Lîschen,
+Nach vorn / Nach hinten, Ganz nach vorn / Ganz nach hinten, Hinter die
+Noten legen (farbige FlÑchen unter den Noten), Vor die Noten holen,
+Ausrichten, Gruppieren und Gruppierung aufheben.
 
 --------------------------------------------------------------------
 Seite ABSPIELEN: Abspielen

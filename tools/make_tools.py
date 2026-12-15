@@ -60,9 +60,128 @@ TOOLS = [
         'GGGGGGGGGGGGGGG',
         '...............',
     ]),
+    ('NToolLineMoniker', [      # Linie
+        '...............',
+        '.............X.',
+        '............XX.',
+        '...........XX..',
+        '..........XX...',
+        '.........XX....',
+        '........XX.....',
+        '.......XX......',
+        '......XX.......',
+        '.....XX........',
+        '....XX.........',
+        '...XX..........',
+        '..XX...........',
+        '.XX............',
+        '...............',
+    ]),
+    ('NToolArrowMoniker', [     # Pfeil
+        '...............',
+        '.........XXXXX.',
+        '..........XXXX.',
+        '...........XXX.',
+        '..........XXXX.',
+        '.........XX.XX.',
+        '........XX...X.',
+        '.......XX......',
+        '......XX.......',
+        '.....XX........',
+        '....XX.........',
+        '...XX..........',
+        '..XX...........',
+        '.XX............',
+        '...............',
+    ]),
+    ('NToolRectMoniker', [      # Rechteck
+        '...............',
+        '...............',
+        'XXXXXXXXXXXXXXX',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'XXXXXXXXXXXXXXX',
+        '...............',
+        '...............',
+    ]),
+    ('NToolRRectMoniker', [     # abgerundetes Rechteck
+        '...............',
+        '...............',
+        '...XXXXXXXXX...',
+        '.XX.........XX.',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        '.XX.........XX.',
+        '...XXXXXXXXX...',
+        '...............',
+        '...............',
+    ]),
+    ('NToolEllipseMoniker', [   # Ellipse
+        '...............',
+        '...............',
+        '.....XXXXX.....',
+        '...XX.....XX...',
+        '..X.........X..',
+        '.X...........X.',
+        'X.............X',
+        'X.............X',
+        'X.............X',
+        '.X...........X.',
+        '..X.........X..',
+        '...XX.....XX...',
+        '.....XXXXX.....',
+        '...............',
+        '...............',
+    ]),
+    ('NToolPolyMoniker', [      # Vieleck
+        '...............',
+        '......X........',
+        '.....X.XX......',
+        '....X....XX....',
+        '...X.......XX..',
+        '..X..........X.',
+        '.X...........X.',
+        'X...........X..',
+        '.X.........X...',
+        '..X.......X....',
+        '...X.....X.....',
+        '....X...X......',
+        '.....XXX.......',
+        '...............',
+        '...............',
+    ]),
+    ('NToolFrameMoniker', [     # Textrahmen: T im gestrichelten Rahmen
+        'X.X.X.X.X.X.X.X',
+        '...............',
+        'X.............X',
+        '...XXXXXXXXX...',
+        'X..XX..X..XX..X',
+        '.......X.......',
+        'X......X......X',
+        '.......X.......',
+        'X......X......X',
+        '.......X.......',
+        'X.....XXX.....X',
+        '...............',
+        'X.............X',
+        '...............',
+        'X.X.X.X.X.X.X.X',
+    ]),
 ]
-COL = {'X': 0, 'W': 15, 'G': 8}
-RGB = {0: (0, 0, 0), 15: (255, 255, 255), 8: (85, 85, 85)}
+COL = {'X': 0, 'W': 15, 'G': 8, 'R': 4}
+RGB = {0: (0, 0, 0), 15: (255, 255, 255), 8: (85, 85, 85), 4: (170, 0, 0)}
 
 
 def bitmap(rows):
@@ -95,10 +214,37 @@ for name, rows in TOOLS:
                  '    color = color4;\n    cachedSize = 15, 15;\n    gstring {\n'
                  '\tGSDrawBitmapAtCP(%d),\n\tBitmap(15, 15, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
                  '%s,\n\tGSEndString()\n    }\n}\n\n' % (name, len(d) + 6, fmt(d)))
+# Farbfelder fuer die Farb-Listen: 16 GEOS-Farben und "keine"
+for c in range(16):
+    d = []
+    for y in range(15):
+        row = 'X' * 15 if y in (0, 14) else 'X' + 'C' * 13 + 'X'
+        for x in range(0, 15, 8):
+            b = 0
+            for k in range(8):
+                if x + k < 15:
+                    b |= 0x80 >> k
+            d.append(b)
+        for x in range(0, 15, 2):
+            def v(ch):
+                return 0 if ch == 'X' else c
+            a = v(row[x]); bb = v(row[x + 1]) if x + 1 < 15 else 0
+            d.append((a << 4) | bb)
+    parts.append('@visMoniker NCol%dMoniker = {\n    size = tiny;\n    style = tool;\n    aspectRatio = normal;\n'
+                 '    color = color4;\n    cachedSize = 15, 15;\n    gstring {\n'
+                 '\tGSDrawBitmapAtCP(%d),\n\tBitmap(15, 15, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
+                 '%s,\n\tGSEndString()\n    }\n}\n\n' % (c, len(d) + 6, fmt(d)))
+none = ['XXXXXXXXXXXXXXX'] + ['X' + ''.join('R' if (x == y or x == 12 - y) else 'W' for x in range(13)) + 'X' for y in range(13)] + ['XXXXXXXXXXXXXXX']
+COL['R'] = 4
+parts.append('@visMoniker NColNoneMoniker = {\n    size = tiny;\n    style = tool;\n    aspectRatio = normal;\n'
+             '    color = color4;\n    cachedSize = 15, 15;\n    gstring {\n'
+             '\tGSDrawBitmapAtCP(%d),\n\tBitmap(15, 15, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
+             '%s,\n\tGSEndString()\n    }\n}\n\n' % (len(bitmap(none)) + 6, fmt(bitmap(none))))
+
 with open(os.path.join(here, '..', 'Notensatz', 'ntool.goh'), 'w') as f:
     f.write(''.join(parts))
 
-im = Image.new('RGB', (3 * 15 * 6 + 40, 15 * 6 + 20), (170, 170, 170))
+im = Image.new('RGB', (len(TOOLS) * (15 * 6 + 10) + 10, 15 * 6 + 20), (170, 170, 170))
 for i, (name, rows) in enumerate(TOOLS):
     for y, row in enumerate(rows):
         for x, c in enumerate(row):

@@ -283,3 +283,20 @@ static inline Boolean TokenGetTokenInfo(dword t, word m, TokenFlags *f) { return
 static inline void TokenDefineToken(dword t, word m, optr o, word f) {}
 #define NullOptr 0
 extern int mockDirty;
+
+/* Grafik */
+#define SDM_100 25
+#define SDM_75 41
+#define SDM_50 57
+#define SDM_25 73
+#define SDM_12_5 81
+#define MM_INVERT 4
+#define MM_COPY 1
+#define BI_DOUBLE_PRESS 0x40
+#define UIFA_EXTEND 0x04
+#define UIFA_ADJUST 0x08
+static inline void GrSetAreaMaskSys(GStateHandle g, word m) { fprintf(LOG, "MASK %d\n", m); }
+static inline void GrSetMixMode(GStateHandle g, int m) {}
+static inline void GrDrawRect(GStateHandle g, sword l, sword t, sword r, sword b) {}
+#define C_YELLOW 14
+#define C_LIGHT_GREEN 10

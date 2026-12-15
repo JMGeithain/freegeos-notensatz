@@ -582,6 +582,149 @@ int main(void)
         curDoc = 0;
     }
 
+    /* ---------- 12. Grafik wie in GeoDraw ---------- */
+    {
+        MouseReturnParams r;
+        sword X0 = DOC_M, Y0 = (sword) PageTop(0);    /* Seite 1 links oben (Punkte) */
+        word  n0;
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Grafik", "");
+        type("4cdef2gg|4aaaa1g");
+        UndoClear();
+#define DRAG(x1, y1, x2, y2) do { \
+            NScoreClass_MSG_META_START_SELECT(X0 + (x1), Y0 + (y1), 0, &r); \
+            NScoreClass_MSG_META_PTR(X0 + ((x1) + (x2)) / 2, Y0 + ((y1) + (y2)) / 2, 0, &r); \
+            NScoreClass_MSG_META_PTR(X0 + (x2), Y0 + (y2), 0, &r); \
+            NScoreClass_MSG_META_END_SELECT(X0 + (x2), Y0 + (y2), 0, &r); } while (0)
+        /* Rechteck, gelb gefuellt, hinter die Noten */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_RECT);
+        DRAG(60, 150, 300, 230);
+        CHECK(gN == 1 && undoN == 1, "Grafik: Rechteck nicht angelegt (%d)", gN);
+        GfxLockAll();
+        CHECK(gob[0].type == GO_RECT && gob[0].x1 == 60 * UPP && gob[0].y2 == 230 * UPP &&
+              (gob[0].flags & GF_SEL), "Grafik: Rechteck falsch (%d %d)", gob[0].x1, gob[0].y2);
+        GfxUnlockAll();
+        NContentClass_MSG_NC_G_FILLCOL(C_YELLOW);
+        NContentClass_MSG_NC_G_BEHIND();
+        GfxLockAll();
+        CHECK(gob[0].fillCol == C_YELLOW && (gob[0].flags & GF_BACK), "Grafik: Fuellung/hinten");
+        GfxUnlockAll();
+        /* Ellipse gestrichelt, rot, 2 Punkt */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_ELLIPSE);
+        NContentClass_MSG_NC_G_DASH(GD_DASH);
+        NContentClass_MSG_NC_G_LINECOL(C_RED);
+        NContentClass_MSG_NC_G_LINEW(8);
+        NContentClass_MSG_NC_G_FILLCOL(FILL_NONE);
+        DRAG(340, 140, 520, 240);
+        /* Pfeil mit beiden Spitzen, Linie gepunktet */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_ARROW);
+        NContentClass_MSG_NC_G_DASH(GD_SOLID);
+        NContentClass_MSG_NC_G_LINECOL(C_BLUE);
+        NContentClass_MSG_NC_G_LINEW(4);
+        NContentClass_MSG_NC_G_ARROWS(GF_ARR_END | GF_ARR_START);
+        DRAG(80, 300, 500, 330);
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_LINE);
+        NContentClass_MSG_NC_G_DASH(GD_DOT);
+        DRAG(80, 350, 500, 350);
+        /* abgerundetes Rechteck, gruen, Raster 50 % */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_RRECT);
+        NContentClass_MSG_NC_G_DASH(GD_SOLID);
+        NContentClass_MSG_NC_G_LINECOL(C_BLACK);
+        NContentClass_MSG_NC_G_FILLCOL(C_LIGHT_GREEN);
+        NContentClass_MSG_NC_G_PAT(2);
+        DRAG(60, 380, 260, 460);
+        /* Vieleck: drei Klicks, Doppelklick */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_POLY);
+        NContentClass_MSG_NC_G_FILLCOL(C_LIGHT_BLUE);
+        NContentClass_MSG_NC_G_PAT(0);
+        NScoreClass_MSG_META_START_SELECT(X0 + 320, Y0 + 460, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(X0 + 400, Y0 + 380, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(X0 + 480, Y0 + 460, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(X0 + 400, Y0 + 500, BI_DOUBLE_PRESS, &r);
+        CHECK(gN == 6, "Grafik: Vieleck fehlt (%d Objekte)", gN);
+        GfxLockAll();
+        CHECK(gob[5].type == GO_POLY && gob[5].dLen == 4 * sizeof(Point) &&
+              gob[5].y1 == 380 * UPP && gob[5].y2 == 500 * UPP, "Grafik: Vieleck falsch");
+        GfxUnlockAll();
+        /* Textrahmen: aufziehen, zwei Zeilen tippen, Esc */
+        NContentClass_MSG_NC_SET_MOUSE(MM_G_FRAME);
+        DRAG(300, 540, 520, 560);
+        CHECK(gEdit == 6, "Textrahmen: keine Schreibmarke (%d)", gEdit);
+        keys("Widmung:");
+        ctl(VC_ENTER, 0);
+        keys("f\237r Anna");
+        TxSetEl(TE_GOBJ);
+        NContentClass_MSG_NC_SET_SIZE(16);
+        NContentClass_MSG_NC_SET_STYLE(TS_ITALIC);
+        GfxLockAll();
+        CHECK(gob[6].type == GO_TEXT && gob[6].dLen == 17 && !memcmp(gdat + gob[6].dOfs, "Widmung:\rf\237r Anna", 17)
+              && gob[6].tf.size == 16 && gob[6].tf.style == TS_ITALIC,
+              "Textrahmen: Text/Schrift falsch (%d)", gob[6].dLen);
+        CHECK(gob[6].y2 - gob[6].y1 > 16 * UPP * 2, "Textrahmen waechst nicht mit");
+        GfxUnlockAll();
+        ctl(VC_ESCAPE, 0);
+        CHECK(gEdit == 0xffff, "Esc beendet den Textrahmen nicht");
+        snap("13-grafik", 0, 1.5, TRUE);
+
+        /* Zeiger: Ellipse anklicken (Umriss) und verschieben */
+        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+        GfxSelNone();
+        DRAG(340, 190, 360, 210);
+        GfxLockAll();
+        CHECK((gob[1].flags & GF_SEL) && gob[1].x1 == 360 * UPP && gob[1].y1 == 160 * UPP,
+              "Zeiger: Ellipse nicht verschoben (%d %d)", gob[1].x1 / UPP, gob[1].y1 / UPP);
+        GfxUnlockAll();
+        /* Griff rechts unten ziehen: groesser */
+        DRAG(540, 260, 580, 280);
+        GfxLockAll();
+        CHECK(gob[1].x2 == 580 * UPP && gob[1].y2 == 280 * UPP, "Griff: Groesse (%d %d)",
+              gob[1].x2 / UPP, gob[1].y2 / UPP);
+        GfxUnlockAll();
+        /* Pfeile schieben, Rueckgaengig */
+        n0 = undoN;
+        ctl(VC_RIGHT, 1);
+        GfxLockAll();
+        CHECK(gob[1].x1 == 370 * UPP, "Pfeil rechts: %d", gob[1].x1 / UPP);
+        GfxUnlockAll();
+        NContentClass_MSG_NC_UNDO();
+        GfxLockAll();
+        CHECK(gob[1].x1 == 360 * UPP && undoN == n0, "Rueckgaengig Grafik");
+        GfxUnlockAll();
+        /* Umschalt+Klick: Rechteck (hinten, gefuellt) dazu; links ausrichten */
+        NScoreClass_MSG_META_START_SELECT(X0 + 100, Y0 + 200, UIFA_EXTEND << 8, &r);
+        NScoreClass_MSG_META_END_SELECT(X0 + 100, Y0 + 200, 0, &r);
+        CHECK(GfxSelCount() == 2, "Umschalt+Klick: %d markiert", GfxSelCount());
+        NContentClass_MSG_NC_G_AL_LEFT();
+        GfxLockAll();
+        CHECK(gob[1].x1 == 60 * UPP && gob[0].x1 == 60 * UPP, "Links ausrichten (%d)", gob[1].x1 / UPP);
+        GfxUnlockAll();
+        /* gruppieren: Klick auf eins markiert beide; duplizieren; ganz nach vorn */
+        NContentClass_MSG_NC_G_GROUP();
+        GfxSelNone();
+        NScoreClass_MSG_META_START_SELECT(X0 + 100, Y0 + 200, 0, &r);
+        NScoreClass_MSG_META_END_SELECT(X0 + 100, Y0 + 200, 0, &r);
+        CHECK(GfxSelCount() == 2, "Gruppe: %d markiert", GfxSelCount());
+        NContentClass_MSG_NC_G_DUP();
+        CHECK(gN == 9 && GfxSelCount() == 2, "Duplizieren: %d Objekte", gN);
+        NContentClass_MSG_NC_G_TOBACK();
+        GfxLockAll();
+        CHECK(gob[0].flags & GF_SEL, "Ganz nach hinten");
+        GfxUnlockAll();
+        NContentClass_MSG_NC_G_DEL();
+        CHECK(gN == 7, "Loeschen: %d Objekte", gN);
+        snap("14-grafik-druck", 0, 1.5, FALSE);
+        /* speichern (Dokument) und laden */
+        curDoc = (optr) "D3";
+        NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 3);
+        NContentClass_MSG_NC_NEW();
+        CHECK(gN == 0, "Neu: Grafik bleibt");
+        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D3", 3);
+        GfxLockAll();
+        CHECK(gN == 7 && gob[6].type == GO_TEXT && gob[6].tf.size == 16 &&
+              !memcmp(gdat + gob[6].dOfs, "Widmung:", 8), "Grafik nach dem Laden anders (%d)", gN);
+        GfxUnlockAll();
+        curDoc = 0;
+    }
+
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();
     printf("%s (%d Fehler)\n", fails ? "FEHLER" : "alles gut", fails);
     return fails != 0;

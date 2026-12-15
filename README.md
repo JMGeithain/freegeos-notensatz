@@ -16,7 +16,8 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 [Vorzeichen, Pausen, Akkorde](bilder/vorzeichen.png) ·
 [Liedtext mit zwei Strophen](bilder/liedtext.png) ·
 [Text-Werkzeug mit Platzhaltern](bilder/textwerkzeug.png) ·
-[Schriften der Kopfzeilen](bilder/kopfzeilen.png)
+[Schriften der Kopfzeilen](bilder/kopfzeilen.png) ·
+[Grafik wie in GeoDraw](bilder/grafik.png)
 
 ## Installation
 
@@ -166,6 +167,31 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
   Noten werden grün, die Ansicht rollt mit. Beim Eingeben spielt das
   Programm jede Note kurz an (abschaltbar im Menü *Klang*).
 
+## Grafik wie in GeoDraw
+
+In der Bedienleiste stehen neben Zeiger, Note und Text sieben
+Grafik-Werkzeuge: **Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse,
+Vieleck, Textrahmen** (Benutzerebene *Profi*). Formen werden mit der Maus
+aufgezogen; beim Vieleck setzt jeder Klick einen Punkt, Doppelklick, Eingabe
+oder ein Klick auf den ersten Punkt beendet es. Beim Textrahmen zieht man den
+Rahmen auf und schreibt (Eingabe = neue Zeile, Esc = fertig); Schriftart,
+Größe und Stil kommen aus den Schrift-Menüs.
+
+Die zweite Bedienleiste setzt **Linie** (keine, Haarlinie, 1–6 Punkt;
+durchgezogen, gestrichelt, gepunktet; Farbe; Pfeilspitzen) und **Fläche**
+(keine oder eine der 16 GEOS-Farben; voll oder Raster 75/50/25/12 %) – für
+die markierten Objekte und alle neuen.
+
+Mit dem **Zeiger**: Klick markiert (Umschalt+Klick: dazu), Ziehen
+verschiebt, an den Griffen ändert man die Größe, Doppelklick auf einen
+Textrahmen bearbeitet den Text. Entf löscht, Pfeiltasten schieben um 1 Punkt
+(mit Umschalt 10). Menü **Grafik**: Alle Grafiken markieren, Duplizieren
+(Strg+D), Löschen; Nach vorn/hinten, Ganz nach vorn/hinten, *Hinter die
+Noten legen* (z. B. farbige Flächen) und *Vor die Noten holen*;
+Ausrichten (links, mittig, rechts, oben, mittig, unten); Gruppieren und
+Gruppierung aufheben. Alles lässt sich rückgängig machen, wird gedruckt
+(farbig, wo der Drucker es kann) und im Dokument gespeichert.
+
 ## Dateien
 
 Partituren sind **GEOS-Dokumente** wie bei GeoWrite und GeoDraw: Beim Start
@@ -194,8 +220,10 @@ Kopfzeilen (Untertitel, Texter, Rechte, Schrift je Textart), dann je
 Notenzeile die Zahl der
 Ereignisse, die Ereignisse zu je 16 Byte (Notenwert, Punkt, Pause,
 Haltebogen, bis zu 6 Töne als Stufe und Alteration), die Länge des
-Liedtexts und der Liedtext (Strophen durch Zeilenende getrennt). Ältere
-Dateien mit der Kennung `NOTSATZ1` (ohne Liedtext) lassen sich weiter öffnen.
+Liedtexts und der Liedtext (Strophen durch Zeilenende getrennt); zum Schluss
+die Grafik (Zahl der Objekte, je 28 Byte, dann ihre Texte und Punkte). Ältere
+Dateien (`NOTSATZ2` ohne Grafik, `NOTSATZ1` ohne Liedtext) lassen sich weiter
+öffnen.
 
 Einstellungen (Klang, Hall, Lautstärke, Ausgabe, Ansicht, Anspielen) stehen
 beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).

@@ -1109,14 +1109,16 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
     LockAll();
     KeyTabInit();
     GrSetLineEnd(curGs, LE_BUTTCAP);
+    DrawGfx(pg, TRUE);                      /* Grafik hinter den Noten */
     if (pg == 0) DrawTitle();
     for (i = 0; i < nSys; i++) {
         if (sys[i].page != pg) continue;
         if (sys[i].yBot < cy0 || sys[i].yTop > cy1) continue;
         DrawSystem(i);
     }
+    DrawGfx(pg, FALSE);                     /* Grafik vor den Noten */
     /* Cursor */
-    if (screen && nSys && !playing && sMouse != MM_TEXT) {
+    if (screen && nSys && !playing && sMouse == MM_POINTER && !GfxSelCount()) {
         x = CursorX(&ci);
         if (sys[ci].page == pg) {
             Ink(INK_CURSOR);

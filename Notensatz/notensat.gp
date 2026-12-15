@@ -32,7 +32,9 @@ resource DialogUI     ui-object
 # und kann beim Uebergeben an die Soundkarte kurz blockieren.
 resource Content      ui-object
 resource ICONRESOURCE ui-object
+resource ToolIcons    ui-object
 resource DocGroupUI   object
+resource GfxUI        ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
 resource ScoreCode    code read-only shared
@@ -40,6 +42,11 @@ resource LyricCode    code read-only shared
 resource TextCode     code read-only shared
 resource DocCode      code read-only shared
 resource UICode       code read-only shared
+resource GfxCode      code read-only shared
+resource GfxEditCode  code read-only shared
+resource GfxCmdCode   code read-only shared
+resource PlayCode     code read-only shared
+resource GfxDrawCode  code read-only shared
 resource LayoutCode   code read-only shared
 resource QueryCode    code read-only shared
 resource GlyphCode    code read-only shared

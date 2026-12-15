@@ -13,7 +13,7 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh'):
+for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
@@ -45,6 +45,14 @@ sig = {
     'MSG_NC_KEY': 'void %s(word character, word flags)',
     'MSG_META_KBD_CHAR': KBD,
     'MSG_META_START_SELECT': MOUSE,
+    'MSG_META_PTR': MOUSE,
+    'MSG_NC_G_LINEW': 'void %s(word selection)',
+    'MSG_NC_G_DASH': 'void %s(word selection)',
+    'MSG_NC_G_LINECOL': 'void %s(word selection)',
+    'MSG_NC_G_FILLCOL': 'void %s(word selection)',
+    'MSG_NC_G_PAT': 'void %s(word selection)',
+    'MSG_NC_G_ARROWS': 'void %s(word selection)',
+    'MSG_META_END_SELECT': MOUSE,
     'MSG_GEN_PROCESS_CLOSE_APPLICATION': 'word %s(void)',
     'MSG_NC_SET_TITLE_BAR': 'void %s(void)',
     'MSG_NC_SET_ZOOM': 'void %s(word selection, word num, word flags)',
@@ -91,6 +99,7 @@ s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send gfxObj\[i\]::MSG_\w+\([^)]*\)', 'mock_noop()', s)
 s = re.sub(r'@(?:call|send)\s+\w+::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s)
 s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper();', '')
 s = re.sub(r'@(Str\w+)', r'S_\1', s)

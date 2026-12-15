@@ -415,6 +415,19 @@ WriteScore(void)
             MemUnlock(lyrH[s]);
         }
     }
+    /* Grafik: Zahl der Objekte, die Objekte, Laenge der Daten, Daten
+     * (vorher aufgeraeumt, damit nur Benutztes hineinkommt) */
+    if (ok) {
+        GfxCompact();
+        n = gN;
+        if (IoWrite(&n, 2) != 2) ok = FALSE;
+        if (ok && n && IoWrite(MemLock(gH), n * sizeof(GObj)) != n * sizeof(GObj)) ok = FALSE;
+        if (n) MemUnlock(gH);
+        n = gdLen;
+        if (ok && IoWrite(&n, 2) != 2) ok = FALSE;
+        if (ok && n && IoWrite(MemLock(gdH), n) != n) ok = FALSE;
+        if (n) MemUnlock(gdH);
+    }
     return ok;
 }
 
@@ -435,12 +448,14 @@ ReadScore(void)
     ScoreText x;
     word     s, n, i, k;
     NEvent  *e;
-    Boolean  v2;
+    Boolean  v2, v3;
     MemHandle tb;
     char    *tp;
+    GObj    *go;
 
     if (IoRead(magic, 8) != 8) return FERR_FORMAT;
-    v2 = (memcmp(magic, NOT_MAGIC, 8) == 0);
+    v3 = (memcmp(magic, NOT_MAGIC, 8) == 0);
+    v2 = v3 || (memcmp(magic, NOT_MAGIC2, 8) == 0);
     if (!v2 && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
     if (IoRead(&h, sizeof(h)) != sizeof(h)) return FERR_FORMAT;
     memset(&x, 0, sizeof(x));
@@ -498,10 +513,54 @@ ReadScore(void)
             }
         }
     }
+    /* Grafik (ab NOTSATZ3) */
+    GfxClear();
+    if (v3) {
+        if (IoRead(&n, 2) != 2 || n > MAXGOBJ || !GfxEnsure(n)) return FERR_FORMAT;
+        if (n) {
+            go = (GObj *) MemLock(gH);
+            k = IoRead(go, n * sizeof(GObj));
+            MemUnlock(gH);
+            if (k != n * sizeof(GObj)) return FERR_FORMAT;
+        }
+        gN = n;
+        if (IoRead(&n, 2) != 2 || n > GD_MAX || !GfxDataEnsure(n)) {
+            gN = 0;
+            return FERR_FORMAT;
+        }
+        if (n) {
+            tp = (char *) MemLock(gdH);
+            k = IoRead(tp, n);
+            MemUnlock(gdH);
+            if (k != n) {
+                gN = 0;
+                return FERR_FORMAT;
+            }
+        }
+        gdLen = n;
+        /* Objekte pruefen: Art, Seite, Daten im Block */
+        go = (GObj *) MemLock(gH);
+        for (i = 0, k = 0; i < gN; i++) {
+            if (go[i].type < GO_LINE || go[i].type > GO_TEXT || go[i].page >= MAXPAGES ||
+                (dword) go[i].dOfs + go[i].dLen > gdLen) continue;
+            if (go[i].fillPat >= NPAT) go[i].fillPat = 0;
+            if (go[i].dash > GD_DOT) go[i].dash = GD_SOLID;
+            go[i].lineCol &= 15;
+            if (go[i].fillCol != FILL_NONE) go[i].fillCol &= 15;
+            if (go[i].type == GO_TEXT && (go[i].tf.size < 4 || go[i].tf.size > 72)) go[i].tf.size = 12;
+            go[k++] = go[i];
+        }
+        MemUnlock(gH);
+        gN = k;
+    }
     hdr = h;
     htx = x;
     return FERR_OK;
 }
+
+#pragma code_seg()
+
+#pragma code_seg("PlayCode")
 
 /***********************************************************************
  *              Abspielen (UI-Thread)

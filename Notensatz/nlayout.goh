@@ -454,7 +454,13 @@ static void
 ElFmt(byte el, FontID *fid, sword *pt, TextStyle *st)
 {
     static const byte defPt[NTE] = { 20, 13, 11, 11, 8, 0 };
-    const TextFmt *f = &htx.fmt[el];
+    const TextFmt *f;
+
+    if (el >= NTE) {                    /* Textrahmen der Grafik */
+        GfxFmtGet(fid, pt, st);
+        return;
+    }
+    f = &htx.fmt[el];
 
     *fid = f->fid ? f->fid : FID_DTC_URW_ROMAN;
     *pt = f->size ? f->size : (el == TE_LYRICS ? hdr.size + 3 : defPt[el]);
@@ -1312,6 +1318,25 @@ UpdateStatus(void)
 
     p = buf;
     *p++ = ' ';
+    if (IS_GFX_TOOL(sMouse) || (sMouse == MM_POINTER && GfxSelCount())) {
+        /* Grafik: Werkzeug bzw. Zahl der markierten Objekte, Tastenhilfe */
+        p = PutField(p, @StrGfx, 0);
+        strcpy(p, ": ");
+        p += 2;
+        if (IS_GFX_TOOL(sMouse)) {
+            p = PutField(p, @StrGfx, sMouse - MM_G_LINE + 1);
+            strcpy(p, "  |  ");
+            p += strlen(p);
+            p = PutField(p, @StrGfx, (sMouse == MM_G_POLY) ? 9 : (sMouse == MM_G_FRAME) ? 10 : 8);
+        } else {
+            p = PutNum(p, GfxSelCount(), 1);
+            *p++ = ' ';
+            p = PutField(p, @StrGfx, 11);
+        }
+        *p = 0;
+        @call NStatus::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+        return;
+    }
     if (sMouse == MM_TEXT) {
         /* Text-Werkzeug: was gerade geschrieben wird, und Tastenhilfe */
         p = PutField(p, @StrText, 0);
