@@ -455,6 +455,12 @@ typedef struct {
 @class NScoreClass, VisClass;
 @endc;
 
+/* Eingabefelder der Dialoge: kennen Strg+X, Strg+C, Strg+V, Strg+A
+ * selbst (das Menue Bearbeiten gehoert der Partitur, und waehrend
+ * eines Dialogs ist es gesperrt) */
+@class NTextClass, GenTextClass;
+@endc;
+
 /* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
  * (siehe MSG_PRINT_START_PRINTING) */
 @prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
@@ -462,6 +468,7 @@ typedef struct {
 @classdecl NProcessClass, neverSaved;
 @classdecl NContentClass;
 @classdecl NScoreClass;
+@classdecl NTextClass;
 
 /***********************************************************************
  *              Programmsymbol, Texte
@@ -590,19 +597,19 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NImportTrigger = {
-    GI_visMoniker = 'm', "*.NOT-Datei importieren ...";
+    GI_visMoniker = 'm', "*.NOT-Datei importieren";
     GTI_destination = @NOpenDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NExportTrigger = {
-    GI_visMoniker = 'x', "Als *.NOT-Datei exportieren ...";
+    GI_visMoniker = 'x', "Als *.NOT-Datei exportieren";
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NMidiTrigger = {
-    GI_visMoniker = 'M', "Als MIDI-Datei speichern ...";
+    GI_visMoniker = 'M', "Als MIDI-Datei speichern";
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_MIDI;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -695,7 +702,7 @@ typedef struct {
     ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.NOT" };
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
-@object GenTextClass NSaveName = {
+@object NTextClass NSaveName = {
     GI_visMoniker = 'N', "Name:";
     GTXI_text = "LIED.NOT";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
@@ -736,7 +743,7 @@ typedef struct {
     ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.MID" };
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
-@object GenTextClass NMidiName = {
+@object NTextClass NMidiName = {
     GI_visMoniker = 'N', "Name:";
     GTXI_text = "LIED.MID";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
@@ -873,13 +880,13 @@ typedef struct {
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
-    GI_visMoniker = 'e', "Partitur einrichten ...";
+    GI_visMoniker = 'e', "Partitur einrichten";
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PROPS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NLyrTrigger = {
-    GI_visMoniker = 'L', "Liedtext ...";
+    GI_visMoniker = 'L', "Liedtext";
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -923,14 +930,14 @@ typedef struct {
     HINT_LEFT_JUSTIFY_MONIKERS;
     HINT_CENTER_CHILDREN_ON_MONIKERS;
 }
-@object GenTextClass NPTitle = {
+@object NTextClass NPTitle = {
     GI_visMoniker = 'T', "Titel:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
     HINT_DEFAULT_FOCUS;
 }
-@object GenTextClass NPSubtitle = {
+@object NTextClass NPSubtitle = {
     GI_visMoniker = 'n', "Untertitel:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
@@ -938,20 +945,20 @@ typedef struct {
 }
 /* Texter steht links, Komponist rechts ueber den Noten - so, wie sie
  * eingegeben sind (z.B. "Text: Paul Gerhardt 1653") */
-@object GenTextClass NPLyricist = {
+@object NTextClass NPLyricist = {
     GI_visMoniker = 'x', "Texter:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
-@object GenTextClass NPComposer = {
+@object NTextClass NPComposer = {
     GI_visMoniker = 'K', "Komponist:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 39;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
 /* Rechte: klein unten auf der ersten Seite */
-@object GenTextClass NPRights = {
+@object NTextClass NPRights = {
     GI_visMoniker = 'R', "Rechte:";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 95;
@@ -1102,7 +1109,7 @@ typedef struct {
 @object GenGlyphClass NLyrStaff = {
     GI_visMoniker = "Notenzeile 1";
 }
-@object GenTextClass NLyrText = {
+@object NTextClass NLyrText = {
     GTXI_attrs = @default | GTA_INIT_SCROLLING;
     GTXI_maxLength = LYR_MAX;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 64, SST_LINES_OF_TEXT | 9, 9 };
@@ -1133,8 +1140,9 @@ typedef struct {
 
 /* Benutzerebene: wie viel von Notensatz zu sehen ist (auch ueber den
  * Knopf "Benutzerebene" im Startdialog der Dokumentsteuerung) */
+/* steht im Menue Optionen und wird auch vom Startdialog benutzt */
 @object GenInteractionClass NLevelDialog = {
-    GI_visMoniker = "Benutzerebene";
+    GI_visMoniker = 'B', "Benutzerebene";
     GI_comp = @NLevelText, @NLevelList;
     GII_type = GIT_PROPERTIES;
     GII_visibility = GIV_DIALOG;
@@ -1172,7 +1180,7 @@ typedef struct {
 
 /* Optionen: Werkzeugleisten einrichten, Benutzerebene */
 @object GenInteractionClass NOptMenu = {
-    GI_comp = @NToolCtrlBox, @NLevelTrigger, @NFloatBox;
+    GI_comp = @NToolCtrlBox, @NLevelDialog, @NFloatBox;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
 }
@@ -1599,12 +1607,6 @@ typedef struct {
     GI_comp = @NZoomList;
     GII_visibility = GIV_POPUP;
 }
-@object GenTriggerClass NLevelTrigger = {
-    GI_visMoniker = 'B', "Benutzerebene ...";
-    GTI_destination = @NLevelDialog;
-    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
-    HINT_TRIGGER_BRINGS_UP_WINDOW;
-}
 @object GenItemGroupClass NZoomList = {
     GI_comp = @NZ50, @NZ75, @NZ100, @NZ125, @NZ150, @NZ200;
     GIGI_selection = 100;
@@ -1631,6 +1633,9 @@ typedef struct {
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
     HINT_ALLOW_CHILDREN_TO_WRAP;
 }
+/* Menuepunkte, die ein Fenster oeffnen, bekommen die drei Punkte von
+ * GEOS selbst (HINT_TRIGGER_BRINGS_UP_WINDOW, Dialoge im Menue). */
+
 /* Notenwert: gilt fuer die markierte Note und fuer alle neuen */
 @object GenItemGroupClass NDurList = {
     GI_comp = @NDu1, @NDu2, @NDu4, @NDu8, @NDu16, @NDu32;
@@ -1639,12 +1644,12 @@ typedef struct {
     GIGI_applyMsg = MSG_NC_SET_DUR;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
 }
-@object GenItemClass NDu1  = { GI_visMoniker = "1/1";  GII_identifier = DU_1; }
-@object GenItemClass NDu2  = { GI_visMoniker = "1/2";  GII_identifier = DU_2; }
-@object GenItemClass NDu4  = { GI_visMoniker = "1/4";  GII_identifier = DU_4; }
-@object GenItemClass NDu8  = { GI_visMoniker = "1/8";  GII_identifier = DU_8; }
-@object GenItemClass NDu16 = { GI_visMoniker = "1/16"; GII_identifier = DU_16; }
-@object GenItemClass NDu32 = { GI_visMoniker = "1/32"; GII_identifier = DU_32; }
+@object GenItemClass NDu1 = { GI_visMoniker = list { @NToolDu1Moniker }; GII_identifier = DU_1; }
+@object GenItemClass NDu2 = { GI_visMoniker = list { @NToolDu2Moniker }; GII_identifier = DU_2; }
+@object GenItemClass NDu4 = { GI_visMoniker = list { @NToolDu4Moniker }; GII_identifier = DU_4; }
+@object GenItemClass NDu8 = { GI_visMoniker = list { @NToolDu8Moniker }; GII_identifier = DU_8; }
+@object GenItemClass NDu16 = { GI_visMoniker = list { @NToolDu16Moniker }; GII_identifier = DU_16; }
+@object GenItemClass NDu32 = { GI_visMoniker = list { @NToolDu32Moniker }; GII_identifier = DU_32; }
 
 @object GenBooleanGroupClass NDotGroup = {
     GI_comp = @NDotBool;
@@ -1652,7 +1657,7 @@ typedef struct {
     GBGI_applyMsg = MSG_NC_SET_DOT;
 }
 @object GenBooleanClass NDotBool = {
-    GI_visMoniker = "Punkt";
+    GI_visMoniker = list { @NToolDotMoniker };     /* punktiert */
     GBI_identifier = 1;
 }
 @object GenInteractionClass NAccGroup = {
@@ -1661,27 +1666,27 @@ typedef struct {
     HINT_MINIMIZE_CHILD_SPACING;
 }
 @object GenTriggerClass NSharpTrigger = {
-    GI_visMoniker = " # ";
+    GI_visMoniker = list { @NToolSharpMoniker };  /* Kreuz */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_SHARP;
 }
 @object GenTriggerClass NFlatTrigger = {
-    GI_visMoniker = " b ";
+    GI_visMoniker = list { @NToolFlatMoniker };   /* b */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_FLAT;
 }
 @object GenTriggerClass NNatTrigger = {
-    GI_visMoniker = "Aufl.";
+    GI_visMoniker = list { @NToolNatMoniker };    /* Aufloesungszeichen */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_NATURAL;
 }
 @object GenTriggerClass NTieTrigger = {
-    GI_visMoniker = "Bogen";
+    GI_visMoniker = list { @NToolTieMoniker };    /* Haltebogen */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_TIE;
 }
 @object GenTriggerClass NRestTrigger = {
-    GI_visMoniker = "Pause";
+    GI_visMoniker = list { @NToolRestMoniker };   /* Pause */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_REST;
 }
@@ -1716,12 +1721,12 @@ typedef struct {
 @object GenItemClass NMousePoly = { GI_visMoniker = list { @NToolPolyMoniker }; GII_identifier = MM_G_POLY; }
 @object GenItemClass NMouseFrame = { GI_visMoniker = list { @NToolFrameMoniker }; GII_identifier = MM_G_FRAME; }
 @object GenTriggerClass NPlayTrigger = {
-    GI_visMoniker = 'b', "Abspielen";
+    GI_visMoniker = list { @NToolPlayMoniker };   /* Abspielen (F5) */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PLAY;
 }
 @object GenTriggerClass NStopTrigger = {
-    GI_visMoniker = "Stopp";
+    GI_visMoniker = list { @NToolStopMoniker };   /* Stopp (Esc) */
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_STOP;
 }
@@ -4012,6 +4017,37 @@ ApplyLevel(void)
 @method NContentClass, MSG_NC_KEY
 {
     HandleKey(character, flags);
+}
+
+/***********************************************************************
+ *              MSG_META_KBD_CHAR fuer NTextClass
+ ***********************************************************************
+ * ZWECK:       Strg+X/C/V/A in den Eingabefeldern der Dialoge: das
+ *              Textobjekt selbst schneidet aus, kopiert, fuegt ein,
+ *              markiert alles (GEOS-Zwischenablage).
+ ***********************************************************************/
+@method NTextClass, MSG_META_KBD_CHAR
+{
+    byte ss = (byte) (flags >> 8);
+
+    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
+        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
+        switch ((byte) character | 0x20) {     /* klein und gross */
+        case 'x':
+            @call self::MSG_META_CLIPBOARD_CUT();
+            return;
+        case 'c':
+            @call self::MSG_META_CLIPBOARD_COPY();
+            return;
+        case 'v':
+            @call self::MSG_META_CLIPBOARD_PASTE();
+            return;
+        case 'a':
+            @call self::MSG_META_SELECT_ALL();
+            return;
+        }
+    }
+    @callsuper();
 }
 
 /* Groesse der Partitur = alle Seiten untereinander */

@@ -180,8 +180,146 @@ TOOLS = [
         'X.X.X.X.X.X.X.X',
     ]),
 ]
-COL = {'X': 0, 'W': 15, 'G': 8, 'R': 4}
-RGB = {0: (0, 0, 0), 15: (255, 255, 255), 8: (85, 85, 85), 4: (170, 0, 0)}
+COL = {'X': 0, 'W': 15, 'G': 8, 'R': 4, 'Q': 2}
+RGB = {0: (0, 0, 0), 15: (255, 255, 255), 8: (85, 85, 85), 4: (170, 0, 0), 2: (0, 170, 0)}
+
+
+# ---- Noten, Zeichen, Abspielen (gezeichnet statt gemalt) ----
+def blank():
+    return [['.'] * 15 for _ in range(15)]
+
+def rows(g):
+    return [''.join(r) for r in g]
+
+FILLED = {10: range(6, 10), 11: range(4, 11), 12: range(3, 11), 13: range(3, 10), 14: range(4, 8)}
+HOLE = {11: range(7, 9), 12: range(5, 9), 13: range(5, 7)}
+
+def note(filled=True, flags=0, dx=0):
+    g = blank()
+    for y, xs in FILLED.items():
+        for x in xs:
+            if filled or x not in HOLE.get(y, ()):
+                g[y][x + dx] = 'X'
+    for y in range(0, 12):
+        g[y][10 + dx] = 'X'
+    for i in range(flags):
+        y0 = i * 3
+        for (x, y) in ((11, y0), (12, y0 + 1), (13, y0 + 2), (13, y0 + 3), (11, y0 + 1)):
+            if x + dx < 15:
+                g[y][x + dx] = 'X'
+    return g
+
+def whole():
+    g = blank()
+    ov = {4: range(5, 10), 5: range(3, 12), 6: range(2, 13), 7: range(1, 14),
+          8: range(2, 13), 9: range(3, 12), 10: range(5, 10)}
+    hole = {5: range(5, 8), 6: range(4, 9), 7: range(4, 10), 8: range(6, 11), 9: range(7, 10)}
+    for y, xs in ov.items():
+        for x in xs:
+            if x not in hole.get(y, ()):
+                g[y][x] = 'X'
+    return g
+
+def dotted():
+    g = note(True, 0, -3)
+    for y in (11, 12):
+        for x in (11, 12):
+            g[y][x] = 'X'
+    return g
+
+def sharp():
+    g = blank()
+    for y in range(1, 14):
+        g[y][5] = g[y][9] = 'X'
+    for x in range(2, 13):
+        g[5 - (x - 2) // 6][x] = g[6 - (x - 2) // 6][x] = 'X'
+        g[10 - (x - 2) // 6][x] = g[11 - (x - 2) // 6][x] = 'X'
+    return g
+
+def flat():
+    g = blank()
+    for y in range(0, 14):
+        g[y][4] = g[y][5] = 'X'
+    for (x, y) in ((6, 7), (7, 7), (8, 7), (9, 8), (10, 8), (9, 9), (10, 9), (9, 10), (8, 11), (7, 12), (6, 12), (6, 13)):
+        g[y][x] = 'X'
+    return g
+
+def natural():
+    g = blank()
+    for y in range(0, 11):
+        g[y][4] = 'X'
+    for y in range(4, 15):
+        g[y][10] = 'X'
+    for x in range(4, 11):
+        g[5][x] = g[6][x] = 'X'
+        g[9][x] = g[10][x] = 'X'
+    return g
+
+def tie():
+    g = blank()
+    for (x, y) in ((1, 9), (2, 8), (3, 7), (4, 6), (5, 6), (6, 5), (7, 5), (8, 5), (9, 6), (10, 6), (11, 7), (12, 8), (13, 9),
+                   (2, 9), (3, 8), (4, 7), (5, 7), (6, 6), (7, 6), (8, 6), (9, 7), (10, 7), (11, 8), (12, 9)):
+        g[y][x] = 'X'
+    for (x0) in (0, 10):
+        for y, xs in {11: range(1, 4), 12: range(0, 5), 13: range(1, 4)}.items():
+            for x in xs:
+                g[y][x + x0] = 'X'
+    return g
+
+REST = ['......X........',
+        '......XX.......',
+        '.......XX......',
+        '.......XXX.....',
+        '......XXX......',
+        '.....XXX.......',
+        '.....XX........',
+        '......XX.......',
+        '.......XX......',
+        '......XXX......',
+        '.....XX........',
+        '....XX.........',
+        '....XXX........',
+        '.....XXX.......',
+        '...............']
+
+def play():
+    g = blank()
+    for y in range(1, 14):
+        w = (6 - abs(y - 7)) * 3 // 2 + 1
+        for x in range(3, 4 + w):
+            g[y][x] = 'Q'
+    # Rand: gruene Punkte neben Leerem werden schwarz
+    def empty(x, y):
+        return not (0 <= x < 15 and 0 <= y < 15) or g[y][x] == '.'
+    edge = [(x, y) for y in range(15) for x in range(15) if g[y][x] == 'Q' and
+            (empty(x - 1, y) or empty(x + 1, y) or empty(x, y - 1) or empty(x, y + 1))]
+    for x, y in edge:
+        g[y][x] = 'X'
+    return g
+
+def stop():
+    g = blank()
+    for y in range(2, 13):
+        for x in range(2, 13):
+            g[y][x] = 'X' if y in (2, 12) or x in (2, 12) else 'R'
+    return g
+
+TOOLS += [
+    ('NToolDu1Moniker', rows(whole())),
+    ('NToolDu2Moniker', rows(note(False))),
+    ('NToolDu4Moniker', rows(note(True))),
+    ('NToolDu8Moniker', rows(note(True, 1))),
+    ('NToolDu16Moniker', rows(note(True, 2))),
+    ('NToolDu32Moniker', rows(note(True, 3))),
+    ('NToolDotMoniker', rows(dotted())),
+    ('NToolSharpMoniker', rows(sharp())),
+    ('NToolFlatMoniker', rows(flat())),
+    ('NToolNatMoniker', rows(natural())),
+    ('NToolTieMoniker', rows(tie())),
+    ('NToolRestMoniker', REST),
+    ('NToolPlayMoniker', rows(play())),
+    ('NToolStopMoniker', rows(stop())),
+]
 
 
 def bitmap(rows):

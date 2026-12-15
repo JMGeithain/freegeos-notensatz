@@ -201,6 +201,9 @@ GeoWrite heraus und wieder hinein.
                                     einfgen; eingefgter Text wird
                                     ein neuer Textrahmen
 
+Auch in den Eingabefeldern der Dialoge (Partitur einrichten,
+Liedtext, Dateinamen) gehen Strg+X, Strg+C, Strg+V und Strg+A.
+
 Unter Optionen, "Werkzeugleisten einrichten ..." legen Sie wie in
 GeoDraw fest, welche Werkzeuge (Datei, Bearbeiten, Drucken, Schrift-
 art, Gr”áe, Stil) oben in der Leiste oder im schwebenden Werkzeug-

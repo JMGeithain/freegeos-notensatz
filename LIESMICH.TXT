@@ -51,6 +51,7 @@ BEARBEITEN
   Zwischenablage, auch mit GeoWrite): in Kopfzeile, Textrahmen oder
   Liedtext an der Schreibmarke; sonst markierte Grafik. Text ohne
   Schreibmarke wird ein neuer Textrahmen.
+  In den Feldern der Dialoge gehen Strg+X/C/V und Strg+A auch.
 
 WERKZEUGLEISTEN (Optionen/Werkzeugleisten einrichten)
   GEOS-Werkzeuge fÅr Datei, Bearbeiten, Drucken, Schrift - in der

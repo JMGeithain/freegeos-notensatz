@@ -60,3 +60,4 @@ resource SynthCode    code read-only shared
 
 export NContentClass
 export NScoreClass
+export NTextClass

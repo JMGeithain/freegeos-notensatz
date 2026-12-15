@@ -203,11 +203,17 @@ eingefügt; im Liedtext verteilen sich eingefügte Silben wie beim Tippen
 Strophe. Ohne Schreibmarke werden markierte Grafiken kopiert und eingefügt;
 eingefügter Text wird dann ein neuer Textrahmen.
 
+In den Eingabefeldern der Dialoge (*Partitur einrichten*, *Liedtext*,
+Dateinamen) gehen Strg+X, Strg+C, Strg+V und Strg+A (alles markieren)
+ebenfalls.
+
 Oben im Fenster liegt die GEOS-Werkzeugleiste mit den Werkzeugen der
 Steuerungen (Datei, Bearbeiten, Drucken, Schriftart, Größe, Stil). Unter
 *Optionen → Werkzeugleisten einrichten …* wählt man wie in GeoDraw, welche
 Gruppen in der Leiste oder im schwebenden Werkzeugkasten stehen. Die
-Notenleiste und die Grafikleiste darunter sind Werkzeugkästen: ein Klick
+Notenleiste (Notenwerte, Punkt, Kreuz, b, Auflösungszeichen, Haltebogen,
+Pause, Abspielen, Stopp – alles als Bildknöpfe, siehe
+[Werkzeuge](icon/werkzeuge.png)) und die Grafikleiste darunter sind Werkzeugkästen: ein Klick
 auf einen Notenwert nimmt die Tastatur nicht aus der Partitur – der Cursor
 bleibt, wo er war, und man tippt einfach weiter.
 
