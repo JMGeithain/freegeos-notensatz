@@ -119,6 +119,7 @@ LayoutAlloc(void)
     hLw = MemAlloc(colCap, HF_SWAPABLE, HAF_ZERO_INIT);
 }
 
+/* Speicher des Satzes freigeben (Programmende). */
 static void
 LayoutFree(void)
 {
@@ -209,6 +210,8 @@ LockAll(void)
     onT = (dword *) MemLock(hOn);
 }
 
+/* Gegenstueck zu LockAll: Bloecke wieder freigeben, wenn die
+ * aeusserste Sperre endet. */
 static void
 UnlockAll(void)
 {
@@ -745,6 +748,8 @@ SlotEvent(word s, word k)
     return 0xffff;
 }
 
+/* Die wievielte Silbe des Liedtexts gehoert zu Ereignis e? (Pausen und
+ * angebundene Noten zaehlen nicht mit.) */
 static word
 SlotIndex(word s, word e)
 {
@@ -1081,6 +1086,7 @@ DocW(void)
     return DOC_M * 2 + 595;
 }
 
+/* Hoehe aller Seiten untereinander (fuer die Ansicht). */
 static sword
 DocH(void)
 {

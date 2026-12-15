@@ -4,6 +4,19 @@ NOTENSATZ HILFE - VORSCHLAG
 In GeoWrite schreiben und zur FreeGEOS-Hilfe "Notensatz Hilfe" umwandeln
 (USERDATA\HELP). Kontext der ersten Seite: TOC.
 
+Jede Seite unten ist ein Hilfe-Kontext; der Name steht nach "Seite"
+(TOC, EINGABE, ...). Das Programm ruft diese Namen auf:
+
+  TOC        Menue Hilfe / Taste F1 im Hauptfenster
+  PARTITUR   Knopf "?" im Dialog "Partitur einrichten"
+  LIEDTEXT   Knopf "?" im Dialog "Liedtext"
+  EBENE      Knopf "?" im Dialog "Benutzerebene"
+  WERKZEUGE  Knopf "?" im Dialog "Werkzeugleisten einrichten"
+  DATEIEN    Knopf "?" in den Dialogen Importieren, Exportieren, MIDI
+
+Die Verweise "(Seite ...)" werden in GeoWrite zu Hyperlinks auf den
+jeweiligen Kontext.
+
 --------------------------------------------------------------------
 Seite TOC: Notensatz
 --------------------------------------------------------------------
@@ -15,11 +28,15 @@ die Musik anhîren und als MIDI-Datei speichern.
   - Noten eingeben (Seite EINGABE)
   - Noten Ñndern (Seite AENDERN)
   - Mit der Maus arbeiten (Seite MAUS)
+  - Die Leisten und ihre Knîpfe (Seite WERKZEUGE)
   - Partitur einrichten (Seite PARTITUR)
-  - Liedtext (Seite LIEDTEXT)
+  - Liedtext und Kopfzeilen (Seite LIEDTEXT)
   - Grafik (Seite GRAFIK)
+  - Ausschneiden, Kopieren, EinfÅgen (Seite BEARBEITEN)
   - Abspielen (Seite ABSPIELEN)
   - Drucken und Speichern (Seite DATEIEN)
+  - Benutzerebene (Seite EBENE)
+  - Alle Tasten auf einen Blick (Seite TASTEN)
 
 --------------------------------------------------------------------
 Seite EINGABE: Noten eingeben
@@ -34,7 +51,9 @@ Be.
 Den Notenwert wÑhlen Sie mit einer Ziffer, bevor Sie die Noten tippen:
 1 = ganze, 2 = halbe, 4 = Viertel, 8 = Achtel, 6 = Sechzehntel,
 3 = Zweiunddrei·igstel. Er gilt, bis Sie einen anderen wÑhlen. Sie
-kînnen ihn auch in der Bedienleiste anklicken (1/1 ... 1/32).
+kînnen ihn auch in der Notenleiste anklicken: die Knîpfe zeigen die
+Noten von der ganzen bis zur Zweiunddrei·igstel. Danach tippen Sie
+gleich weiter - der Cursor bleibt, wo er war.
 
 Direkt nach einer Note:
   .        punktiert die Note
@@ -64,8 +83,8 @@ Haltebogen. Entf lîscht sie.
 RÅckschritt lîscht die Note links vom Cursor, Entf die rechts davon.
 Pos1 und Ende springen an den Anfang und das Ende der Notenzeile.
 
-RÅckgÑngig (Strg+Z, MenÅ Bearbeiten) nimmt die letzte énderung zurÅck;
-noch einmal RÅckgÑngig stellt sie wieder her.
+RÅckgÑngig (Strg+Z, MenÅ Bearbeiten) nimmt die letzte énderung zurÅck,
+bis zu 50 Schritte. Wiederholen (Strg+Y) bringt sie wieder.
 
 Rote Noten reichen Åber den Taktstrich hinaus: der Takt ist zu voll.
 Gedruckt werden sie schwarz.
@@ -73,8 +92,8 @@ Gedruckt werden sie schwarz.
 --------------------------------------------------------------------
 Seite MAUS: Mit der Maus arbeiten
 --------------------------------------------------------------------
-In der Bedienleiste wÑhlen Sie mit den drei Werkzeugen (Pfeil, Note,
-"A"), was ein Mausklick tut:
+In der Notenleiste wÑhlen Sie mit den Werkzeugen (Pfeil, Note, "A"
+und den Grafik-Werkzeugen), was ein Mausklick tut:
 
 Zeiger: Ein Klick auf eine Note markiert sie (und spielt sie an), ein
 Klick daneben setzt den Cursor dorthin.
@@ -89,7 +108,7 @@ ein Klick auf eine Kopfzeile in diese (siehe Seite LIEDTEXT).
 --------------------------------------------------------------------
 Seite PARTITUR: Partitur einrichten
 --------------------------------------------------------------------
-MenÅ Partitur, "Partitur einrichten ...":
+MenÅ Partitur, "Partitur einrichten":
 
   Titel, Untertitel  stehen mittig oben auf der ersten Seite
   Texter, Komponist  links bzw. rechts darunter, so wie eingegeben
@@ -108,7 +127,7 @@ MenÅ Partitur, "Partitur einrichten ...":
 --------------------------------------------------------------------
 Seite LIEDTEXT: Liedtext
 --------------------------------------------------------------------
-MenÅ Partitur, "Liedtext ...": der Text fÅr die Notenzeile, in der der
+MenÅ Partitur, "Liedtext": der Text fÅr die Notenzeile, in der der
 Cursor steht. Jede Zeile ist eine Strophe (bis zu 6 Strophen).
 
 Die Silben kommen der Reihe nach auf die Noten. Pausen und Noten, die
@@ -143,10 +162,10 @@ und schreiben Sie; Pfeil hoch/runter oder Tab wechselt die Zeile.
 Strg+Z nimmt die letzte Eingabe zurÅck. Die Platzhalter werden nicht
 gedruckt.
 
-Schrift: Die MenÅs Schriftart, Grî·e und Stil gelten - wie in GeoWrite
-- fÅr den Text, in dem Sie zuletzt mit dem Werkzeug "A" waren: eine
-Kopfzeile oder den Liedtext (alle Strophen). "Vorgabe" im MenÅ Grî·e
-stellt die ursprÅngliche Grî·e wieder her.
+Schrift: Die MenÅs Schriftart, Grî·e und Stil sind dieselben wie in
+GeoWrite (auch mit "Kleiner", "Grî·er" und "Andere Grî·e"). Sie gelten
+fÅr den Text, in dem Sie zuletzt mit dem Werkzeug "A" waren: eine
+Kopfzeile, den Liedtext (alle Strophen) oder einen Textrahmen.
 
 FÅgen Sie spÑter Noten ein oder lîschen welche, rutscht der Text
 einfach mit. Im Chorsatz kann unter jeder Stimme Text stehen. Bei
@@ -213,11 +232,6 @@ GeoWrite heraus und wieder hinein.
 Auch in den Eingabefeldern der Dialoge (Partitur einrichten,
 Liedtext, Dateinamen) gehen Strg+X, Strg+C, Strg+V und Strg+A.
 
-Unter Optionen, "Werkzeugleisten einrichten ..." legen Sie wie in
-GeoDraw fest, welche Werkzeuge (Datei, Bearbeiten, Drucken, Schrift-
-art, Grî·e, Stil) oben in der Leiste oder im schwebenden Werkzeug-
-kasten stehen. Ein Klick auf einen Notenwert oder ein Werkzeug lÑsst
-den Cursor, wo er war - Sie tippen einfach weiter.
 
 --------------------------------------------------------------------
 Seite ABSPIELEN: Abspielen
@@ -238,19 +252,99 @@ vorhandene îffnen wollen. Im MenÅ Datei finden Sie Neu, ôffnen,
 Schlie·en, Speichern (Strg+S), Speichern unter und "ZurÅck zur
 gespeicherten Fassung". Notensatz sichert zwischendurch automatisch.
 
-Mit "Benutzerebene" (im Startdialog oder im MenÅ Optionen) legen Sie
-fest, wie viel Notensatz zeigt: Einsteiger (Noten, Liedtext, Drucken),
-Fortgeschritten (dazu Schriftart, Grî·e, Stil) oder Profi (alles,
-auch die Grafik-Werkzeuge).
-
 Bearbeiten, RÅckgÑngig (Strg+Z) nimmt bis zu 50 Schritte zurÅck,
 Wiederholen (Strg+Y) bringt sie wieder.
 
 Partituren aus frÅheren Fassungen (*.NOT) holen Sie mit Datei,
-"*.NOT-Datei importieren ..." in das offene Dokument; "Als *.NOT-Datei
-exportieren ..." schreibt eine.
+"*.NOT-Datei importieren" in das offene Dokument; "Als *.NOT-Datei
+exportieren" schreibt eine.
 
-Datei, "Als MIDI-Datei speichern ..." schreibt eine MIDI-Datei, die
+Datei, "Als MIDI-Datei speichern" schreibt eine MIDI-Datei, die
 jedes Musikprogramm lesen kann.
 
-Datei, Drucken druckt die Seiten (DIN A4).
+Datei, Drucken druckt die Seiten (DIN A4) - auf jeden Drucker, den
+GEOS kennt, auch in eine PDF-Datei.
+
+Sollte eine Partitur einmal beschÑdigt gespeichert worden sein (eine
+frÅhere Fassung von Notensatz konnte das), sucht Notensatz beim ôffnen
+selbst nach der Partitur in der Datei und repariert sie. Speichern Sie
+sie danach einmal, dann ist sie wieder in Ordnung.
+
+--------------------------------------------------------------------
+Seite WERKZEUGE: Die Leisten und ihre Knîpfe
+--------------------------------------------------------------------
+Unter den MenÅs liegen drei Leisten:
+
+  Werkzeugleiste  wie in GeoWrite: Neu, ôffnen, Speichern ..., Aus-
+                  schneiden, Kopieren, EinfÅgen, Drucken, Schriftart,
+                  Grî·e und Stil
+  Notenleiste     Notenwerte (ganze bis Zweiunddrei·igstel), punktiert,
+                  Kreuz, b, Auflîsungszeichen, Haltebogen, Pause, die
+                  Werkzeuge (Zeiger, Note, "A", Linie, Pfeil, Rechteck,
+                  abgerundetes Rechteck, Ellipse, Vieleck, Textrahmen),
+                  Abspielen (grÅnes Dreieck) und Stopp (rotes Quadrat)
+  Grafikleiste    LinienstÑrke, Linienart, Pfeilspitzen, Linienfarbe
+                  und FlÑchenfarbe (siehe Seite GRAFIK)
+
+Ein Klick auf einen Knopf der Notenleiste nimmt die Tastatur nicht
+aus der Partitur: der Cursor bleibt, wo er war, und Sie tippen einfach
+weiter.
+
+MenÅ Optionen, "Werkzeugleisten einrichten": wie in GeoDraw legen Sie
+hier fest, welche Werkzeuggruppen zu sehen sind und wo sie stehen.
+
+  Werkzeuge zeigen/verbergen  einzelne Knîpfe einer Gruppe ein- oder
+                              ausblenden
+  Gruppe platzieren           die Gruppe in die Werkzeugleiste, die
+                              Grafikleiste oder den schwebenden
+                              Werkzeugkasten verschieben
+
+MenÅ Optionen, "Schwebender Werkzeugkasten" îffnet ein kleines
+Fenster, das Sie frei auf den Bildschirm legen kînnen.
+
+--------------------------------------------------------------------
+Seite EBENE: Benutzerebene
+--------------------------------------------------------------------
+Mit "Benutzerebene" (im Startdialog oder im MenÅ Optionen) legen Sie
+fest, wie viel Notensatz zeigt:
+
+  Einsteiger       Noten, Liedtext, Drucken, MIDI
+  Fortgeschritten  dazu die MenÅs Schriftart, Grî·e und Stil
+  Profi            alles, auch die Grafik-Werkzeuge
+
+Sie kînnen die Ebene jederzeit wechseln; an der Partitur Ñndert sich
+dadurch nichts.
+
+--------------------------------------------------------------------
+Seite TASTEN: Alle Tasten auf einen Blick
+--------------------------------------------------------------------
+Noten
+  c d e f g a h      Note (b = h mit Be)
+  1 2 4 8 6 3        Notenwert: ganze, halbe, Viertel, Achtel,
+                     Sechzehntel, Zweiunddrei·igstel
+  .                  punktiert
+  # oder +  /  -     Kreuz / Be
+  =                  Auflîsungszeichen
+  t                  Haltebogen
+  Leertaste oder p   Pause
+  Umschalt + Name    Ton zum Akkord hinzufÅgen
+  Pfeil hoch/runter  eine Stufe hîher/tiefer (mit Umschalt: Oktave)
+
+Bewegen und éndern
+  Pfeil links/rechts Cursor; mit Umschalt: Note markieren
+  Pos1 / Ende        Anfang / Ende der Notenzeile
+  Bild hoch/runter   andere Notenzeile
+  RÅckschritt / Entf Note links / rechts vom Cursor lîschen
+
+Bearbeiten
+  Strg+Z / Strg+Y    RÅckgÑngig / Wiederholen
+  Strg+X / C / V     Ausschneiden / Kopieren / EinfÅgen
+  Strg+A             alles markieren (in Eingabefeldern)
+  Strg+D             Grafik duplizieren
+
+Datei und Wiedergabe
+  Strg+S             Speichern
+  Strg+P             Drucken
+  F5 / F6            Abspielen / ab Cursor abspielen
+  Esc                Stopp; beendet auch die Texteingabe
+  F1                 diese Hilfe

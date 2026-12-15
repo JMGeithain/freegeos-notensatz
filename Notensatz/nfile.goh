@@ -39,6 +39,7 @@ static word    fpos;
 static Boolean ferr;
 static dword   nWritten;
 
+/* Den Schreibpuffer in die Datei schreiben (MIDI-Ausgabe). */
 static void
 WrFlush(void)
 {
@@ -48,6 +49,7 @@ WrFlush(void)
     fpos = 0;
 }
 
+/* Ein Byte in den Schreibpuffer; ist er voll, wird er geschrieben. */
 static void
 WrByte(byte b)
 {
@@ -136,6 +138,9 @@ WrMeta0(byte type, const char *txt)
     for (j = 0; txt[j]; j++) WrByte(MidiCh(txt[j]));
 }
 
+/* Die Partitur als Standard-MIDI-Datei (Format 1) schreiben: eine Spur
+ * fuer Tempo, Taktart, Titel und Liedtext, dann je Notenzeile eine Spur
+ * mit den Noten (angebundene Noten klingen als ein Ton weiter). */
 static Boolean
 WriteMidi(void)
 {
@@ -256,6 +261,8 @@ static MemHandle ioH;               /* NullHandle: Datei mf */
 static word    ioPos, ioLen, ioCap;
 static Boolean ioErr;
 
+/* Schreiben fuer WriteScore: in die Datei mf oder - fuer Rueckgaengig
+ * und Dokumente - in den wachsenden Speicherblock ioH. */
 static word
 IoWrite(const void *p, word n)
 {
@@ -282,6 +289,7 @@ IoWrite(const void *p, word n)
     return n;
 }
 
+/* Lesen fuer ReadScore: aus der Datei mf oder aus dem Block ioH. */
 static word
 IoRead(void *p, word n)
 {
@@ -829,11 +837,13 @@ SeqTick(void)
     @send self::MSG_NC_SET_TITLE_BAR();
 }
 
+/* Ist die Partitur seit dem letzten Speichern geaendert worden? */
 @method NContentClass, MSG_NC_IS_MODIFIED
 {
     return scoreDirty;
 }
 
+/* Partitur als *.NOT-Datei in fh schreiben (Export). */
 @method NContentClass, MSG_NC_WRITE_FILE
 {
     Boolean ok;
@@ -890,6 +900,8 @@ SeqTick(void)
     return h;
 }
 
+/* Partitur aus einem Schnappschuss-Block holen (Dokument oeffnen,
+ * "Zurueck zur gespeicherten Fassung"); danach neu setzen und zeigen. */
 @method NContentClass, MSG_NC_DOC_UNPACK
 {
     Boolean ok;
@@ -937,6 +949,7 @@ SeqTick(void)
     return err;
 }
 
+/* Partitur als MIDI-Datei in fh schreiben. */
 @method NContentClass, MSG_NC_WRITE_MIDI
 {
     mf = fh;
@@ -1070,6 +1083,7 @@ OpenSelected(void)
     if (err) KMessage(@StrErrFormat, CDT_ERROR);
 }
 
+/* Knopf "Importieren" im Dateiauswahl-Dialog. */
 @method NProcessClass, MSG_NP_OPEN
 {
     OpenSelected();
@@ -1085,6 +1099,8 @@ OpenSelected(void)
     }
 }
 
+/* Datei, "Als *.NOT-Datei exportieren": Dialog mit vorgeschlagenem
+ * Namen (Titel der Partitur) oeffnen. */
 @method NProcessClass, MSG_NP_INIT_SAVE_AS
 {
     SetName(@NSaveName, ".NOT");
@@ -1109,6 +1125,7 @@ OpenSelected(void)
     @call NSaveSel::MSG_GEN_FILE_SELECTOR_RESCAN();
 }
 
+/* Datei, "Als MIDI-Datei speichern": Dialog mit vorgeschlagenem Namen. */
 @method NProcessClass, MSG_NP_INIT_SAVE_MIDI
 {
     SetName(@NMidiName, ".MID");

@@ -53,6 +53,7 @@ FillMask(const GObj *o)
                                      : patMask[o->fillPat < NPAT ? o->fillPat : 0];
 }
 
+/* Raster der Linie als SystemDrawMask (0 im Objekt = voll). */
 static byte
 LineMask(const GObj *o)
 {
@@ -102,6 +103,7 @@ GfxAlloc(void)
     gN = gdLen = 0;
 }
 
+/* Speicher der Grafik freigeben (Programmende). */
 static void
 GfxFree(void)
 {
@@ -110,6 +112,8 @@ GfxFree(void)
     gH = gdH = NullHandle;
 }
 
+/* Grafikbloecke sperren und gob/gdat setzen; darf verschachtelt
+ * aufgerufen werden (Zaehler gLock). Gegenstueck: GfxUnlockAll. */
 static void
 GfxLockAll(void)
 {
@@ -118,6 +122,7 @@ GfxLockAll(void)
     gdat = (byte *) MemLock(gdH);
 }
 
+/* Gegenstueck zu GfxLockAll. */
 static void
 GfxUnlockAll(void)
 {
@@ -1033,6 +1038,8 @@ GfxStartEdit(word i)
 static void
 GfxDelete(word i);
 
+/* Bearbeiten eines Textrahmens beenden; ein leer gebliebener Rahmen
+ * wird wieder geloescht. */
 static void
 GfxEndEdit(void)
 {
@@ -1074,6 +1081,10 @@ static void GfxPolyDone(void);
 static void GfxTextFit(word i);
 static void GfxDeleteSel(void);
 
+/* Mausklick bei einem Grafik-Werkzeug oder dem Zeiger: neue Form
+ * beginnen, Vieleck-Punkt setzen, Objekt markieren, Griff oder
+ * Verschieben beginnen. RUECKGABE: TRUE, wenn die Grafik den Klick
+ * genommen hat (sonst bekommt ihn die Notenzeile). */
 static Boolean
 GfxMouseDown(sword x, sword y, word state)
 {
@@ -1536,12 +1547,14 @@ GfxAreaMask(byte sdm)
     GfxSetAttr(GA_PAT, (sdm == SDM_100) ? GP_100 : (byte) (MASK_BASE + sdm));
 }
 
+/* Linienfarbe (Farbnummer) fuer Markierte und Neue. */
 static void
 GfxLineColor(byte idx)
 {
     GfxSetAttr(GA_LINECOL, idx);
 }
 
+/* Raster der Linie fuer Markierte und Neue; Raster 0 % = keine Linie. */
 static void
 GfxLineMask(byte sdm)
 {

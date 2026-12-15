@@ -12,27 +12,57 @@
  *      Seitenumbruch, Haelse, Faehnchen, Balken, Vorzeichen, Pausen,
  *      Hilfslinien, Haltebogen, Akkorde.
  *    - Eine Partitur hat 1 bis 4 Notenzeilen (Violin-, Bass-, Alt- oder
- *      Tenorschluessel), Tonart, Taktart, Auftakt, Titel und Komponist.
- *    - Die Seiten (DIN A4) lassen sich drucken, die Partitur als
- *      MIDI-Datei speichern und mit den Klaengen des "Klaviers"
- *      abspielen.
- *    - Eigene Dateien (*.NOT) speichern und oeffnen.
+ *      Tenorschluessel), Tonart, Taktart, Auftakt, Kopfzeilen (Titel,
+ *      Untertitel, Texter, Komponist, Rechte) und Liedtext mit bis zu
+ *      6 Strophen je Notenzeile.
+ *    - Grafik wie in GeoDraw (Linien, Formen, Textrahmen) liegt vor
+ *      oder hinter den Noten.
+ *    - Partituren sind GEOS-Dokumente (Startdialog, Speichern,
+ *      Vorlagen, Rueckgaengig in 50 Schritten); die Seiten (DIN A4)
+ *      lassen sich drucken, als MIDI-Datei speichern und abspielen.
+ *
+ *  WIE ES ZUSAMMENHAENGT (in Worten)
+ *    Die Partitur ist eine Liste von "Ereignissen" je Notenzeile:
+ *    eine Note, ein Akkord oder eine Pause, jeweils mit Notenwert.
+ *    Wo etwas auf dem Papier steht, wird nicht gespeichert - das
+ *    rechnet der Satz (nlayout.goh) nach jeder Aenderung neu aus:
+ *    erst die Zeitpunkte, dann die Spalten, dann Zeilen und Seiten.
+ *    Gezeichnet (ndraw.goh) wird nur, was der Satz ausgerechnet hat;
+ *    Bildschirm und Drucker benutzen dieselbe Zeichenfunktion.
+ *    Eine Taste oder ein Mausklick aendert also nur die Ereignisse,
+ *    ruft Changed() auf, und der Rest folgt von selbst.
  *
  *  AUFTEILUNG DES QUELLTEXTS
- *    notensat.goc  diese Datei: Typen, Klassen, Objekte, Eingabe
- *    nsound.goh    Klangerzeugung (aus dem Klavier uebernommen)
- *    nlayout.goh   Satz: Takte, Spalten, Zeilen- und Seitenumbruch
+ *    notensat.goc  diese Datei: Typen, Klassen, Objekte (Menues,
+ *                  Leisten, Dialoge), Eingabe, Rueckgaengig, Text
+ *    nlayout.goh   Satz: Takte, Spalten, Zeilen- und Seitenumbruch,
+ *                  Liedtext verteilen, Statuszeile
  *    ndraw.goh     Zeichnen einer Seite (Bildschirm und Drucker)
- *    nfile.goh     Partitur- und MIDI-Dateien, Abspielliste
+ *    ngfx.goh      Grafik wie in GeoDraw: Objekte, Maus, Zeichnen,
+ *                  Grafikleiste und Farbsteuerungen
+ *    nclip.goh     Zwischenablage (Strg+X/C/V) und die Meldungen an
+ *                  die GEOS-Steuerungen (Bearbeiten, Schrift)
+ *    nfile.goh     Dateien: *.NOT, MIDI, GEOS-Dokument, Abspielen
+ *    nsound.goh    Klangerzeugung (aus dem Klavier uebernommen)
  *    kdata.goh     Klangtabellen, Violin- und Bassschluessel
  *    nglyph.goh    Notenzeichen als Vielecke (tools/gen_glyphs.py)
+ *    ntool.goh     Bildknoepfe der Leisten (tools/make_tools.py)
+ *    nicon.goh     Programm- und Dokumentsymbol
  *
  *  THREADS
- *    Prozess-Thread:  Klang (Soundkarte/FM), Datei-Dialoge, Meldungen
+ *    Prozess-Thread:  Klang (Soundkarte/FM), Datei-Dialoge, Meldungen,
+ *                     GEOS-Dokument (liest und schreibt den Block in
+ *                     der Datei, der Inhalt wird mit @call geholt)
  *    UI-Thread:       Partiturdaten, Satz, Zeichnen, Eingabe, Drucken,
- *                     Abspielen (Zeitgeber), Datei lesen/schreiben (der
- *                     Prozess ruft dafuer den Inhalt mit @call auf).
- *    Die Partiturdaten gehoeren damit nur dem UI-Thread.
+ *                     Abspielen (Zeitgeber), Zwischenablage. Die
+ *                     Partiturdaten gehoeren damit nur dem UI-Thread.
+ *                     Sein Stapel ist auf 6000 Byte vergroessert
+ *                     (MSG_PROCESS_CREATE_UI_THREAD).
+ *
+ *  MASSE
+ *    Intern wird in 1/8 Punkt gerechnet (UPP = 8), damit Linien und
+ *    Noten auch beim Drucken genau sitzen; beim Zeichnen wird auf
+ *    Punkt verkleinert (GrApplyScale).
  *
  *  SPDX-License-Identifier: Apache-2.0
  *  2026 (c) Johannes Moeller, Syhra
@@ -680,6 +710,7 @@ typedef struct {
 
 /* Partitur oeffnen (*.NOT) */
 @object GenInteractionClass NOpenDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = "*.NOT-Datei importieren";
     GI_comp = @NOpenSel, @NOpenOK, @NOpenCancel;
     GII_type = GIT_COMMAND;
@@ -711,6 +742,7 @@ typedef struct {
 
 /* Als *.NOT-Datei exportieren (DOS-Datei, Name 8.3) */
 @object GenInteractionClass NSaveDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = "Als *.NOT-Datei exportieren";
     GI_comp = @NSaveSel, @NSaveName, @NSaveOK, @NSaveCancel;
     GII_type = GIT_COMMAND;
@@ -752,6 +784,7 @@ typedef struct {
 
 /* Als MIDI-Datei speichern */
 @object GenInteractionClass NMidiDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = "Als MIDI-Datei speichern";
     GI_comp = @NMidiSel, @NMidiName, @NMidiOK, @NMidiCancel;
     GII_type = GIT_COMMAND;
@@ -943,6 +976,7 @@ typedef struct {
 /* Dialog "Partitur einrichten": der Inhalt fuellt ihn beim Oeffnen
  * (MSG_NC_PROPS_LOAD) und liest ihn bei "OK" (MSG_NC_PROPS_APPLY). */
 @object GenInteractionClass NPropsDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = "Partitur einrichten";
     GI_comp = @NPTitle, @NPSubtitle, @NPLyricist, @NPComposer, @NPRights,
               @NPPresetBox, @NPKeyBox, @NPMeter,
@@ -1122,6 +1156,7 @@ typedef struct {
 /* Dialog "Liedtext": Text fuer die Notenzeile mit dem Cursor; jede
  * Zeile ist eine Strophe (MSG_NC_LYR_LOAD / MSG_NC_LYR_APPLY). */
 @object GenInteractionClass NLyrDialog = {
+    ATTR_GEN_HELP_CONTEXT = "LIEDTEXT";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = "Liedtext";
     GI_comp = @NLyrStaff, @NLyrText, @NLyrHelp1, @NLyrHelp2, @NLyrHelp3,
               @NLyrOK, @NLyrCancel;
@@ -1165,6 +1200,7 @@ typedef struct {
  * Knopf "Benutzerebene" im Startdialog der Dokumentsteuerung) */
 /* steht im Menue Optionen und wird auch vom Startdialog benutzt */
 @object GenInteractionClass NLevelDialog = {
+    ATTR_GEN_HELP_CONTEXT = "EBENE";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = 'B', "Benutzerebene";
     GI_comp = @NLevelText, @NLevelList;
     GII_type = GIT_PROPERTIES;
@@ -1208,6 +1244,7 @@ typedef struct {
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
 }
 @object GenInteractionClass NToolCtrlBox = {
+    ATTR_GEN_HELP_CONTEXT = "WERKZEUGE";         /* Knopf "?": diese Hilfeseite */
     GI_visMoniker = 'W', "Werkzeugleisten einrichten";
     GI_comp = @NToolControl;
     GII_visibility = GIV_DIALOG;
@@ -1585,7 +1622,7 @@ typedef struct {
             GSSetLineColorIndex(C_BLACK),
             GSSetAreaColorIndex(C_BLACK),
             GSDrawHLine(2, 7, 22),
-            GSFillPolygon(3, ODD_EVEN), 26, 7, 19, 3, 19, 11,
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
             GSEndString()
         }
     };
@@ -1598,7 +1635,7 @@ typedef struct {
             GSSetLineColorIndex(C_BLACK),
             GSSetAreaColorIndex(C_BLACK),
             GSDrawHLine(5, 7, 25),
-            GSFillPolygon(3, ODD_EVEN), 1, 7, 8, 3, 8, 11,
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
             GSEndString()
         }
     };
@@ -1611,8 +1648,8 @@ typedef struct {
             GSSetLineColorIndex(C_BLACK),
             GSSetAreaColorIndex(C_BLACK),
             GSDrawHLine(5, 7, 22),
-            GSFillPolygon(3, ODD_EVEN), 26, 7, 19, 3, 19, 11,
-            GSFillPolygon(3, ODD_EVEN), 1, 7, 8, 3, 8, 11,
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
             GSEndString()
         }
     };
@@ -2335,6 +2372,8 @@ DoUndo(void)
     UndoUpdateUI();
 }
 
+/* Wiederholen (Strg+Y): den zuletzt zurueckgenommenen Schritt wieder
+ * herstellen; der jetzige Stand wandert dafuer auf den Rueckgaengig-Stapel. */
 static void
 DoRedo(void)
 {
@@ -2391,6 +2430,9 @@ ReadSettings(void)
     sLevel = (byte) ReadInt("Benutzerebene", 2, 2);
 }
 
+/* Einstellungen des Benutzers (Klang, Hall, Lautstaerke, Ausgabe,
+ * Ansicht, Anspielen, Benutzerebene) in die GEOS.INI schreiben, damit
+ * sie beim naechsten Start wieder gelten. */
 static void
 WriteSettings(void)
 {
@@ -2439,6 +2481,9 @@ DocTokenInstall(void)
     TokenDefineToken(TOKEN_CHARS('N', 'O', 'T', 'D'), 16506, @NDocMonikerList, 0);
 }
 
+/* Programmstart: Einstellungen lesen, Speicher fuer Notenzeilen,
+ * Liedtext, Satz und Grafik anlegen, Klang vorbereiten, Dokumentsymbol
+ * eintragen. Danach zeigt die Dokumentsteuerung den Startdialog. */
 @method NProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
     word s;
@@ -2512,6 +2557,7 @@ DocTokenInstall(void)
     NoteEvent(note, vel);
 }
 
+/* Alle klingenden Toene ausklingen lassen (Stopp, Ende der Wiedergabe). */
 @method NProcessClass, MSG_NP_ALL_OFF
 {
     word i;
@@ -2524,18 +2570,22 @@ DocTokenInstall(void)
     FmAllOff();
 }
 
+/* Der Zeitgeber meldet sich: naechsten Schwung Klang an die Soundkarte
+ * geben. */
 @method NProcessClass, MSG_NP_PUMP
 {
     timerPending = FALSE;
     Pump();
 }
 
+/* Anderer Klang (Fluegel, Orgel ...) aus "Partitur einrichten". */
 @method NProcessClass, MSG_NP_SET_INSTR
 {
     FmAllOff();
     SetInstrument(instr);
 }
 
+/* Menue Klang: Ausgabe ueber Soundkarte oder FM-Synthesizer. */
 @method NProcessClass, MSG_NP_SET_OUTPUT
 {
     SilenceAll();
@@ -2543,6 +2593,7 @@ DocTokenInstall(void)
     sOut = (byte) selection;
 }
 
+/* Menue Klang: wie viel Hall. */
 @method NProcessClass, MSG_NP_SET_HALL
 {
     sHall = (byte) selection;
@@ -2552,6 +2603,7 @@ DocTokenInstall(void)
     lp1 = lp2 = 0;
 }
 
+/* Menue Klang: Lautstaerke. */
 @method NProcessClass, MSG_NP_SET_VOLUME
 {
     sVol = (byte) selection;
@@ -3123,6 +3175,8 @@ static char *woP;
 static word  woN;
 static Boolean woFull;
 
+/* Ein Zeichen an den Liedtext anhaengen, der gerade neu zusammen-
+ * gesetzt wird (merkt sich, wenn der Platz nicht reicht). */
 static void
 WoPut(char c)
 {
@@ -3746,6 +3800,7 @@ TxSetFont(FontID fid)
     UpdateTextMenus();
 }
 
+/* Schriftgroesse der aktiven Textart setzen (4 bis 127 Punkt). */
 static void
 TxSetSize(word pt)
 {
@@ -3763,6 +3818,7 @@ TxSetSize(word pt)
     UpdateTextMenus();
 }
 
+/* Schriftstil der aktiven Textart setzen (fett, kursiv, unterstrichen). */
 static void
 TxSetStyle(TextStyle st)
 {
@@ -3812,11 +3868,13 @@ TxSetStyle(TextStyle st)
     ClipCopy(TRUE);
 }
 
+/* Bearbeiten, Kopieren (Strg+C): siehe ClipCopy in nclip.goh. */
 @method NContentClass, MSG_META_CLIPBOARD_COPY
 {
     ClipCopy(FALSE);
 }
 
+/* Bearbeiten, Einfuegen (Strg+V): siehe ClipPaste in nclip.goh. */
 @method NContentClass, MSG_META_CLIPBOARD_PASTE
 {
     StopPlay();
@@ -3976,6 +4034,8 @@ TxSetStyle(TextStyle st)
     SetInputDur((byte) selection);
 }
 
+/* Knopf "punktiert" in der Notenleiste: gilt fuer die markierte Note
+ * und fuer alle, die danach getippt werden. */
 @method NContentClass, MSG_NC_SET_DOT
 {
     Boolean on = (selectedBooleans & 1) != 0;
@@ -4051,6 +4111,7 @@ ApplyLevel(void)
     ApplyLevel();
 }
 
+/* Menue Klang, "Noten anspielen": beim Eingeben jede Note kurz hoeren. */
 @method NContentClass, MSG_NC_SET_OPTIONS
 {
     sPreview = (selectedBooleans & 1) ? 1 : 0;
@@ -4071,30 +4132,36 @@ ApplyLevel(void)
     @send NView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, f, f);
 }
 
+/* Knopf Pause: eine Pause mit dem eingestellten Notenwert einfuegen. */
 @method NContentClass, MSG_NC_REST
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     InsertEvent(TRUE, 0, 0);
 }
 
+/* Knopf Kreuz: die Note einen Halbton hoeher. */
 @method NContentClass, MSG_NC_SHARP
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 1, FALSE);
 }
 
+/* Knopf b: die Note einen Halbton tiefer. */
 @method NContentClass, MSG_NC_FLAT
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, -1, FALSE);
 }
 
+/* Knopf Aufloesungszeichen: Vorzeichen der Note wegnehmen. */
 @method NContentClass, MSG_NC_NATURAL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 0, TRUE);
 }
 
+/* Knopf Haltebogen: die Note an die naechste binden (oder den Bogen
+ * wieder loesen). */
 @method NContentClass, MSG_NC_TIE
 {
     word t = Target();
@@ -4103,12 +4170,14 @@ ApplyLevel(void)
     if (t != 0xffff) SetEventFlags(t, 0xff, 0, 0, EF_TIE);
 }
 
+/* Menue Noten, Loeschen: markierte Note bzw. die Note rechts vom Cursor. */
 @method NContentClass, MSG_NC_DELETE
 {
     if (selEv != 0xffff) DeleteEvent(selEv);
     else DeleteEvent(curPos);
 }
 
+/* Bearbeiten, Rueckgaengig (Strg+Z). */
 @method NContentClass, MSG_NC_UNDO
 {
     StopPlay();
@@ -4117,6 +4186,7 @@ ApplyLevel(void)
     UpdateTextMenus();
 }
 
+/* Bearbeiten, Wiederholen (Strg+Y). */
 @method NContentClass, MSG_NC_REDO
 {
     StopPlay();
@@ -4125,21 +4195,26 @@ ApplyLevel(void)
     UpdateTextMenus();
 }
 
+/* Abspielen (F5): die ganze Partitur. */
 @method NContentClass, MSG_NC_PLAY
 {
     StartPlay(FALSE);
 }
 
+/* Ab Cursor abspielen (F6): ab dem Takt, in dem der Cursor steht. */
 @method NContentClass, MSG_NC_PLAY_CURSOR
 {
     StartPlay(TRUE);
 }
 
+/* Stopp (Esc): Wiedergabe anhalten. */
 @method NContentClass, MSG_NC_STOP
 {
     StopPlay();
 }
 
+/* Zeitgeber der Wiedergabe: naechste Noten starten, gruen faerben,
+ * Ansicht mitrollen (SeqTick in nfile.goh). */
 @method NContentClass, MSG_NC_TICK
 {
     SeqTick();
@@ -4182,6 +4257,9 @@ ApplyLevel(void)
     GrDestroyState(gs);
 }
 
+/* Tasten in der Partitur: Notennamen, Ziffern, Pfeile usw. erledigt
+ * HandleKey. Tasten mit Strg oder Alt gehen weiter an GEOS (Menues,
+ * Strg+X/C/V ueber die Bearbeiten-Steuerung). */
 @method NContentClass, MSG_META_KBD_CHAR
 {
     if (!(flags & CF_STATE_KEY) &&
@@ -4191,6 +4269,7 @@ ApplyLevel(void)
     @callsuper();
 }
 
+/* Taste, die ein anderes Objekt an die Partitur weiterreicht. */
 @method NContentClass, MSG_NC_KEY
 {
     HandleKey(character, flags);
@@ -4216,6 +4295,7 @@ ApplyLevel(void)
     info->GCBI_controllerName = pself->NCSI_name;
 }
 
+/* Farbe aus der GEOS-Farbsteuerung (nur Farbnummern der Farbtafel). */
 @method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_COLOR
 {
     if (colorQuad.CQ_info != CF_INDEX) return;
@@ -4225,6 +4305,7 @@ ApplyLevel(void)
     ViewFocus();
 }
 
+/* Raster aus der GEOS-Farbsteuerung; Raster 0 % = unsichtbar. */
 @method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_DRAW_MASK
 {
     if (pself->NAPI_line) GfxLineMask((byte) drawMask);
@@ -4468,132 +4549,155 @@ ClipY(sword d)
     GfxArrange(GC_SELALL);
 }
 
+/* Menue Grafik, Duplizieren (Strg+D): Kopie der Markierung, etwas versetzt. */
 @method NContentClass, MSG_NC_G_DUP
 {
     StopPlay();
     GfxArrange(GC_DUP);
 }
 
+/* Menue Grafik, Grafik loeschen. */
 @method NContentClass, MSG_NC_G_DEL
 {
     StopPlay();
     GfxDeleteSel();
 }
 
+/* Menue Grafik: eine Ebene nach vorn. */
 @method NContentClass, MSG_NC_G_FRONT
 {
     StopPlay();
     GfxArrange(GC_FRONT);
 }
 
+/* Menue Grafik: eine Ebene nach hinten. */
 @method NContentClass, MSG_NC_G_BACK
 {
     StopPlay();
     GfxArrange(GC_BACK);
 }
 
+/* Menue Grafik: ganz nach vorn. */
 @method NContentClass, MSG_NC_G_TOFRONT
 {
     StopPlay();
     GfxArrange(GC_TOFRONT);
 }
 
+/* Menue Grafik: ganz nach hinten. */
 @method NContentClass, MSG_NC_G_TOBACK
 {
     StopPlay();
     GfxArrange(GC_TOBACK);
 }
 
+/* Menue Grafik: hinter die Noten legen (z. B. farbige Flaechen). */
 @method NContentClass, MSG_NC_G_BEHIND
 {
     StopPlay();
     GfxArrange(GC_BEHIND);
 }
 
+/* Menue Grafik: wieder vor die Noten holen. */
 @method NContentClass, MSG_NC_G_BEFORE
 {
     StopPlay();
     GfxArrange(GC_BEFORE);
 }
 
+/* Menue Grafik: Markierte zu einer Gruppe verbinden. */
 @method NContentClass, MSG_NC_G_GROUP
 {
     StopPlay();
     GfxArrange(GC_GROUP);
 }
 
+/* Menue Grafik: Gruppe wieder aufloesen. */
 @method NContentClass, MSG_NC_G_UNGROUP
 {
     StopPlay();
     GfxArrange(GC_UNGROUP);
 }
 
+/* Menue Grafik, Ausrichten: linke Kanten buendig. */
 @method NContentClass, MSG_NC_G_AL_LEFT
 {
     StopPlay();
     GfxArrange(GC_AL_LEFT);
 }
 
+/* Menue Grafik, Ausrichten: waagrecht auf eine Mitte. */
 @method NContentClass, MSG_NC_G_AL_HCENTER
 {
     StopPlay();
     GfxArrange(GC_AL_HCENTER);
 }
 
+/* Menue Grafik, Ausrichten: rechte Kanten buendig. */
 @method NContentClass, MSG_NC_G_AL_RIGHT
 {
     StopPlay();
     GfxArrange(GC_AL_RIGHT);
 }
 
+/* Menue Grafik, Ausrichten: Oberkanten buendig. */
 @method NContentClass, MSG_NC_G_AL_TOP
 {
     StopPlay();
     GfxArrange(GC_AL_TOP);
 }
 
+/* Menue Grafik, Ausrichten: senkrecht auf eine Mitte. */
 @method NContentClass, MSG_NC_G_AL_VCENTER
 {
     StopPlay();
     GfxArrange(GC_AL_VCENTER);
 }
 
+/* Menue Grafik, Ausrichten: Unterkanten buendig. */
 @method NContentClass, MSG_NC_G_AL_BOTTOM
 {
     StopPlay();
     GfxArrange(GC_AL_BOTTOM);
 }
 
+/* Grafikleiste: Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie). */
 @method NContentClass, MSG_NC_G_LINEW
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_LINEW, (byte) selection);
 }
 
+/* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
 @method NContentClass, MSG_NC_G_DASH
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_DASH, (byte) selection);
 }
 
+/* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
+ * bleibt fuer den Pruefstand und aeltere Aufrufe). */
 @method NContentClass, MSG_NC_G_LINECOL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_LINECOL, (byte) selection);
 }
 
+/* Flaechenfarbe als Farbnummer, FILL_NONE = keine Flaeche (wie oben). */
 @method NContentClass, MSG_NC_G_FILLCOL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_FILLCOL, (byte) selection);
 }
 
+/* Raster der Flaeche als GP_-Wert (wie oben). */
 @method NContentClass, MSG_NC_G_PAT
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxSetAttr(GA_PAT, (byte) selection);
 }
 
+/* Grafikleiste: Pfeilspitzen (keine, am Ende, am Anfang, beide). */
 @method NContentClass, MSG_NC_G_ARROWS
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
