@@ -379,6 +379,54 @@ parts.append('@visMoniker NColNoneMoniker = {\n    size = tiny;\n    style = too
              '\tGSDrawBitmapAtCP(%d),\n\tBitmap(15, 15, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
              '%s,\n\tGSEndString()\n    }\n}\n\n' % (len(bitmap(none)) + 6, fmt(bitmap(none))))
 
+
+
+# ---- Bildknoepfe der Grafikleiste wie in GeoDraw (27 x 18, schwarzweiss) ----
+# LineWidth/LineStyle: Bitmuster aus Library/GrObj/Art/mkrLineAttr.ui
+GROBJ_WIDTH = [0x00000000, 0x00000000, 0x00000000, 0x7fe10000, 0x00038000, 0x0001c000,
+               0x7fe0e000, 0x7fe07000, 0x7fe03800, 0x00001c00, 0x00000e00, 0x7fe00700,
+               0x7fe00380, 0x7fe001c0, 0x7fe00080, 0x7fe00000, 0x00000000, 0x00000000]
+GROBJ_STYLE = [0x00000000, 0x00000000, 0x00000000, 0x7fe10000, 0x00038000, 0x0001c000,
+               0x0000e000, 0x79e07000, 0x00003800, 0x00001c00, 0x00000e00, 0x49200700,
+               0x00000380, 0x000001c0, 0x00000080, 0x64e00000, 0x00000000, 0x00000000]
+
+def mono_rows(words):
+    return [''.join('X' if (w >> (31 - x)) & 1 else '.' for x in range(27)) for w in words]
+
+def arrow_icon():
+    g = [['.'] * 27 for _ in range(18)]
+    # Strich wie in den GeoDraw-Symbolen, mit Spitze oben rechts
+    for k in range(11):
+        x, y = 8 + k, 14 - k
+        g[y][x] = g[y][x + 1] = 'X'
+    for (x, y) in ((20, 3), (19, 3), (18, 3), (17, 3), (16, 3), (20, 4), (20, 5), (20, 6), (20, 7),
+                   (19, 4), (18, 4), (17, 4), (19, 5), (18, 5), (19, 6)):
+        g[y][x] = 'X'
+    # links: Strich ohne / mit Spitze (wie die Balken bei Staerke/Art)
+    for x in range(1, 6):
+        g[4][x] = 'X'
+        g[13][x] = 'X'
+    g[12][5] = g[14][5] = g[11][4] = g[15][4] = 'X'
+    return [''.join(r) for r in g]
+
+MONO = [('NLineWidthMoniker', mono_rows(GROBJ_WIDTH)),
+        ('NLineStyleMoniker', mono_rows(GROBJ_STYLE)),
+        ('NArrowMoniker', arrow_icon())]
+
+for name, rows in MONO:
+    d = []
+    for row in rows:
+        for x in range(0, 27, 8):
+            b = 0
+            for k in range(8):
+                if x + k < 27 and row[x + k] == 'X':
+                    b |= 0x80 >> k
+            d.append(b)
+    parts.append('@visMoniker %s = {\n    size = standard;\n    style = icon;\n    aspectRatio = normal;\n'
+                 '    color = gray1;\n    cachedSize = 27, 18;\n    gstring {\n'
+                 '\tGSFillBitmapAtCP(%d),\n\tBitmap(27, 18, BMC_UNCOMPACTED, BMF_MONO),\n'
+                 '%s,\n\tGSEndString()\n    }\n}\n\n' % (name, len(d) + 6, fmt(d)))
+
 with open(os.path.join(here, '..', 'Notensatz', 'ntool.goh'), 'w') as f:
     f.write(''.join(parts))
 
@@ -391,4 +439,13 @@ for i, (name, rows) in enumerate(TOOLS):
                     for dx in range(6):
                         im.putpixel((10 + i * (15 * 6 + 10) + x * 6 + dx, 10 + y * 6 + dy), RGB[COL[c]])
 im.save(os.path.join(here, '..', 'icon', 'werkzeuge.png'))
+im2 = Image.new('RGB', (len(MONO) * (27 * 6 + 10) + 10, 18 * 6 + 20), (170, 170, 170))
+for i, (name, rows) in enumerate(MONO):
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c == 'X':
+                for dy in range(6):
+                    for dx in range(6):
+                        im2.putpixel((10 + i * (27 * 6 + 10) + x * 6 + dx, 10 + y * 6 + dy), (0, 0, 0))
+im2.save(os.path.join(here, '..', 'icon', 'grafikleiste.png'))
 print('ntool.goh und werkzeuge.png geschrieben')

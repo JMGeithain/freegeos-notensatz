@@ -319,6 +319,10 @@ extern int mockDirty;
 #define SDM_50 57
 #define SDM_25 73
 #define SDM_12_5 81
+#define SDM_0 89
+#define SDM_37_5 65
+typedef struct { byte CQ_redOrIndex; byte CQ_info; byte CQ_green, CQ_blue; } ColorQuad;
+static inline void GrSetLineMaskSys(GStateHandle g, word m) {}
 #define MM_INVERT 4
 #define MM_COPY 1
 #define BI_DOUBLE_PRESS 0x40

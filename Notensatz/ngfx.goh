@@ -40,6 +40,32 @@ static byte   *gdat;                /* gesperrt: Daten */
 /* Eigenschaften fuer neue Objekte (Bedienleiste) */
 static byte    gLineW = 4, gDash = GD_SOLID, gLineCol = C_BLACK;
 static byte    gFillCol = FILL_NONE, gFillPat = GP_100, gArrows = GF_ARR_END;
+static byte    gLineMask = 0;
+
+/* Fuellmuster: GP_... -> Rastermaske */
+static const byte patMask[NPAT] = { SDM_100, SDM_75, SDM_50, SDM_25, SDM_12_5 };
+
+/* Raster der Flaeche bzw. Linie als SystemDrawMask */
+static byte
+FillMask(const GObj *o)
+{
+    return (o->fillPat >= MASK_BASE) ? (byte) (o->fillPat - MASK_BASE)
+                                     : patMask[o->fillPat < NPAT ? o->fillPat : 0];
+}
+
+static byte
+LineMask(const GObj *o)
+{
+    return o->lineMask ? (byte) (o->lineMask - MASK_BASE) : SDM_100;
+}
+
+/* Hat das Objekt eine sichtbare Flaeche? (keine Farbe oder Raster 0 %) */
+static Boolean
+IsFilled(const GObj *o)
+{
+    return o->fillCol != FILL_NONE && FillMask(o) != SDM_0 &&
+           o->type != GO_LINE && o->type != GO_ARROW && o->type != GO_TEXT;
+}
 
 /* Ziehen mit der Maus */
 #define GDR_NONE    0
@@ -315,13 +341,13 @@ GfxHit(word pg, sword px, sword py, sword tol)
             ey = (sdword) py - (t + b) / 2;
             /* (ex/rx)^2 + (ey/ry)^2 in 1/1024 */
             d = (sword) ((ex * ex * 1024 / (rx * rx) + ey * ey * 1024 / (ry * ry)) / 32);
-            if (o->fillCol != FILL_NONE ? d <= 32 + tol / 4
+            if (IsFilled(o) ? d <= 32 + tol / 4
                                         : (d >= 24 - tol / 4 && d <= 40 + tol / 4)) hit = i;
             break;
         case GO_POLY:
             pt = (Point *) (gdat + o->dOfs);
             n = o->dLen / sizeof(Point);
-            if (o->fillCol != FILL_NONE) {
+            if (IsFilled(o)) {
                 hit = i;
                 break;
             }
@@ -333,7 +359,7 @@ GfxHit(word pg, sword px, sword py, sword tol)
             }
             break;
         default:                        /* Rechtecke */
-            if (o->fillCol != FILL_NONE) {
+            if (IsFilled(o)) {
                 hit = i;
             } else if (px <= l + lw || px >= r - lw || py <= t + lw || py >= b - lw) {
                 hit = i;
@@ -473,6 +499,7 @@ GfxAdd(byte type, word pg, sword x1, sword y1, sword x2, sword y2)
     o->lineCol = gLineCol;
     o->fillCol = (type == GO_LINE || type == GO_ARROW || type == GO_TEXT) ? FILL_NONE : gFillCol;
     o->fillPat = gFillPat;
+    o->lineMask = gLineMask;
     if (type == GO_ARROW) o->flags |= gArrows ? gArrows : GF_ARR_END;
     if (type == GO_TEXT) {
         o->lineW = 0;
@@ -518,8 +545,6 @@ GInk(byte c)
     GrSetTextColor(curGs, CF_INDEX, c, 0, 0);
 }
 
-/* Fuellmuster: GP_... -> Rastermaske */
-static const byte patMask[NPAT] = { SDM_100, SDM_75, SDM_50, SDM_25, SDM_12_5 };
 
 /***********************************************************************
  *              StyledSeg
@@ -698,10 +723,9 @@ DrawGObj(GObj *o, Boolean edit)
     rad = (r - l < b - t ? r - l : b - t) / 5;
     if (rad > UPP * 12) rad = UPP * 12;
     /* Flaeche */
-    if (o->fillCol != FILL_NONE && o->type != GO_LINE && o->type != GO_ARROW &&
-        o->type != GO_TEXT) {
+    if (IsFilled(o)) {
         GInk(o->fillCol);
-        GrSetAreaMaskSys(curGs, patMask[o->fillPat < NPAT ? o->fillPat : 0]);
+        GrSetAreaMaskSys(curGs, FillMask(o));
         switch (o->type) {
         case GO_RECT:    GrFillRect(curGs, l, t, r, b); break;
         case GO_RRECT:   n = RoundPoints(pt, l, t, r, b, rad, FALSE);
@@ -720,9 +744,11 @@ DrawGObj(GObj *o, Boolean edit)
         DrawTextFrame(o, edit);
         return;
     }
-    /* Umriss */
-    if (!o->lineW) return;
+    /* Umriss (Striche werden als Flaechen gezeichnet: Raster fuer beide) */
+    if (!o->lineW || LineMask(o) == SDM_0) return;
     GInk(o->lineCol);
+    GrSetAreaMaskSys(curGs, LineMask(o));
+    GrSetLineMaskSys(curGs, LineMask(o));
     LineW((sword) o->lineW * UPP / 4);
     switch (o->type) {
     case GO_LINE:
@@ -751,9 +777,11 @@ DrawGObj(GObj *o, Boolean edit)
     case GO_POLY:
         pp = (Point *) (gdat + o->dOfs);
         n = o->dLen / sizeof(Point);
-        StyledPoly(pp, n, o->fillCol != FILL_NONE, o->dash);
+        StyledPoly(pp, n, IsFilled(o), o->dash);
         break;
     }
+    GrSetAreaMaskSys(curGs, SDM_100);
+    GrSetLineMaskSys(curGs, SDM_100);
 }
 
 /***********************************************************************
@@ -923,6 +951,33 @@ GfxRedraw(void)
     @send NContent::MSG_NC_REDRAW();
 }
 
+/***********************************************************************
+ *              GfxShowColors
+ ***********************************************************************
+ * ZWECK:       Die GEOS-Farbsteuerungen (Flaeche, Linie) zeigen Farbe
+ *              und Raster der aktuellen Einstellung.
+ ***********************************************************************/
+static void
+GfxShowColors(void)
+{
+    ColorQuad q;
+    byte      m;
+
+    q.CQ_info = CF_INDEX;
+    q.CQ_green = q.CQ_blue = 0;
+    q.CQ_redOrIndex = (gFillCol == FILL_NONE) ? C_WHITE : gFillCol;
+    m = (gFillCol == FILL_NONE) ? SDM_0 :
+        (gFillPat >= MASK_BASE) ? (byte) (gFillPat - MASK_BASE) :
+        patMask[gFillPat < NPAT ? gFillPat : 0];
+    @call NAreaColor::MSG_COLOR_SELECTOR_UPDATE_COLOR(q, FALSE);
+    @call NAreaColor::MSG_COLOR_SELECTOR_UPDATE_DRAW_MASK(m, FALSE);
+    @call NAreaColor::MSG_COLOR_SELECTOR_UPDATE_FILLED_STATUS(m, FALSE, TRUE);
+    q.CQ_redOrIndex = gLineCol;
+    @call NLineColor::MSG_COLOR_SELECTOR_UPDATE_COLOR(q, FALSE);
+    @call NLineColor::MSG_COLOR_SELECTOR_UPDATE_DRAW_MASK(
+              gLineMask ? (byte) (gLineMask - MASK_BASE) : SDM_100, FALSE);
+}
+
 /* Bedienleiste auf die Eigenschaften des (ersten) markierten Objekts */
 static void
 GfxShowAttrs(void)
@@ -943,6 +998,7 @@ GfxShowAttrs(void)
         gLineW = o.lineW;
         gDash = o.dash;
         gLineCol = o.lineCol;
+        gLineMask = o.lineMask;
         if (o.type != GO_LINE && o.type != GO_ARROW && o.type != GO_TEXT) {
             gFillCol = o.fillCol;
             gFillPat = o.fillPat;
@@ -951,10 +1007,8 @@ GfxShowAttrs(void)
     }
     @call NLineWList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gLineW, FALSE);
     @call NDashList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gDash, FALSE);
-    @call NLineColList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gLineCol, FALSE);
-    @call NFillColList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gFillCol, FALSE);
-    @call NPatList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gFillPat, FALSE);
     @call NArrowList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(gArrows, FALSE);
+    GfxShowColors();
 }
 
 /***********************************************************************
@@ -1429,6 +1483,7 @@ GfxSetAttr(byte what, byte val)
     case GA_LINECOL: gLineCol = val; break;
     case GA_FILLCOL: gFillCol = val; break;
     case GA_PAT:     gFillPat = val; break;
+    case GA_LINEMASK: gLineMask = val; break;
     case GA_ARROWS:  gArrows = val; break;
     }
     if (!GfxSelCount() && gEdit == 0xffff) return;
@@ -1443,6 +1498,7 @@ GfxSetAttr(byte what, byte val)
         case GA_LINECOL: o->lineCol = val; break;
         case GA_FILLCOL: if (!IsLine(o) && o->type != GO_TEXT) o->fillCol = val; break;
         case GA_PAT:     o->fillPat = val; break;
+        case GA_LINEMASK: o->lineMask = val; break;
         case GA_ARROWS:
             if (IsLine(o)) {
                 o->flags = (byte) ((o->flags & ~(GF_ARR_END | GF_ARR_START)) | val);
@@ -1453,6 +1509,44 @@ GfxSetAttr(byte what, byte val)
     }
     GfxUnlockAll();
     Changed(TRUE);
+}
+
+/***********************************************************************
+ *              GfxAreaColor / GfxAreaMask / GfxLineColor / GfxLineMask
+ ***********************************************************************
+ * ZWECK:       Befehle der GEOS-Farbsteuerungen (ueber NAttrProxy):
+ *              Farbe und Raster der Flaeche bzw. der Linie. Raster 0 %
+ *              heisst "keine Flaeche" bzw. "keine Linie" (wie GeoDraw).
+ ***********************************************************************/
+static void
+GfxAreaColor(byte idx)
+{
+    Boolean empty = (gFillCol == FILL_NONE) ||
+                    (gFillPat >= MASK_BASE && gFillPat - MASK_BASE == SDM_0);
+
+    GfxSetAttr(GA_FILLCOL, idx);
+    if (empty) GfxSetAttr(GA_PAT, GP_100);  /* Farbe gewaehlt: auch fuellen */
+}
+
+static void
+GfxAreaMask(byte sdm)
+{
+    sdm &= 0x7f;
+    if (sdm != SDM_0 && gFillCol == FILL_NONE) GfxSetAttr(GA_FILLCOL, C_BLACK);
+    GfxSetAttr(GA_PAT, (sdm == SDM_100) ? GP_100 : (byte) (MASK_BASE + sdm));
+}
+
+static void
+GfxLineColor(byte idx)
+{
+    GfxSetAttr(GA_LINECOL, idx);
+}
+
+static void
+GfxLineMask(byte sdm)
+{
+    sdm &= 0x7f;
+    GfxSetAttr(GA_LINEMASK, (sdm == SDM_100) ? 0 : (byte) (MASK_BASE + sdm));
 }
 
 /***********************************************************************

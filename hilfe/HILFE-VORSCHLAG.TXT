@@ -170,9 +170,18 @@ Rechteck, Ellipse, Vieleck und Textrahmen.
                 Esc = fertig; Schrift aus den Mens Schriftart, Gr”áe,
                 Stil
 
-Die zweite Bedienleiste stellt Linie (St„rke, Strichart, Farbe,
-Pfeilspitzen) und Fl„che (Farbe, Raster) ein - fr das, was markiert
-ist, und fr alles Neue.
+Die Grafikleiste darunter ist wie in GeoDraw aufgebaut:
+
+  Linienst„rke   keine, Haarlinie, 1 bis 6 Punkt
+  Linienart      durchgezogen, gestrichelt, gepunktet
+  Pfeilspitzen   ohne, am Ende, am Anfang, beide
+  Linienfarbe    Farbtafel und Raster der Linie (Raster 0 % = keine
+                 Linie)
+  Fl„chenfarbe   Farbtafel, Raster und "ungefllt" der Fl„che
+
+Die beiden Farbsteuerungen sind dieselben wie in GeoDraw; sie stehen
+auch im Men Grafik. Alles gilt fr das, was markiert ist, und fr
+alles Neue.
 
 Mit dem Zeiger: Klick markiert, Umschalt+Klick nimmt dazu, Ziehen
 verschiebt, die kleinen Quadrate (Griffe) „ndern die Gr”áe,

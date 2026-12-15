@@ -854,6 +854,57 @@ int main(void)
             ctl(VC_ESCAPE, 0);
         }
         NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+
+        /* ---- 14: GEOS-Farbsteuerungen (Flaeche, Linie: Farbe, Raster) ---- */
+        printf("14: Farbsteuerungen\n");
+        {
+            ColorQuad q = { C_RED, CF_INDEX, 0, 0 };
+            word k;
+            GfxSelNone();
+            k = GfxAdd(GO_RECT, 0, 100 * UPP, 600 * UPP, 200 * UPP, 660 * UPP);
+            GfxSelect(k, FALSE);
+            mockSelf.NAPI_line = FALSE;
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_COLOR(q);
+            GfxLockAll();
+            CHECK(gob[k].fillCol == C_RED && FillMask(&gob[k]) == SDM_100 && IsFilled(&gob[k]),
+                  "Flaechenfarbe rot (%d %d)", gob[k].fillCol, gob[k].fillPat);
+            GfxUnlockAll();
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_37_5);
+            GfxLockAll();
+            CHECK(FillMask(&gob[k]) == SDM_37_5 && gob[k].fillCol == C_RED, "Raster 37,5 %%");
+            GfxUnlockAll();
+            mockSelf.NAPI_line = TRUE;
+            q.CQ_redOrIndex = C_BLUE;
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_COLOR(q);
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_50);
+            GfxLockAll();
+            CHECK(gob[k].lineCol == C_BLUE && LineMask(&gob[k]) == SDM_50, "Linie blau 50 %%");
+            GfxUnlockAll();
+            snap("15-farben", 0, 1.0, FALSE);
+            /* speichern und laden: Raster bleiben */
+            fh = FileCreate("FARBEN.NOT", 0, 0);
+            CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Farben: Speichern");
+            FileClose(fh, 0);
+            NContentClass_MSG_NC_NEW();
+            fh = FileOpen("FARBEN.NOT", 0);
+            CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "Farben: Laden");
+            FileClose(fh, 0);
+            GfxLockAll();
+            k = gN - 1;
+            CHECK(gN > 0 && FillMask(&gob[k]) == SDM_37_5 && gob[k].fillCol == C_RED &&
+                  LineMask(&gob[k]) == SDM_50 && gob[k].lineCol == C_BLUE, "Farben nach dem Laden");
+            GfxUnlockAll();
+            /* Raster 0 %%: keine Flaeche, keine Linie */
+            GfxSelNone();
+            GfxSelect(k, FALSE);
+            mockSelf.NAPI_line = FALSE;
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_0);
+            mockSelf.NAPI_line = TRUE;
+            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_0);
+            GfxLockAll();
+            CHECK(!IsFilled(&gob[k]) && LineMask(&gob[k]) == SDM_0, "Raster 0 %% = unsichtbar");
+            GfxUnlockAll();
+        }
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

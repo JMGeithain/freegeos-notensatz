@@ -177,10 +177,17 @@ oder ein Klick auf den ersten Punkt beendet es. Beim Textrahmen zieht man den
 Rahmen auf und schreibt (Eingabe = neue Zeile, Esc = fertig); Schriftart,
 Größe und Stil kommen aus den Schrift-Menüs.
 
-Die zweite Bedienleiste setzt **Linie** (keine, Haarlinie, 1–6 Punkt;
-durchgezogen, gestrichelt, gepunktet; Farbe; Pfeilspitzen) und **Fläche**
-(keine oder eine der 16 GEOS-Farben; voll oder Raster 75/50/25/12 %) – für
-die markierten Objekte und alle neuen.
+Die Grafikleiste darunter sieht aus wie in GeoDraw: aufklappende
+Bildknöpfe für **Linienstärke** (keine, Haarlinie, 1–6 Punkt) und
+**Linienart** (durchgezogen, gestrichelt, gepunktet) mit den Symbolen aus
+GeoDraw, dazu **Pfeilspitzen** (ohne, am Ende, am Anfang, beide). Farbe und
+Raster kommen aus den **GEOS-Farbsteuerungen** – je eine für die Linie und
+für die Fläche, mit Farbtafel, Raster (Rastermasken) und „ungefüllt“;
+Raster 0 % heißt keine Linie bzw. keine Fläche. Die Farbsteuerungen stehen
+auch im Menü *Grafik* (*Linienfarbe*, *Flächenfarbe*), und unter
+*Optionen → Werkzeugleisten einrichten …* lassen sie sich wie in GeoDraw
+umsetzen. Alles gilt für die markierten Objekte und für alle neuen.
+[Bild](bilder/grafikleiste.png)
 
 Mit dem **Zeiger**: Klick markiert (Umschalt+Klick: dazu), Ziehen
 verschiebt, an den Griffen ändert man die Größe, Doppelklick auf einen

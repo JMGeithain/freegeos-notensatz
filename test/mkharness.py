@@ -65,6 +65,8 @@ sig = {
     'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
     'MSG_NC_IMPORT_FILE': 'word %s(FileHandle fh)',
     'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',
+    'MSG_META_COLORED_OBJECT_SET_COLOR': 'void %s(ColorQuad colorQuad)',
+    'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',
     'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
@@ -115,7 +117,7 @@ left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in
 assert not left, left[:5]
 
 head = ['#include "mock.h"',
-        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; } mockSelf, *pself = &mockSelf;']
+        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; } mockSelf, *pself = &mockSelf;']
 for n, v in chunks:
     head.append('static const char S_%s[] = %s;' % (n, v))
 head += protos

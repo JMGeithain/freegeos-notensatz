@@ -41,7 +41,9 @@ EINGABE
 
 GRAFIK (wie GeoDraw, Benutzerebene Profi)
   Werkzeuge Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse,
-  Vieleck, Textrahmen; zweite Bedienleiste fr Linie und Fl„che.
+  Vieleck, Textrahmen. Grafikleiste wie GeoDraw: Linienst„rke,
+  Linienart, Pfeilspitzen; GEOS-Farbsteuerungen fr Linie und Fl„che
+  (Farbe, Raster, ungefllt) - auch im Men Grafik.
   Zeiger: markieren, verschieben, Gr”áe an den Griffen, Entf l”scht.
   Men Grafik: vorn/hinten, hinter die Noten, ausrichten, gruppieren,
   duplizieren (Strg+D).

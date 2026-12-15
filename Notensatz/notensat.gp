@@ -25,6 +25,7 @@ library ansic
 library sound
 library spool
 library text
+library color
 
 resource AppResource  ui-object
 resource Interface    ui-object
@@ -61,3 +62,4 @@ resource SynthCode    code read-only shared
 export NContentClass
 export NScoreClass
 export NTextClass
+export NAttrProxyClass

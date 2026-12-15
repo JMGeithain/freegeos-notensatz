@@ -44,6 +44,7 @@
 @include <spool.goh>
 @include <Objects/Text/tCtrlC.goh>
 @include <Objects/clipbrd.goh>
+@include <Objects/colorC.goh>
 #include <timer.h>
 #include <string.h>
 #include <input.h>
@@ -204,6 +205,11 @@
 #define GA_FILLCOL  3
 #define GA_PAT      4
 #define GA_ARROWS   5
+#define GA_LINEMASK 6               /* Raster der Linie (Linien-Farbsteuerung) */
+
+/* Raster (SystemDrawMask der GEOS-Farbsteuerung) im GObj: fillPat 0..4
+ * wie frueher (GP_...), sonst MASK_BASE + SDM_...; lineMask 0 = voll */
+#define MASK_BASE   16
 #define GC_SELALL   0           /* Menue Grafik (GfxArrange) */
 #define GC_DUP      1
 #define GC_FRONT    2
@@ -312,12 +318,13 @@ typedef struct {
     byte    dash;               /* GD_... */
     byte    lineCol;            /* Linien- und Textfarbe (GEOS-Farbe) */
     byte    fillCol;            /* Fuellfarbe, FILL_NONE = keine */
-    byte    fillPat;            /* Fuellmuster GP_... */
+    byte    fillPat;            /* Raster der Flaeche: GP_... oder MASK_BASE + SDM */
     sword   x1, y1, x2, y2;     /* Rahmen bzw. Linienenden (intern) */
     word    group;              /* Gruppe (0 = keine) */
     word    dOfs, dLen;         /* Text bzw. Punkte im Datenblock */
     TextFmt tf;                 /* Schrift (Textrahmen) */
-    byte    res[2];
+    byte    lineMask;           /* Raster der Linie: 0 = voll, sonst MASK_BASE + SDM */
+    byte    res;
 } GObj;
 
 /* Die Datei verlangt genau 256 Byte (sonst bricht hier das Uebersetzen ab) */
@@ -461,6 +468,12 @@ typedef struct {
 @class NTextClass, GenTextClass;
 @endc;
 
+/* Empfaenger der GEOS-Farbsteuerungen (Linie bzw. Flaeche): die Befehle
+ * MSG_META_COLORED_OBJECT_... gehen an die Grafik-Einstellungen */
+@class NAttrProxyClass, VisClass;
+    @instance Boolean NAPI_line = FALSE;
+@endc;
+
 /* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
  * (siehe MSG_PRINT_START_PRINTING) */
 @prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
@@ -469,6 +482,7 @@ typedef struct {
 @classdecl NContentClass;
 @classdecl NScoreClass;
 @classdecl NTextClass;
+@classdecl NAttrProxyClass;
 
 /***********************************************************************
  *              Programmsymbol, Texte
@@ -490,7 +504,8 @@ typedef struct {
     gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_APP_STARTUP) = @NDocControl;
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_STARTUP_LOAD_OPTIONS) = @NToolControl;
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
-            @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl;
+            @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl,
+            @NLineColor, @NAreaColor;
     ATTR_GEN_APPLICATION_PRINT_CONTROL = @NPrintControl;
     ATTR_GEN_HELP_FILE = HELP_FILE;
 }
@@ -1198,13 +1213,16 @@ typedef struct {
 }
 @chunk ToolboxInfo NToolboxList[] = {
     { @NTopBar, @NTopBarName },
-    { @NFloatBox, @NFloatBoxName }
+    { @NFloatBox, @NFloatBoxName },
+    { @NGfxBar, @NGfxBarName }
 };
+@chunk char NGfxBarName[] = "Grafikleiste";
 @chunk char NTopBarName[] = "Werkzeugleiste";
 @chunk char NFloatBoxName[] = "Schwebender Werkzeugkasten";
 @chunk ToolGroupInfo NToolGroupList[] = {
     { @NDocTools }, { @NEditTools }, { @NPrintTools },
-    { @NFontTools }, { @NSizeTools }, { @NStyleTools }
+    { @NFontTools }, { @NSizeTools }, { @NStyleTools },
+    { @NLineColTools }, { @NAreaTools }
 };
 /* obere Leiste: die Werkzeuge der GEOS-Steuerungen */
 @object GenInteractionClass NTopBar = {
@@ -1265,7 +1283,8 @@ typedef struct {
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
     GI_visMoniker = 'f', "Grafik";
-    GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu, @NGGroupGroup;
+    GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu, @NGGroupGroup,
+              @NGAttrGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenInteractionClass NGEditGroup = {
@@ -1280,6 +1299,10 @@ typedef struct {
     GI_visMoniker = 'A', "Ausrichten";
     GI_comp = @NGAlLeft, @NGAlHcenter, @NGAlRight, @NGAlTop, @NGAlVcenter, @NGAlBottom;
     GII_visibility = GIV_POPUP;
+}
+@object GenInteractionClass NGAttrGroup = {
+    GI_comp = @NGLineColMenu, @NGAreaColMenu;
+    GII_visibility = GIV_SUB_GROUP;
 }
 @object GenInteractionClass NGGroupGroup = {
     GI_comp = @NGGroup, @NGUngroup;
@@ -1372,143 +1395,269 @@ typedef struct {
     GTI_actionMsg = MSG_NC_G_AL_BOTTOM;
 }
 
-/* Bedienleiste Grafik: Linie (Staerke, Art, Farbe, Pfeile), Flaeche
- * (Farbe, Muster). Gilt fuer die markierten Objekte und alle neuen. */
+/* Bedienleiste Grafik wie in GeoDraw: Linienstaerke und Linienart als
+ * aufklappende Bildknoepfe (Symbole aus GeoDraw/GrObj), Pfeilspitzen,
+ * dazu die GEOS-Farbsteuerungen fuer Linie und Flaeche (Farbe, Raster,
+ * keine Flaeche). Gilt fuer die markierten Objekte und alle neuen. */
 @object GenInteractionClass NGfxBar = {
+    GI_comp = @NLineWList, @NDashList, @NArrowList, @NLineColTools, @NAreaTools;
     HINT_TOOLBOX;
-    GI_comp = @NLineWBox, @NDashBox, @NLineColBox, @NArrowBox, @NFillColBox, @NPatBox;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
     HINT_ALLOW_CHILDREN_TO_WRAP;
 }
-@object GenInteractionClass NLineWBox = {
-    GI_visMoniker = "Linie:";
-    GI_comp = @NLineWList;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
-    HINT_CENTER_CHILDREN_VERTICALLY;
-}
+/* Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie) */
 @object GenItemGroupClass NLineWList = {
+    GI_visMoniker = list { @NLineWidthMoniker };
     GI_comp = @NLw0, @NLw1, @NLw4, @NLw8, @NLw12, @NLw16, @NLw24;
     GIGI_selection = 4;
     GIGI_destination = @NContent;
     GIGI_applyMsg = MSG_NC_G_LINEW;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
 }
-@object GenItemClass NLw0  = { GI_visMoniker = "keine";     GII_identifier = 0; }
-@object GenItemClass NLw1  = { GI_visMoniker = "Haarlinie"; GII_identifier = 1; }
-@object GenItemClass NLw4  = { GI_visMoniker = "1 Punkt";   GII_identifier = 4; }
-@object GenItemClass NLw8  = { GI_visMoniker = "2 Punkt";   GII_identifier = 8; }
-@object GenItemClass NLw12 = { GI_visMoniker = "3 Punkt";   GII_identifier = 12; }
-@object GenItemClass NLw16 = { GI_visMoniker = "4 Punkt";   GII_identifier = 16; }
-@object GenItemClass NLw24 = { GI_visMoniker = "6 Punkt";   GII_identifier = 24; }
-@object GenInteractionClass NDashBox = {
-    GI_comp = @NDashList;
+@object GenItemClass NLw0 = { GI_visMoniker = "keine"; GII_identifier = 0; }
+@object GenItemClass NLw1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_DARK_GRAY),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(0),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 1;
 }
+@object GenItemClass NLw4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(1),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 4;
+}
+@object GenItemClass NLw8 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(2),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 8;
+}
+@object GenItemClass NLw12 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(3),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 12;
+}
+@object GenItemClass NLw16 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(4),
+            GSDrawHLine(0, 8, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 16;
+}
+@object GenItemClass NLw24 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(6),
+            GSDrawHLine(0, 9, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 24;
+}
+/* Linienart */
 @object GenItemGroupClass NDashList = {
+    GI_visMoniker = list { @NLineStyleMoniker };
     GI_comp = @NDs0, @NDs1, @NDs2;
     GIGI_selection = GD_SOLID;
     GIGI_destination = @NContent;
     GIGI_applyMsg = MSG_NC_G_DASH;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
 }
-@object GenItemClass NDs0 = { GI_visMoniker = "durchgezogen"; GII_identifier = GD_SOLID; }
-@object GenItemClass NDs1 = { GI_visMoniker = "gestrichelt";  GII_identifier = GD_DASH; }
-@object GenItemClass NDs2 = { GI_visMoniker = "gepunktet";    GII_identifier = GD_DOT; }
-@object GenInteractionClass NLineColBox = {
-    GI_comp = @NLineColList;
+@object GenItemClass NDs0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_SOLID, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_SOLID;
 }
-@object GenItemGroupClass NLineColList = {
-    GI_comp = @NLc0, @NLc1, @NLc2, @NLc3, @NLc4, @NLc5, @NLc6, @NLc7, @NLc8,
-              @NLc9, @NLc10, @NLc11, @NLc12, @NLc13, @NLc14, @NLc15;
-    GIGI_selection = C_BLACK;
-    GIGI_destination = @NContent;
-    GIGI_applyMsg = MSG_NC_G_LINECOL;
-    HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+@object GenItemClass NDs1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DASHED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DASH;
 }
-@object GenItemClass NLc0 = { GI_visMoniker = list { @NCol0Moniker }; GII_identifier = 0; }
-@object GenItemClass NLc1 = { GI_visMoniker = list { @NCol1Moniker }; GII_identifier = 1; }
-@object GenItemClass NLc2 = { GI_visMoniker = list { @NCol2Moniker }; GII_identifier = 2; }
-@object GenItemClass NLc3 = { GI_visMoniker = list { @NCol3Moniker }; GII_identifier = 3; }
-@object GenItemClass NLc4 = { GI_visMoniker = list { @NCol4Moniker }; GII_identifier = 4; }
-@object GenItemClass NLc5 = { GI_visMoniker = list { @NCol5Moniker }; GII_identifier = 5; }
-@object GenItemClass NLc6 = { GI_visMoniker = list { @NCol6Moniker }; GII_identifier = 6; }
-@object GenItemClass NLc7 = { GI_visMoniker = list { @NCol7Moniker }; GII_identifier = 7; }
-@object GenItemClass NLc8 = { GI_visMoniker = list { @NCol8Moniker }; GII_identifier = 8; }
-@object GenItemClass NLc9 = { GI_visMoniker = list { @NCol9Moniker }; GII_identifier = 9; }
-@object GenItemClass NLc10 = { GI_visMoniker = list { @NCol10Moniker }; GII_identifier = 10; }
-@object GenItemClass NLc11 = { GI_visMoniker = list { @NCol11Moniker }; GII_identifier = 11; }
-@object GenItemClass NLc12 = { GI_visMoniker = list { @NCol12Moniker }; GII_identifier = 12; }
-@object GenItemClass NLc13 = { GI_visMoniker = list { @NCol13Moniker }; GII_identifier = 13; }
-@object GenItemClass NLc14 = { GI_visMoniker = list { @NCol14Moniker }; GII_identifier = 14; }
-@object GenItemClass NLc15 = { GI_visMoniker = list { @NCol15Moniker }; GII_identifier = 15; }
-@object GenInteractionClass NArrowBox = {
-    GI_comp = @NArrowList;
+@object GenItemClass NDs2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DOTTED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DOT;
 }
+/* Pfeilspitzen (Linien, Pfeile) */
 @object GenItemGroupClass NArrowList = {
+    GI_visMoniker = list { @NArrowMoniker };
     GI_comp = @NAr0, @NAr2, @NAr4, @NAr6;
     GIGI_selection = GF_ARR_END;
     GIGI_destination = @NContent;
     GIGI_applyMsg = MSG_NC_G_ARROWS;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
 }
-@object GenItemClass NAr0 = { GI_visMoniker = "ohne Spitze";    GII_identifier = 0; }
-@object GenItemClass NAr2 = { GI_visMoniker = "Spitze am Ende"; GII_identifier = GF_ARR_END; }
-@object GenItemClass NAr4 = { GI_visMoniker = "Spitze am Anfang"; GII_identifier = GF_ARR_START; }
-@object GenItemClass NAr6 = { GI_visMoniker = "beide Spitzen";  GII_identifier = GF_ARR_END | GF_ARR_START; }
-@object GenInteractionClass NFillColBox = {
-    GI_visMoniker = "Fl\212che:";
-    GI_comp = @NFillColList;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
-    HINT_CENTER_CHILDREN_VERTICALLY;
+@object GenItemClass NAr0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = 0;
 }
-@object GenItemGroupClass NFillColList = {
-    GI_comp = @NFcNone, @NFc0, @NFc1, @NFc2, @NFc3, @NFc4, @NFc5, @NFc6,
-              @NFc7, @NFc8, @NFc9, @NFc10, @NFc11, @NFc12, @NFc13, @NFc14,
-              @NFc15;
-    GIGI_selection = FILL_NONE;
-    GIGI_destination = @NContent;
-    GIGI_applyMsg = MSG_NC_G_FILLCOL;
-    HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+@object GenItemClass NAr2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), 26, 7, 19, 3, 19, 11,
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END;
 }
-@object GenItemClass NFcNone = { GI_visMoniker = list { @NColNoneMoniker }; GII_identifier = FILL_NONE; }
-@object GenItemClass NFc0 = { GI_visMoniker = list { @NCol0Moniker }; GII_identifier = 0; }
-@object GenItemClass NFc1 = { GI_visMoniker = list { @NCol1Moniker }; GII_identifier = 1; }
-@object GenItemClass NFc2 = { GI_visMoniker = list { @NCol2Moniker }; GII_identifier = 2; }
-@object GenItemClass NFc3 = { GI_visMoniker = list { @NCol3Moniker }; GII_identifier = 3; }
-@object GenItemClass NFc4 = { GI_visMoniker = list { @NCol4Moniker }; GII_identifier = 4; }
-@object GenItemClass NFc5 = { GI_visMoniker = list { @NCol5Moniker }; GII_identifier = 5; }
-@object GenItemClass NFc6 = { GI_visMoniker = list { @NCol6Moniker }; GII_identifier = 6; }
-@object GenItemClass NFc7 = { GI_visMoniker = list { @NCol7Moniker }; GII_identifier = 7; }
-@object GenItemClass NFc8 = { GI_visMoniker = list { @NCol8Moniker }; GII_identifier = 8; }
-@object GenItemClass NFc9 = { GI_visMoniker = list { @NCol9Moniker }; GII_identifier = 9; }
-@object GenItemClass NFc10 = { GI_visMoniker = list { @NCol10Moniker }; GII_identifier = 10; }
-@object GenItemClass NFc11 = { GI_visMoniker = list { @NCol11Moniker }; GII_identifier = 11; }
-@object GenItemClass NFc12 = { GI_visMoniker = list { @NCol12Moniker }; GII_identifier = 12; }
-@object GenItemClass NFc13 = { GI_visMoniker = list { @NCol13Moniker }; GII_identifier = 13; }
-@object GenItemClass NFc14 = { GI_visMoniker = list { @NCol14Moniker }; GII_identifier = 14; }
-@object GenItemClass NFc15 = { GI_visMoniker = list { @NCol15Moniker }; GII_identifier = 15; }
-@object GenInteractionClass NPatBox = {
-    GI_comp = @NPatList;
+@object GenItemClass NAr4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 25),
+            GSFillPolygon(3, ODD_EVEN), 1, 7, 8, 3, 8, 11,
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_START;
 }
-@object GenItemGroupClass NPatList = {
-    GI_comp = @NPt0, @NPt1, @NPt2, @NPt3, @NPt4;
-    GIGI_selection = GP_100;
-    GIGI_destination = @NContent;
-    GIGI_applyMsg = MSG_NC_G_PAT;
-    HINT_ITEM_GROUP_MINIMIZE_SIZE;
-    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+@object GenItemClass NAr6 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), 26, 7, 19, 3, 19, 11,
+            GSFillPolygon(3, ODD_EVEN), 1, 7, 8, 3, 8, 11,
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END | GF_ARR_START;
 }
-@object GenItemClass NPt0 = { GI_visMoniker = "voll";        GII_identifier = 0; }
-@object GenItemClass NPt1 = { GI_visMoniker = "Raster 75 %"; GII_identifier = 1; }
-@object GenItemClass NPt2 = { GI_visMoniker = "Raster 50 %"; GII_identifier = 2; }
-@object GenItemClass NPt3 = { GI_visMoniker = "Raster 25 %"; GII_identifier = 3; }
-@object GenItemClass NPt4 = { GI_visMoniker = "Raster 12 %"; GII_identifier = 4; }
+/* Werkzeuge der Farbsteuerungen in der Leiste */
+@object GenToolGroupClass NLineColTools = {
+    GTGI_controller = @NLineColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NAreaTools = {
+    GTGI_controller = @NAreaColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+/* Menue Grafik: Linien- und Flaechenfarbe (die GEOS-Farbsteuerungen) */
+@object GenInteractionClass NGLineColMenu = {
+    GI_visMoniker = 'n', "Linienfarbe";
+    GI_comp = @NLineColor;
+    GII_visibility = GIV_POPUP;
+}
+@object GenInteractionClass NGAreaColMenu = {
+    GI_visMoniker = 'F', "Fl\212chenfarbe";
+    GI_comp = @NAreaColor;
+    GII_visibility = GIV_POPUP;
+}
+/* GEOS-Farbsteuerung fuer Linien: Farbe (16 GEOS-Farben) und Raster;
+ * Raster 0 % = keine Linie. Befehle gehen an NLineProxy. */
+@object ColorSelectorClass NLineColor = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = @NLineProxy;
+    GI_states = @default | GS_ENABLED;
+    CSI_toolboxPrefs = @default | (COO_LINE_ORIENTED << CTP_INDEX_ORIENTATION_OFFSET) |
+                       (COO_LINE_ORIENTED << CTP_DRAW_MASK_ORIENTATION_OFFSET);
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_FILLED_LIST | CSF_RGB | CSF_PATTERN | CSF_OTHER);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
+}
+/* GEOS-Farbsteuerung fuer Flaechen: gefuellt/leer, Farbe, Raster */
+@object ColorSelectorClass NAreaColor = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = @NAreaProxy;
+    GI_states = @default | GS_ENABLED;
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_RGB | CSF_PATTERN | CSF_OTHER);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
+}
+/* Empfaenger der Farbsteuerungen: leiten an die Grafik weiter */
+@object NAttrProxyClass NLineProxy = {
+    NAPI_line = TRUE;
+}
+@object NAttrProxyClass NAreaProxy = {
+    NAPI_line = FALSE;
+}
 
 @end GfxUI;
 
@@ -4042,6 +4191,29 @@ ApplyLevel(void)
  *              Textobjekt selbst schneidet aus, kopiert, fuegt ein,
  *              markiert alles (GEOS-Zwischenablage).
  ***********************************************************************/
+/***********************************************************************
+ *              NAttrProxyClass
+ ***********************************************************************
+ * ZWECK:       Befehle der GEOS-Farbsteuerungen fuer die Grafik: Farbe
+ *              (nur GEOS-Farbnummern) und Raster der Linie bzw. Flaeche.
+ ***********************************************************************/
+@method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_COLOR
+{
+    if (colorQuad.CQ_info != CF_INDEX) return;
+    if (pself->NAPI_line) GfxLineColor(colorQuad.CQ_redOrIndex);
+    else GfxAreaColor(colorQuad.CQ_redOrIndex);
+    GfxShowColors();
+    ViewFocus();
+}
+
+@method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_DRAW_MASK
+{
+    if (pself->NAPI_line) GfxLineMask((byte) drawMask);
+    else GfxAreaMask((byte) drawMask);
+    GfxShowColors();
+    ViewFocus();
+}
+
 @method NTextClass, MSG_META_KBD_CHAR
 {
     byte ss = (byte) (flags >> 8);

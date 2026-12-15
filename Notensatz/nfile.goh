@@ -543,10 +543,11 @@ ReadScore(void)
         for (i = 0, k = 0; i < gN; i++) {
             if (go[i].type < GO_LINE || go[i].type > GO_TEXT || go[i].page >= MAXPAGES ||
                 (dword) go[i].dOfs + go[i].dLen > gdLen) continue;
-            if (go[i].fillPat >= NPAT) go[i].fillPat = 0;
+            if (go[i].fillPat >= NPAT && (go[i].fillPat < MASK_BASE ||
+                go[i].fillPat > MASK_BASE + SDM_0)) go[i].fillPat = 0;
+            if (go[i].lineMask && (go[i].lineMask < MASK_BASE ||
+                go[i].lineMask > MASK_BASE + SDM_0)) go[i].lineMask = 0;
             if (go[i].dash > GD_DOT) go[i].dash = GD_SOLID;
-            go[i].lineCol &= 15;
-            if (go[i].fillCol != FILL_NONE) go[i].fillCol &= 15;
             if (go[i].type == GO_TEXT && (go[i].tf.size < 4 || go[i].tf.size > 72)) go[i].tf.size = 12;
             go[k++] = go[i];
         }
