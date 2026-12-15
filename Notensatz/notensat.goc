@@ -474,6 +474,13 @@ typedef struct {
     @instance Boolean NAPI_line = FALSE;
 @endc;
 
+/* GEOS-Farbsteuerung mit eigenem Namen: ColorSelectorClass ist eine
+ * Vorlage ohne Namen (GeoDraw und GeoWrite nehmen Unterklassen); der
+ * Dialog "Werkzeugleisten einrichten" braucht ihn (sonst KR-07/KR-09) */
+@class NColorSelClass, ColorSelectorClass;
+    @instance optr NCSI_name;
+@endc;
+
 /* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
  * (siehe MSG_PRINT_START_PRINTING) */
 @prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
@@ -483,6 +490,7 @@ typedef struct {
 @classdecl NScoreClass;
 @classdecl NTextClass;
 @classdecl NAttrProxyClass;
+@classdecl NColorSelClass;
 
 /***********************************************************************
  *              Programmsymbol, Texte
@@ -1634,7 +1642,8 @@ typedef struct {
 }
 /* GEOS-Farbsteuerung fuer Linien: Farbe (16 GEOS-Farben) und Raster;
  * Raster 0 % = keine Linie. Befehle gehen an NLineProxy. */
-@object ColorSelectorClass NLineColor = {
+@object NColorSelClass NLineColor = {
+    NCSI_name = @NLineColName;
     GII_visibility = GIV_SUB_GROUP;
     GCI_output = @NLineProxy;
     GI_states = @default | GS_ENABLED;
@@ -1644,13 +1653,16 @@ typedef struct {
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
 }
 /* GEOS-Farbsteuerung fuer Flaechen: gefuellt/leer, Farbe, Raster */
-@object ColorSelectorClass NAreaColor = {
+@object NColorSelClass NAreaColor = {
+    NCSI_name = @NAreaColName;
     GII_visibility = GIV_SUB_GROUP;
     GCI_output = @NAreaProxy;
     GI_states = @default | GS_ENABLED;
     ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_RGB | CSF_PATTERN | CSF_OTHER);
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
 }
+@chunk char NLineColName[] = "Linienfarbe";
+@chunk char NAreaColName[] = "Fl\212chenfarbe";
 /* Empfaenger der Farbsteuerungen: leiten an die Grafik weiter */
 @object NAttrProxyClass NLineProxy = {
     NAPI_line = TRUE;
@@ -4197,6 +4209,13 @@ ApplyLevel(void)
  * ZWECK:       Befehle der GEOS-Farbsteuerungen fuer die Grafik: Farbe
  *              (nur GEOS-Farbnummern) und Raster der Linie bzw. Flaeche.
  ***********************************************************************/
+/* Bauangaben der Farbsteuerung: wie die Vorlage, dazu der Name */
+@method NColorSelClass, MSG_GEN_CONTROL_GET_INFO
+{
+    @callsuper();
+    info->GCBI_controllerName = pself->NCSI_name;
+}
+
 @method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_COLOR
 {
     if (colorQuad.CQ_info != CF_INDEX) return;

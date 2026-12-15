@@ -454,3 +454,5 @@ static inline void ClipboardRegisterItem(TransferBlockID b, word fl)
 }
 static inline void ClipboardAddToNotificationList(optr o) {}
 static inline void ClipboardRemoveFromNotificationList(optr o) {}
+
+typedef struct { optr GCBI_controllerName; } GenControlBuildInfo;

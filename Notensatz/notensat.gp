@@ -63,3 +63,4 @@ export NContentClass
 export NScoreClass
 export NTextClass
 export NAttrProxyClass
+export NColorSelClass
