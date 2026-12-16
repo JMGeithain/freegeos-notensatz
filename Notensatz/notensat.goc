@@ -553,9 +553,17 @@ typedef struct {
 @end AppResource;
 
 @start ICONRESOURCE, data;
-/* Symbol der Partitur-Dokumente im GeoManager */
-@visMoniker NDocMonikerList = list { @NLargeIconMoniker, @NSmallIconMoniker,
-                                     @NTinyIconMoniker };
+/* Symbol der Partitur-Dokumente im GeoManager: eigenes Dokument-
+ * Symbol (kleineres Notenmotiv, drei Seiten Papier dahinter), damit
+ * sich Dokumente vom Programm-Symbol unterscheiden lassen. Das
+ * Mini-Symbol (15x15, style = tool) braucht die Listenansicht
+ * ("Names and Details"), sonst bleibt dort die Stelle vor dem
+ * Dokumentnamen leer. Die Bilder stehen in nicon.goh
+ * (tools/make_icon.py). */
+@visMoniker NDocMonikerList = list { @NDocLargeIconMoniker,
+                                     @NDocSmallIconMoniker,
+                                     @NDocTinyIconMoniker,
+                                     @NDocMiniIconMoniker };
 @include "nicon.goh"
 @include "klogo.goh"
 @end ICONRESOURCE;

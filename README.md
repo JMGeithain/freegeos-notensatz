@@ -230,9 +230,14 @@ Partituren sind **GEOS-Dokumente** wie bei GeoWrite und GeoDraw: Beim Start
 erscheint der Dialog *Neu / Vorlage verwenden / Öffnen / Benutzerebene*; das
 Menü *Datei* hat Neu, Öffnen, Schließen, Speichern, Speichern unter,
 *Zurück zur gespeicherten Fassung*, Vorlagen und was die Dokumentsteuerung
-sonst anbietet. Lange Namen, eigenes Symbol im GeoManager (Kennung `NOTD`),
-automatisches Sichern. In der Datei steht die Partitur als ein VM-Block (der
-Inhalt wie unten, mit vorangestellter Cursorstellung).
+sonst anbietet. Lange Namen, eigenes Dokument-Symbol im GeoManager
+(Kennung `NOTD`: kleineres Notenmotiv mit drei Seiten Papier dahinter,
+ähnlich dem GeoWrite-Dokument-Symbol, siehe
+[Dokument-Symbol](icon/dokument-vorschau.png); auch als Mini-Symbol
+15×15 für die Listenansicht, siehe
+[Mini-Symbol](icon/dokument-mini-vorschau.png)), automatisches Sichern.
+In der Datei steht die Partitur als ein VM-Block (der Inhalt wie unten,
+mit vorangestellter Cursorstellung).
 
 **Benutzerebene** (Startdialog oder *Optionen → Benutzerebene …*):
 *Einsteiger* sehen Noten, Liedtext, Drucken und MIDI; *Fortgeschrittene*
