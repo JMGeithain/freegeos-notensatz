@@ -63,7 +63,8 @@ s = keep_german(s)
 
 # GOC-Makrodefinitionen dienen den UI-/Moniker-Ressourcen. Diese werden im
 # GCC-Harness nicht kompiliert; ihre Direktiven muessen daher entfernt werden.
-s = re.sub(r'^\\s*@define\\s+.*
+s = re.sub(r'^@define[^\\n]*\\n', '', s, flags=re.M)
+
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
 s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
 s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)
