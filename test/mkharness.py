@@ -16,6 +16,51 @@ s = load('notensat.goc')
 for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
+# Der GCC-Pruefstand verarbeitet die deutsche Fassung. GOC-Sprachbloecke
+# (@ifdef NS_LANG_EN ... @else ... @endif) werden deshalb ausgewertet:
+# englischer Zweig entfernen, deutschen Zweig behalten. Ein kleiner
+# Stack beruecksichtigt auch verschachtelte GOC-Bedingungen.
+def keep_german(source):
+    result = []
+    stack = []
+    for line in source.splitlines(keepends=True):
+        directive = line.strip()
+        if directive.startswith('@ifdef ') or directive.startswith('@ifndef '):
+            stack.append({
+                'target': directive == '@ifdef NS_LANG_EN',
+                'keep': directive != '@ifdef NS_LANG_EN',
+                'seen_else': False,
+            })
+            if not any(frame['target'] for frame in stack[:-1]) and stack[-1]['target']:
+                continue
+            if all(frame['keep'] for frame in stack[:-1]) and stack[-1]['keep']:
+                result.append(line)
+            continue
+        if directive == '@else' and stack:
+            frame = stack[-1]
+            if frame['target']:
+                frame['seen_else'] = True
+                frame['keep'] = True
+                continue
+            if all(item['keep'] for item in stack):
+                result.append(line)
+            continue
+        if directive == '@endif' and stack:
+            frame = stack.pop()
+            if frame['target']:
+                continue
+            if all(item['keep'] for item in stack):
+                result.append(line)
+            continue
+        if all(frame['keep'] for frame in stack):
+            result.append(line)
+    if any(frame['target'] for frame in stack):
+        raise ValueError('Nicht abgeschlossener NS_LANG_EN-Sprachblock')
+    return ''.join(result)
+
+
+s = keep_german(s)
+
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
 s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
 s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)
