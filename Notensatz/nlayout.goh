@@ -150,16 +150,9 @@ LayoutAlloc(void)
     hLw = MemAlloc(colCap, HF_SWAPABLE, HAF_ZERO_INIT);
 }
 
-/* Speicher des Satzes freigeben (Programmende). */
-static void
-LayoutFree(void)
-{
-    if (hCol) MemFree(hCol);
-    if (hSys) MemFree(hSys);
-    if (hOn) MemFree(hOn);
-    if (hLw) MemFree(hLw);
-    hCol = hSys = hOn = hLw = NullHandle;
-}
+/* Kein LayoutFree: Beim Programmende bleibt der Speicher stehen,
+ * PC/GEOS raeumt ihn selbst ab (KR-09, siehe
+ * MSG_GEN_PROCESS_CLOSE_APPLICATION in notensat.goc). */
 
 /***********************************************************************
  *              LayoutSize
