@@ -1,16 +1,21 @@
-NOTENSATZ 1.0 FöR FREEGEOS
+NOTENSATZ 1.1 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
 Tastatur oder der Maus eingeben, das Programm setzt sie selbst
 (Taktstriche, Zeilen- und Seitenumbruch, HÑlse, Balken, Vorzeichen,
-Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4), als MIDI-Datei
-speichern, mit den KlÑngen des Klaviers abspielen.
+Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
+als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
   notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
   Ordner WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und
-  im GeoManager "Notensatz" îffnen. Beispiele (MENUETT.NOT, ENTCHEN.NOT)
+  im GeoManager "Notensatz" îffnen.
+  Englische Fassung: notensen.geo (FehlerprÅf-Version notensec.geo),
+  gleiche Bedienung und gleiches Dateiformat; nur eine Fassung in
+  WORLD legen. English version: copy notensen.geo into WORLD instead
+  of notensat.geo; scores can be exchanged between both versions.
+  Beispiele (MENUETT.NOT, ENTCHEN.NOT)
   in den Ordner DOCUMENT kopieren und mit Datei/ôffnen laden.
   FÅr den vollen Klang: Soundkarte mit Sample-Wiedergabe (DOSBox: Sound
   Blaster 16) und genug Rechenzeit (DOSBox cycles=max).
@@ -67,7 +72,10 @@ SCHRIFT (MenÅs Schriftart, Grî·e, Stil - wie in GeoWrite)
 PARTITUR EINRICHTEN (MenÅ Partitur)
   Titel, Untertitel, Texter, Komponist, Rechte, Besetzung (Violin-,
   Bass-, AltschlÅssel, Klavier, Duett, Chor SATB, Melodie und Klavier),
-  Tonart, Taktart, Auftakt, Tempo, Klang, Notengrî·e.
+  Tonart, Taktart, Auftakt, Tempo, Klang, Seitenformat (DIN A4
+  hochkant/quer, DIN A3 hochkant/quer) und Notengrî·e (mikro, tiny,
+  klein, mittel, gro·). Format und Grî·e werden mit der Partitur
+  gespeichert; Ñltere Partituren sind DIN A4 hochkant.
 
 LIEDTEXT (MenÅ Partitur, "Liedtext ...")
   Text fÅr die Notenzeile mit dem Cursor; jede Zeile eine Strophe
