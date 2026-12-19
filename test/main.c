@@ -12,6 +12,13 @@ unsigned char capBuf[11025 * 120];
 long capN, capMax = sizeof capBuf;
 static int fails;
 int mockDirty;
+/* Messwerte fuer die Flacker-Tests (Abschnitte 16/17): gefuellte
+ * Flaeche, Zeichenbefehle und weiss geloeschte Flaeche. Damit wird
+ * geprueft, dass ein Notenwechsel nur einen kleinen Ausschnitt neu
+ * zeichnet und dabei nichts weiss loescht. mockMask* ist der
+ * Zeichenbereich, den GrGetMaskBounds dem Programm meldet. */
+long mockFillArea; int mockDrawCnt; long mockWhiteArea;
+sword mockMaskL = -30000, mockMaskT = -30000, mockMaskR = 30000, mockMaskB = 30000;
 
 /* Punktgroesse fuer die Groessen-Steuerung */
 static WWFixed WW(int pt) { WWFixed w; w.WWF_frac = 0; w.WWF_int = pt; return w; }
@@ -59,7 +66,7 @@ static void snap(const char *name, int pg, double z, int screen)
     LOG = fopen(p, "w");
     fprintf(LOG, "SIZE %d %d\n", (int) (PgWPt() * z), (int) (PgHPt() * z));
     fprintf(LOG, "AREA 0 15 0 0\nFRECT 0 0 9999 9999\nSCALE %f %f\n", z / 8, z / 8);
-    DrawPage(1, pg, screen, -32000, 32000);
+    DrawPage(1, pg, screen, -32000, 32000, -32000, 32000);
     fclose(LOG);
     LOG = fopen("/dev/null", "w");
 }
@@ -1006,6 +1013,95 @@ int main(void)
         CHECK(MaxPages() == 27, "A3 hoch: MaxPages %d statt 27", MaxPages());
         hdr.pageFmt = PF_A4P;
         CHECK(MaxPages() == MAXPAGES, "A4 hoch: MaxPages %d", MaxPages());
+    }
+
+    /* ---- 16: Abspielen ohne Flackern (nur Ausschnitt neu) ---- */
+    printf("16: Abspielen, Zeichenbereich\n");
+    {
+        long fullArea, clipArea;
+        int fullCnt, clipCnt;
+        newScore(PR_CHOIR, 2, 4, 4, 1, "Flacker-Test", "Notensatz");
+        type("8d4fga|4h2a|8gahc^4d2c");
+        ctl(VC_NEXT, 0); type("8f4dfd|4d2f|8efgd4f2e");
+        ctl(VC_NEXT, 0); type("8d4dfd|4g2f|8cgah4d2a_");
+        ctl(VC_NEXT, 0); type("8d4ddd|4g2d|8ccdd4d2d_");
+        hdr.size = 6;
+        Changed(TRUE);
+        /* ganze Seite zeichnen (Maske riesig) */
+        mockFillArea = 0; mockDrawCnt = 0;
+        NScoreClass_MSG_VIS_DRAW(1);
+        fullArea = mockFillArea; fullCnt = mockDrawCnt;
+        /* Ausschnitt wie beim Notenwechsel: 60 x 90 Punkt um eine Note */
+        LockAll();
+        mockMaskL = DOC_M + ColX(0, ON(0, 2)) / UPP - 30;
+        mockMaskT = PageTop(0) + sys[0].sy[0] / UPP - 30;
+        UnlockAll();
+        mockMaskR = mockMaskL + 60;
+        mockMaskB = mockMaskT + 90;
+        mockFillArea = 0; mockDrawCnt = 0;
+        NScoreClass_MSG_VIS_DRAW(1);
+        clipArea = mockFillArea; clipCnt = mockDrawCnt;
+        mockMaskL = mockMaskT = -30000; mockMaskR = mockMaskB = 30000;
+        printf("   ganze Seite: %ld Fuellflaeche, %d Befehle; "
+               "Ausschnitt: %ld, %d Befehle\n",
+               fullArea, fullCnt, clipArea, clipCnt);
+        CHECK(clipArea * 20 < fullArea,
+              "Ausschnitt loescht zu viel (%ld von %ld)", clipArea, fullArea);
+        CHECK(clipCnt < fullCnt,
+              "Ausschnitt zeichnet zu viel (%d von %d Befehlen)", clipCnt, fullCnt);
+    }
+
+    /* ---- 17: Kopf immer da, Uebermalen ohne Weiss-Loeschen ---- */
+    printf("17: Kopf und flackerfreies Uebermalen\n");
+    {
+        /* Maske beginnt erst am ersten System (so fehlten in 1.2
+         * Ueberschrift und Texte): Der Kopf muss trotzdem gezeichnet
+         * werden, die Maske schneidet ihn am Bildschirm zurecht. */
+        char buf[65536];
+        long n;
+        FILE *f;
+        LockAll();
+        mockMaskL = 0;
+        mockMaskT = PageTop(0) + sys[0].yTop / UPP;
+        UnlockAll();
+        mockMaskR = DocW();
+        mockMaskB = mockMaskT + 300;
+        fclose(LOG);
+        LOG = fopen("out/17-kopf.log", "w");
+        NScoreClass_MSG_VIS_DRAW(1);
+        fclose(LOG);
+        LOG = fopen("/dev/null", "w");
+        f = fopen("out/17-kopf.log", "r");
+        n = f ? (long) fread(buf, 1, sizeof(buf) - 1, f) : 0;
+        if (f) fclose(f);
+        buf[n] = 0;
+        CHECK(strstr(buf, "Flacker-Test") != NULL,
+              "Kopf (Titel) fehlt bei Maske ab erstem System");
+        mockMaskL = mockMaskT = -30000; mockMaskR = mockMaskB = 30000;
+
+        /* Notenwechsel: direkt uebermalen loescht nichts weiss,
+         * der alte Weg (ungueltig + MSG_VIS_DRAW) fuellte den
+         * Ausschnitt weiss - das war das Restflackern. */
+        LockAll();
+        mockMaskL = DOC_M + ColX(0, ON(0, 2)) / UPP - 30;
+        mockMaskT = PageTop(0) + sys[0].sy[0] / UPP - 30;
+        UnlockAll();
+        mockMaskR = mockMaskL + 60;
+        mockMaskB = mockMaskT + 90;
+        mockWhiteArea = 0;
+        NScoreClass_MSG_VIS_DRAW(1);
+        printf("   alter Weg: %ld weiss geloescht; ", mockWhiteArea);
+        CHECK(mockWhiteArea > 0, "Vergleichswert fehlt (kein Weiss)");
+        mockMaskL = mockMaskT = -30000; mockMaskR = mockMaskB = 30000;
+        mockWhiteArea = 0; mockDrawCnt = 0;
+        LockAll();
+        DrawEventNow(1, 0, 2);
+        UnlockAll();
+        printf("Uebermalen: %ld weiss, %d Befehle\n",
+               mockWhiteArea, mockDrawCnt);
+        CHECK(mockWhiteArea == 0,
+              "Uebermalen loescht %ld weiss (Flackern)", mockWhiteArea);
+        CHECK(mockDrawCnt > 0, "Uebermalen zeichnet nichts");
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

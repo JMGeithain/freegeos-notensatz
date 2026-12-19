@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 1.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 1.3 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -109,6 +109,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
+@define M_NABOUTVERSION          "Version 1.3 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -332,6 +333,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
+@define M_NABOUTVERSION          "Version 1.3 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -1239,7 +1241,10 @@ typedef struct {
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
-@object GenGlyphClass NAboutLine2 = { GI_visMoniker = "Version 1.1"; }
+/* Die Info-Box nennt Version und Sprache (Deutsch/English), damit
+ * man sieht, welche der beiden Fassungen gerade laeuft - sie haben
+ * denselben Token, in WORLD darf deshalb nur eine liegen. */
+@object GenGlyphClass NAboutLine2 = { GI_visMoniker = @M_NABOUTVERSION; }
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026 \251 by M\232llerjaner"; }
 @object GenGlyphClass NAboutLine5 = { GI_visMoniker = "Johannes M\232ller, Syhra"; }
@@ -2598,6 +2603,10 @@ static dword   playTick0;           /* Partiturzeit (Ticks) beim Start */
 static TimerHandle seqTimer;
 static word    seqTimerId;
 static word    playEv[MAXSTAFF];    /* gerade klingendes Ereignis je Zeile */
+/* playSys merkt sich, in welchem System die Wiedergabe gerade ist.
+ * Nur wenn sie in ein neues System wechselt, wird die Ansicht
+ * mitgerollt; 0xffff heisst: noch kein System (Start/Stopp). */
+static word    playSys;             /* System der klingenden Note (Scrollen) */
 static TimerHandle prevTimer;
 static word    prevTimerId;
 static byte    prevNotes[MAXCH];
@@ -4944,18 +4953,45 @@ ClipY(sword d)
     GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
     r.R_top -= oy;
     r.R_bottom -= oy;
+    /* Auch die waagrechten Grenzen in Dokumentkoordinaten umrechnen:
+     * Sie begrenzen Blatt-Fuellung und Zeichenbereich, damit beim
+     * Abspielen nur der Ausschnitt um die Note neu entsteht. */
+    r.R_left -= ox;
+    r.R_right -= ox;
     for (p = 0; p < nPages; p++) {
+        sword fx0, fy0, fx1, fy1;
         top = PageTop(p);
         if (top > r.R_bottom || top + PgHPt() + 4 < r.R_top) continue;
-        GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
-        GrFillRect(gstate, DOC_M + 3, top + 3, DOC_M + PgWPt() + 3,
-                   top + PgHPt() + 3);
-        GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
-        GrFillRect(gstate, DOC_M, top, DOC_M + PgWPt(), top + PgHPt());
+        /* Blatt und Schatten nur im Zeichenbereich fuellen: Beim
+         * Abspielen ist das der kleine Ausschnitt um die klingende
+         * Note - die ganze Seite weiss zu loeschen und neu aufzubauen
+         * war das Flackern bei jedem Notenwechsel. */
+        fx0 = DOC_M + 3; fy0 = top + 3;
+        fx1 = DOC_M + PgWPt() + 3; fy1 = top + PgHPt() + 3;
+        if (fx0 < r.R_left) fx0 = r.R_left;
+        if (fy0 < r.R_top) fy0 = r.R_top;
+        if (fx1 > r.R_right) fx1 = r.R_right;
+        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
+        fx0 = DOC_M; fy0 = top;
+        fx1 = DOC_M + PgWPt(); fy1 = top + PgHPt();
+        if (fx0 < r.R_left) fx0 = r.R_left;
+        if (fy0 < r.R_top) fy0 = r.R_top;
+        if (fx1 > r.R_right) fx1 = r.R_right;
+        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
         GrSaveState(gstate);
         GrApplyTranslation(gstate, MakeWWFixed(DOC_M), MakeWWFixed(top));
         GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
-        DrawPage(gstate, p, TRUE, ClipY(r.R_top - top), ClipY(r.R_bottom - top + 1));
+        DrawPage(gstate, p, TRUE, ClipY(r.R_top - top),
+                 ClipY(r.R_bottom - top + 1),
+                 ClipY(r.R_left - DOC_M), ClipY(r.R_right - DOC_M + 1));
         GrRestoreState(gstate);
     }
     GrRestoreState(gstate);
@@ -5111,7 +5147,7 @@ ClipY(sword d)
         if (!go) break;
         GrSaveState(gstate);
         GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
-        DrawPage(gstate, p - 1, FALSE, 0, PG_H);
+        DrawPage(gstate, p - 1, FALSE, 0, PG_H, 0, PG_W);
         GrRestoreState(gstate);
         GrNewPage(gstate, PEC_FORM_FEED);
     }

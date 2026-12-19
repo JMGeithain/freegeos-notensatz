@@ -16,6 +16,18 @@ s = load('notensat.goc')
 for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
+# Die Oberflaechentexte stehen seit der englischen Fassung als
+# @define-Makros in zwei @ifdef-Zweigen. Der Host-Pruefstand kann
+# damit nichts anfangen, deshalb wird hier die deutsche Fassung
+# herausgeschnitten und @define zu #define gemacht. Geprueft wird
+# so der deutsche Programmablauf; die englischen Texte unterscheiden
+# sich nur in den Zeichenketten.
+# Sprach-Makros: deutsche Fassung pruefen (@ifdef NS_LANG_EN .. @else
+# .. @endif -> else-Zweig behalten, @define -> #define)
+s = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@else\n', '', s, flags=re.M | re.S)
+s = re.sub(r'^@endif\n', '', s, flags=re.M)
+s = re.sub(r'^@define ', '#define ', s, flags=re.M)
+
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
 s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
 s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)

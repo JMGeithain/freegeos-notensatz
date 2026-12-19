@@ -32,7 +32,11 @@ in the `fertig` folder is the same program with an English user interface
 (menus, dialogs, *Score Setup* with page formats DIN A4/A3 portrait and
 landscape and note sizes micro, tiny, small, medium, large). Copy **one**
 of the two versions into `WORLD` – both use the same token and the same
-document format, so scores can be exchanged freely between them. Note
+document format, so scores can be exchanged freely between them. If both
+versions sit in `WORLD`, a double-click on a score opens whichever one
+FreeGEOS finds first, which may be the other language; remove the version
+you do not want. The About box shows the running language
+("Version 1.3 (English)" / "Version 1.3 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -182,7 +186,11 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
   klingen durch.
 - **Abspielen** (Bedienleiste, F5) mit den zwölf Klängen des Klaviers
   (Flügel bis Harfe), Hall und Lautstärke im Menü *Klang*. Die klingenden
-  Noten werden grün, die Ansicht rollt mit. Beim Eingeben spielt das
+  Noten werden grün, die Ansicht rollt mit (nur beim Wechsel in ein
+  neues System; die klingende Note wird direkt übermalt, ohne den
+  Ausschnitt vorher weiß zu löschen – kein Flackern beim Abspielen,
+  neu in 1.3. Überschrift und Kopftexte stehen von Anfang an da).
+  Beim Eingeben spielt das
   Programm jede Note kurz an (abschaltbar im Menü *Klang*).
 
 ## Grafik wie in GeoDraw

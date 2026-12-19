@@ -242,7 +242,8 @@ Page ABSPIELEN: Playing
 --------------------------------------------------------------------
 "Play" in the note bar (or F5) plays the whole score, F6 from the
 measure in which the cursor stands. The notes that sound turn
-green, the view scrolls along. Esc or "Stop" stops it.
+green, the view scrolls along and the page stays still (no
+flicker). Esc or "Stop" stops it.
 
 Sound menu: Reverb, Volume, Sound card or FM synthesizer, and
 whether the notes are played while entering them.
