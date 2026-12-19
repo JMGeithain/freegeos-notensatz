@@ -49,6 +49,19 @@ jobs:
           grep -h "warnings" build-ec.log build-nc.log
           ls -la *.geo
 
+      - name: Englische Fassung bauen (notensen.geo)
+        run: |
+          mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
+          cp Notensatz/*.goc Notensatz/*.goh $LOCAL_ROOT/Appl/NotensatzEN/
+          cp NotensatzEN/local.mk NotensatzEN/notensen.gp $LOCAL_ROOT/Appl/NotensatzEN/
+          cd $LOCAL_ROOT/Appl/NotensatzEN
+          mkmf
+          pmake depend
+          pmake notensenec.geo | tee build-en-ec.log
+          pmake notensen.geo | tee build-en-nc.log
+          grep -h "warnings" build-en-ec.log build-en-nc.log
+          ls -la *.geo
+
       - name: Pruefstand (gcc)
         run: |
           cd test
@@ -66,6 +79,8 @@ jobs:
           path: |
             ${{ env.LOCAL_ROOT }}/Appl/Notensatz/notensat.geo
             ${{ env.LOCAL_ROOT }}/Appl/Notensatz/notensatec.geo
+            ${{ env.LOCAL_ROOT }}/Appl/NotensatzEN/notensen.geo
+            ${{ env.LOCAL_ROOT }}/Appl/NotensatzEN/notensenec.geo
 
       - uses: actions/upload-artifact@v4
         with:

@@ -480,7 +480,10 @@ ReadScore(void)
     if (h.tsDen != 2 && h.tsDen != 4 && h.tsDen != 8) h.tsDen = 4;
     if (h.instr >= NINSTR) h.instr = 0;
     if (h.preset >= NPRESET) h.preset = PR_TREBLE;
-    if (h.size < 6 || h.size > 8) h.size = 7;
+    if (h.size < 4 || h.size > 8) h.size = 7;
+    /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
+     * unsinniger Wert wird ebenfalls zu A4 hochkant. */
+    if (h.pageFmt >= NPF) h.pageFmt = PF_A4P;
     for (s = 0; s < MAXSTAFF; s++) if (h.clef[s] >= NCLEF) h.clef[s] = CLEF_G;
     for (s = 0; s < MAXSTAFF; s++) {
         stN[s] = 0;
@@ -806,7 +809,7 @@ SeqTick(void)
                 sword top = PageTop(sys[i].page);
                 @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
                         0, MRVM_0_PERCENT,
-                        top + sys[i].yBot / UPP, DOC_M + 595, top + sys[i].yTop / UPP,
+                        top + sys[i].yBot / UPP, DOC_M + PgWPt(), top + sys[i].yTop / UPP,
                         DOC_M);
             }
         }
@@ -1020,7 +1023,7 @@ SetName(optr text, const char *ext)
         if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) buf[n++] = c;
     }
     buf[n] = 0;
-    if (!n) strcpy(buf, "LIED");
+    if (!n) strcpy(buf, T("LIED", "SONG"));
     strcat(buf, ext);
     @call text::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
 }

@@ -147,6 +147,14 @@ static inline void GrNewPage(GStateHandle g, int c) { fprintf(LOG, "NEWPAGE\n");
 
 static inline GStateHandle mock_create_gstate(void) { return 1; }
 typedef struct { sword R_left, R_top, R_right, R_bottom; } Rectangle;
+/* Druck: Seitengroesse und Ausrichtung (wie in print.h) */
+#define PO_PORTRAIT 0
+#define PO_LANDSCAPE 1
+typedef struct {
+    dword PSR_width, PSR_height;
+    union { word PL_paper; } PSR_layout;
+    struct { word PCMP_left, PCMP_top, PCMP_right, PCMP_bottom; } PSR_margins;
+} PageSizeReport;
 extern int mockWinW, mockWinH;
 static inline void GrGetMaskBounds(GStateHandle g, Rectangle *r) { r->R_left = -30000; r->R_top = -30000; r->R_right = 30000; r->R_bottom = 30000; }
 static inline void GrGetWinBounds(GStateHandle g, Rectangle *r) { r->R_left = 0; r->R_top = 0; r->R_right = mockWinW - 1; r->R_bottom = mockWinH - 1; }

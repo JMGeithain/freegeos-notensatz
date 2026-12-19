@@ -858,7 +858,7 @@ GfxPagePos(sword x, sword y, word pg, sword *px, sword *py)
     word p;
 
     if (y < DOC_M) y = DOC_M;
-    p = (word) ((y - DOC_M) / (842 + PAGE_GAP));
+    p = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
     if (p >= nPages) p = nPages - 1;
     if (pg != 0xffff) p = pg;
     *px = (x - DOC_M) * UPP;

@@ -122,7 +122,10 @@ MenÅ Partitur, "Partitur einrichten":
   Auftakt            in Achteln (0 = kein Auftakt)
   Tempo              Viertel je Minute (auch fÅr das Abspielen)
   Klang              FlÅgel, Orgel, Cembalo, Streicher ...
-  Notengrî·e         klein, mittel, gro·
+  Seitenformat       DIN A4 hochkant oder quer, DIN A3 hochkant
+                     oder quer; wird mit der Partitur gespeichert
+                     und beim Drucken an den Druckdialog gemeldet
+  Notengrî·e         mikro, tiny, klein, mittel, gro·
 
 --------------------------------------------------------------------
 Seite LIEDTEXT: Liedtext

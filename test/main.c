@@ -57,7 +57,7 @@ static void snap(const char *name, int pg, double z, int screen)
     sprintf(p, "out/%s.log", name);
     fclose(LOG);
     LOG = fopen(p, "w");
-    fprintf(LOG, "SIZE %d %d\n", (int) (595 * z), (int) (842 * z));
+    fprintf(LOG, "SIZE %d %d\n", (int) (PgWPt() * z), (int) (PgHPt() * z));
     fprintf(LOG, "AREA 0 15 0 0\nFRECT 0 0 9999 9999\nSCALE %f %f\n", z / 8, z / 8);
     DrawPage(1, pg, screen, -32000, 32000);
     fclose(LOG);
@@ -905,6 +905,107 @@ int main(void)
             CHECK(!IsFilled(&gob[k]) && LineMask(&gob[k]) == SDM_0, "Raster 0 %% = unsichtbar");
             GfxUnlockAll();
         }
+    }
+
+    /* ---- 15: Seitenformate und kleine Notengroessen ---- */
+    printf("15: Formate und Notengroessen\n");
+    {
+        static const word pw[NPF] = { 595, 842, 842, 1191 };
+        static const word ph[NPF] = { 842, 595, 1191, 842 };
+        static const char *fn[NPF] = { "16-a4-hoch", "17-a4-quer",
+                                       "18-a3-hoch", "19-a3-quer" };
+        word f, sz;
+        newScore(PR_PIANO, 1, 3, 4, 0, "Format-Test", "Notensatz");
+        type("4d^8g_ahc|4dg_g|4e^8cdef|4gg_g|4c8dcha|4h8chag|4f8gahg|2a.");
+        ctl(VC_NEXT, 0);
+        type("2g^4a|2h.|2c.|2h.|2a.|2g.|4d^hg|2d^.");
+        for (f = 0; f < NPF; f++) {
+            for (sz = 4; sz <= 5; sz++) {       /* mikro und tiny */
+                word i;
+                hdr.pageFmt = (byte) f;
+                hdr.size = (byte) sz;
+                Changed(TRUE);
+                CHECK(PgWPt() == pw[f] && PgHPt() == ph[f],
+                      "Format %d: %d x %d statt %d x %d", f, PgWPt(), PgHPt(), pw[f], ph[f]);
+                CHECK(sp == sz * UPP, "Groesse %d: Linienabstand %d", sz, sp);
+                CHECK(DocW() == DOC_M * 2 + pw[f], "Format %d: DocW %d", f, DocW());
+                CHECK(nPages >= 1 && nSys >= 1, "Format %d Groesse %d: kein Satz", f, sz);
+                LockAll();
+                for (i = 0; i < nSys; i++) {
+                    CHECK(sys[i].yBot <= PG_H - MG_B + sp,
+                          "Format %d Groesse %d: System %d ragt unten heraus (%d > %d)",
+                          f, sz, i, sys[i].yBot, PG_H - MG_B);
+                    CHECK(col[sys[i].c1].x <= PG_W - MG_R + sp,
+                          "Format %d Groesse %d: System %d ragt rechts heraus", f, sz, i);
+                }
+                UnlockAll();
+            }
+            hdr.size = 4;                       /* Bild in mikro */
+            Changed(TRUE);
+            snap(fn[f], 0, 1.0, TRUE);
+        }
+        /* Maus trifft auch bei mikro (Trefferflaeche wie bei klein) */
+        hdr.pageFmt = PF_A4L;
+        hdr.size = 4;
+        Changed(TRUE);
+        {
+            MouseReturnParams r;
+            sword x, y;
+            LockAll();
+            x = DOC_M + ColX(0, ON(0, 0)) / UPP + 5;    /* 5 Punkt daneben */
+            y = PageTop(0) + (sys[0].sy[0] + sp * 2) / UPP;
+            UnlockAll();
+            selEv = 0xffff;
+            NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
+            CHECK(selEv == 0, "mikro: Note mit der Maus nicht getroffen (sel %d)", selEv);
+        }
+        /* Speichern und Laden erhaelt Format und Groesse */
+        hdr.pageFmt = PF_A3L;
+        hdr.size = 4;
+        Changed(TRUE);
+        fh = FileCreate("FORMAT.NOT", 0, 0);
+        CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Format: Speichern");
+        FileClose(fh, 0);
+        NContentClass_MSG_NC_NEW();
+        CHECK(hdr.pageFmt == PF_A4P && hdr.size == 7, "Neu: nicht A4 hoch/mittel");
+        fh = FileOpen("FORMAT.NOT", 0);
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
+              hdr.pageFmt == PF_A3L && hdr.size == 4 && PgWPt() == 1191,
+              "Format nach dem Laden: %d, Groesse %d", hdr.pageFmt, hdr.size);
+        FileClose(fh, 0);
+        /* Altes Beispieldokument (ohne Formatangabe) = A4 hochkant */
+        {
+            FILE *bf = fopen("../beispiele/MENUETT.NOT", "rb");
+            unsigned char buf[8192];
+            long n = bf ? (long) fread(buf, 1, sizeof buf, bf) : 0;
+            if (bf) fclose(bf);
+            CHECK(n > 200, "Beispiel MENUETT.NOT nicht lesbar (%ld Byte)", n);
+            fh = FileCreate("ALTBEISPIEL.NOT", 0, 0);
+            FileWrite(fh, buf, (word) n, FALSE);
+            FileClose(fh, 0);
+            fh = FileOpen("ALTBEISPIEL.NOT", 0);
+            CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
+                  hdr.pageFmt == PF_A4P && PgWPt() == 595 && PgHPt() == 842,
+                  "Altes Beispiel: Format %d statt A4 hoch", hdr.pageFmt);
+            FileClose(fh, 0);
+            /* Unsinniges Format / zu kleine Groesse in der Datei:
+             * Kopf steht ab Byte 8, size bei +113, pageFmt bei +118 */
+            buf[8 + 118] = 9;
+            buf[8 + 113] = 3;
+            fh = FileCreate("KAPUTT.NOT", 0, 0);
+            FileWrite(fh, buf, (word) n, FALSE);
+            FileClose(fh, 0);
+            fh = FileOpen("KAPUTT.NOT", 0);
+            CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
+                  hdr.pageFmt == PF_A4P && hdr.size == 7,
+                  "Kaputter Kopf: Format %d, Groesse %d", hdr.pageFmt, hdr.size);
+            FileClose(fh, 0);
+        }
+        /* A3 hoch: Seitenzahl-Grenze wegen der 16-Bit-Koordinaten */
+        hdr.pageFmt = PF_A3P;
+        CHECK(MaxPages() == 27, "A3 hoch: MaxPages %d statt 27", MaxPages());
+        hdr.pageFmt = PF_A4P;
+        CHECK(MaxPages() == MAXPAGES, "A4 hoch: MaxPages %d", MaxPages());
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();
