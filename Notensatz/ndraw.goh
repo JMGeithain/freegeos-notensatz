@@ -17,6 +17,19 @@
 
 static GStateHandle curGs;
 static Boolean onScreen;            /* TRUE: Bildschirm, FALSE: Drucker */
+/* Zeichenbereich in Seitenkoordinaten (intern): Nur was ihn beruehrt,
+ * wird wirklich gezeichnet. Beim Abspielen ist das nur der kleine
+ * Ausschnitt um die klingende Note - der Rest der Seite bleibt stehen
+ * und wird nicht erst weiss geloescht und neu aufgebaut (Flackern). */
+static sword   clipX0, clipX1, clipY0, clipY1;
+/* Kopf (Titel/Texte) mitzeichnen? Nur beim direkten Uebermalen einer
+ * klingenden Note (DrawEventNow) aus, weil der Kopf dort schon steht.
+ * Beim normalen Zeichnen (MSG_VIS_DRAW, Druck) immer an: Die Maske
+ * des GState schneidet weg, was nicht neu gezeichnet werden muss.
+ * Frueher entschied eine Bedingung am Zeichenbereich, ob der Kopf
+ * drankommt - sie griff daneben, und Ueberschrift und Texte ueber
+ * den Noten fehlten, bis eine Voll-Neuzeichnung sie brachte. */
+static Boolean headDraw = TRUE;
 static Point   pbuf[160];           /* Punkte fuer Vielecke */
 
 /* Farben (GEOS-Farbnummern) */
@@ -629,9 +642,27 @@ DrawStaffEvents(word si, word s)
         g++;
     }
 
-    /* 3. zeichnen */
+    /* Die Raender um den Zeichenbereich (6, 4, 2 bzw. 1 Linien-
+     * abstaende) sind Erfahrungswerte: Notenkopf, Hals, Balken,
+     * Vorzeichen und Faehnchen ragen ueber die Ereignisstelle
+     * hinaus und duerfen am Rand des Ausschnitts nicht abgeschnitten
+     * werden. Zu gross waere nur etwas mehr Zeichenarbeit, zu klein
+     * wuerde sichtbare Stuecke weglassen - deshalb lieber grosszuegig.
+     * Was ausserhalb liegt, schneidet die GState-Maske ohnehin weg. */
+    /* 3. zeichnen (nur Ereignisse im Zeichenbereich; gesammelt und
+     * gerechnet wurde alles, damit Vorzeichen und Balken stimmen) */
     for (i = 0; i < (sword) nIt; i++) {
         a = &it[i];
+        if (a->x < clipX0 - sp * 6 || a->x > clipX1 + sp * 6) {
+            /* Vorzeichen-Zustand trotzdem mitfuehren */
+            t = ON(s, a->e);
+            if (t >= nb) { AccReset(); nb = NextBar(t); }
+            p = &ev[s][a->e];
+            if (!(p->fl & EF_REST))
+                for (j = 0; j < (sword) p->n; j++)
+                    AccShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
+            continue;
+        }
         p = &ev[s][a->e];
         t = ON(s, a->e);
         if (t >= nb) {
@@ -744,6 +775,7 @@ DrawStaffEvents(word si, word s)
         while (gEnd + 1 < (sword) nIt && it[gEnd + 1].grp == it[i].grp) gEnd++;
         a = &it[i];
         b = &it[gEnd];
+        if (b->xStem < clipX0 - sp * 2 || a->xStem > clipX1 + sp * 2) continue;
         dx = b->xStem - a->xStem;
         if (dx < 1) dx = 1;
         dy = b->yEnd - a->yEnd;
@@ -878,6 +910,10 @@ DrawLyrics(word si, word s)
             Ink(INK_BLACK);
             w = SylTextW(sy, len);
             xa = x - w / 2;
+            if (xa + w < clipX0 - sp * 4 || xa > clipX1 + sp * 4) {
+                pxR = xa + w; pf = sf; have = TRUE; extEnd = 0; nSyl++;
+                continue;
+            }
             if (have && (pf & SY_HYPH)) {
                 TextBase((pxR + xa - hyW) / 2, y, "-", 1);
             } else if (have && extEnd > pxR + sp / 2) {
@@ -949,13 +985,19 @@ DrawSystem(word si)
     LineW(sp / 10);
     for (s = 0; s <= last; s++) {
         for (k = 0; k < 5; k++) {
-            Line(xL, q->sy[s] + k * sp, xR, q->sy[s] + k * sp);
+            /* Notenlinien laufen ueber die ganze Systembreite; ohne
+             * diese Begrenzung wuerde jede Linie den Ausschnitt beim
+             * Abspielen wieder auf Seitenbreite aufziehen. */
+            /* nur das Stueck Linie im Zeichenbereich */
+            sword lx0 = (xL > clipX0) ? xL : clipX0;
+            sword lx1 = (xR < clipX1) ? xR : clipX1;
+            if (lx1 >= lx0) Line(lx0, q->sy[s] + k * sp, lx1, q->sy[s] + k * sp);
         }
     }
     y0 = q->sy[0];
     y1 = q->sy[last] + sp * 4;
     /* Klammern und Anfangsstrich */
-    if (last) {
+    if (last && xL >= clipX0 - sp * 4 && xL <= clipX1 + sp * 4) {
         LineW(sp / 8);
         Line(xL, y0, xL, y1);
         if (hdr.preset == PR_PIANO) {
@@ -967,7 +1009,7 @@ DrawSystem(word si)
         }
     }
     /* Schluessel, Tonart, Taktart */
-    for (s = 0; s <= last; s++) {
+    for (s = 0; s <= last && xL <= clipX1 + sp * 2; s++) {
         top = q->sy[s];
         DrawClef(hdr.clef[s], xL + sp / 2, top);
         x = DrawKey(hdr.clef[s], xL + sp * 4, top);
@@ -984,6 +1026,7 @@ DrawSystem(word si)
     for (c = q->c0; c <= q->c1 && !empty; c++) {
         if (col[c].kind == COL_NOTE) continue;
         x = col[c].x;
+        if (x < clipX0 - sp || x > clipX1 + sp) continue;
         if (col[c].kind == COL_END && c == q->c1) {
             GrFillRect(curGs, x - sp / 2, y0, x, y1);
             x -= sp;
@@ -1092,9 +1135,15 @@ DrawTitle(void)
  * PARAMETER:   screen   TRUE: Bildschirm (Cursor, Farben)
  *              cy0, cy1 sichtbarer Bereich (intern): Systeme ausserhalb
  *                       werden uebersprungen
+ *              cx0, cx1 Zeichenbereich waagrecht (intern): Noten und
+ *                       Linien ausserhalb werden nicht gezeichnet.
+ *                       Beim Abspielen ist das nur der Ausschnitt um
+ *                       die klingende Note, damit die Seite nicht bei
+ *                       jeder Note neu aufgebaut wird (Flackern).
  ***********************************************************************/
 static void
-DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
+DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
+         sword cx0, sword cx1)
 {
     word  i, ci;
     sword x;
@@ -1103,6 +1152,7 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
 
     curGs = gs;
     onScreen = screen;
+    clipX0 = cx0; clipX1 = cx1; clipY0 = cy0; clipY1 = cy1;
     /* duennster Strich: am Bildschirm 1 Bildpunkt (je nach Ansicht),
      * beim Drucker 1/8 Punkt */
     minLW = screen ? (sword) ((UPP * 100 + sZoom - 1) / sZoom) : 1;
@@ -1110,7 +1160,11 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
     KeyTabInit();
     GrSetLineEnd(curGs, LE_BUTTCAP);
     DrawGfx(pg, TRUE);                      /* Grafik hinter den Noten */
-    if (pg == 0) DrawTitle();
+    /* Kopf immer zeichnen (ausser beim Uebermalen einer Note): Was
+     * ausserhalb des Zeichenbereichs liegt, schneidet die Maske des
+     * GState weg - eine eigene Bedingung dafuer liess den Kopf
+     * verschwinden, wenn der Bereich danebenlag. */
+    if (pg == 0 && headDraw) DrawTitle();
     for (i = 0; i < nSys; i++) {
         if (sys[i].page != pg) continue;
         if (sys[i].yBot < cy0 || sys[i].yTop > cy1) continue;
@@ -1126,8 +1180,8 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1)
                        x + sp / 10, sys[ci].sy[curStaff] + sp * 5);
         }
     }
-    /* Seitenzahl ab Seite 2 */
-    if (pg > 0) {
+    /* Seitenzahl ab Seite 2 (immer; die Maske schneidet weg) */
+    if (pg > 0 && headDraw) {
         Ink(INK_BLACK);
         Font(FID_DTC_URW_ROMAN, 10 * UPP, 0);
         strcpy(buf, "- ");

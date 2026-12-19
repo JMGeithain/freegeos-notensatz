@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 1.1 fuer FreeGEOS
+#  PROJEKT:   Notensatz 1.3 fuer FreeGEOS
 #  DATEI:     notensen.gp  -  Geode-Parameter fuer den GLUE-Linker
 #             Englische Fassung; Quelle ist ../Notensatz/notensat.goc
 #             (wird in den Bauordner kopiert), gebaut mit -DNS_LANG_EN,

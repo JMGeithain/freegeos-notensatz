@@ -810,6 +810,14 @@ DrawGfx(word pg, Boolean back)
     for (i = 0; i < gN; i++) {
         o = &gob[i];
         if (o->page != pg || !(o->flags & GF_BACK) != !back) continue;
+        /* Der Rand von 16 Punkten ist ein Erfahrungswert fuer
+         * Strichstaerken und Griffe, die ueber das Objekt hinausragen;
+         * die GState-Maske schneidet den Rest weg. */
+        /* ausserhalb des Zeichenbereichs: nicht zeichnen (Abspielen) */
+        if ((o->x1 < o->x2 ? o->x2 : o->x1) < clipX0 - 16 * UPP ||
+            (o->x1 < o->x2 ? o->x1 : o->x2) > clipX1 + 16 * UPP ||
+            (o->y1 < o->y2 ? o->y2 : o->y1) < clipY0 - 16 * UPP ||
+            (o->y1 < o->y2 ? o->y1 : o->y2) > clipY1 + 16 * UPP) continue;
         DrawGObj(o, onScreen && i == gEdit);
     }
     if (onScreen && !back && gDrag == GDR_POLY && gDragPage == pg && gPolyN) {

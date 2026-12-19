@@ -241,7 +241,8 @@ Seite ABSPIELEN: Abspielen
 --------------------------------------------------------------------
 "Abspielen" in der Bedienleiste (oder F5) spielt die ganze Partitur,
 F6 ab dem Takt, in dem der Cursor steht. Die klingenden Noten werden
-grn, die Ansicht rollt mit. Esc oder "Stopp" h„lt an.
+grn, die Ansicht rollt mit, die Seite bleibt dabei ruhig stehen
+(kein Flackern). Esc oder "Stopp" h„lt an.
 
 Men Klang: Hall, Lautst„rke, Soundkarte oder FM-Synthesizer, und ob
 die Noten bei der Eingabe angespielt werden.

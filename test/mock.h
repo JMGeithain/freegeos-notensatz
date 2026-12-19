@@ -105,21 +105,28 @@ typedef enum { IP_ACOUSTIC_GRAND_PIANO = 0, IP_ELECTRIC_PIANO_1 = 4, IP_HARPSICH
 extern FILE *LOG;
 extern dword mockTime;
 extern int mockMax, fmNotes, dlgCount;
+/* Zaehler der Flacker-Messung (siehe test/main.c, Abschnitte 16/17):
+ * Die Mock-Grafikfunktionen unten addieren Flaechen und Befehle,
+ * statt wirklich zu zeichnen. */
+extern long mockFillArea; extern int mockDrawCnt;
+extern long mockWhiteArea;   /* weiss gefuellte Flaeche (Loeschen) */
+extern sword mockMaskL, mockMaskT, mockMaskR, mockMaskB;
 extern char mockSelName[64], mockSaveName[64];
 
-static inline void GrSetAreaColor(GStateHandle g, int f, word r, word gg, word b) { fprintf(LOG, "AREA %d %d %d %d\n", f, r, gg, b); }
+static word mockAreaCol;
+static inline void GrSetAreaColor(GStateHandle g, int f, word r, word gg, word b) { mockAreaCol = r; fprintf(LOG, "AREA %d %d %d %d\n", f, r, gg, b); }
 static inline void GrSetTextColor(GStateHandle g, int f, word r, word gg, word b) { fprintf(LOG, "TCOL %d %d %d %d\n", f, r, gg, b); }
 static inline void GrSetLineColor(GStateHandle g, int f, word r, word gg, word b) { fprintf(LOG, "LCOL %d %d %d %d\n", f, r, gg, b); }
 static word curFont = 12, curFontId;
 static inline void GrSetFont(GStateHandle g, FontID id, WWFixedAsDWord sz) { curFont = sz >> 16; curFontId = id; fprintf(LOG, "FONT %d %d\n", curFont, id); }
 static inline void GrSetTextStyle(GStateHandle g, TextStyle set, TextStyle reset) { fprintf(LOG, "STYLE %d %d\n", set, reset); }
-static inline void GrFillRect(GStateHandle g, sword l, sword t, sword r, sword b) { fprintf(LOG, "FRECT %d %d %d %d\n", l, t, r, b); }
-static inline void GrFillEllipse(GStateHandle g, sword l, sword t, sword r, sword b) { fprintf(LOG, "FELL %d %d %d %d\n", l, t, r, b); }
+static inline void GrFillRect(GStateHandle g, sword l, sword t, sword r, sword b) { long w = r - l, h = b - t; if (w < 0) w = -w; if (h < 0) h = -h; mockFillArea += w * h; if (mockAreaCol == 15) mockWhiteArea += w * h; mockDrawCnt++; fprintf(LOG, "FRECT %d %d %d %d\n", l, t, r, b); }
+static inline void GrFillEllipse(GStateHandle g, sword l, sword t, sword r, sword b) { mockDrawCnt++; fprintf(LOG, "FELL %d %d %d %d\n", l, t, r, b); }
 static inline void GrDrawEllipse(GStateHandle g, sword l, sword t, sword r, sword b) { fprintf(LOG, "DELL %d %d %d %d\n", l, t, r, b); }
 static inline void GrDrawLine(GStateHandle g, sword a, sword b, sword c, sword d) { fprintf(LOG, "LINE %d %d %d %d\n", a, b, c, d); }
 static inline void GrSetLineWidth(GStateHandle g, WWFixedAsDWord w) { fprintf(LOG, "LW %d\n", (int) (w >> 16)); }
-static inline void GrFillPolygon(GStateHandle g, int rule, const Point *p, word n) { word i; fprintf(LOG, "FPOLY %d", n); for (i = 0; i < n; i++) fprintf(LOG, " %d %d", p[i].P_x, p[i].P_y); fprintf(LOG, "\n"); }
-static inline void GrDrawText(GStateHandle g, sword x, sword y, const char *s, word n) { if (!n) n = strlen(s); fprintf(LOG, "TEXT %d %d %.*s\n", x, y, n, s); }
+static inline void GrFillPolygon(GStateHandle g, int rule, const Point *p, word n) { word i; mockDrawCnt++; fprintf(LOG, "FPOLY %d", n); for (i = 0; i < n; i++) fprintf(LOG, " %d %d", p[i].P_x, p[i].P_y); fprintf(LOG, "\n"); }
+static inline void GrDrawText(GStateHandle g, sword x, sword y, const char *s, word n) { if (!n) n = strlen(s); mockDrawCnt++; fprintf(LOG, "TEXT %d %d %.*s\n", x, y, n, s); }
 /* Breite etwa wie Times (URW Roman): grobe Zeichenklassen */
 static inline word GrTextWidth(GStateHandle g, const char *s, word n)
 {
@@ -156,7 +163,7 @@ typedef struct {
     struct { word PCMP_left, PCMP_top, PCMP_right, PCMP_bottom; } PSR_margins;
 } PageSizeReport;
 extern int mockWinW, mockWinH;
-static inline void GrGetMaskBounds(GStateHandle g, Rectangle *r) { r->R_left = -30000; r->R_top = -30000; r->R_right = 30000; r->R_bottom = 30000; }
+static inline void GrGetMaskBounds(GStateHandle g, Rectangle *r) { r->R_left = mockMaskL; r->R_top = mockMaskT; r->R_right = mockMaskR; r->R_bottom = mockMaskB; }
 static inline void GrGetWinBounds(GStateHandle g, Rectangle *r) { r->R_left = 0; r->R_top = 0; r->R_right = mockWinW - 1; r->R_bottom = mockWinH - 1; }
 extern int invalCount;
 static inline void GrInvalRect(GStateHandle g, sword l, sword t, sword r, sword b) { invalCount++; }

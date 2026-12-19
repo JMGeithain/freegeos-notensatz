@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 1.1 fuer FreeGEOS (englische Fassung)
+#  PROJEKT:   Notensatz 1.3 fuer FreeGEOS (englische Fassung)
 #  DATEI:     local.mk  -  das Programm heisst "notensen" (8 Zeichen),
 #             die EC-Fassung wird als notensec.geo ausgeliefert (8.3)
 #

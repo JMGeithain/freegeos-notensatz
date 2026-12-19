@@ -693,26 +693,48 @@ PlayTicks(void)
 }
 
 /***********************************************************************
- *              InvalEvent
+ *              DrawEventNow
  ***********************************************************************
- * ZWECK:       Laesst die Stelle von Ereignis e der Notenzeile s neu
- *              zeichnen (gruene Wiedergabe-Farbe an/aus).
+ * ZWECK:       Ereignis e der Notenzeile s sofort uebermalen (gruene
+ *              Wiedergabe-Farbe an/aus), ohne den Ausschnitt vorher
+ *              weiss zu loeschen.
+ * VORGEHEN:    Frueher wurde der Ausschnitt fuer ungueltig erklaert;
+ *              MSG_VIS_DRAW fuellte ihn dann weiss und baute ihn neu
+ *              auf - auf langsamer Hardware ein sichtbares Blinken
+ *              bei jedem Notenwechsel. Jetzt malt DrawPage denselben
+ *              Ausschnitt direkt ueber das stehende Bild: Linien,
+ *              Liedtext und Nachbar-Noten landen auf denselben
+ *              Bildpunkten, nur die klingende Note wechselt die
+ *              Farbe. Kein leerer Zwischenzustand, kein Flackern.
+ *              Der Kopf bleibt weg (headDraw), er steht schon da.
  ***********************************************************************/
 static void
-InvalEvent(GStateHandle gs, word s, word e)
+DrawEventNow(GStateHandle gs, word s, word e)
 {
     word  i;
-    sword x, y, top;
+    sword x, y;
     dword t;
 
     if (e >= stN[s] || !nSys) return;
     t = ON(s, e);
     i = SysAt(t);
-    x = DOC_M + ColX(i, t) / UPP;
-    top = PageTop(sys[i].page);
-    y = top + sys[i].sy[s] / UPP;
-    GrInvalRect(gs, x - (sp * 4) / UPP, y - (sp * 5) / UPP,
-                x + (sp * 3) / UPP, y + (sp * 9) / UPP);
+    /* Stelle des Ereignisses in Seitenkoordinaten (intern, UPP):
+     * x aus der Satz-Spalte, y die oberste Linie seiner Notenzeile. */
+    x = ColX(i, t);
+    y = sys[i].sy[s];
+    GrSaveState(gs);
+    GrApplyTranslation(gs, MakeWWFixed(DOC_M),
+                       MakeWWFixed(PageTop(sys[i].page)));
+    GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+    /* Ausschnitt grosszuegig um die Note (Erfahrungswerte in
+     * Linienabstaenden: Vorzeichen links, Hals/Faehnchen oben,
+     * Liedtext unten). Kopf auslassen, er steht schon; danach
+     * headDraw wieder an, damit normales Zeichnen ihn bringt. */
+    headDraw = FALSE;
+    DrawPage(gs, sys[i].page, TRUE, y - sp * 5, y + sp * 9,
+             x - sp * 4, x + sp * 3);
+    headDraw = TRUE;
+    GrRestoreState(gs);
 }
 
 /***********************************************************************
@@ -721,9 +743,50 @@ InvalEvent(GStateHandle gs, word s, word e)
  * ZWECK:       Wiedergabe beenden: Zeitgeber aus, alle Toene aus,
  *              gruene Noten wieder schwarz.
  ***********************************************************************/
+/***********************************************************************
+ *              DrawCursorNow
+ ***********************************************************************
+/* Cursor-Stelle sofort uebermalen (erscheint/verschwindet beim
+ * Starten und Anhalten der Wiedergabe). Beim Verschwinden wird nur
+ * der schmale Cursor-Strich selbst weiss uebermalt und der Ausschnitt
+ * dann direkt neu gemalt - kein Weiss-Loeschen einer ganzen Flaeche. */
+static void
+DrawCursorNow(GStateHandle gs, Boolean erase)
+{
+    word  i;
+    sword x, y, top;
+
+    if (!nSys) return;
+    LockAll();
+    x = CursorX(&i);
+    y = sys[i].sy[curStaff];
+    top = PageTop(sys[i].page);
+    UnlockAll();
+    /* Nur der Strich selbst (4 Punkte breit, Erfahrungswert etwas
+     * breiter als der Cursor) wird weiss uebermalt; danach malt
+     * DrawPage den Ausschnitt direkt neu, damit Notenlinien und
+     * Noten an dieser Stelle wieder vollstaendig stehen. */
+    if (erase) {
+        GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
+        GrFillRect(gs, DOC_M + x / UPP - 2, top + (y - sp) / UPP,
+                   DOC_M + x / UPP + 2, top + (y + sp * 5) / UPP);
+    }
+    GrSaveState(gs);
+    GrApplyTranslation(gs, MakeWWFixed(DOC_M), MakeWWFixed(top));
+    GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+    headDraw = FALSE;
+    DrawPage(gs, sys[i].page, TRUE, y - sp, y + sp * 5,
+             x - sp, x + sp);
+    headDraw = TRUE;
+    GrRestoreState(gs);
+}
+
 static void
 StopPlay(void)
 {
+    GStateHandle gs;
+    word  s;
+
     if (!playing) return;
     playing = FALSE;
     if (seqTimer) {
@@ -731,7 +794,18 @@ StopPlay(void)
         seqTimer = NullHandle;
     }
     @send process::MSG_NP_ALL_OFF();
-    @send NContent::MSG_NC_REDRAW();
+    /* Nur die gruenen Noten und der Cursor werden neu gezeichnet,
+     * nicht die ganze Partitur (das war ein sichtbares Flackern). */
+    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (gs) {
+        LockAll();
+        for (s = 0; s < hdr.nStaff; s++)
+            if (playEv[s] != 0xffff) DrawEventNow(gs, s, playEv[s]);
+        UnlockAll();
+        DrawCursorNow(gs, FALSE);
+        GrDestroyState(gs);
+    }
+    playSys = 0xffff;
 }
 
 /***********************************************************************
@@ -752,13 +826,27 @@ StartPlay(Boolean fromCursor)
     BuildPlay(from);
     if (!nPlay) return;
     for (s = 0; s < MAXSTAFF; s++) playEv[s] = 0xffff;
+    playSys = 0xffff;
     playPos = 0;
     playTick0 = from;
     playT0 = TimerGetCount();
     playing = TRUE;
-    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, @NContent, 1, MSG_NC_TICK,
-                          1, &seqTimerId);
-    @send NContent::MSG_NC_REDRAW();
+    /* Zeitgeber alle 2 Uhr-Ticks (30-mal je Sekunde): Die Tonzeiten
+     * kommen aus der absoluten Uhr (playT0), das Tempo haengt also
+     * nicht an der Zeichenzeit; seltener zu wecken haelt ausserdem
+     * die Nachrichtenwarteschlange klein, wenn das Zeichnen auf
+     * langsamer Hardware hinterherhaengt. */
+    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, @NContent, 2, MSG_NC_TICK,
+                          2, &seqTimerId);
+    /* nur der Cursor verschwindet; die erste klingende Note malt
+     * SeqTick gruen - kein Neuaufbau der ganzen Seite */
+    {
+        GStateHandle gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+        if (gs) {
+            DrawCursorNow(gs, TRUE);
+            GrDestroyState(gs);
+        }
+    }
 }
 
 /***********************************************************************
@@ -800,17 +888,30 @@ SeqTick(void)
             playEv[s] = e;
             if (!gs) gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
             if (gs) {
-                if (old != 0xffff) InvalEvent(gs, s, old);
-                if (e != 0xffff) InvalEvent(gs, s, e);
+                if (old != 0xffff) DrawEventNow(gs, s, old);
+                if (e != 0xffff) DrawEventNow(gs, s, e);
             }
-            /* Ansicht mitrollen (erste Notenzeile) */
+            /* Ansicht mitrollen (erste Notenzeile) - aber nur, wenn
+             * die klingende Note in ein neues System wechselt. Vorher
+             * wurde das bei jeder Note verlangt; die Ansicht pruefte
+             * und zeichnete dann jedes Mal neu (Flackern), obwohl das
+             * System laengst zu sehen war. Gerollt wird jetzt nur am
+             * Systemanfang, und die Ansicht rollt nur, wenn das neue
+             * System nicht schon sichtbar ist. */
             if (s == 0 && e != 0xffff && nSys) {
                 word  i = SysAt(ON(s, e));
-                sword top = PageTop(sys[i].page);
-                @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
-                        0, MRVM_0_PERCENT,
-                        top + sys[i].yBot / UPP, DOC_M + PgWPt(), top + sys[i].yTop / UPP,
-                        DOC_M);
+                if (i != playSys) {
+                    sword top = PageTop(sys[i].page);
+                    playSys = i;
+                    /* Beim ersten System die Seitenoberkante mit
+                     * zeigen, sonst rollt die Ansicht an der
+                     * Ueberschrift und den Texten vorbei und sie
+                     * fehlen am Anfang der Wiedergabe. */
+                    @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
+                            0, MRVM_0_PERCENT,
+                            top + sys[i].yBot / UPP, DOC_M + PgWPt(),
+                            i ? top + sys[i].yTop / UPP : top, DOC_M);
+                }
             }
         }
     }
