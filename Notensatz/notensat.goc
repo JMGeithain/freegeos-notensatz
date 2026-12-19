@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 1.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 1.4 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -109,7 +109,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 1.3 (English)"
+@define M_NABOUTVERSION          "Version 1.4 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -333,7 +333,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 1.3 (Deutsch)"
+@define M_NABOUTVERSION          "Version 1.4 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -3102,27 +3102,23 @@ DocTokenInstall(void)
  *              MSG_GEN_PROCESS_CLOSE_APPLICATION
  ***********************************************************************
  * ZWECK:       Programmende: Wiedergabe anhalten, Klang abbauen,
- *              Einstellungen sichern, Speicher freigeben.
+ *              Einstellungen sichern. Speicher bleibt stehen (siehe
+ *              unten, KR-09 beim Verlassen von PC/GEOS).
  ***********************************************************************/
 @method NProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
 {
-    word s;
-
+    /* Nur anhalten und sichern, aber KEINEN Speicher freigeben:
+     * Beim Verlassen von PC/GEOS kommt diese Nachricht, waehrend
+     * Dokumentsteuerung und Oberflaeche noch Nachrichten an den
+     * Inhalt schicken (Dokument sichern/abhaengen, neu zeichnen).
+     * Wurden die Partitur-Bloecke hier schon freigegeben, griff
+     * eine solche spaete Nachricht auf ein ungueltiges Handle zu
+     * und der Kern meldete KR-09 (ILLEGAL_HANDLE). Den Speicher
+     * des Prozesses raeumt PC/GEOS beim Programmende selbst ab. */
     @call NContent::MSG_NC_STOP();
+    @call NContent::MSG_NC_PREVIEW_OFF();
     SoundExit();
     WriteSettings();
-    for (s = 0; s < MAXSTAFF; s++) {
-        if (stH[s]) MemFree(stH[s]);
-        stH[s] = NullHandle;
-        if (lyrH[s]) MemFree(lyrH[s]);
-        lyrH[s] = NullHandle;
-    }
-    UndoFree(undoSt, &undoN);
-    UndoFree(redoSt, &redoN);
-    ClipboardRemoveFromNotificationList(@NContent);
-    GfxFree();
-    LayoutFree();
-    MemUnlock(OptrToHandle(@StrBrand));
     return @callsuper();
 }
 

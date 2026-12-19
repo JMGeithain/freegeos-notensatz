@@ -103,14 +103,9 @@ GfxAlloc(void)
     gN = gdLen = 0;
 }
 
-/* Speicher der Grafik freigeben (Programmende). */
-static void
-GfxFree(void)
-{
-    if (gH) MemFree(gH);
-    if (gdH) MemFree(gdH);
-    gH = gdH = NullHandle;
-}
+/* Kein GfxFree: Beim Programmende bleibt der Speicher stehen,
+ * PC/GEOS raeumt ihn selbst ab (KR-09, siehe
+ * MSG_GEN_PROCESS_CLOSE_APPLICATION in notensat.goc). */
 
 /* Grafikbloecke sperren und gob/gdat setzen; darf verschachtelt
  * aufgerufen werden (Zaehler gLock). Gegenstueck: GfxUnlockAll. */
