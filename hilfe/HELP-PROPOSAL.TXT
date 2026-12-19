@@ -1,0 +1,353 @@
+NOTENSATZ HELP - PROPOSAL
+=========================
+
+Write in GeoWrite and convert to the FreeGEOS help "Notensatz Help"
+(USERDATA\HELP). Context of the first page: TOC.
+
+Each page below is a help context; its name follows "Page"
+(TOC, EINGABE, ...). The program calls these names:
+
+  TOC        Help menu / F1 key in the main window
+  PARTITUR   "?" button in the "Score Setup" dialog
+  LIEDTEXT   "?" button in the "Lyrics" dialog
+  EBENE      "?" button in the "User level" dialog
+  WERKZEUGE  "?" button in the "Set up toolbars" dialog
+  DATEIEN    "?" button in the Import, Export and MIDI dialogs
+
+The references "(page ...)" become hyperlinks in GeoWrite to the
+respective context.
+
+--------------------------------------------------------------------
+Page TOC: Notensatz
+--------------------------------------------------------------------
+With Notensatz you write music: melodies, piano pieces, choral
+scores. You enter the notes with the keyboard or the mouse; the
+program typesets them neatly on the page itself. You can print the
+pages, listen to the music and save it as a MIDI file.
+
+  - Entering notes (page EINGABE)
+  - Changing notes (page AENDERN)
+  - Working with the mouse (page MAUS)
+  - The bars and their buttons (page WERKZEUGE)
+  - Score Setup (page PARTITUR)
+  - Lyrics and headings (page LIEDTEXT)
+  - Graphics (page GRAFIK)
+  - Cut, Copy, Paste (page BEARBEITEN)
+  - Playing (page ABSPIELEN)
+  - Printing and saving (page DATEIEN)
+  - User level (page EBENE)
+  - All keys at a glance (page TASTEN)
+
+--------------------------------------------------------------------
+Page EINGABE: Entering notes
+--------------------------------------------------------------------
+The notes go at the cursor, the light blue line in the staff.
+
+Type the note name: c, d, e, f, g, a or h. The note names stay
+German: h is B natural. The note goes into the octave that lies
+closest to the previous note. The accidentals of the key apply at
+once: in G major, f becomes F sharp. "b" types an h with a flat,
+that is, B flat.
+
+You choose the note value with a digit before you type the notes:
+1 = whole, 2 = half, 4 = quarter, 8 = eighth, 6 = sixteenth,
+3 = thirty-second. It stays in effect until you choose another
+one. You can also click it in the note bar: the buttons show the
+notes from the whole note to the thirty-second. Then you just keep
+typing - the cursor stays where it was.
+
+Directly after a note:
+  .        dots the note
+  # or +   raises it by a semitone (sharp)
+  -        lowers it by a semitone (flat)
+  =        natural sign
+  t        tie to the next note
+  Up / Down arrow       one step higher / lower
+  Shift + arrow         one octave higher / lower
+
+Rests: Space bar (or p), with the note value that is set.
+
+Chords: Hold down the Shift key and type the note name - the tone
+is added to the note you have just entered.
+
+With several staves (piano, choir) you change staff with Page Up
+and Page Down.
+
+--------------------------------------------------------------------
+Page AENDERN: Changing notes
+--------------------------------------------------------------------
+The Left and Right arrows move the cursor. With Shift + arrow you
+select a note (it turns blue). You can change a selected note:
+digit = new note value, dot, accidental, Up/Down arrow, tie.
+Del deletes it.
+
+Backspace deletes the note to the left of the cursor, Del the one
+to the right of it. Home and End jump to the beginning and the
+end of the staff.
+
+Undo (Ctrl+Z, Edit menu) takes back the last change, up to 50
+steps. Redo (Ctrl+Y) brings it back.
+
+Red notes extend beyond the bar line: the measure is too full.
+They are printed in black.
+
+--------------------------------------------------------------------
+Page MAUS: Working with the mouse
+--------------------------------------------------------------------
+In the note bar you choose with the tools (pointer, note, "A" and
+the graphics tools) what a mouse click does:
+
+Pointer: A click on a note selects it (and plays it), a click
+beside it puts the cursor there.
+
+Entering notes: A click puts a note with the note value that is
+set at the pitch you clicked. A click on an existing note adds
+the tone you clicked to the chord.
+
+Text: A click below a note puts the text cursor in its syllable,
+a click on a heading puts it in that heading (see page LIEDTEXT).
+
+--------------------------------------------------------------------
+Page PARTITUR: Score Setup
+--------------------------------------------------------------------
+Score menu, "Score Setup":
+
+  Title, Subtitle     centered at the top of the first page
+  Lyricist, Composer  on the left and right below it, as entered
+                      (e.g. "Words: Paul Gerhardt 1653")
+  Rights              small at the bottom of the first page
+  Staves              treble, bass or alto clef; piano; duet;
+                      choir (soprano, alto, tenor, bass);
+                      melody and piano
+  Key                 from 7 flats to 7 sharps
+  Time signature      e.g. 4/4, 3/4, 6/8
+  Pickup              in eighth notes (0 = no pickup)
+  Tempo               quarter notes per minute (also for playing)
+  Sound               grand piano, organ, harpsichord, strings ...
+  Page format         DIN A4 portrait or landscape,
+                      DIN A3 portrait or landscape; is saved
+                      with the score and reported to the print
+                      dialog when printing
+  Note size           micro, tiny, small, medium, large
+
+--------------------------------------------------------------------
+Page LIEDTEXT: Lyrics
+--------------------------------------------------------------------
+Score menu, "Lyrics": the text for the staff in which the cursor
+stands. Each line is one verse (up to 6 verses).
+
+The syllables go onto the notes in order. Rests and notes that
+are tied to the previous note get no syllable.
+
+  Twin-kle twin-kle   The hyphen separates the syllables of a
+                      word; a hyphen stands between them.
+  star, _ _           The underscore leaves a note without a
+                      syllable (one syllable over several notes).
+                      After the end of a word, a line is drawn
+                      up to that point.
+  how~I               The tilde becomes a space: two words under
+                      one note.
+
+It is faster directly on the page: choose the "A" tool in the
+note bar and click below a note (below the right verse; below
+the last one, a new verse begins). Then:
+
+  Letters            append to the syllable
+  Space bar          end of word, on to the next note
+  -                  syllable separated, on to the next note
+  _                  note without a syllable, onward
+  Backspace          delete a character; at the beginning, back
+                     to the previous note
+  Left/Right arrow   another note
+  Up/Down arrow      another verse
+  Del / Ins          remove a syllable / insert an empty syllable
+  Esc or Enter       done
+
+With the "A" tool, empty headings also appear as gray placeholders
+(Title, Subtitle, Lyricist, Composer, Rights). Click into one and
+write; Up/Down arrow or Tab changes the line. Ctrl+Z takes back
+the last entry. The placeholders are not printed.
+
+Font: The Font, Size and Style menus are the same as in GeoWrite
+(also with "Smaller", "Larger" and "Other Size"). They apply to
+the text you last worked in with the "A" tool: a heading, the
+lyrics (all verses) or a text frame.
+
+If you later insert notes or delete some, the text simply moves
+along with them. In a choral score, text can stand under each
+voice. With several verses, the number of the verse stands before
+the first syllable. Long syllables get more room when typeset.
+
+The first verse also goes into the MIDI file (as lyrics that
+karaoke programs display).
+
+--------------------------------------------------------------------
+Page GRAFIK: Graphics as in GeoDraw
+--------------------------------------------------------------------
+(User level Professional) In the note bar, after pointer, note and
+"A", there are seven graphics tools: line, arrow, rectangle,
+rounded rectangle, ellipse, polygon and text frame.
+
+  Shapes        drag them out with the mouse button held down
+  Polygon       click the points; double-click, Enter or a click
+                on the first point = done
+  Text frame    drag out a frame and write; Enter = new line,
+                Esc = done; font from the Font, Size and Style
+                menus
+
+The graphics bar below it is arranged as in GeoDraw:
+
+  Line width    none, hairline, 1 to 6 points
+  Line style    solid, dashed, dotted
+  Arrowheads    none, at the end, at the start, both
+  Line color    color palette and pattern of the line
+                (pattern 0 % = no line)
+  Fill color    color palette, pattern and "unfilled" of the area
+
+The two color controls are the same as in GeoDraw; they are also
+in the Graphics menu. Everything applies to what is selected, and
+to everything new.
+
+With the pointer: a click selects, Shift+click adds to the
+selection, dragging moves, the small squares (handles) change the
+size, a double-click on a text frame changes the text. Del
+deletes, the arrow keys move (farther with Shift).
+
+Graphics menu: Select all graphics, Duplicate (Ctrl+D), Delete
+graphic, Bring forward / Send backward, Bring to front / Send to
+back, Place behind the notes (colored areas under the notes),
+Place in front of the notes, Align, Group and Ungroup.
+
+--------------------------------------------------------------------
+Page BEARBEITEN: Cut, Copy, Paste
+--------------------------------------------------------------------
+In the Edit menu (and in the toolbar) there are Cut (Ctrl+X),
+Copy (Ctrl+C), Paste (Ctrl+V), Delete and Select All. Text goes
+through the GEOS clipboard, so also out of GeoWrite and back in.
+
+  Text cursor in a heading     Paste at the text cursor;
+                               Copy takes the whole line
+  Text cursor in a text frame  the same, with line breaks
+  Text cursor in the lyrics    the syllables are distributed as
+                               when typing; Copy takes the verse
+  No text cursor               copy and paste selected graphics;
+                               pasted text becomes a new text frame
+
+In the input fields of the dialogs (Score Setup, Lyrics, file
+names), Ctrl+X, Ctrl+C, Ctrl+V and Ctrl+A also work.
+
+
+--------------------------------------------------------------------
+Page ABSPIELEN: Playing
+--------------------------------------------------------------------
+"Play" in the note bar (or F5) plays the whole score, F6 from the
+measure in which the cursor stands. The notes that sound turn
+green, the view scrolls along. Esc or "Stop" stops it.
+
+Sound menu: Reverb, Volume, Sound card or FM synthesizer, and
+whether the notes are played while entering them.
+
+--------------------------------------------------------------------
+Page DATEIEN: Printing and saving
+--------------------------------------------------------------------
+Scores are GEOS documents. When Notensatz starts, it asks whether
+you want to create a new score, use a template or open an existing
+one. In the File menu you will find New, Open, Close, Save
+(Ctrl+S), Save As and "Revert to the saved version". Notensatz
+saves automatically from time to time.
+
+Edit, Undo (Ctrl+Z) takes back up to 50 steps, Redo (Ctrl+Y)
+brings them back.
+
+You bring scores from earlier versions (*.NOT) into the open
+document with File, "Import *.NOT file"; "Export as *.NOT file"
+writes one.
+
+File, "Save as MIDI file" writes a MIDI file that any music
+program can read.
+
+File, Print prints the pages (DIN A4) - on any printer that GEOS
+knows, also to a PDF file.
+
+If a score was once saved in a damaged state (an earlier version
+of Notensatz could do that), Notensatz searches the file for the
+score itself when opening it and repairs it. Save it once after
+that, then it is in order again.
+
+--------------------------------------------------------------------
+Page WERKZEUGE: The bars and their buttons
+--------------------------------------------------------------------
+Below the menus there are three bars:
+
+  Toolbar       as in GeoWrite: New, Open, Save ..., Cut, Copy,
+                Paste, Print, Font, Size and Style
+  Note bar      note values (whole to thirty-second), dotted,
+                sharp, flat, natural, tie, rest, the tools
+                (pointer, note, "A", line, arrow, rectangle,
+                rounded rectangle, ellipse, polygon, text
+                frame), Play (green triangle) and Stop (red
+                square)
+  Graphics bar  line width, line style, arrowheads, line color
+                and fill color (see page GRAFIK)
+
+A click on a button in the note bar does not take the keyboard
+away from the score: the cursor stays where it was, and you just
+keep typing.
+
+Options menu, "Set up toolbars": as in GeoDraw, here you decide
+which tool groups are visible and where they stand.
+
+  Show/hide tools   show or hide individual buttons of a group
+  Place group       move the group to the toolbar, the graphics
+                    bar or the floating toolbox
+
+Options menu, "Floating toolbox" opens a small window that you
+can place freely on the screen.
+
+--------------------------------------------------------------------
+Page EBENE: User level
+--------------------------------------------------------------------
+With "User level" (in the startup dialog or in the Options menu)
+you decide how much Notensatz shows:
+
+  Beginner      notes, lyrics, printing, MIDI
+  Advanced      plus the Font, Size and Style menus
+  Professional  everything, also the graphics tools
+
+You can change the level at any time; nothing about the score
+changes as a result.
+
+--------------------------------------------------------------------
+Page TASTEN: All keys at a glance
+--------------------------------------------------------------------
+Notes
+  c d e f g a h      note (German names: h = B natural,
+                     b = B flat)
+  1 2 4 8 6 3        note value: whole, half, quarter, eighth,
+                     sixteenth, thirty-second
+  .                  dotted
+  # or +  /  -       sharp / flat
+  =                  natural sign
+  t                  tie
+  Space bar or p     rest
+  Shift + name       add a tone to the chord
+  Up/Down arrow      one step higher/lower (with Shift: octave)
+
+Moving and changing
+  Left/Right arrow   cursor; with Shift: select a note
+  Home / End         beginning / end of the staff
+  Page Up/Down       another staff
+  Backspace / Del    delete the note left / right of the cursor
+
+Editing
+  Ctrl+Z / Ctrl+Y    Undo / Redo
+  Ctrl+X / C / V     Cut / Copy / Paste
+  Ctrl+A             select all (in input fields)
+  Ctrl+D             duplicate a graphic
+
+File and playback
+  Ctrl+S             Save
+  Ctrl+P             Print
+  F5 / F6            Play / play from the cursor
+  Esc                Stop; also ends text entry
+  F1                 this help

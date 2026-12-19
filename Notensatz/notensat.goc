@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 1.0 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 1.1 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -18,8 +18,9 @@
  *    - Grafik wie in GeoDraw (Linien, Formen, Textrahmen) liegt vor
  *      oder hinter den Noten.
  *    - Partituren sind GEOS-Dokumente (Startdialog, Speichern,
- *      Vorlagen, Rueckgaengig in 50 Schritten); die Seiten (DIN A4)
- *      lassen sich drucken, als MIDI-Datei speichern und abspielen.
+ *      Vorlagen, Rueckgaengig in 50 Schritten); die Seiten lassen
+ *      sich drucken (DIN A4 oder A3, hoch oder quer), als MIDI-Datei
+ *      speichern und abspielen.
  *
  *  WIE ES ZUSAMMENHAENGT (in Worten)
  *    Die Partitur ist eine Liste von "Ereignissen" je Notenzeile:
@@ -69,6 +70,490 @@
  *
  ***********************************************************************/
 
+
+/***********************************************************************
+ *                 Sprache: Deutsch oder Englisch
+ *
+ * Es gibt nur diese eine Quelldatei. Die deutsche Fassung entsteht
+ * ohne Zusatz, die englische mit -DNS_LANG_EN beim Uebersetzen
+ * (GOCFLAGS in der local.mk des englischen Bauordners NotensatzEN,
+ * wie beim GEOS Commander). Dokumente sind zwischen beiden
+ * Fassungen austauschbar; man legt eine Fassung in WORLD.
+ *
+ * Zwei Textsorten brauchen zwei Wege:
+ * 1. Texte der Oberflaeche (Menues, Knoepfe, Dialoge) stehen als
+ *    Moniker in den @object-Bloecken. Der GOC-Uebersetzer kennt
+ *    dafuer seine eigenen Makros: @define legt den Text (M_...)
+ *    und den unterstrichenen Buchstaben (K_...) fest, @ifdef
+ *    waehlt die Sprache, und im Objekt steht dann z.B.
+ *    GI_visMoniker = @K_NFONTMENU, @M_NFONTMENU;
+ * 2. Texte im C-Code (Meldungen, Statuszeile) und die Text-Chunks
+ *    waehlt das Makro T("deutsch", "english") weiter unten. Damit
+ *    auch der C-Uebersetzer die Sprache kennt, wird NS_LANG_EN
+ *    hier als C-Makro weitergegeben.
+ *
+ * Wichtig: Menueeintraege bekommen keine eigenen drei Punkte. Die
+ * Oberflaeche haengt an Eintraege, die ein Fenster oeffnen, selbst
+ * "..." an; eigene Punkte wuerden sechs Punkte ergeben.
+ * Die Notennamen auf der Tastatur bleiben deutsch (c d e f g a h,
+ * b = H mit Be), damit beide Fassungen gleich bedient werden.
+ ***********************************************************************/
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@define M_NIMPORTTRIGGER         "Import *.NOT file"
+@define K_NIMPORTTRIGGER         'I'
+@define M_NEXPORTTRIGGER         "Export as *.NOT file"
+@define K_NEXPORTTRIGGER         'x'
+@define M_NMIDITRIGGER           "Save as MIDI file"
+@define K_NMIDITRIGGER           'M'
+@define M_NINFOTRIGGER           "About Notensatz"
+@define K_NINFOTRIGGER           'A'
+@define M_NABOUTDIALOG           "About Notensatz"
+@define M_NOPENDIALOG            "Import *.NOT file"
+@define M_NOPENOK                "Import"
+@define K_NOPENOK                'I'
+@define M_NSAVEDIALOG            "Export as *.NOT file"
+@define M_NSAVENAME              "Name:"
+@define K_NSAVENAME              'N'
+@define M_NSAVEOK                "Export"
+@define K_NSAVEOK                'E'
+@define M_NMIDIDIALOG            "Save as MIDI file"
+@define M_NMIDINAME              "Name:"
+@define K_NMIDINAME              'N'
+@define M_NMIDIOK                "Save"
+@define K_NMIDIOK                'S'
+@define M_NUNDOTRIGGER           "Undo"
+@define K_NUNDOTRIGGER           'U'
+@define M_NREDOTRIGGER           "Redo"
+@define K_NREDOTRIGGER           'R'
+@define M_NMENUSHARP             "Sharp (key #)"
+@define K_NMENUSHARP             'S'
+@define M_NMENUFLAT              "Flat (key -)"
+@define K_NMENUFLAT              'F'
+@define M_NMENUNAT               "Natural (key =)"
+@define K_NMENUNAT               'N'
+@define M_NMENUTIE               "Tie (key T)"
+@define K_NMENUTIE               'T'
+@define M_NMENUREST              "Insert rest (space bar)"
+@define K_NMENUREST              'r'
+@define M_NMENUDELETE            "Delete note (Del)"
+@define K_NMENUDELETE            'D'
+@define M_NFONTMENU              "Font"
+@define K_NFONTMENU              'F'
+@define M_NSIZEMENU              "Size"
+@define K_NSIZEMENU              'S'
+@define M_NSTYLEMENU             "Style"
+@define K_NSTYLEMENU             'y'
+@define M_NSCOREMENU             "Score"
+@define K_NSCOREMENU             'S'
+@define M_NPROPSTRIGGER          "Score Setup"
+@define K_NPROPSTRIGGER          'e'
+@define M_NLYRTRIGGER            "Lyrics"
+@define K_NLYRTRIGGER            'L'
+@define M_NMENUPLAY              "Play (F5)"
+@define K_NMENUPLAY              'P'
+@define M_NMENUPLAYCUR           "Play from cursor (F6)"
+@define K_NMENUPLAYCUR           'c'
+@define M_NMENUSTOP              "Stop (Esc)"
+@define K_NMENUSTOP              'S'
+@define M_NPROPSDIALOG           "Score Setup"
+@define M_NPTITLE                "Title:"
+@define K_NPTITLE                'T'
+@define M_NPSUBTITLE             "Subtitle:"
+@define K_NPSUBTITLE             'u'
+@define M_NPLYRICIST             "Lyricist:"
+@define K_NPLYRICIST             'L'
+@define M_NPCOMPOSER             "Composer:"
+@define K_NPCOMPOSER             'C'
+@define M_NPRIGHTS               "Rights:"
+@define K_NPRIGHTS               'R'
+@define M_NPPRESETBOX            "Staves:"
+@define K_NPPRESETBOX            'S'
+@define M_NPR0                   "Treble clef"
+@define M_NPR1                   "Bass clef"
+@define M_NPR2                   "Alto clef (viola)"
+@define M_NPR3                   "Piano (treble and bass clef)"
+@define M_NPR4                   "Duet (two treble clefs)"
+@define M_NPR5                   "Choir (soprano, alto, tenor, bass)"
+@define M_NPR6                   "Melody and piano"
+@define M_NPKEYBOX               "Key:"
+@define K_NPKEYBOX               'K'
+@define M_NPK0                   "C-flat major / A-flat minor (7 b)"
+@define M_NPK1                   "G-flat major / E-flat minor (6 b)"
+@define M_NPK2                   "D-flat major / B-flat minor (5 b)"
+@define M_NPK3                   "A-flat major / F minor (4 b)"
+@define M_NPK4                   "E-flat major / C minor (3 b)"
+@define M_NPK5                   "B-flat major / G minor (2 b)"
+@define M_NPK6                   "F major / D minor (1 b)"
+@define M_NPK7                   "C major / A minor"
+@define M_NPK8                   "G major / E minor (1 #)"
+@define M_NPK9                   "D major / B minor (2 #)"
+@define M_NPK10                  "A major / F-sharp minor (3 #)"
+@define M_NPK11                  "E major / C-sharp minor (4 #)"
+@define M_NPK12                  "B major / G-sharp minor (5 #)"
+@define M_NPK13                  "F-sharp major / D-sharp minor (6 #)"
+@define M_NPK14                  "C-sharp major / A-sharp minor (7 #)"
+@define M_NPMETER                "Time signature:"
+@define K_NPMETER                'i'
+@define M_NPPICKUP               "Pickup (eighth notes, 0 = none):"
+@define K_NPPICKUP               'P'
+@define M_NPTEMPO                "Tempo (quarter notes per minute):"
+@define K_NPTEMPO                'm'
+@define M_NPINSTRBOX             "Sound:"
+@define K_NPINSTRBOX             'o'
+@define M_NIN0                   "Grand piano"
+@define M_NIN2                   "Harpsichord"
+@define M_NIN3                   "Church organ"
+@define M_NIN4                   "Jazz organ"
+@define M_NIN6                   "Accordion"
+@define M_NIN8                   "Vibraphone"
+@define M_NIN9                   "Music box"
+@define M_NIN10                  "Strings"
+@define M_NIN11                  "Harp"
+@define M_NPFMTBOX               "Page format:"
+@define K_NPFMTBOX               'f'
+@define M_NPFMTA4P               "DIN A4 portrait"
+@define M_NPFMTA4L               "DIN A4 landscape"
+@define M_NPFMTA3P               "DIN A3 portrait"
+@define M_NPFMTA3L               "DIN A3 landscape"
+@define M_NPSIZEBOX              "Note size:"
+@define K_NPSIZEBOX              'z'
+@define M_NPSZ4                  "micro"
+@define M_NPSZ6                  "small"
+@define M_NPSZ7                  "medium"
+@define M_NPSZ8                  "large"
+@define M_NLYRDIALOG             "Lyrics"
+@define M_NLYRSTAFF              "Staff 1"
+@define M_NLYRHELP1              "Each line is one verse (up to 6). Separate syllables with -:"
+@define M_NLYRHELP2              "  Twin-kle twin-kle    _ = note without syllable    ~ = space in a syllable"
+@define M_NLYRHELP3              "Rests and tied notes get no syllable."
+@define M_NLEVELDIALOG           "User level"
+@define K_NLEVELDIALOG           'U'
+@define M_NLEVELTEXT             "How many tools shall Notensatz show?"
+@define M_NLV0                   "Beginner: notes, lyrics, printing, MIDI"
+@define K_NLV0                   'B'
+@define M_NLV1                   "Advanced: plus font, size, style"
+@define K_NLV1                   'A'
+@define M_NLV2                   "Professional: everything, also the graphics tools"
+@define K_NLV2                   'P'
+@define M_NTOOLCTRLBOX           "Set up toolbars"
+@define K_NTOOLCTRLBOX           't'
+@define M_NGFXBARNAME            "Graphics bar"
+@define M_NTOPBARNAME            "Toolbar"
+@define M_NFLOATBOXNAME          "Floating toolbox"
+@define M_NFLOATBOX              "Floating toolbox"
+@define K_NFLOATBOX              'F'
+@define M_NGFXMENU               "Graphics"
+@define K_NGFXMENU               'G'
+@define M_NGALIGNMENU            "Align"
+@define K_NGALIGNMENU            'A'
+@define M_NGSELALL               "Select all graphics"
+@define K_NGSELALL               'S'
+@define M_NGDUP                  "Duplicate"
+@define K_NGDUP                  'D'
+@define M_NGDEL                  "Delete graphic"
+@define K_NGDEL                  'e'
+@define M_NGFRONT                "Bring forward"
+@define K_NGFRONT                'f'
+@define M_NGBACK                 "Send backward"
+@define K_NGBACK                 'b'
+@define M_NGTOFRONT              "Bring to front"
+@define K_NGTOFRONT              'r'
+@define M_NGTOBACK               "Send to back"
+@define K_NGTOBACK               'k'
+@define M_NGBEHIND               "Place behind the notes"
+@define K_NGBEHIND               'h'
+@define M_NGBEFORE               "Place in front of the notes"
+@define K_NGBEFORE               'n'
+@define M_NGGROUP                "Group"
+@define K_NGGROUP                'G'
+@define M_NGUNGROUP              "Ungroup"
+@define K_NGUNGROUP              'U'
+@define M_NGALLEFT               "Left"
+@define K_NGALLEFT               'L'
+@define M_NGALHCENTER            "Center horizontally"
+@define K_NGALHCENTER            'C'
+@define M_NGALRIGHT              "Right"
+@define K_NGALRIGHT              'R'
+@define M_NGALTOP                "Top"
+@define K_NGALTOP                'T'
+@define M_NGALVCENTER            "Center vertically"
+@define K_NGALVCENTER            'v'
+@define M_NGALBOTTOM             "Bottom"
+@define K_NGALBOTTOM             'B'
+@define M_NLW0                   "none"
+@define M_NGLINECOLMENU          "Line color"
+@define K_NGLINECOLMENU          'L'
+@define M_NGAREACOLMENU          "Fill color"
+@define K_NGAREACOLMENU          'F'
+@define M_NLINECOLNAME           "Line color"
+@define M_NAREACOLNAME           "Fill color"
+@define M_NSOUNDMENU             "Sound"
+@define K_NSOUNDMENU             'S'
+@define M_NHALLMENU              "Reverb"
+@define K_NHALLMENU              'R'
+@define M_NHALL0                 "none"
+@define K_NHALL0                 'n'
+@define M_NHALL1                 "Room"
+@define K_NHALL1                 'R'
+@define M_NHALL2                 "Hall"
+@define K_NHALL2                 'H'
+@define M_NHALL3                 "Church"
+@define K_NHALL3                 'C'
+@define M_NVOLMENU               "Volume"
+@define K_NVOLMENU               'V'
+@define M_NVOL1                  "quiet"
+@define K_NVOL1                  'q'
+@define M_NVOL2                  "medium"
+@define K_NVOL2                  'm'
+@define M_NVOL3                  "loud"
+@define K_NVOL3                  'l'
+@define M_NVOL4                  "very loud"
+@define K_NVOL4                  'v'
+@define M_NOUTDIGITAL            "Sound card (all sounds)"
+@define K_NOUTDIGITAL            'S'
+@define M_NOUTSYNTH              "FM synthesizer / PC speaker"
+@define K_NOUTSYNTH              'F'
+@define M_NOPTPREVIEW            "Play notes while entering"
+@define K_NOPTPREVIEW            'P'
+@define M_NVIEWMENU              "View"
+@define K_NVIEWMENU              'V'
+@define M_NODOC              "No score"
+@define M_UNTITLEDDOC        "Untitled score"
+@define M_SONGNOT            "SONG.NOT"
+@define M_SONGMID            "SONG.MID"
+@else
+@define M_NIMPORTTRIGGER         "*.NOT-Datei importieren"
+@define K_NIMPORTTRIGGER         'm'
+@define M_NEXPORTTRIGGER         "Als *.NOT-Datei exportieren"
+@define K_NEXPORTTRIGGER         'x'
+@define M_NMIDITRIGGER           "Als MIDI-Datei speichern"
+@define K_NMIDITRIGGER           'M'
+@define M_NINFOTRIGGER           "Info \237ber Notensatz"
+@define K_NINFOTRIGGER           'I'
+@define M_NABOUTDIALOG           "Info \237ber Notensatz"
+@define M_NOPENDIALOG            "*.NOT-Datei importieren"
+@define M_NOPENOK                "Importieren"
+@define K_NOPENOK                'I'
+@define M_NSAVEDIALOG            "Als *.NOT-Datei exportieren"
+@define M_NSAVENAME              "Name:"
+@define K_NSAVENAME              'N'
+@define M_NSAVEOK                "Exportieren"
+@define K_NSAVEOK                'E'
+@define M_NMIDIDIALOG            "Als MIDI-Datei speichern"
+@define M_NMIDINAME              "Name:"
+@define K_NMIDINAME              'N'
+@define M_NMIDIOK                "Speichern"
+@define K_NMIDIOK                'p'
+@define M_NUNDOTRIGGER           "R\237ckg\212ngig"
+@define K_NUNDOTRIGGER           'R'
+@define M_NREDOTRIGGER           "Wiederholen"
+@define K_NREDOTRIGGER           'W'
+@define M_NMENUSHARP             "Kreuz (Taste #)"
+@define K_NMENUSHARP             'K'
+@define M_NMENUFLAT              "Be (Taste -)"
+@define K_NMENUFLAT              'B'
+@define M_NMENUNAT               "Aufl\232sungszeichen (Taste =)"
+@define K_NMENUNAT               'A'
+@define M_NMENUTIE               "Haltebogen (Taste T)"
+@define K_NMENUTIE               'H'
+@define M_NMENUREST              "Pause einf\237gen (Leertaste)"
+@define K_NMENUREST              'P'
+@define M_NMENUDELETE            "Note l\232schen (Entf)"
+@define K_NMENUDELETE            'l'
+@define M_NFONTMENU              "Schriftart"
+@define K_NFONTMENU              'S'
+@define M_NSIZEMENU              "Gr\232\247e"
+@define K_NSIZEMENU              'G'
+@define M_NSTYLEMENU             "Stil"
+@define K_NSTYLEMENU             't'
+@define M_NSCOREMENU             "Partitur"
+@define K_NSCOREMENU             'P'
+@define M_NPROPSTRIGGER          "Partitur einrichten"
+@define K_NPROPSTRIGGER          'e'
+@define M_NLYRTRIGGER            "Liedtext"
+@define K_NLYRTRIGGER            'L'
+@define M_NMENUPLAY              "Abspielen (F5)"
+@define K_NMENUPLAY              'A'
+@define M_NMENUPLAYCUR           "Ab Cursor abspielen (F6)"
+@define K_NMENUPLAYCUR           'C'
+@define M_NMENUSTOP              "Stopp (Esc)"
+@define K_NMENUSTOP              'S'
+@define M_NPROPSDIALOG           "Partitur einrichten"
+@define M_NPTITLE                "Titel:"
+@define K_NPTITLE                'T'
+@define M_NPSUBTITLE             "Untertitel:"
+@define K_NPSUBTITLE             'n'
+@define M_NPLYRICIST             "Texter:"
+@define K_NPLYRICIST             'x'
+@define M_NPCOMPOSER             "Komponist:"
+@define K_NPCOMPOSER             'K'
+@define M_NPRIGHTS               "Rechte:"
+@define K_NPRIGHTS               'R'
+@define M_NPPRESETBOX            "Besetzung:"
+@define K_NPPRESETBOX            'B'
+@define M_NPR0                   "Violinschl\237ssel"
+@define M_NPR1                   "Bassschl\237ssel"
+@define M_NPR2                   "Altschl\237ssel (Bratsche)"
+@define M_NPR3                   "Klavier (Violin- und Bassschl\237ssel)"
+@define M_NPR4                   "Duett (zwei Violinschl\237ssel)"
+@define M_NPR5                   "Chor (Sopran, Alt, Tenor, Bass)"
+@define M_NPR6                   "Melodie und Klavier"
+@define M_NPKEYBOX               "Tonart:"
+@define K_NPKEYBOX               'o'
+@define M_NPK0                   "Ces-Dur / as-Moll (7 b)"
+@define M_NPK1                   "Ges-Dur / es-Moll (6 b)"
+@define M_NPK2                   "Des-Dur / b-Moll (5 b)"
+@define M_NPK3                   "As-Dur / f-Moll (4 b)"
+@define M_NPK4                   "Es-Dur / c-Moll (3 b)"
+@define M_NPK5                   "B-Dur / g-Moll (2 b)"
+@define M_NPK6                   "F-Dur / d-Moll (1 b)"
+@define M_NPK7                   "C-Dur / a-Moll"
+@define M_NPK8                   "G-Dur / e-Moll (1 #)"
+@define M_NPK9                   "D-Dur / h-Moll (2 #)"
+@define M_NPK10                  "A-Dur / fis-Moll (3 #)"
+@define M_NPK11                  "E-Dur / cis-Moll (4 #)"
+@define M_NPK12                  "H-Dur / gis-Moll (5 #)"
+@define M_NPK13                  "Fis-Dur / dis-Moll (6 #)"
+@define M_NPK14                  "Cis-Dur / ais-Moll (7 #)"
+@define M_NPMETER                "Taktart:"
+@define K_NPMETER                'a'
+@define M_NPPICKUP               "Auftakt (Achtel, 0 = keiner):"
+@define K_NPPICKUP               'u'
+@define M_NPTEMPO                "Tempo (Viertel je Minute):"
+@define K_NPTEMPO                'm'
+@define M_NPINSTRBOX             "Klang:"
+@define K_NPINSTRBOX             'l'
+@define M_NIN0                   "Fl\237gel"
+@define M_NIN2                   "Cembalo"
+@define M_NIN3                   "Kirchenorgel"
+@define M_NIN4                   "Jazz-Orgel"
+@define M_NIN6                   "Akkordeon"
+@define M_NIN8                   "Vibraphon"
+@define M_NIN9                   "Spieluhr"
+@define M_NIN10                  "Streicher"
+@define M_NIN11                  "Harfe"
+@define M_NPFMTBOX               "Seitenformat:"
+@define K_NPFMTBOX               'S'
+@define M_NPFMTA4P               "DIN A4 hochkant"
+@define M_NPFMTA4L               "DIN A4 quer"
+@define M_NPFMTA3P               "DIN A3 hochkant"
+@define M_NPFMTA3L               "DIN A3 quer"
+@define M_NPSIZEBOX              "Notengr\232\247e:"
+@define K_NPSIZEBOX              'g'
+@define M_NPSZ4                  "mikro"
+@define M_NPSZ6                  "klein"
+@define M_NPSZ7                  "mittel"
+@define M_NPSZ8                  "gro\247"
+@define M_NLYRDIALOG             "Liedtext"
+@define M_NLYRSTAFF              "Notenzeile 1"
+@define M_NLYRHELP1              "Jede Zeile ist eine Strophe (bis zu 6). Silben mit - trennen:"
+@define M_NLYRHELP2              "  Al-le mei-ne Ent-chen    _ = Note ohne Silbe    ~ = Leerzeichen in einer Silbe"
+@define M_NLYRHELP3              "Pausen und angebundene Noten bekommen keine Silbe."
+@define M_NLEVELDIALOG           "Benutzerebene"
+@define K_NLEVELDIALOG           'B'
+@define M_NLEVELTEXT             "Wie viele Werkzeuge soll Notensatz zeigen?"
+@define M_NLV0                   "Einsteiger: Noten, Liedtext, Drucken, MIDI"
+@define K_NLV0                   'E'
+@define M_NLV1                   "Fortgeschritten: dazu Schriftart, Gr\232\247e, Stil"
+@define K_NLV1                   'F'
+@define M_NLV2                   "Profi: alles, auch die Grafik-Werkzeuge"
+@define K_NLV2                   'P'
+@define M_NTOOLCTRLBOX           "Werkzeugleisten einrichten"
+@define K_NTOOLCTRLBOX           'W'
+@define M_NGFXBARNAME            "Grafikleiste"
+@define M_NTOPBARNAME            "Werkzeugleiste"
+@define M_NFLOATBOXNAME          "Schwebender Werkzeugkasten"
+@define M_NFLOATBOX              "Schwebender Werkzeugkasten"
+@define K_NFLOATBOX              'S'
+@define M_NGFXMENU               "Grafik"
+@define K_NGFXMENU               'f'
+@define M_NGALIGNMENU            "Ausrichten"
+@define K_NGALIGNMENU            'A'
+@define M_NGSELALL               "Alle Grafiken markieren"
+@define K_NGSELALL               'l'
+@define M_NGDUP                  "Duplizieren"
+@define K_NGDUP                  'D'
+@define M_NGDEL                  "Grafik l\232schen"
+@define K_NGDEL                  'l'
+@define M_NGFRONT                "Nach vorn"
+@define K_NGFRONT                'v'
+@define M_NGBACK                 "Nach hinten"
+@define K_NGBACK                 'h'
+@define M_NGTOFRONT              "Ganz nach vorn"
+@define K_NGTOFRONT              'G'
+@define M_NGTOBACK               "Ganz nach hinten"
+@define K_NGTOBACK               'z'
+@define M_NGBEHIND               "Hinter die Noten legen"
+@define K_NGBEHIND               'i'
+@define M_NGBEFORE               "Vor die Noten holen"
+@define K_NGBEFORE               'o'
+@define M_NGGROUP                "Gruppieren"
+@define K_NGGROUP                'p'
+@define M_NGUNGROUP              "Gruppierung aufheben"
+@define K_NGUNGROUP              'u'
+@define M_NGALLEFT               "Links"
+@define K_NGALLEFT               'L'
+@define M_NGALHCENTER            "Waagrecht mittig"
+@define K_NGALHCENTER            'W'
+@define M_NGALRIGHT              "Rechts"
+@define K_NGALRIGHT              'R'
+@define M_NGALTOP                "Oben"
+@define K_NGALTOP                'O'
+@define M_NGALVCENTER            "Senkrecht mittig"
+@define K_NGALVCENTER            'S'
+@define M_NGALBOTTOM             "Unten"
+@define K_NGALBOTTOM             'U'
+@define M_NLW0                   "keine"
+@define M_NGLINECOLMENU          "Linienfarbe"
+@define K_NGLINECOLMENU          'n'
+@define M_NGAREACOLMENU          "Fl\212chenfarbe"
+@define K_NGAREACOLMENU          'F'
+@define M_NLINECOLNAME           "Linienfarbe"
+@define M_NAREACOLNAME           "Fl\212chenfarbe"
+@define M_NSOUNDMENU             "Klang"
+@define K_NSOUNDMENU             'K'
+@define M_NHALLMENU              "Hall"
+@define K_NHALLMENU              'H'
+@define M_NHALL0                 "ohne"
+@define K_NHALL0                 'o'
+@define M_NHALL1                 "Zimmer"
+@define K_NHALL1                 'Z'
+@define M_NHALL2                 "Saal"
+@define K_NHALL2                 'S'
+@define M_NHALL3                 "Kirche"
+@define K_NHALL3                 'K'
+@define M_NVOLMENU               "Lautst\212rke"
+@define K_NVOLMENU               'L'
+@define M_NVOL1                  "leise"
+@define K_NVOL1                  'l'
+@define M_NVOL2                  "mittel"
+@define K_NVOL2                  'm'
+@define M_NVOL3                  "laut"
+@define K_NVOL3                  'a'
+@define M_NVOL4                  "sehr laut"
+@define K_NVOL4                  's'
+@define M_NOUTDIGITAL            "Soundkarte (alle Kl\212nge)"
+@define K_NOUTDIGITAL            'o'
+@define M_NOUTSYNTH              "FM-Synthesizer / PC-Lautsprecher"
+@define K_NOUTSYNTH              'P'
+@define M_NOPTPREVIEW            "Noten bei der Eingabe anspielen"
+@define K_NOPTPREVIEW            'e'
+@define M_NVIEWMENU              "Ansicht"
+@define K_NVIEWMENU              'A'
+@define M_NODOC              "Keine Partitur"
+@define M_UNTITLEDDOC        "Unbenannte Partitur"
+@define M_SONGNOT            "LIED.NOT"
+@define M_SONGMID            "LIED.MID"
+@endif
+
+/* C-Texte: T(deutsch, english) waehlt zur Uebersetzungszeit. */
+#ifdef NS_LANG_EN
+#define T(de, en) en
+#else
+#define T(de, en) de
+#endif
+
 @include <stdapp.goh>
 @include <Objects/helpCC.goh>
 @include <spool.goh>
@@ -89,7 +574,11 @@
  *              Konstanten
  ***********************************************************************/
 
+#ifdef NS_LANG_EN
+#define HELP_FILE   "Notensatz Help"
+#else
 #define HELP_FILE   "Notensatz Hilfe"
+#endif
 #define INI_CAT     "Notensatz"
 
 /* ---- Klang (wie im Klavier) ---- */
@@ -151,15 +640,23 @@
  * Drucker genau genug angesteuert wird. Am Anfang jeder Seite wird mit
  * GrApplyScale(1/8) auf Punkte zurueckgerechnet. */
 #define UPP         8           /* interne Einheiten je Punkt */
-#define PG_W        (595 * UPP) /* DIN A4 */
-#define PG_H        (842 * UPP)
+/* Seitenformate (hdr.pageFmt); alte Partituren haben dort 0, also
+ * DIN A4 hochkant wie bisher. Die Masse in Punkten stehen in den
+ * Tabellen pgWPt/pgHPt (nlayout.goh), PgWPt()/PgHPt() liefern sie. */
+#define PF_A4P      0           /* DIN A4 hochkant (Vorgabe) */
+#define PF_A4L      1           /* DIN A4 quer */
+#define PF_A3P      2           /* DIN A3 hochkant */
+#define PF_A3L      3           /* DIN A3 quer */
+#define NPF         4
+#define PG_W        (PgWPt() * UPP) /* Seitenbreite (intern) */
+#define PG_H        (PgHPt() * UPP) /* Seitenhoehe (intern) */
 #define MG_L        (54 * UPP)  /* Seitenraender */
 #define MG_R        (40 * UPP)
 #define MG_T        (46 * UPP)
 #define MG_B        (52 * UPP)
 #define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
 #define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
-#define MAXPAGES    30          /* Bildschirmkoordinaten bleiben 16 Bit */
+#define MAXPAGES    30          /* hoechstens; bei A3 hoch weniger (16 Bit) */
 #define MAXCOL      7000        /* Spalten (Zeitpunkte und Taktstriche) */
 #define MAXSYS      300         /* Systeme (Zeilen) */
 #define MAXITEM     160         /* Ereignisse je Zeile und Notenzeile */
@@ -318,9 +815,10 @@ typedef struct {
     byte  instr;                /* Klang 0 .. NINSTR-1 */
     byte  nStaff;               /* Zahl der Notenzeilen 1 .. MAXSTAFF */
     byte  preset;               /* Besetzung PR_... */
-    byte  size;                 /* Linienabstand in Punkten (6 .. 8) */
+    byte  size;                 /* Linienabstand in Punkten (4 .. 8) */
     byte  clef[MAXSTAFF];       /* Schluessel je Notenzeile */
-    byte  res[8];               /* frei (0) */
+    byte  pageFmt;              /* Seitenformat PF_... (alt: 0 = A4 hoch) */
+    byte  res[7];               /* frei (0) */
 } ScoreHdr;
 
 /* Schrift einer Textart; 0 = Vorgabe (siehe ElFmt) */
@@ -578,6 +1076,39 @@ typedef struct {
 /* Alle Texte, die das Programm selbst zeichnet oder meldet - im ResEdit
  * uebersetzbar. Felder durch | getrennt. GEOS-Zeichensatz: \212 = ae,
  * \232 = oe, \237 = ue, \247 = ss, \200 = Ae, \205 = Oe, \206 = Ue. */
+@ifdef NS_LANG_EN
+@chunk char StrBrand[]    = "Notensatz";
+@chunk char StrUntitled[] = "Untitled";
+@chunk char StrDur[]      = "Whole|Half|Quarter|Eighth|Sixteenth|"
+                            "Thirty-second";
+@chunk char StrClef[]     = "Treble clef|Bass clef|"
+                            "Alto clef|Tenor clef";
+@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected";
+@chunk char StrErrOpen[]  = "The file could not be opened.";
+@chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
+                            "damaged.";
+@chunk char StrErrSave[]  = "The file could not be saved.";
+@chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
+                            "be overwritten?";
+@chunk char StrFull[]     = "This staff is full (1500 notes and "
+                            "rests).";
+@chunk char StrTooLong[]  = "only the first 30 pages are shown";
+/* Status line for the text tool; fields 5..9 = header lines TE_TITLE.. */
+/* Status line for graphics; fields 1..7 = tools MM_G_LINE.. */
+@chunk char StrGfx[]      = "Graphics|Line|Arrow|Rectangle|Rounded rectangle|"
+                            "Ellipse|Polygon|Text frame|"
+                            "drag with the mouse|"
+                            "click points, double click or Enter = done|"
+                            "drag a frame, then type (Esc = done)|"
+                            "selected  |  drag = move, handles = size, "
+                            "Del = delete, arrows = nudge";
+@chunk char StrText[]     = "Text|Lyrics|Staff|Verse|Syllable|"
+                            "Title|Subtitle|Lyricist|Composer|Rights|"
+                            "Space or - = next note, _ = note without syllable, "
+                            "Esc = done|"
+                            "Click below a note or on a header line|"
+                            "Up/down arrow = other line, Esc = done";
+@else
 @chunk char StrBrand[]    = "Notensatz";
 @chunk char StrUntitled[] = "Unbenannt";
 @chunk char StrDur[]      = "Ganze|Halbe|Viertel|Achtel|Sechzehntel|"
@@ -609,6 +1140,7 @@ typedef struct {
                             "Esc = fertig|"
                             "Unter eine Note oder auf eine Kopfzeile klicken|"
                             "Pfeil hoch/runter = andere Zeile, Esc = fertig";
+@endif
 
 @end StringsUI;
 
@@ -642,7 +1174,7 @@ typedef struct {
  * Partitur steht als ein VM-Block in der Dokumentdatei (siehe nfile.goh). */
 @object GenDocumentControlClass NDocControl = {
     GDCI_documentToken = { "NOTD", 16506 };
-    GDCI_noNameText = "Keine Partitur";
+    GDCI_noNameText = @M_NODOC;
     GDCI_documentGroup = NDocGroup;
     GDCI_enableDisableList = NEnableList;
     GDCI_userLevelGroup = NLevelDialog;
@@ -658,26 +1190,28 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NImportTrigger = {
-    GI_visMoniker = 'm', "*.NOT-Datei importieren";
+    GI_visMoniker = @K_NIMPORTTRIGGER, @M_NIMPORTTRIGGER;
     GTI_destination = @NOpenDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NExportTrigger = {
-    GI_visMoniker = 'x', "Als *.NOT-Datei exportieren";
+    GI_visMoniker = @K_NEXPORTTRIGGER, @M_NEXPORTTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NMidiTrigger = {
-    GI_visMoniker = 'M', "Als MIDI-Datei speichern";
+    GI_visMoniker = @K_NMIDITRIGGER, @M_NMIDITRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_MIDI;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Drucken: die Druck-Steuerung bringt ihren eigenen Menuepunkt mit und
- * schickt MSG_PRINT_START_PRINTING an den Inhalt. Seitengroesse A4,
- * die Raender zeichnen wir selbst. */
+ * schickt MSG_PRINT_START_PRINTING an den Inhalt. Die Seitengroesse
+ * meldet Relayout() bei jedem Satz neu (Format der Partitur, mit
+ * Ausrichtung); hier steht nur die Vorgabe A4 hochkant. Die Raender
+ * zeichnen wir selbst. */
 @object PrintControlClass NPrintControl = {
     GI_states = @default | GS_ENABLED;
     PCI_attrs = (@default & ~(PCA_SEE_IF_DOC_WILL_FIT | PCA_TEXT_MODE)) |
@@ -689,7 +1223,7 @@ typedef struct {
     PCI_endUserPage = 1;
 }
 @object GenTriggerClass NInfoTrigger = {
-    GI_visMoniker = 'I', "Info \237ber Notensatz";
+    GI_visMoniker = @K_NINFOTRIGGER, @M_NINFOTRIGGER;
     GTI_destination = @NAboutDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -697,7 +1231,7 @@ typedef struct {
 
 /* Info-Fenster wie bei Rechner, Metronom, GeoSynthy und Klavier */
 @object GenInteractionClass NAboutDialog = {
-    GI_visMoniker = "Info \237ber Notensatz";
+    GI_visMoniker = @M_NABOUTDIALOG;
     GI_comp = @NAboutLine1, @NAboutLine2, @NAboutLogoGlyph,
               @NAboutLine4, @NAboutLine5, @NAboutOK;
     GII_visibility = GIV_DIALOG;
@@ -705,7 +1239,7 @@ typedef struct {
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
-@object GenGlyphClass NAboutLine2 = { GI_visMoniker = "Version 1.0"; }
+@object GenGlyphClass NAboutLine2 = { GI_visMoniker = "Version 1.1"; }
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026 \251 by M\232llerjaner"; }
 @object GenGlyphClass NAboutLine5 = { GI_visMoniker = "Johannes M\232ller, Syhra"; }
@@ -719,7 +1253,7 @@ typedef struct {
 /* Partitur oeffnen (*.NOT) */
 @object GenInteractionClass NOpenDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = "*.NOT-Datei importieren";
+    GI_visMoniker = @M_NOPENDIALOG;
     GI_comp = @NOpenSel, @NOpenOK, @NOpenCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -735,7 +1269,7 @@ typedef struct {
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
 }
 @object GenTriggerClass NOpenOK = {
-    GI_visMoniker = 'I', "Importieren";
+    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_OPEN;
@@ -751,7 +1285,7 @@ typedef struct {
 /* Als *.NOT-Datei exportieren (DOS-Datei, Name 8.3) */
 @object GenInteractionClass NSaveDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = "Als *.NOT-Datei exportieren";
+    GI_visMoniker = @M_NSAVEDIALOG;
     GI_comp = @NSaveSel, @NSaveName, @NSaveOK, @NSaveCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -766,8 +1300,8 @@ typedef struct {
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
 @object NTextClass NSaveName = {
-    GI_visMoniker = 'N', "Name:";
-    GTXI_text = "LIED.NOT";
+    GI_visMoniker = @K_NSAVENAME, @M_NSAVENAME;
+    GTXI_text = @M_SONGNOT;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 12;
     ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
@@ -777,7 +1311,7 @@ typedef struct {
     HINT_DEFAULT_FOCUS;
 }
 @object GenTriggerClass NSaveOK = {
-    GI_visMoniker = 'E', "Exportieren";
+    GI_visMoniker = @K_NSAVEOK, @M_NSAVEOK;
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_SAVE_AS;
@@ -793,7 +1327,7 @@ typedef struct {
 /* Als MIDI-Datei speichern */
 @object GenInteractionClass NMidiDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = "Als MIDI-Datei speichern";
+    GI_visMoniker = @M_NMIDIDIALOG;
     GI_comp = @NMidiSel, @NMidiName, @NMidiOK, @NMidiCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -808,8 +1342,8 @@ typedef struct {
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
 @object NTextClass NMidiName = {
-    GI_visMoniker = 'N', "Name:";
-    GTXI_text = "LIED.MID";
+    GI_visMoniker = @K_NMIDINAME, @M_NMIDINAME;
+    GTXI_text = @M_SONGMID;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 12;
     ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
@@ -819,7 +1353,7 @@ typedef struct {
     HINT_DEFAULT_FOCUS;
 }
 @object GenTriggerClass NMidiOK = {
-    GI_visMoniker = 'p', "Speichern";
+    GI_visMoniker = @K_NMIDIOK, @M_NMIDIOK;
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_SAVE_MIDI;
@@ -848,14 +1382,14 @@ typedef struct {
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (GECTF_UNDO);
 }
 @object GenTriggerClass NUndoTrigger = {
-    GI_visMoniker = 'R', "R\237ckg\212ngig";
+    GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_UNDO;
 }
 @object GenTriggerClass NRedoTrigger = {
-    GI_visMoniker = 'W', "Wiederholen";
+    GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'y';
     GTI_destination = @NContent;
@@ -867,32 +1401,32 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NMenuSharp = {
-    GI_visMoniker = 'K', "Kreuz (Taste #)";
+    GI_visMoniker = @K_NMENUSHARP, @M_NMENUSHARP;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_SHARP;
 }
 @object GenTriggerClass NMenuFlat = {
-    GI_visMoniker = 'B', "Be (Taste -)";
+    GI_visMoniker = @K_NMENUFLAT, @M_NMENUFLAT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_FLAT;
 }
 @object GenTriggerClass NMenuNat = {
-    GI_visMoniker = 'A', "Aufl\232sungszeichen (Taste =)";
+    GI_visMoniker = @K_NMENUNAT, @M_NMENUNAT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_NATURAL;
 }
 @object GenTriggerClass NMenuTie = {
-    GI_visMoniker = 'H', "Haltebogen (Taste T)";
+    GI_visMoniker = @K_NMENUTIE, @M_NMENUTIE;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_TIE;
 }
 @object GenTriggerClass NMenuRest = {
-    GI_visMoniker = 'P', "Pause einf\237gen (Leertaste)";
+    GI_visMoniker = @K_NMENUREST, @M_NMENUREST;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_REST;
 }
 @object GenTriggerClass NMenuDelete = {
-    GI_visMoniker = 'l', "Note l\232schen (Entf)";
+    GI_visMoniker = @K_NMENUDELETE, @M_NMENUDELETE;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_DELETE;
 }
@@ -903,7 +1437,7 @@ typedef struct {
  * MSG_VIS_TEXT_SET_FONT_ID, ..._POINT_SIZE, ..._TEXT_STYLE an NContent
  * und zeigen, was SendFontNotify meldet (nclip.goh). */
 @object GenInteractionClass NFontMenu = {
-    GI_visMoniker = 'S', "Schriftart";
+    GI_visMoniker = @K_NFONTMENU, @M_NFONTMENU;
     GI_comp = @NFontControl;
     GII_visibility = GIV_POPUP;
 }
@@ -912,7 +1446,7 @@ typedef struct {
     GCI_output = @NContent;
 }
 @object GenInteractionClass NSizeMenu = {
-    GI_visMoniker = 'G', "Gr\232\247e";
+    GI_visMoniker = @K_NSIZEMENU, @M_NSIZEMENU;
     GI_comp = @NSizeControl;
     GII_visibility = GIV_POPUP;
 }
@@ -921,7 +1455,7 @@ typedef struct {
     GCI_output = @NContent;
 }
 @object GenInteractionClass NStyleMenu = {
-    GI_visMoniker = 't', "Stil";
+    GI_visMoniker = @K_NSTYLEMENU, @M_NSTYLEMENU;
     GI_comp = @NStyleControl;
     GII_visibility = GIV_POPUP;
 }
@@ -939,18 +1473,18 @@ typedef struct {
 /* ---------- Partitur ---------- */
 
 @object GenInteractionClass NScoreMenu = {
-    GI_visMoniker = 'P', "Partitur";
+    GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
     GI_comp = @NPropsTrigger, @NLyrTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
-    GI_visMoniker = 'e', "Partitur einrichten";
+    GI_visMoniker = @K_NPROPSTRIGGER, @M_NPROPSTRIGGER;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PROPS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NLyrTrigger = {
-    GI_visMoniker = 'L', "Liedtext";
+    GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -960,17 +1494,17 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NMenuPlay = {
-    GI_visMoniker = 'A', "Abspielen (F5)";
+    GI_visMoniker = @K_NMENUPLAY, @M_NMENUPLAY;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PLAY;
 }
 @object GenTriggerClass NMenuPlayCur = {
-    GI_visMoniker = 'C', "Ab Cursor abspielen (F6)";
+    GI_visMoniker = @K_NMENUPLAYCUR, @M_NMENUPLAYCUR;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_PLAY_CURSOR;
 }
 @object GenTriggerClass NMenuStop = {
-    GI_visMoniker = 'S', "Stopp (Esc)";
+    GI_visMoniker = @K_NMENUSTOP, @M_NMENUSTOP;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_STOP;
 }
@@ -985,10 +1519,11 @@ typedef struct {
  * (MSG_NC_PROPS_LOAD) und liest ihn bei "OK" (MSG_NC_PROPS_APPLY). */
 @object GenInteractionClass NPropsDialog = {
     ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = "Partitur einrichten";
+    GI_visMoniker = @M_NPROPSDIALOG;
     GI_comp = @NPTitle, @NPSubtitle, @NPLyricist, @NPComposer, @NPRights,
               @NPPresetBox, @NPKeyBox, @NPMeter,
-              @NPPickup, @NPTempo, @NPInstrBox, @NPSizeBox, @NPOK, @NPCancel;
+              @NPPickup, @NPTempo, @NPInstrBox, @NPFmtBox, @NPSizeBox,
+              @NPOK, @NPCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
     GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
@@ -996,14 +1531,14 @@ typedef struct {
     HINT_CENTER_CHILDREN_ON_MONIKERS;
 }
 @object NTextClass NPTitle = {
-    GI_visMoniker = 'T', "Titel:";
+    GI_visMoniker = @K_NPTITLE, @M_NPTITLE;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
     HINT_DEFAULT_FOCUS;
 }
 @object NTextClass NPSubtitle = {
-    GI_visMoniker = 'n', "Untertitel:";
+    GI_visMoniker = @K_NPSUBTITLE, @M_NPSUBTITLE;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
@@ -1011,26 +1546,26 @@ typedef struct {
 /* Texter steht links, Komponist rechts ueber den Noten - so, wie sie
  * eingegeben sind (z.B. "Text: Paul Gerhardt 1653") */
 @object NTextClass NPLyricist = {
-    GI_visMoniker = 'x', "Texter:";
+    GI_visMoniker = @K_NPLYRICIST, @M_NPLYRICIST;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 63;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
 @object NTextClass NPComposer = {
-    GI_visMoniker = 'K', "Komponist:";
+    GI_visMoniker = @K_NPCOMPOSER, @M_NPCOMPOSER;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 39;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
 /* Rechte: klein unten auf der ersten Seite */
 @object NTextClass NPRights = {
-    GI_visMoniker = 'R', "Rechte:";
+    GI_visMoniker = @K_NPRIGHTS, @M_NPRIGHTS;
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 95;
     HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
 }
 @object GenInteractionClass NPPresetBox = {
-    GI_visMoniker = 'B', "Besetzung:";
+    GI_visMoniker = @K_NPPRESETBOX, @M_NPPRESETBOX;
     GI_comp = @NPPreset;
 }
 @object GenItemGroupClass NPPreset = {
@@ -1039,16 +1574,16 @@ typedef struct {
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
     HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
 }
-@object GenItemClass NPr0 = { GI_visMoniker = "Violinschl\237ssel"; GII_identifier = PR_TREBLE; }
-@object GenItemClass NPr1 = { GI_visMoniker = "Bassschl\237ssel"; GII_identifier = PR_BASS; }
-@object GenItemClass NPr2 = { GI_visMoniker = "Altschl\237ssel (Bratsche)"; GII_identifier = PR_ALTO; }
-@object GenItemClass NPr3 = { GI_visMoniker = "Klavier (Violin- und Bassschl\237ssel)"; GII_identifier = PR_PIANO; }
-@object GenItemClass NPr4 = { GI_visMoniker = "Duett (zwei Violinschl\237ssel)"; GII_identifier = PR_DUO; }
-@object GenItemClass NPr5 = { GI_visMoniker = "Chor (Sopran, Alt, Tenor, Bass)"; GII_identifier = PR_CHOIR; }
-@object GenItemClass NPr6 = { GI_visMoniker = "Melodie und Klavier"; GII_identifier = PR_SOLO_PNO; }
+@object GenItemClass NPr0 = { GI_visMoniker = @M_NPR0; GII_identifier = PR_TREBLE; }
+@object GenItemClass NPr1 = { GI_visMoniker = @M_NPR1; GII_identifier = PR_BASS; }
+@object GenItemClass NPr2 = { GI_visMoniker = @M_NPR2; GII_identifier = PR_ALTO; }
+@object GenItemClass NPr3 = { GI_visMoniker = @M_NPR3; GII_identifier = PR_PIANO; }
+@object GenItemClass NPr4 = { GI_visMoniker = @M_NPR4; GII_identifier = PR_DUO; }
+@object GenItemClass NPr5 = { GI_visMoniker = @M_NPR5; GII_identifier = PR_CHOIR; }
+@object GenItemClass NPr6 = { GI_visMoniker = @M_NPR6; GII_identifier = PR_SOLO_PNO; }
 
 @object GenInteractionClass NPKeyBox = {
-    GI_visMoniker = 'o', "Tonart:";
+    GI_visMoniker = @K_NPKEYBOX, @M_NPKEYBOX;
     GI_comp = @NPKey;
 }
 /* Kennung = Zahl der Vorzeichen + 7 (0 = 7 Be, 7 = C-Dur, 14 = 7 Kreuze) */
@@ -1059,24 +1594,24 @@ typedef struct {
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
     HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
 }
-@object GenItemClass NPK0  = { GI_visMoniker = "Ces-Dur / as-Moll (7 b)"; GII_identifier = 0; }
-@object GenItemClass NPK1  = { GI_visMoniker = "Ges-Dur / es-Moll (6 b)"; GII_identifier = 1; }
-@object GenItemClass NPK2  = { GI_visMoniker = "Des-Dur / b-Moll (5 b)";  GII_identifier = 2; }
-@object GenItemClass NPK3  = { GI_visMoniker = "As-Dur / f-Moll (4 b)";   GII_identifier = 3; }
-@object GenItemClass NPK4  = { GI_visMoniker = "Es-Dur / c-Moll (3 b)";   GII_identifier = 4; }
-@object GenItemClass NPK5  = { GI_visMoniker = "B-Dur / g-Moll (2 b)";    GII_identifier = 5; }
-@object GenItemClass NPK6  = { GI_visMoniker = "F-Dur / d-Moll (1 b)";    GII_identifier = 6; }
-@object GenItemClass NPK7  = { GI_visMoniker = "C-Dur / a-Moll";          GII_identifier = 7; }
-@object GenItemClass NPK8  = { GI_visMoniker = "G-Dur / e-Moll (1 #)";    GII_identifier = 8; }
-@object GenItemClass NPK9  = { GI_visMoniker = "D-Dur / h-Moll (2 #)";    GII_identifier = 9; }
-@object GenItemClass NPK10 = { GI_visMoniker = "A-Dur / fis-Moll (3 #)";  GII_identifier = 10; }
-@object GenItemClass NPK11 = { GI_visMoniker = "E-Dur / cis-Moll (4 #)";  GII_identifier = 11; }
-@object GenItemClass NPK12 = { GI_visMoniker = "H-Dur / gis-Moll (5 #)";  GII_identifier = 12; }
-@object GenItemClass NPK13 = { GI_visMoniker = "Fis-Dur / dis-Moll (6 #)"; GII_identifier = 13; }
-@object GenItemClass NPK14 = { GI_visMoniker = "Cis-Dur / ais-Moll (7 #)"; GII_identifier = 14; }
+@object GenItemClass NPK0  = { GI_visMoniker = @M_NPK0; GII_identifier = 0; }
+@object GenItemClass NPK1  = { GI_visMoniker = @M_NPK1; GII_identifier = 1; }
+@object GenItemClass NPK2  = { GI_visMoniker = @M_NPK2;  GII_identifier = 2; }
+@object GenItemClass NPK3  = { GI_visMoniker = @M_NPK3;   GII_identifier = 3; }
+@object GenItemClass NPK4  = { GI_visMoniker = @M_NPK4;   GII_identifier = 4; }
+@object GenItemClass NPK5  = { GI_visMoniker = @M_NPK5;    GII_identifier = 5; }
+@object GenItemClass NPK6  = { GI_visMoniker = @M_NPK6;    GII_identifier = 6; }
+@object GenItemClass NPK7  = { GI_visMoniker = @M_NPK7;          GII_identifier = 7; }
+@object GenItemClass NPK8  = { GI_visMoniker = @M_NPK8;    GII_identifier = 8; }
+@object GenItemClass NPK9  = { GI_visMoniker = @M_NPK9;    GII_identifier = 9; }
+@object GenItemClass NPK10 = { GI_visMoniker = @M_NPK10;  GII_identifier = 10; }
+@object GenItemClass NPK11 = { GI_visMoniker = @M_NPK11;  GII_identifier = 11; }
+@object GenItemClass NPK12 = { GI_visMoniker = @M_NPK12;  GII_identifier = 12; }
+@object GenItemClass NPK13 = { GI_visMoniker = @M_NPK13; GII_identifier = 13; }
+@object GenItemClass NPK14 = { GI_visMoniker = @M_NPK14; GII_identifier = 14; }
 
 @object GenInteractionClass NPMeter = {
-    GI_visMoniker = 'a', "Taktart:";
+    GI_visMoniker = @K_NPMETER, @M_NPMETER;
     GI_comp = @NPTsNum, @NPTsDen;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -1097,21 +1632,21 @@ typedef struct {
 @object GenItemClass NPDen8 = { GI_visMoniker = "/8"; GII_identifier = 8; }
 
 @object GenValueClass NPPickup = {
-    GI_visMoniker = 'u', "Auftakt (Achtel, 0 = keiner):";
+    GI_visMoniker = @K_NPPICKUP, @M_NPPICKUP;
     GVLI_value = MakeWWFixed(0);
     GVLI_minimum = MakeWWFixed(0);
     GVLI_maximum = MakeWWFixed(23);
     GVLI_increment = MakeWWFixed(1);
 }
 @object GenValueClass NPTempo = {
-    GI_visMoniker = 'm', "Tempo (Viertel je Minute):";
+    GI_visMoniker = @K_NPTEMPO, @M_NPTEMPO;
     GVLI_value = MakeWWFixed(100);
     GVLI_minimum = MakeWWFixed(30);
     GVLI_maximum = MakeWWFixed(240);
     GVLI_increment = MakeWWFixed(5);
 }
 @object GenInteractionClass NPInstrBox = {
-    GI_visMoniker = 'l', "Klang:";
+    GI_visMoniker = @K_NPINSTRBOX, @M_NPINSTRBOX;
     GI_comp = @NPInstr;
 }
 @object GenItemGroupClass NPInstr = {
@@ -1121,31 +1656,53 @@ typedef struct {
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
     HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
 }
-@object GenItemClass NIn0  = { GI_visMoniker = "Fl\237gel";       GII_identifier = 0; }
+@object GenItemClass NIn0  = { GI_visMoniker = @M_NIN0;       GII_identifier = 0; }
 @object GenItemClass NIn1  = { GI_visMoniker = "E-Piano";         GII_identifier = 1; }
-@object GenItemClass NIn2  = { GI_visMoniker = "Cembalo";         GII_identifier = 2; }
-@object GenItemClass NIn3  = { GI_visMoniker = "Kirchenorgel";    GII_identifier = 3; }
-@object GenItemClass NIn4  = { GI_visMoniker = "Jazz-Orgel";      GII_identifier = 4; }
+@object GenItemClass NIn2  = { GI_visMoniker = @M_NIN2;         GII_identifier = 2; }
+@object GenItemClass NIn3  = { GI_visMoniker = @M_NIN3;    GII_identifier = 3; }
+@object GenItemClass NIn4  = { GI_visMoniker = @M_NIN4;      GII_identifier = 4; }
 @object GenItemClass NIn5  = { GI_visMoniker = "Harmonium";       GII_identifier = 5; }
-@object GenItemClass NIn6  = { GI_visMoniker = "Akkordeon";       GII_identifier = 6; }
+@object GenItemClass NIn6  = { GI_visMoniker = @M_NIN6;       GII_identifier = 6; }
 @object GenItemClass NIn7  = { GI_visMoniker = "Celesta";         GII_identifier = 7; }
-@object GenItemClass NIn8  = { GI_visMoniker = "Vibraphon";       GII_identifier = 8; }
-@object GenItemClass NIn9  = { GI_visMoniker = "Spieluhr";        GII_identifier = 9; }
-@object GenItemClass NIn10 = { GI_visMoniker = "Streicher";       GII_identifier = 10; }
-@object GenItemClass NIn11 = { GI_visMoniker = "Harfe";           GII_identifier = 11; }
+@object GenItemClass NIn8  = { GI_visMoniker = @M_NIN8;       GII_identifier = 8; }
+@object GenItemClass NIn9  = { GI_visMoniker = @M_NIN9;        GII_identifier = 9; }
+@object GenItemClass NIn10 = { GI_visMoniker = @M_NIN10;       GII_identifier = 10; }
+@object GenItemClass NIn11 = { GI_visMoniker = @M_NIN11;           GII_identifier = 11; }
+
+/* Seitenformat der Partitur: gehoert zum Dokument und wird mit ihm
+ * gespeichert; der Satz und der Druck richten sich danach. */
+@object GenInteractionClass NPFmtBox = {
+    GI_visMoniker = @K_NPFMTBOX, @M_NPFMTBOX;
+    GI_comp = @NPFmt;
+}
+@object GenItemGroupClass NPFmt = {
+    GI_comp = @NPFmtA4P, @NPFmtA4L, @NPFmtA3P, @NPFmtA3L;
+    GIGI_selection = PF_A4P;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NPFmtA4P = { GI_visMoniker = @M_NPFMTA4P; GII_identifier = PF_A4P; }
+@object GenItemClass NPFmtA4L = { GI_visMoniker = @M_NPFMTA4L; GII_identifier = PF_A4L; }
+@object GenItemClass NPFmtA3P = { GI_visMoniker = @M_NPFMTA3P; GII_identifier = PF_A3P; }
+@object GenItemClass NPFmtA3L = { GI_visMoniker = @M_NPFMTA3L; GII_identifier = PF_A3L; }
 
 @object GenInteractionClass NPSizeBox = {
-    GI_visMoniker = 'g', "Notengr\232\247e:";
+    GI_visMoniker = @K_NPSIZEBOX, @M_NPSIZEBOX;
     GI_comp = @NPSize;
 }
 @object GenItemGroupClass NPSize = {
-    GI_comp = @NPSz6, @NPSz7, @NPSz8;
+    GI_comp = @NPSz4, @NPSz5, @NPSz6, @NPSz7, @NPSz8;
     GIGI_selection = 7;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
 }
-@object GenItemClass NPSz6 = { GI_visMoniker = "klein"; GII_identifier = 6; }
-@object GenItemClass NPSz7 = { GI_visMoniker = "mittel"; GII_identifier = 7; }
-@object GenItemClass NPSz8 = { GI_visMoniker = "gro\247"; GII_identifier = 8; }
+/* Kennung = Linienabstand in Punkten: mikro und tiny sind neu dazu
+ * gekommen, damit auch auf A4 quer oder mit vielen Notenzeilen noch
+ * alles auf die Seite passt. */
+@object GenItemClass NPSz4 = { GI_visMoniker = @M_NPSZ4; GII_identifier = 4; }
+@object GenItemClass NPSz5 = { GI_visMoniker = "tiny"; GII_identifier = 5; }
+@object GenItemClass NPSz6 = { GI_visMoniker = @M_NPSZ6; GII_identifier = 6; }
+@object GenItemClass NPSz7 = { GI_visMoniker = @M_NPSZ7; GII_identifier = 7; }
+@object GenItemClass NPSz8 = { GI_visMoniker = @M_NPSZ8; GII_identifier = 8; }
 
 @object GenTriggerClass NPOK = {
     GI_visMoniker = "OK";
@@ -1165,7 +1722,7 @@ typedef struct {
  * Zeile ist eine Strophe (MSG_NC_LYR_LOAD / MSG_NC_LYR_APPLY). */
 @object GenInteractionClass NLyrDialog = {
     ATTR_GEN_HELP_CONTEXT = "LIEDTEXT";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = "Liedtext";
+    GI_visMoniker = @M_NLYRDIALOG;
     GI_comp = @NLyrStaff, @NLyrText, @NLyrHelp1, @NLyrHelp2, @NLyrHelp3,
               @NLyrOK, @NLyrCancel;
     GII_type = GIT_COMMAND;
@@ -1173,7 +1730,7 @@ typedef struct {
     GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
 }
 @object GenGlyphClass NLyrStaff = {
-    GI_visMoniker = "Notenzeile 1";
+    GI_visMoniker = @M_NLYRSTAFF;
 }
 @object NTextClass NLyrText = {
     GTXI_attrs = @default | GTA_INIT_SCROLLING;
@@ -1182,13 +1739,13 @@ typedef struct {
     HINT_DEFAULT_FOCUS;
 }
 @object GenGlyphClass NLyrHelp1 = {
-    GI_visMoniker = "Jede Zeile ist eine Strophe (bis zu 6). Silben mit - trennen:";
+    GI_visMoniker = @M_NLYRHELP1;
 }
 @object GenGlyphClass NLyrHelp2 = {
-    GI_visMoniker = "  Al-le mei-ne Ent-chen    _ = Note ohne Silbe    ~ = Leerzeichen in einer Silbe";
+    GI_visMoniker = @M_NLYRHELP2;
 }
 @object GenGlyphClass NLyrHelp3 = {
-    GI_visMoniker = "Pausen und angebundene Noten bekommen keine Silbe.";
+    GI_visMoniker = @M_NLYRHELP3;
 }
 @object GenTriggerClass NLyrOK = {
     GI_visMoniker = "OK";
@@ -1209,7 +1766,7 @@ typedef struct {
 /* steht im Menue Optionen und wird auch vom Startdialog benutzt */
 @object GenInteractionClass NLevelDialog = {
     ATTR_GEN_HELP_CONTEXT = "EBENE";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = 'B', "Benutzerebene";
+    GI_visMoniker = @K_NLEVELDIALOG, @M_NLEVELDIALOG;
     GI_comp = @NLevelText, @NLevelList;
     GII_type = GIT_PROPERTIES;
     GII_visibility = GIV_DIALOG;
@@ -1217,7 +1774,7 @@ typedef struct {
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenGlyphClass NLevelText = {
-    GI_visMoniker = "Wie viele Werkzeuge soll Notensatz zeigen?";
+    GI_visMoniker = @M_NLEVELTEXT;
 }
 @object GenItemGroupClass NLevelList = {
     GI_comp = @NLv0, @NLv1, @NLv2;
@@ -1227,15 +1784,15 @@ typedef struct {
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
 @object GenItemClass NLv0 = {
-    GI_visMoniker = 'E', "Einsteiger: Noten, Liedtext, Drucken, MIDI";
+    GI_visMoniker = @K_NLV0, @M_NLV0;
     GII_identifier = 0;
 }
 @object GenItemClass NLv1 = {
-    GI_visMoniker = 'F', "Fortgeschritten: dazu Schriftart, Gr\232\247e, Stil";
+    GI_visMoniker = @K_NLV1, @M_NLV1;
     GII_identifier = 1;
 }
 @object GenItemClass NLv2 = {
-    GI_visMoniker = 'P', "Profi: alles, auch die Grafik-Werkzeuge";
+    GI_visMoniker = @K_NLV2, @M_NLV2;
     GII_identifier = 2;
 }
 
@@ -1253,7 +1810,7 @@ typedef struct {
 }
 @object GenInteractionClass NToolCtrlBox = {
     ATTR_GEN_HELP_CONTEXT = "WERKZEUGE";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = 'W', "Werkzeugleisten einrichten";
+    GI_visMoniker = @K_NTOOLCTRLBOX, @M_NTOOLCTRLBOX;
     GI_comp = @NToolControl;
     GII_visibility = GIV_DIALOG;
 }
@@ -1269,9 +1826,9 @@ typedef struct {
     { @NFloatBox, @NFloatBoxName },
     { @NGfxBar, @NGfxBarName }
 };
-@chunk char NGfxBarName[] = "Grafikleiste";
-@chunk char NTopBarName[] = "Werkzeugleiste";
-@chunk char NFloatBoxName[] = "Schwebender Werkzeugkasten";
+@chunk char NGfxBarName[] = @M_NGFXBARNAME;
+@chunk char NTopBarName[] = @M_NTOPBARNAME;
+@chunk char NFloatBoxName[] = @M_NFLOATBOXNAME;
 @chunk ToolGroupInfo NToolGroupList[] = {
     { @NDocTools }, { @NEditTools }, { @NPrintTools },
     { @NFontTools }, { @NSizeTools }, { @NStyleTools },
@@ -1317,7 +1874,7 @@ typedef struct {
 }
 /* schwebender Werkzeugkasten (die Steuerung kann Werkzeuge hierher legen) */
 @object GenInteractionClass NFloatBox = {
-    GI_visMoniker = 'S', "Schwebender Werkzeugkasten";
+    GI_visMoniker = @K_NFLOATBOX, @M_NFLOATBOX;
     GII_visibility = GIV_DIALOG;
     GII_type = GIT_ORGANIZATIONAL;
     HINT_TOOLBOX;
@@ -1335,7 +1892,7 @@ typedef struct {
 
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
-    GI_visMoniker = 'f', "Grafik";
+    GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
     GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu, @NGGroupGroup,
               @NGAttrGroup;
     GII_visibility = GIV_POPUP;
@@ -1349,7 +1906,7 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenInteractionClass NGAlignMenu = {
-    GI_visMoniker = 'A', "Ausrichten";
+    GI_visMoniker = @K_NGALIGNMENU, @M_NGALIGNMENU;
     GI_comp = @NGAlLeft, @NGAlHcenter, @NGAlRight, @NGAlTop, @NGAlVcenter, @NGAlBottom;
     GII_visibility = GIV_POPUP;
 }
@@ -1362,88 +1919,88 @@ typedef struct {
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NGSelall = {
-    GI_visMoniker = 'l', "Alle Grafiken markieren";
+    GI_visMoniker = @K_NGSELALL, @M_NGSELALL;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_SELALL;
 }
 @object GenTriggerClass NGDup = {
-    GI_visMoniker = 'D', "Duplizieren";
+    GI_visMoniker = @K_NGDUP, @M_NGDUP;
     GI_kbdAccelerator = control 'd';
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_DUP;
 }
 @object GenTriggerClass NGDel = {
-    GI_visMoniker = 'l', "Grafik l\232schen";
+    GI_visMoniker = @K_NGDEL, @M_NGDEL;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_DEL;
 }
 @object GenTriggerClass NGFront = {
-    GI_visMoniker = 'v', "Nach vorn";
+    GI_visMoniker = @K_NGFRONT, @M_NGFRONT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_FRONT;
 }
 @object GenTriggerClass NGBack = {
-    GI_visMoniker = 'h', "Nach hinten";
+    GI_visMoniker = @K_NGBACK, @M_NGBACK;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_BACK;
 }
 @object GenTriggerClass NGTofront = {
-    GI_visMoniker = 'G', "Ganz nach vorn";
+    GI_visMoniker = @K_NGTOFRONT, @M_NGTOFRONT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_TOFRONT;
 }
 @object GenTriggerClass NGToback = {
-    GI_visMoniker = 'z', "Ganz nach hinten";
+    GI_visMoniker = @K_NGTOBACK, @M_NGTOBACK;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_TOBACK;
 }
 @object GenTriggerClass NGBehind = {
-    GI_visMoniker = 'i', "Hinter die Noten legen";
+    GI_visMoniker = @K_NGBEHIND, @M_NGBEHIND;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_BEHIND;
 }
 @object GenTriggerClass NGBefore = {
-    GI_visMoniker = 'o', "Vor die Noten holen";
+    GI_visMoniker = @K_NGBEFORE, @M_NGBEFORE;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_BEFORE;
 }
 @object GenTriggerClass NGGroup = {
-    GI_visMoniker = 'p', "Gruppieren";
+    GI_visMoniker = @K_NGGROUP, @M_NGGROUP;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_GROUP;
 }
 @object GenTriggerClass NGUngroup = {
-    GI_visMoniker = 'u', "Gruppierung aufheben";
+    GI_visMoniker = @K_NGUNGROUP, @M_NGUNGROUP;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_UNGROUP;
 }
 @object GenTriggerClass NGAlLeft = {
-    GI_visMoniker = 'L', "Links";
+    GI_visMoniker = @K_NGALLEFT, @M_NGALLEFT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_LEFT;
 }
 @object GenTriggerClass NGAlHcenter = {
-    GI_visMoniker = 'W', "Waagrecht mittig";
+    GI_visMoniker = @K_NGALHCENTER, @M_NGALHCENTER;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_HCENTER;
 }
 @object GenTriggerClass NGAlRight = {
-    GI_visMoniker = 'R', "Rechts";
+    GI_visMoniker = @K_NGALRIGHT, @M_NGALRIGHT;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_RIGHT;
 }
 @object GenTriggerClass NGAlTop = {
-    GI_visMoniker = 'O', "Oben";
+    GI_visMoniker = @K_NGALTOP, @M_NGALTOP;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_TOP;
 }
 @object GenTriggerClass NGAlVcenter = {
-    GI_visMoniker = 'S', "Senkrecht mittig";
+    GI_visMoniker = @K_NGALVCENTER, @M_NGALVCENTER;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_VCENTER;
 }
 @object GenTriggerClass NGAlBottom = {
-    GI_visMoniker = 'U', "Unten";
+    GI_visMoniker = @K_NGALBOTTOM, @M_NGALBOTTOM;
     GTI_destination = @NContent;
     GTI_actionMsg = MSG_NC_G_AL_BOTTOM;
 }
@@ -1471,7 +2028,7 @@ typedef struct {
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
-@object GenItemClass NLw0 = { GI_visMoniker = "keine"; GII_identifier = 0; }
+@object GenItemClass NLw0 = { GI_visMoniker = @M_NLW0; GII_identifier = 0; }
 @object GenItemClass NLw1 = {
     GI_visMoniker = {
         cachedSize = 28, 14;
@@ -1676,12 +2233,12 @@ typedef struct {
 }
 /* Menue Grafik: Linien- und Flaechenfarbe (die GEOS-Farbsteuerungen) */
 @object GenInteractionClass NGLineColMenu = {
-    GI_visMoniker = 'n', "Linienfarbe";
+    GI_visMoniker = @K_NGLINECOLMENU, @M_NGLINECOLMENU;
     GI_comp = @NLineColor;
     GII_visibility = GIV_POPUP;
 }
 @object GenInteractionClass NGAreaColMenu = {
-    GI_visMoniker = 'F', "Fl\212chenfarbe";
+    GI_visMoniker = @K_NGAREACOLMENU, @M_NGAREACOLMENU;
     GI_comp = @NAreaColor;
     GII_visibility = GIV_POPUP;
 }
@@ -1706,8 +2263,8 @@ typedef struct {
     ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_RGB | CSF_PATTERN | CSF_OTHER);
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
 }
-@chunk char NLineColName[] = "Linienfarbe";
-@chunk char NAreaColName[] = "Fl\212chenfarbe";
+@chunk char NLineColName[] = @M_NLINECOLNAME;
+@chunk char NAreaColName[] = @M_NAREACOLNAME;
 /* Empfaenger der Farbsteuerungen: leiten an die Grafik weiter */
 @object NAttrProxyClass NLineProxy = {
     NAPI_line = TRUE;
@@ -1723,7 +2280,7 @@ typedef struct {
 @start DocGroupUI;
 
 @object GenDocumentGroupClass NDocGroup = {
-    GDGI_untitledName = "Unbenannte Partitur";
+    GDGI_untitledName = @M_UNTITLEDDOC;
     GDGI_protocolMajor = 1;
     GDGI_protocolMinor = 0;
     GDGI_output = process;
@@ -1737,12 +2294,12 @@ typedef struct {
 /* ---------- Klang (wie im Klavier) ---------- */
 
 @object GenInteractionClass NSoundMenu = {
-    GI_visMoniker = 'K', "Klang";
+    GI_visMoniker = @K_NSOUNDMENU, @M_NSOUNDMENU;
     GI_comp = @NHallMenu, @NVolMenu, @NOutGroup, @NOptGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenInteractionClass NHallMenu = {
-    GI_visMoniker = 'H', "Hall";
+    GI_visMoniker = @K_NHALLMENU, @M_NHALLMENU;
     GI_comp = @NHallList;
     GII_visibility = GIV_POPUP;
 }
@@ -1752,13 +2309,13 @@ typedef struct {
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NP_SET_HALL;
 }
-@object GenItemClass NHall0 = { GI_visMoniker = 'o', "ohne";    GII_identifier = 0; }
-@object GenItemClass NHall1 = { GI_visMoniker = 'Z', "Zimmer";  GII_identifier = 1; }
-@object GenItemClass NHall2 = { GI_visMoniker = 'S', "Saal";    GII_identifier = 2; }
-@object GenItemClass NHall3 = { GI_visMoniker = 'K', "Kirche";  GII_identifier = 3; }
+@object GenItemClass NHall0 = { GI_visMoniker = @K_NHALL0, @M_NHALL0;    GII_identifier = 0; }
+@object GenItemClass NHall1 = { GI_visMoniker = @K_NHALL1, @M_NHALL1;  GII_identifier = 1; }
+@object GenItemClass NHall2 = { GI_visMoniker = @K_NHALL2, @M_NHALL2;    GII_identifier = 2; }
+@object GenItemClass NHall3 = { GI_visMoniker = @K_NHALL3, @M_NHALL3;  GII_identifier = 3; }
 
 @object GenInteractionClass NVolMenu = {
-    GI_visMoniker = 'L', "Lautst\212rke";
+    GI_visMoniker = @K_NVOLMENU, @M_NVOLMENU;
     GI_comp = @NVolList;
     GII_visibility = GIV_POPUP;
 }
@@ -1768,10 +2325,10 @@ typedef struct {
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NP_SET_VOLUME;
 }
-@object GenItemClass NVol1 = { GI_visMoniker = 'l', "leise";      GII_identifier = 30; }
-@object GenItemClass NVol2 = { GI_visMoniker = 'm', "mittel";     GII_identifier = 50; }
-@object GenItemClass NVol3 = { GI_visMoniker = 'a', "laut";       GII_identifier = 75; }
-@object GenItemClass NVol4 = { GI_visMoniker = 's', "sehr laut";  GII_identifier = 100; }
+@object GenItemClass NVol1 = { GI_visMoniker = @K_NVOL1, @M_NVOL1;      GII_identifier = 30; }
+@object GenItemClass NVol2 = { GI_visMoniker = @K_NVOL2, @M_NVOL2;     GII_identifier = 50; }
+@object GenItemClass NVol3 = { GI_visMoniker = @K_NVOL3, @M_NVOL3;       GII_identifier = 75; }
+@object GenItemClass NVol4 = { GI_visMoniker = @K_NVOL4, @M_NVOL4;  GII_identifier = 100; }
 
 @object GenInteractionClass NOutGroup = {
     GI_comp = @NOutList;
@@ -1784,11 +2341,11 @@ typedef struct {
     GIGI_applyMsg = MSG_NP_SET_OUTPUT;
 }
 @object GenItemClass NOutDigital = {
-    GI_visMoniker = 'o', "Soundkarte (alle Kl\212nge)";
+    GI_visMoniker = @K_NOUTDIGITAL, @M_NOUTDIGITAL;
     GII_identifier = OUT_DIGITAL;
 }
 @object GenItemClass NOutSynth = {
-    GI_visMoniker = 'P', "FM-Synthesizer / PC-Lautsprecher";
+    GI_visMoniker = @K_NOUTSYNTH, @M_NOUTSYNTH;
     GII_identifier = OUT_SYNTH;
 }
 @object GenInteractionClass NOptGroup = {
@@ -1802,14 +2359,14 @@ typedef struct {
     GBGI_applyMsg = MSG_NC_SET_OPTIONS;
 }
 @object GenBooleanClass NOptPreview = {
-    GI_visMoniker = 'e', "Noten bei der Eingabe anspielen";
+    GI_visMoniker = @K_NOPTPREVIEW, @M_NOPTPREVIEW;
     GBI_identifier = 1;
 }
 
 /* ---------- Ansicht ---------- */
 
 @object GenInteractionClass NViewMenu = {
-    GI_visMoniker = 'A', "Ansicht";
+    GI_visMoniker = @K_NVIEWMENU, @M_NVIEWMENU;
     GI_comp = @NZoomList;
     GII_visibility = GIV_POPUP;
 }
@@ -2057,6 +2614,8 @@ static const sbyte clefBottom[NCLEF] = { 2, -10, -4, -5 };
 /* Vorwaerts-Erklaerungen: in dieser Datei definiert, schon in den
  * eingebundenen Teilen benutzt */
 static void    Changed(Boolean dirty);
+static word    PgWPt(void);         /* Seitenbreite in Punkten (Format) */
+static word    PgHPt(void);         /* Seitenhoehe in Punkten (Format) */
 static void    ScoreInit(void);
 static Boolean StaffEnsure(word s, word need);
 static Boolean LyrSet(word s, const char *text, word len);
@@ -3662,7 +4221,7 @@ TextClick(sword x, sword y)
     Sys   *q;
 
     if (y < DOC_M || x < DOC_M) return FALSE;
-    p = (word) ((y - DOC_M) / (842 + PAGE_GAP));
+    p = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
     px = (x - DOC_M) * UPP;
     py = (y - PageTop(p)) * UPP;
     if (p == 0) {
@@ -3935,6 +4494,8 @@ TxSetStyle(TextStyle st)
     @call NPPickup::MSG_GEN_VALUE_SET_INTEGER_VALUE(hdr.pickup, FALSE);
     @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(hdr.tempo, FALSE);
     @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(hdr.instr, FALSE);
+    @call NPFmt::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
+        hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P, FALSE);
     @call NPSize::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(hdr.size, FALSE);
     @call NPropsDialog::MSG_GEN_INTERACTION_INITIATE();
 }
@@ -3978,8 +4539,10 @@ TxSetStyle(TextStyle st)
         hdr.instr = (byte) v;
         @send process::MSG_NP_SET_INSTR(v);
     }
+    v = @call NPFmt::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (v < NPF) hdr.pageFmt = (byte) v;    /* Changed() setzt neu */
     v = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v >= 6 && v <= 8) hdr.size = (byte) v;
+    if (v >= 4 && v <= 8) hdr.size = (byte) v;
     Changed(TRUE);
 }
 
@@ -4383,11 +4946,12 @@ ClipY(sword d)
     r.R_bottom -= oy;
     for (p = 0; p < nPages; p++) {
         top = PageTop(p);
-        if (top > r.R_bottom || top + 842 + 4 < r.R_top) continue;
+        if (top > r.R_bottom || top + PgHPt() + 4 < r.R_top) continue;
         GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
-        GrFillRect(gstate, DOC_M + 3, top + 3, DOC_M + 595 + 3, top + 842 + 3);
+        GrFillRect(gstate, DOC_M + 3, top + 3, DOC_M + PgWPt() + 3,
+                   top + PgHPt() + 3);
         GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
-        GrFillRect(gstate, DOC_M, top, DOC_M + 595, top + 842);
+        GrFillRect(gstate, DOC_M, top, DOC_M + PgWPt(), top + PgHPt());
         GrSaveState(gstate);
         GrApplyTranslation(gstate, MakeWWFixed(DOC_M), MakeWWFixed(top));
         GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
@@ -4512,7 +5076,22 @@ ClipY(sword d)
      * noetig) */
     printing = TRUE;
     if (sMouse == MM_TEXT) Relayout();
-    @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE(595, 842);
+    /* Format der Partitur (Groesse und Ausrichtung) melden; Relayout
+     * hat es schon gemeldet, hier noch einmal zur Sicherheit, falls
+     * der Druckdialog die Groesse zwischendurch veraendert hat. Was
+     * der Drucker selbst kann (Papier im Schacht), bleibt Sache des
+     * Druckdialogs. */
+    {
+        PageSizeReport psr;
+
+        memset(&psr, 0, sizeof(psr));
+        psr.PSR_width = PgWPt();
+        psr.PSR_height = PgHPt();
+        psr.PSR_layout.PL_paper =
+            (hdr.pageFmt == PF_A4L || hdr.pageFmt == PF_A3L) ?
+            (PO_LANDSCAPE << 3) : (PO_PORTRAIT << 3);
+        @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE_INFO(&psr);
+    }
     /* Seitenbereich: die Nachricht liefert PCPageRange in cx.dx. Als
      * Struktur zurueckgegeben kam beim C-Aufruf nur Unsinn an (z.B.
      * "von 16235 bis 12392", es wurde gar nichts gedruckt) - darum als

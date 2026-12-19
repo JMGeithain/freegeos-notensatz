@@ -1061,11 +1061,11 @@ DrawTitle(void)
     sword yT, yS, yN, yM, x;
 
     TitleRows(&yT, &yS, &yN, &yM);
-    if (yT) DrawHdLine(TE_TITLE, 1, yT, "Titel");
-    if (yS) DrawHdLine(TE_SUBTITLE, 1, yS, "Untertitel");
+    if (yT) DrawHdLine(TE_TITLE, 1, yT, T("Titel", "Title"));
+    if (yS) DrawHdLine(TE_SUBTITLE, 1, yS, T("Untertitel", "Subtitle"));
     if (yN) {
-        DrawHdLine(TE_LYRICIST, 0, yN, "Texter");
-        DrawHdLine(TE_COMPOSER, 2, yN, "Komponist");
+        DrawHdLine(TE_LYRICIST, 0, yN, T("Texter", "Lyricist"));
+        DrawHdLine(TE_COMPOSER, 2, yN, T("Komponist", "Composer"));
     }
     if (yM) {
         /* Viertelnote mit Hals, dann " = 100" */
@@ -1082,7 +1082,7 @@ DrawTitle(void)
         TextBase(x + sp, yM, buf, (word) (p - buf));
     }
     /* Rechte: mittig am Fuss der ersten Seite */
-    DrawHdLine(TE_RIGHTS, 1, RIGHTS_Y, "Rechte");
+    DrawHdLine(TE_RIGHTS, 1, RIGHTS_Y, T("Rechte", "Rights"));
 }
 
 /***********************************************************************

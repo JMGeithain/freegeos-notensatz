@@ -4,7 +4,8 @@ Ein Notensatzprogramm in der Art von Capella oder Forte für FreeGEOS
 (PC/GEOS 2.x und neuer). Sie geben Noten mit der Computertastatur oder der
 Maus ein, und das Programm setzt sie selbst: Taktstriche, Zeilen- und
 Seitenumbruch, Hälse, Fähnchen und Balken, Vorzeichen, Pausen, Hilfslinien,
-Haltebögen und Akkorde. Die Seiten (DIN A4) lassen sich drucken, die
+Haltebögen und Akkorde. Die Seiten lassen sich drucken (DIN A4 oder
+A3, hochkant oder quer), die
 Partitur als MIDI-Datei speichern und mit den Klängen des
 [Klaviers](https://github.com/JMGeithain/freegeos-klavier) abspielen.
 
@@ -24,7 +25,15 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 `notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
 `fertig` bzw. aus dem Download *notensatz-geo* unter Actions → *Bauen* in den
 Ordner `WORLD` der FreeGEOS-Installation kopieren und im GeoManager
-**Notensatz** öffnen. Beispiele zum Öffnen liegen in `beispiele`
+**Notensatz** öffnen.
+
+**English version:** `notensen.geo` (error-checking version `notensec.geo`)
+in the `fertig` folder is the same program with an English user interface
+(menus, dialogs, *Score Setup* with page formats DIN A4/A3 portrait and
+landscape and note sizes micro, tiny, small, medium, large). Copy **one**
+of the two versions into `WORLD` – both use the same token and the same
+document format, so scores can be exchanged freely between them. Note
+entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
 
@@ -76,7 +85,11 @@ Komponist, Rechte, **Besetzung**
 (Violin-, Bass- oder Altschlüssel; Klavier; Duett; Chor mit Sopran, Alt,
 Tenor (Violinschlüssel mit 8) und Bass; Melodie und Klavier), **Tonart**
 (bis 7 Kreuze oder Be), **Taktart** (1 bis 12 / 2, 4 oder 8), **Auftakt**
-(in Achteln), **Tempo**, Klang und Notengröße.
+(in Achteln), **Tempo**, Klang, **Seitenformat** (DIN A4 hochkant oder
+quer, DIN A3 hochkant oder quer) und **Notengröße** (mikro, tiny, klein,
+mittel, groß). Format und Größe gehören zur Partitur und werden mit ihr
+gespeichert; ältere Partituren ohne Formatangabe sind DIN A4 hochkant.
+Beim Wechsel wird die Partitur sofort neu gesetzt.
 
 Titel und Untertitel stehen mittig über den Noten, der Texter links, der
 Komponist rechts – so, wie sie eingegeben sind (z. B. „Text: Paul Gerhardt
@@ -151,12 +164,17 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
 - Pausen von der ganzen bis zur Zweiunddreißigstel.
 - Eine Note, die über den Taktstrich hinausreicht, wird am Bildschirm **rot**
   gezeigt („Takt überfüllt“), gedruckt aber schwarz.
-- Bis zu 4 Notenzeilen, 1500 Noten und Pausen je Notenzeile, 30 Seiten.
+- Bis zu 4 Notenzeilen, 1500 Noten und Pausen je Notenzeile, 30 Seiten
+  (bei DIN A3 hochkant 27, weil die Seitenlage am Bildschirm eine
+  16-Bit-Zahl ist).
 
 ## Drucken, MIDI, Abspielen
 
 - **Drucken** (Menü *Datei*): wie jedes FreeGEOS-Programm, Seitenauswahl
-  inklusive. Gedruckt wird ohne Cursor und Farben.
+  inklusive. Das Seitenformat der Partitur (Größe und Ausrichtung) wird
+  an die Drucksteuerung gemeldet, sodass ihr Dialog gleich das richtige
+  Papier zeigt; was im Drucker liegt, bleibt Sache des Druckdialogs.
+  Gedruckt wird ohne Cursor und Farben.
 - **Als MIDI-Datei speichern …**: Standard-MIDI-Datei, Format 1, 480 Ticks je
   Viertel, Spur 0 mit Tempo, Takt- und Tonart, Titel, Rechten und den
   Kopfzeilen als Text, dann eine Spur je Notenzeile mit dem GM-Programm des
@@ -298,6 +316,22 @@ cd $LOCAL_ROOT/Appl/Notensatz
 mkmf && pmake depend
 pmake notensat.geo notensatec.geo
 ```
+
+Die englische Fassung entsteht aus demselben Quelltext mit dem
+Sprachschalter `NS_LANG_EN` (Ordner `NotensatzEN` mit eigener `local.mk`
+und `notensen.gp`):
+
+```
+mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
+cp Notensatz/*.goc Notensatz/*.goh $LOCAL_ROOT/Appl/NotensatzEN/
+cp NotensatzEN/local.mk NotensatzEN/notensen.gp $LOCAL_ROOT/Appl/NotensatzEN/
+cd $LOCAL_ROOT/Appl/NotensatzEN
+mkmf && pmake depend
+pmake notensen.geo notensenec.geo
+```
+
+Die EC-Fassung heißt im Bauordner `notensenec.geo` und wird als
+`notensec.geo` ausgeliefert (8.3-Dateiname).
 
 GitHub Actions baut bei jedem Push (`.github/workflows/bauen.yml`) und lässt
 den Prüfstand laufen.

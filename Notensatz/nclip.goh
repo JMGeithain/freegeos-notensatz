@@ -144,7 +144,7 @@ ClipCopyText(const char *t, word len)
 
     if (!o) return;
     @call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len);
-    TextFinishWithClipboardObject(o, TCO_COPY, @NApp, "Notensatz-Text");
+    TextFinishWithClipboardObject(o, TCO_COPY, @NApp, T("Notensatz-Text", "Notensatz text"));
 }
 
 /* Text aus der Zwischenablage; Block (mit 0 am Ende) gibt der Aufrufer
@@ -324,7 +324,7 @@ ClipCopyGfx(void)
     memset(ch, 0, sizeof(*ch));
     ch->CIH_owner = @NApp;
     ch->CIH_flags = 0;
-    strcpy(ch->CIH_name, "Notensatz-Grafik");
+    strcpy(ch->CIH_name, T("Notensatz-Grafik", "Notensatz graphic"));
     ch->CIH_formatCount = 1;
     ch->CIH_sourceID = 0;
     ch->CIH_formats[0].CIFI_format = NGFX_FORMAT;

@@ -96,6 +96,37 @@ static sbyte   accSt[ACC_N];        /* Vorzeichengedaechtnis im Takt */
 /* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, stN[s]) = Ende.
  * Je Notenzeile onStride Eintraege (LayoutSize). */
 static word    onStride = 1;
+
+/* Seitenmasse in Punkten je Format (PF_...): A4 = 595 x 842,
+ * A3 = 842 x 1191; quer jeweils vertauscht. */
+static const word pgWPt[NPF] = { 595, 842, 842, 1191 };
+static const word pgHPt[NPF] = { 842, 595, 1191, 842 };
+
+/* Seitenbreite der Partitur in Punkten (unsinniges Format = A4 hoch) */
+static word
+PgWPt(void)
+{
+    return pgWPt[hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P];
+}
+
+/* Seitenhoehe der Partitur in Punkten */
+static word
+PgHPt(void)
+{
+    return pgHPt[hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P];
+}
+
+/* Wie viele Seiten zeigt der Bildschirm hoechstens? Die Seiten stehen
+ * untereinander, ihre Lage ist eine 16-Bit-Zahl in Punkten; bei
+ * A3 hochkant (1191 Punkt je Seite) passen darum nur 27 statt 30
+ * Seiten in den Bereich. Der Satz meldet den Rest als "zu lang". */
+static word
+MaxPages(void)
+{
+    word n = (word) ((32767 - DOC_M * 2 + PAGE_GAP) / (PgHPt() + PAGE_GAP));
+
+    return n < MAXPAGES ? n : MAXPAGES;
+}
 static word    colCap, sysCap;      /* Platz in den Bloecken (LayoutSize) */
 #define ON(s, e)   onT[(word) (s) * onStride + (e)]
 
@@ -834,7 +865,7 @@ Layout(void)
     Sys   *y;
 
     sp = (sword) hdr.size * UPP;
-    if (sp < 6 * UPP) sp = 6 * UPP;
+    if (sp < 4 * UPP) sp = 4 * UPP;     /* mikro ist die kleinste Groesse */
     KeyTabInit();
     LayoutSize();                           /* Bloecke passend machen */
     LockAll();
@@ -1055,10 +1086,10 @@ Layout(void)
             firstOnPage = first;
             yPos = MG_T;
         }
-        if (page >= MAXPAGES) {
+        if (page >= MaxPages()) {
             nSys = first;
             tooLong = TRUE;
-            page = MAXPAGES - 1;
+            page = MaxPages() - 1;
             break;
         }
         y->page = page;
@@ -1083,21 +1114,21 @@ Layout(void)
 static sword
 DocW(void)
 {
-    return DOC_M * 2 + 595;
+    return DOC_M * 2 + PgWPt();
 }
 
 /* Hoehe aller Seiten untereinander (fuer die Ansicht). */
 static sword
 DocH(void)
 {
-    return DOC_M * 2 + nPages * 842 + (nPages - 1) * PAGE_GAP;
+    return DOC_M * 2 + nPages * PgHPt() + (nPages - 1) * PAGE_GAP;
 }
 
 /* Oberkante von Seite p am Bildschirm */
 static sword
 PageTop(word p)
 {
-    return DOC_M + p * (842 + PAGE_GAP);
+    return DOC_M + p * (PgHPt() + PAGE_GAP);
 }
 
 /***********************************************************************
@@ -1110,14 +1141,30 @@ PageTop(word p)
 static void
 Relayout(void)
 {
-    word old = nPages;
+    word           old = nPages;
+    static word    oldW, oldH;          /* Blattgroesse beim letzten Satz */
+    PageSizeReport psr;
 
     Layout();
-    if (nPages != old) {
+    /* Neue Seitenzahl oder neues Format: die Ansicht braucht die neue
+     * Groesse der Partitur (DocW/DocH), sonst bleibt das Blatt alt. */
+    if (nPages != old || PgWPt() != oldW || PgHPt() != oldH) {
         @call NScore::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID,
                                            VUM_DELAYED_VIA_UI_QUEUE);
     }
+    oldW = PgWPt();
+    oldH = PgHPt();
     @send NPrintControl::MSG_PRINT_CONTROL_SET_TOTAL_PAGE_RANGE(1, nPages);
+    /* Format (Groesse und Ausrichtung) an die Druck-Steuerung, damit
+     * ihr Dialog gleich das richtige Papier zeigt. Raender 0: die
+     * zeichnen wir selbst in die Seite. */
+    memset(&psr, 0, sizeof(psr));
+    psr.PSR_width = PgWPt();
+    psr.PSR_height = PgHPt();
+    psr.PSR_layout.PL_paper =
+        (hdr.pageFmt == PF_A4L || hdr.pageFmt == PF_A3L) ?
+        (PO_LANDSCAPE << 3) : (PO_PORTRAIT << 3);
+    @send NPrintControl::MSG_PRINT_CONTROL_SET_DOC_SIZE_INFO(&psr);
 }
 
 /* ---- Abfragen fuer Eingabe, Maus und Zeichnen ---- */
@@ -1252,7 +1299,7 @@ HitTest(sword x, sword y, HitInfo *h)
     Sys   *q;
 
     if (y < DOC_M || x < DOC_M || !nSys) return FALSE;
-    p = (word) ((y - DOC_M) / (842 + PAGE_GAP));
+    p = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
     px = (x - DOC_M) * UPP;
     py = (y - PageTop(p)) * UPP;
     LockAll();
@@ -1286,7 +1333,9 @@ HitTest(sword x, sword y, HitInfo *h)
     /* Ereignis oder Einfuegestelle */
     h->ev = 0xffff;
     h->isNote = FALSE;
-    bd = sp;
+    /* Trefferflaeche: bei mikro/tiny nicht kleiner als bei "klein",
+     * sonst trifft man die Noten mit der Maus kaum noch. */
+    bd = sp < 6 * UPP ? 6 * UPP : sp;
     for (e = q->e0[s]; e < stN[s] && ON(s, e) < q->t1; e++) {
         ex = ColX(i, ON(s, e));
         d = px - ex;
