@@ -18,8 +18,18 @@ def col(a):
 
 
 def render(path):
-    lines = open(path, encoding='latin-1').read().split('\n')
-    W, H = map(int, lines[0].split()[1:3])
+    # Some harness logs contain escaped line endings (the two characters
+    # "\\n") instead of real newlines. Normalize them before parsing.
+    with open(path, encoding='latin-1') as log_file:
+        content = log_file.read()
+    content = content.replace("\\r\\n", "\n").replace("\\n", "\n")
+    lines = content.splitlines()
+    if not lines:
+        raise ValueError(f"{path}: empty drawing log")
+    header = lines[0].split()
+    if len(header) < 3 or header[0] != 'SIZE':
+        raise ValueError(f"{path}: expected 'SIZE <width> <height>' header, got: {lines[0]!r}")
+    W, H = map(int, header[1:3])
     surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
     cr = cairo.Context(surf)
     cr.set_source_rgb(0.75, 0.75, 0.75)
