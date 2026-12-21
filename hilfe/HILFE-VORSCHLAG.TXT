@@ -266,6 +266,22 @@ exportieren" schreibt eine.
 Datei, "Als MIDI-Datei speichern" schreibt eine MIDI-Datei, die
 jedes Musikprogramm lesen kann.
 
+Datei, "MIDI-Datei importieren" macht aus einer MIDI-Datei eine
+Partitur (sie ersetzt die offene; Rckg„ngig holt die alte zurck):
+
+  - Jede Spur wird eine Notenzeile, h”chstens vier; Schlagzeug bleibt
+    weg. Eine einzelne Klavierspur wird am c' in rechte und linke Hand
+    geteilt. Die Schlssel richten sich nach der Tonlage.
+  - Tempo, Taktart, Tonart, Titel und Rechte kommen aus der Datei,
+    den Auftakt err„t Notensatz.
+  - Die T”ne werden auf Sechzehntel gerundet; gleichzeitige T”ne
+    werden Akkorde, Lcken Pausen, Noten ber den Taktstrich bekommen
+    einen Haltebogen. Triolen werden angen„hert.
+  - Liedtext (auch aus Karaoke-Dateien) kommt unter die Noten.
+
+MIDI-Dateien, die Notensatz selbst gespeichert hat, kommen vollst„ndig
+zurck - mit allen Kopfzeilen, Strophen und dem Auftakt.
+
 Datei, Drucken druckt die Seiten (DIN A4) - auf jeden Drucker, den
 GEOS kennt, auch in eine PDF-Datei.
 

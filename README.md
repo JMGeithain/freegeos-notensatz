@@ -36,7 +36,7 @@ document format, so scores can be exchanged freely between them. If both
 versions sit in `WORLD`, a double-click on a score opens whichever one
 FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The About box shows the running language
-("Version 1.4 (English)" / "Version 1.4 (Deutsch)"). Note
+("Version 1.5 (English)" / "Version 1.5 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -192,6 +192,7 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
   neu in 1.3. Überschrift und Kopftexte stehen von Anfang an da).
   Neu in 1.4: PC/GEOS lässt sich auch bei geöffnetem Notensatz
   verlassen (vorher Fehler KR-09).
+  Neu in 1.5: *MIDI-Datei importieren* (siehe unten bei den Dateien).
   Beim Eingeben spielt das
   Programm jede Note kurz an (abschaltbar im Menü *Klang*).
 
@@ -292,6 +293,14 @@ Dateien (`NOTSATZ2` ohne Grafik, `NOTSATZ1` ohne Liedtext) lassen sich weiter
 
 Einstellungen (Klang, Hall, Lautstärke, Ausgabe, Ansicht, Anspielen) stehen
 beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
+
+**MIDI-Datei importieren** (Menü *Datei*) macht aus einer MIDI-Datei eine
+Partitur: jede Spur eine Notenzeile (höchstens vier, ohne Schlagzeug; eine
+einzelne Klavierspur wird am c' geteilt), Tempo, Taktart, Tonart, Titel und
+Rechte aus der Datei, Auftakt geraten, Töne auf Sechzehntel gerundet,
+Akkorde, Pausen und Haltebögen über den Taktstrich, Liedtext auch aus
+Karaoke-Dateien. Eigene MIDI-Dateien enthalten zusätzlich einen
+Notensatz-Block (FF 7F) und kommen vollständig zurück.
 
 ## Technik
 

@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 1.4 fuer FreeGEOS
+#  PROJEKT:   Notensatz 1.5 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -57,6 +57,9 @@ resource GlyphCode    code read-only shared
 resource DrawCode     code read-only shared
 resource PageCode     code read-only shared
 resource FileCode     code read-only shared
+resource MidiInCode   code read-only shared
+resource MidiBuildCode code read-only shared
+resource MidiTextCode code read-only shared
 resource SynthCode    code read-only shared
 
 export NContentClass

@@ -67,6 +67,8 @@ jobs:
           cd test
           pip install --break-system-packages -q mido cairocffi
           mkdir -p out
+          python3 make_midi_tests.py
+          cp ../beispiele/MENUETT.MID out/MENUALT.MID
           python3 mkharness.py
           gcc -Wno-unknown-pragmas -o harness main.c -lm
           ./harness

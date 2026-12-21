@@ -129,6 +129,47 @@ static void newScore(byte preset, sbyte key_, byte num, byte den, byte pickup,
 
 static NEvent *E(word s, word e) { return (NEvent *) memTab[stH[s]] + e; }
 
+/* Partitur als Text (fuer Vergleiche beim MIDI-Import) */
+static void
+DumpScore(char *b, size_t max)
+{
+    word s, e, j;
+    size_t n = 0;
+    const NEvent *p;
+
+    n += snprintf(b + n, max - n, "T%d K%d %d/%d A%d N%d P%d G%d F%d [%s|%s|%s] ", hdr.tempo, hdr.key,
+                  hdr.tsNum, hdr.tsDen, hdr.pickup, hdr.nStaff, hdr.preset, hdr.size, hdr.pageFmt,
+                  hdr.title, hdr.composer, htx.rights);
+    for (s = 0; s < hdr.nStaff && n < max - 200; s++) {
+        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, hdr.clef[s]);
+        p = (const NEvent *) MemLock(stH[s]);
+        for (e = 0; e < stN[s] && n < max - 100; e++, p++) {
+            n += snprintf(b + n, max - n, "%d%s%s%s", p->dur, (p->fl & EF_DOT) ? "." : "",
+                          (p->fl & EF_REST) ? "r" : "", (p->fl & EF_TIE) ? "~" : "");
+            for (j = 0; j < p->n; j++) n += snprintf(b + n, max - n, ",%d%+d", p->st[j], p->al[j]);
+            n += snprintf(b + n, max - n, " ");
+        }
+        MemUnlock(stH[s]);
+        if (lyrLen[s]) {
+            char *l = (char *) MemLock(lyrH[s]);
+            n += snprintf(b + n, max - n, " L:%.*s", (int) (lyrLen[s] < 300 ? lyrLen[s] : 300), l);
+            MemUnlock(lyrH[s]);
+        }
+    }
+}
+
+/* MIDI-Datei name einlesen; Rueckgabe des Imports */
+static word
+ImportMid(const char *name)
+{
+    FileHandle fh = FileOpen(name, 0);
+    word err;
+    if (!fh) return 0xffff;
+    err = NContentClass_MSG_NC_IMPORT_MIDI(fh);
+    FileClose(fh, 0);
+    return err;
+}
+
 int main(void)
 {
     word s, e;
@@ -861,6 +902,108 @@ int main(void)
             ctl(VC_ESCAPE, 0);
         }
         NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+
+        /* ---- 18: MIDI-Import ---- */
+        printf("18: MIDI-Import\n");
+        {
+            static char a[40000], b[40000];
+            static const char *rt[] = { "ENTCHENT.NOT", "MENUETT.NOT" };
+            word i, err;
+            char *l;
+
+            /* hin und zurueck: Notensatz -> MIDI -> Notensatz */
+            for (i = 0; i < 2; i++) {
+                NContentClass_MSG_NC_NEW();
+                fh = FileOpen(rt[i], 0);
+                CHECK(fh && NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "%s laden", rt[i]);
+                FileClose(fh, 0);
+                if (i == 1) {                   /* Werte aus 1.1: kleine Noten, anderes Format */
+                    hdr.size = 4;
+                    hdr.pageFmt = (NPF > 1) ? 1 : 0;
+                    Changed(TRUE);
+                }
+                DumpScore(a, sizeof(a));
+                fh = FileCreate("RT.MID", 0, 0);
+                CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "RT.MID schreiben");
+                FileClose(fh, 0);
+                NContentClass_MSG_NC_NEW();
+                err = ImportMid("RT.MID");
+                DumpScore(b, sizeof(b));
+                CHECK(err == FERR_OK && !strcmp(a, b), "Hin und zurueck %s (err %d):\n  vorher  %s\n  nachher %s",
+                      rt[i], err, a, b);
+            }
+
+            /* A: Melodie, F-Dur, 3/4, Auftakt, Liedtext, ungenaue Zeiten */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_A.MID");
+            DumpScore(a, sizeof(a));
+            printf("  A: %s\n", a);
+            CHECK(err == FERR_OK && hdr.key == -1 && hdr.tsNum == 3 && hdr.tsDen == 4 &&
+                  hdr.tempo == 120 && hdr.pickup == 2 && hdr.nStaff == 1 &&
+                  !strcmp(hdr.title, "Testlied A") && !strcmp(htx.rights, "(c) 2026 Test"),
+                  "A: Kopf");
+            CHECK(strstr(a, "S0 c0: 2,0+0 2,3+0 2,4+0 2,5+0 1,6-1 2,5+0 2,4+0 3,3+0 3,4+0 2,5+0 1.,3+0 ") != NULL,
+                  "A: Noten");
+            l = (char *) MemLock(lyrH[0]);
+            CHECK(lyrLen[0] && !strncmp(l, "Al-le mei-ne Ent-chen schwim-men auf dem See", lyrLen[0]),
+                  "A: Liedtext \"%.*s\"", lyrLen[0], l);
+            MemUnlock(lyrH[0]);
+            snap("18-midi-a", 0, 1.0, FALSE);
+
+            /* B: eine Klavierspur -> rechte und linke Hand */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_B.MID");
+            DumpScore(a, sizeof(a));
+            printf("  B: %s\n", a);
+            CHECK(err == FERR_OK && hdr.nStaff == 2 && hdr.preset == PR_PIANO &&
+                  hdr.clef[0] == CLEF_G && hdr.clef[1] == CLEF_F && hdr.tempo == 100 &&
+                  stN[0] == 16 && stN[1] == 8, "B: Klavier geteilt");
+            CHECK(strstr(a, "S1 c1: 1,-7+0,-3+0 1,-10+0 ") != NULL, "B: linke Hand Akkord");
+
+            /* C: sechs Stimmen und Schlagzeug -> die 4 groessten */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_C.MID");
+            DumpScore(a, sizeof(a));
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_PARTS) && hdr.nStaff == 4 &&
+                  stN[0] >= 8 && strstr(a, ",0+0") && !strstr(a, ",-17"), "C: 4 Stimmen (err %x) %s", err, a);
+
+            /* D: Karaoke */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_D.MID");
+            l = (char *) MemLock(lyrH[0]);
+            CHECK(err == FERR_OK && lyrLen[0] && !strncmp(l, "Kuk-kuck, kuk-kuck ruft's aus", lyrLen[0]),
+                  "D: Karaoke-Text \"%.*s\"", lyrLen[0], l);
+            MemUnlock(lyrH[0]);
+
+            /* F: lang, Triolen, Legato, Pedal: darf nicht abstuerzen */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_F.MID");
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && stN[0] <= MAXEV && stN[0] > 1000 &&
+                  hdr.tsNum == 6 && hdr.tsDen == 8, "F: lange Datei (err %x, %d/%d Ereignisse)", err, stN[0],
+                  hdr.nStaff > 1 ? stN[1] : 0);
+            printf("  F: %d Notenzeilen, %d und %d Ereignisse, Auftakt %d\n", hdr.nStaff, stN[0],
+                   hdr.nStaff > 1 ? stN[1] : 0, hdr.pickup);
+            snap("18-midi-import", 0, 1.0, FALSE);
+
+            /* G: Menuett aus einer MIDI-Datei ohne Notensatz-Block (fremd):
+             * Noten und Schluessel wie in der Partitur */
+            NContentClass_MSG_NC_NEW();
+            fh = FileOpen("MENUETT.NOT", 0);
+            NContentClass_MSG_NC_READ_FILE(fh);
+            FileClose(fh, 0);
+            DumpScore(a, sizeof(a));
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MENUALT.MID");
+            DumpScore(b, sizeof(b));
+            CHECK(err == FERR_OK && !strcmp(strchr(a, '\n'), strchr(b, '\n')),
+                  "G: Menuett fremd:\n  Partitur %s\n  Import   %s", a, b);
+
+            /* E: kaputt -> Fehler, alte Partitur bleibt */
+            DumpScore(a, sizeof(a));
+            err = ImportMid("MI_E.MID");
+            DumpScore(b, sizeof(b));
+            CHECK(err == FERR_FORMAT && !strcmp(a, b), "E: kaputte Datei (err %d)", err);
+        }
 
         /* ---- 14: GEOS-Farbsteuerungen (Flaeche, Linie: Farbe, Raster) ---- */
         printf("14: Farbsteuerungen\n");

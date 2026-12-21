@@ -181,6 +181,14 @@ WriteMidi(void)
     WrMeta0(0x01, htx.subtitle);                /* Text */
     WrMeta0(0x01, htx.lyricist);
     WrMeta0(0x01, hdr.composer);
+    /* Notensatz-Block (FF 7F, Kennung 7D "NS"): Kopf und Texte, damit
+     * "MIDI-Datei importieren" die Partitur vollstaendig zurueckholt;
+     * andere Programme ueberlesen ihn */
+    WrVlq(0); WrByte(0xff); WrByte(0x7f);
+    WrVlq(4 + sizeof(ScoreHdr) + sizeof(ScoreText));
+    WrByte(0x7d); WrByte('N'); WrByte('S'); WrByte(1);
+    for (j = 0; j < sizeof(ScoreHdr); j++) WrByte(((const byte *) &hdr)[j]);
+    for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &htx)[j]);
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, nWritten - start);
 
@@ -192,6 +200,13 @@ WriteMidi(void)
         WrBig(0, 4);
         start = nWritten;
         WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(gmProg[hdr.instr]);
+        if (lyrLen[s]) {
+            /* alle Strophen als Notensatz-Block (7D "NL") */
+            WrVlq(0); WrByte(0xff); WrByte(0x7f);
+            WrVlq(3 + lyrLen[s]);
+            WrByte(0x7d); WrByte('N'); WrByte('L');
+            for (j = 0; j < lyrLen[s]; j++) WrByte((byte) lyr[s][j]);
+        }
         last = 0;
         lp = VerseStart(s, 0);                  /* 1. Strophe als Liedtext */
         for (e = 0; e < stN[s]; e++) {
@@ -244,6 +259,33 @@ WriteMidi(void)
     WrFlush();
     UnlockAll();
     return !ferr;
+}
+
+/***********************************************************************
+ *              HdrCheck
+ ***********************************************************************
+ * ZWECK:       Kopf der Partitur pruefen und Unsinniges auf die Vorgabe
+ *              setzen (Datei, MIDI-Import mit Notensatz-Block). Die Zahl
+ *              der Notenzeilen prueft der Aufrufer.
+ ***********************************************************************/
+static void
+HdrCheck(ScoreHdr *h)
+{
+    word s;
+
+    h->title[sizeof(h->title) - 1] = 0;
+    h->composer[sizeof(h->composer) - 1] = 0;
+    if (h->tempo < 30 || h->tempo > 240) h->tempo = 100;
+    if (h->key < -7 || h->key > 7) h->key = 0;
+    if (h->tsNum < 1 || h->tsNum > 12) h->tsNum = 4;
+    if (h->tsDen != 2 && h->tsDen != 4 && h->tsDen != 8) h->tsDen = 4;
+    if (h->instr >= NINSTR) h->instr = 0;
+    if (h->preset >= NPRESET) h->preset = PR_TREBLE;
+    if (h->size < 4 || h->size > 8) h->size = 7;
+    /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
+     * unsinniger Wert wird ebenfalls zu A4 hochkant. */
+    if (h->pageFmt >= NPF) h->pageFmt = PF_A4P;
+    for (s = 0; s < MAXSTAFF; s++) if (h->clef[s] >= NCLEF) h->clef[s] = CLEF_G;
 }
 
 /***********************************************************************
@@ -472,19 +514,7 @@ ReadScore(void)
     x.lyricist[sizeof(x.lyricist) - 1] = 0;
     x.rights[sizeof(x.rights) - 1] = 0;
     if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
-    h.title[sizeof(h.title) - 1] = 0;
-    h.composer[sizeof(h.composer) - 1] = 0;
-    if (h.tempo < 30 || h.tempo > 240) h.tempo = 100;
-    if (h.key < -7 || h.key > 7) h.key = 0;
-    if (h.tsNum < 1 || h.tsNum > 12) h.tsNum = 4;
-    if (h.tsDen != 2 && h.tsDen != 4 && h.tsDen != 8) h.tsDen = 4;
-    if (h.instr >= NINSTR) h.instr = 0;
-    if (h.preset >= NPRESET) h.preset = PR_TREBLE;
-    if (h.size < 4 || h.size > 8) h.size = 7;
-    /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
-     * unsinniger Wert wird ebenfalls zu A4 hochkant. */
-    if (h.pageFmt >= NPF) h.pageFmt = PF_A4P;
-    for (s = 0; s < MAXSTAFF; s++) if (h.clef[s] >= NCLEF) h.clef[s] = CLEF_G;
+    HdrCheck(&h);
     for (s = 0; s < MAXSTAFF; s++) {
         stN[s] = 0;
         LyrSet(s, "", 0);
@@ -1191,6 +1221,56 @@ OpenSelected(void)
 @method NProcessClass, MSG_NP_OPEN
 {
     OpenSelected();
+}
+
+/***********************************************************************
+ *              MidiOpenSelected
+ ***********************************************************************
+ * ZWECK:       Datei, "MIDI-Datei importieren": die im Dialog gewaehlte
+ *              MIDI-Datei als Partitur einlesen (nmidi.goh) und melden,
+ *              wenn etwas nicht ging oder weggelassen wurde.
+ ***********************************************************************/
+static void
+MidiOpenSelected(void)
+{
+    dword      flags;
+    DiskHandle disk;
+    FileHandle fh;
+    word       err;
+
+    flags = @call NMidiInSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName);
+    if (GFS_GET_ENTRY_TYPE((word) flags) != GFSET_FILE) return;
+    @call NMidiInSel::MSG_GEN_PATH_GET(fsPath, sizeof(fsPath));
+    disk = @call NMidiInSel::MSG_GEN_PATH_GET_DISK_HANDLE();
+    FilePushDir();
+    FileSetCurrentPath(disk, fsPath);
+    fh = FileOpen(fsName, FILE_ACCESS_R | FILE_DENY_W);
+    FilePopDir();
+    if (!fh) {
+        KMessage(@StrErrOpen, CDT_ERROR);
+        return;
+    }
+    err = @call NContent::MSG_NC_IMPORT_MIDI(fh);
+    FileClose(fh, FALSE);
+    if (err & 0xff) KMessage(@StrErrMidi, CDT_ERROR);
+    else if (err & MIW_PARTS) KMessage(@StrMidiParts, CDT_NOTIFICATION);
+    else if (err & MIW_LONG) KMessage(@StrMidiLong, CDT_NOTIFICATION);
+}
+
+/* Knopf "Importieren" im Dialog "MIDI-Datei importieren" */
+@method NProcessClass, MSG_NP_MIDI_OPEN
+{
+    MidiOpenSelected();
+}
+
+/* Doppelklick auf eine MIDI-Datei im Auswahlfenster */
+@method NProcessClass, MSG_NP_MIDI_OPEN_SELECTED
+{
+    if ((entryFlags & GFSEF_OPEN) && !(entryFlags & (GFSEF_ERROR | GFSEF_NO_ENTRIES)) &&
+        GFS_GET_ENTRY_TYPE(entryFlags) == GFSET_FILE) {
+        @call NMidiInDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+        MidiOpenSelected();
+    }
 }
 
 /* Doppelklick auf eine Datei im Auswahlfenster */

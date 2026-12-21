@@ -1,4 +1,4 @@
-NOTENSATZ 1.4 FöR FREEGEOS
+NOTENSATZ 1.5 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -52,6 +52,11 @@ GRAFIK (wie GeoDraw, Benutzerebene Profi)
   Zeiger: markieren, verschieben, Grî·e an den Griffen, Entf lîscht.
   MenÅ Grafik: vorn/hinten, hinter die Noten, ausrichten, gruppieren,
   duplizieren (Strg+D).
+
+MIDI-IMPORT (Datei/MIDI-Datei importieren)
+  Spuren werden Notenzeilen (max. 4), Klavierspur wird geteilt;
+  Tempo, Takt, Tonart, Titel, Liedtext aus der Datei; Auftakt
+  geraten. Eigene MIDI-Dateien kommen vollstÑndig zurÅck.
 
 BEARBEITEN
   Ausschneiden Strg+X, Kopieren Strg+C, EinfÅgen Strg+V (GEOS-

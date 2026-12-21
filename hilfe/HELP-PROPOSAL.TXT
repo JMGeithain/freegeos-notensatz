@@ -267,6 +267,22 @@ writes one.
 File, "Save as MIDI file" writes a MIDI file that any music
 program can read.
 
+File, "Import MIDI file" turns a MIDI file into a score (it replaces
+the open one; Undo brings the old one back):
+
+  - Every track becomes a staff, at most four; drums are left out.
+    A single piano track is split at middle C into right and left
+    hand. The clefs follow the pitch range.
+  - Tempo, time signature, key, title and copyright come from the
+    file; Notensatz guesses the upbeat.
+  - Notes are rounded to sixteenths; notes sounding together become
+    chords, gaps become rests, notes across a bar line are tied.
+    Triplets are approximated.
+  - Lyrics (also from karaoke files) go under the notes.
+
+MIDI files that Notensatz saved itself come back complete - with all
+header lines, verses and the upbeat.
+
 File, Print prints the pages (DIN A4) - on any printer that GEOS
 knows, also to a PDF file.
 

@@ -13,7 +13,7 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh', 'nclip.goh'):
+for part in ('nsound.goh', 'nlayout.goh', 'ndraw.goh', 'ngfx.goh', 'nfile.goh', 'nmidi.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als
@@ -76,6 +76,8 @@ sig = {
     'MSG_NC_DOC_PACK': 'MemHandle %s(void)',
     'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
     'MSG_NC_IMPORT_FILE': 'word %s(FileHandle fh)',
+    'MSG_NC_IMPORT_MIDI': 'word %s(FileHandle fh)',
+    'MSG_NP_MIDI_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',
     'MSG_META_COLORED_OBJECT_SET_COLOR': 'void %s(ColorQuad colorQuad)',
     'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',

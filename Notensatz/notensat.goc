@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 1.5 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -106,10 +106,13 @@
 @define K_NEXPORTTRIGGER         'x'
 @define M_NMIDITRIGGER           "Save as MIDI file"
 @define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "Import MIDI file"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "Import MIDI file"
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 1.4 (English)"
+@define M_NABOUTVERSION          "Version 1.5 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -330,10 +333,13 @@
 @define K_NEXPORTTRIGGER         'x'
 @define M_NMIDITRIGGER           "Als MIDI-Datei speichern"
 @define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "MIDI-Datei importieren"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "MIDI-Datei importieren"
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 1.4 (Deutsch)"
+@define M_NABOUTVERSION          "Version 1.5 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -774,6 +780,8 @@
 #define FERR_OK     0
 #define FERR_OPEN   1
 #define FERR_FORMAT 2
+#define MIW_PARTS   0x100       /* MIDI-Import: mehr als 4 Stimmen, nur 4 uebernommen */
+#define MIW_LONG    0x200       /* MIDI-Import: zu lang, Ende abgeschnitten */
 
 typedef struct {
     dword att;                  /* Anstieg je Block (Q16) */
@@ -910,6 +918,8 @@ typedef struct {
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_VOLUME;
     @message void MSG_NP_OPEN();
     @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_OPEN_SELECTED;
+    @message void MSG_NP_MIDI_OPEN();
+    @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_MIDI_OPEN_SELECTED;
     @message void MSG_NP_SAVE_AS();
     @message void MSG_NP_SAVE_MIDI();
     @message void MSG_NP_INIT_SAVE_AS();
@@ -950,6 +960,7 @@ typedef struct {
     @message MemHandle MSG_NC_DOC_PACK();
     @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
     @message word MSG_NC_IMPORT_FILE(FileHandle fh);
+    @message word MSG_NC_IMPORT_MIDI(FileHandle fh);
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
     /* Grafik (Menue Grafik, Bedienleiste) */
     @message void MSG_NC_G_SELALL();
@@ -1090,6 +1101,12 @@ typedef struct {
 @chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
                             "damaged.";
 @chunk char StrErrSave[]  = "The file could not be saved.";
+@chunk char StrErrMidi[]  = "This is not a MIDI file Notensatz can read, "
+                            "or it contains no notes.";
+@chunk char StrMidiParts[] = "The MIDI file has more than 4 parts. "
+                            "The 4 with the most notes were taken.";
+@chunk char StrMidiLong[] = "The MIDI file is too long for one score. "
+                            "The end was left out.";
 @chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
                             "be overwritten?";
 @chunk char StrFull[]     = "This staff is full (1500 notes and "
@@ -1122,6 +1139,12 @@ typedef struct {
 @chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
                             "besch\212digt.";
 @chunk char StrErrSave[]  = "Die Datei konnte nicht gespeichert werden.";
+@chunk char StrErrMidi[]  = "Das ist keine MIDI-Datei, die Notensatz lesen "
+                            "kann, oder sie enth\212lt keine Noten.";
+@chunk char StrMidiParts[] = "Die MIDI-Datei hat mehr als 4 Stimmen. "
+                            "\232bernommen wurden die 4 mit den meisten Noten.";
+@chunk char StrMidiLong[] = "Die MIDI-Datei ist zu lang f\237r eine Partitur. "
+                            "Das Ende wurde weggelassen.";
 @chunk char StrExists[]   = "Die Datei \"\001\" gibt es schon. Soll sie "
                             "\237berschrieben werden?";
 @chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
@@ -1156,7 +1179,7 @@ typedef struct {
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NView, @NStatus,
-              @NAboutDialog, @NOpenDialog, @NSaveDialog, @NMidiDialog,
+              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
@@ -1188,7 +1211,7 @@ typedef struct {
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {
-    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiTrigger;
+    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NImportTrigger = {
@@ -1201,6 +1224,13 @@ typedef struct {
     GI_visMoniker = @K_NEXPORTTRIGGER, @M_NEXPORTTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* MIDI-Datei als Partitur einlesen (nmidi.goh) */
+@object GenTriggerClass NMidiInTrigger = {
+    GI_visMoniker = @K_NMIDIINTRIGGER, @M_NMIDIINTRIGGER;
+    GTI_destination = @NMidiInDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NMidiTrigger = {
@@ -1282,6 +1312,38 @@ typedef struct {
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 @object GenTriggerClass NOpenCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* MIDI-Datei importieren: Dateiauswahl fuer *.MID */
+@object GenInteractionClass NMidiInDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NMIDIINDIALOG;
+    GI_comp = @NMidiInSel, @NMidiInOK, @NMidiInCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NMidiInSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_destination = process;
+    GFSI_notificationMsg = MSG_NP_MIDI_OPEN_SELECTED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.MID" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
+}
+@object GenTriggerClass NMidiInOK = {
+    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_MIDI_OPEN;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NMidiInCancel = {
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
@@ -4303,6 +4365,7 @@ TextClick(sword x, sword y)
 #pragma code_seg("TextCode")
 
 #pragma code_seg()
+@include "nmidi.goh"
 @include "nclip.goh"
 #pragma code_seg("TextCode")
 
