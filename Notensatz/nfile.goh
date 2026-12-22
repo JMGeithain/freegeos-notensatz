@@ -326,7 +326,13 @@ IoWrite(const void *p, word n)
         return 0;
     }
     if (ioPos + n > ioCap) {
-        cap = ioPos + n + 1024;
+        /* In grossen Schritten wachsen (mindestens 8 KB oder
+         * verdoppeln): Frueher wuchs der Block in 1-KB-Schritten,
+         * bei einer grossen Partitur also rund 60-mal hinter-
+         * einander - jeder Schritt kopiert den Block im knappen
+         * Heap und zerklueftet ihn (KR-16, 22.12.2026). */
+        cap = ioCap + ioCap / 2;
+        if (cap < ioPos + n + 8192) cap = ioPos + n + 8192;
         if (cap > IO_MAX) cap = IO_MAX;
         if (!MemReAlloc(ioH, cap, 0)) {
             ioErr = TRUE;
@@ -419,6 +425,22 @@ ConvertOldGfx(void)
     oldGfxN = oldGfxDLen = 0;
 }
 
+/* Groesse eines Schnappschusses der jetzigen Partitur in Byte,
+ * ohne etwas zu belegen. Damit kann CleanSnapRefresh alte
+ * Rueckgaengig-Schritte schon vor dem Belegen hergeben, statt
+ * erst den neuen Block zu holen und den Heap kurzzeitig mit
+ * sauberem Stand plus allen Schritten zu fuellen (KR-16). */
+static dword
+SnapNeed(void)
+{
+    dword need = sizeof(SnapHead) + 8 + sizeof(hdr) + sizeof(htx);
+    word  s;
+
+    for (s = 0; s < hdr.nStaff; s++)
+        need += 2 + (dword) stN[s] * sizeof(NEvent) + 2 + lyrLen[s];
+    return need;
+}
+
 /***********************************************************************
  *              SnapTake
  ***********************************************************************
@@ -429,14 +451,29 @@ ConvertOldGfx(void)
 static MemHandle
 SnapTake(void)
 {
-    MemHandle h = MemAlloc(2048, HF_SWAPABLE, 0);
+    MemHandle h;
     SnapHead  sh;
     Boolean   ok;
+    dword     need;
 
+    /* Groesse vorher ausrechnen (Kopf + Partitur wie in der
+     * Datei) und den Block gleich exakt holen. Frueher wuchs
+     * er in 1-KB-Schritten bis zur Partiturgroesse, und bei
+     * einer Partitur ueber der 64-KB-Blockgrenze (30 Seiten,
+     * vier Stimmen: rund 92 KB) lief jeder Gestenabschluss
+     * erst in einen 65-KB-Block plus zwei Transferketten und
+     * warf dann alles weg - im knappen Heap mit zweitem
+     * Programm (GeoWecker) der Weg zu KR-16 (Johannes,
+     * 22.12.2026). Zu gross wird jetzt ohne jede Belegung
+     * abgelehnt; Rueckgaengig gibt es dann ehrlich nicht,
+     * aber die Geste selbst laeuft ohne Speicherjagd. */
+    need = SnapNeed();
+    if (need > IO_MAX) return NullHandle;
+    h = MemAlloc((word) need, HF_SWAPABLE, 0);
     if (!h) return NullHandle;
     ioH = h;
     ioPos = ioLen = 0;
-    ioCap = 2048;
+    ioCap = (word) need;
     ioErr = FALSE;
     sh.len = 0;
     sh.curPos = curPos;
@@ -465,7 +502,8 @@ SnapTake(void)
     }
     ((SnapHead *) MemLock(h))->len = ioLen;
     MemUnlock(h);
-    MemReAlloc(h, ioLen, 0);
+    /* Block ist schon exakt so gross wie der Schnappschuss
+     * (siehe oben), kein Verkleinern noetig. */
     return h;
 }
 
@@ -493,6 +531,27 @@ SnapEqual(MemHandle a, MemHandle b)
     MemUnlock(a);
     MemUnlock(b);
     return eq;
+}
+
+/* Grafik-Kennzahlen eines Schnappschusses noch aktuell?
+ * Fuer den Gestenabschluss: Anklicken und Verschieben aendern
+ * die Objektzahl je Ebene nicht, und die Partitur aendert sich
+ * waehrend einer Grafik-Geste auch nicht - SnapEqual wuerde
+ * also "gleich" sagen. Das laesst sich hier ohne neuen
+ * Schnappschuss (ganze Partitur plus zwei Transferketten)
+ * feststellen; frueher kostete jeder Klick und jedes
+ * Verschieben bei grosser Partitur einen 40-bis-65-KB-Block
+ * samt Ketten, der gleich wieder freigegeben wurde
+ * (Heap-Zerklueftung, KR-16 am 22.12.2026). */
+static Boolean
+SnapSameGfx(MemHandle h)
+{
+    SnapHead sh;
+    if (!h || !GfxIsOpen()) return FALSE;
+    sh = *(SnapHead *) MemLock(h);
+    MemUnlock(h);
+    return sh.gfxHash[0] == GfxFingerprint(0) &&
+           sh.gfxHash[1] == GfxFingerprint(1);
 }
 
 /* Groesse eines Schnappschusses (Byte) */
@@ -861,7 +920,7 @@ PlayAdd(dword t, byte st, byte d1, byte d2)
 {
     PEvent *p;
 
-    if (nPlay >= MAXPEV) return FALSE;
+    if (nPlay >= playCap) return FALSE;
     p = (PEvent *) MemLock(hPlay) + nPlay;
     p->t = t;
     p->st = st;
@@ -871,6 +930,110 @@ PlayAdd(dword t, byte st, byte d1, byte d2)
     MemUnlock(hPlay);
     nPlay++;
     return TRUE;
+}
+
+/* Reihenfolge in der Abspielliste: erst die Zeit, bei gleicher
+ * Zeit "aus" (EV_OFF = 0x80) vor "an" (EV_ON = 0x90), damit ein
+ * gleich hoher Ton einer anderen Notenzeile nicht abgeschnitten
+ * wird. */
+static Boolean
+PlayLess(const PEvent *a, const PEvent *b)
+{
+    if (a->t != b->t) return a->t < b->t;
+    return a->st < b->st;
+}
+
+/* Abschnitt p[lo..hi) umkehren (Baustein fuer PlayRotate). */
+static void
+PlayReverse(PEvent *p, word lo, word hi)
+{
+    PEvent tmp;
+
+    while (lo + 1 < hi) {
+        hi--;
+        tmp = p[lo];
+        p[lo] = p[hi];
+        p[hi] = tmp;
+        lo++;
+    }
+}
+
+/* Zwei aneinandergrenzende Abschnitte p[lo..mid) und p[mid..hi)
+ * tauschen, ohne Zusatzspeicher: beide umkehren, dann alles
+ * umkehren. Die Reihenfolge innerhalb jedes Abschnitts bleibt. */
+static void
+PlayRotate(PEvent *p, word lo, word mid, word hi)
+{
+    if (lo >= mid || mid >= hi) return;
+    PlayReverse(p, lo, mid);
+    PlayReverse(p, mid, hi);
+    PlayReverse(p, lo, hi);
+}
+
+/***********************************************************************
+ *              PlayMergeRuns
+ ***********************************************************************
+ * ZWECK:       Zwei schon geordnete Abschnitte p[lo..mid) und
+ *              p[mid..hi) im selben Block zusammenfuehren.
+ * VORGEHEN:    Klassisches Mischen ohne zweiten Block: In der
+ *              Mitte des laengeren Abschnitts schneiden, die
+ *              Schnittstelle im anderen Abschnitt binaer suchen,
+ *              die beiden Mittelstuecke tauschen (PlayRotate)
+ *              und beide Haelften rekursiv mischen. Die
+ *              Rekursionstiefe ist logarithmisch (bei 7000
+ *              Eintraegen rund 13), der Stapel bleibt klein.
+ *              Frueher holte BuildPlay fuer das Mischen einen
+ *              zweiten Block in voller Listengroesse (bei
+ *              grosser Partitur noch einmal bis 56 KB, beide
+ *              Bloecke zugleich gesperrt) - mit GeoWecker
+ *              parallel und 30 Seiten ein Weg zu KR-16 und
+ *              zur eingefrorenen Abspielanzeige, weil der Heap
+ *              unter 640 K schon beim F5 voll war (Johannes,
+ *              22.12.2026). Jetzt braucht das Mischen gar
+ *              keinen Zusatzblock.
+ ***********************************************************************/
+static void
+PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
+{
+    word cut1, cut2, a, b;
+
+    if (lo >= mid || mid >= hi) return;
+    if (hi - lo == 2) {
+        if (PlayLess(&p[mid], &p[lo])) PlayRotate(p, lo, mid, hi);
+        return;
+    }
+    if (mid - lo > hi - mid) {
+        /* Links ist laenger: dort in der Mitte schneiden und
+         * im rechten Abschnitt die erste Stelle suchen, die
+         * nicht vor dem Schnitt-Eintrag kommt. */
+        cut1 = (word) ((lo + mid) / 2);
+        a = mid;
+        b = hi;
+        while (a < b) {
+            word m = (word) ((a + b) / 2);
+            if (PlayLess(&p[m], &p[cut1])) a = m + 1;
+            else b = m;
+        }
+        cut2 = a;
+    } else {
+        /* Rechts ist laenger: dort in der Mitte schneiden und
+         * im linken Abschnitt die erste Stelle suchen, die
+         * hinter dem Schnitt-Eintrag kommt. */
+        cut2 = (word) ((mid + hi) / 2);
+        a = lo;
+        b = mid;
+        while (a < b) {
+            word m = (word) ((a + b) / 2);
+            if (PlayLess(&p[cut2], &p[m])) b = m;
+            else a = m + 1;
+        }
+        cut1 = a;
+    }
+    PlayRotate(p, cut1, mid, cut2);
+    /* Nach dem Tausch liegt die alte Grenze bei
+     * cut1 + (cut2 - mid); beide Haelften fuer sich mischen. */
+    PlayMergeRuns(p, lo, cut1, (word) (cut1 + (cut2 - mid)));
+    PlayMergeRuns(p, (word) (cut1 + (cut2 - mid)), cut2, hi);
 }
 
 /***********************************************************************
@@ -886,15 +1049,51 @@ PlayAdd(dword t, byte st, byte d1, byte d2)
 static void
 BuildPlay(dword from)
 {
-    word    s, e, j, k, i, best, pos[MAXSTAFF];
+    word    s, e, j, k, i;
     dword   t;
     const NEvent *p, *q;
     Boolean tiedNext;
-    PEvent *src, *dst;
-    MemHandle hOut;
+    PEvent *src;
+    dword     capEv = 0;
 
     if (hPlay) MemFree(hPlay);
-    hPlay = MemAlloc(MAXPEV * sizeof(PEvent), HF_SWAPABLE, 0);
+    hPlay = NullHandle;
+    /* Abspielliste nur so gross holen, wie sie ab "from"
+     * wirklich wird: exakt zaehlen wie unten erzeugt (Pausen,
+     * schon gespielte und angebundene Toene zaehlen nicht).
+     * Frueher zaehlte die Schaetzung alle Toene der ganzen
+     * Partitur - bei F6 nahe am Ende (Johannes: Weiter-
+     * spielen bei drei Vierteln) lag trotzdem die volle
+     * Liste im Heap, und das Mischen holte einen zweiten
+     * Block dazu (siehe PlayMergeRuns). */
+    LockAll();
+    for (s = 0; s < hdr.nStaff; s++) {
+        for (e = 0; e < stN[s]; e++) {
+            p = &ev[s][e];
+            t = ON(s, e);
+            if ((p->fl & EF_REST) || !p->n || t < from) continue;
+            for (j = 0; j < p->n; j++) {
+                if (!(TiedFromPrev(s, e, p->st[j]) && e &&
+                      ON(s, e - 1) >= from))
+                    capEv++;            /* "an" */
+                tiedNext = FALSE;
+                if ((p->fl & EF_TIE) && e + 1 < stN[s]) {
+                    q = &ev[s][e + 1];
+                    for (k = 0; k < q->n; k++) {
+                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j])
+                            tiedNext = TRUE;
+                    }
+                }
+                if (!tiedNext) capEv++; /* "aus" */
+            }
+        }
+    }
+    UnlockAll();
+    if (capEv > MAXPEV) capEv = MAXPEV;
+    playCap = (word) capEv;
+    if (!capEv) { nPlay = 0; return; }
+    hPlay = MemAlloc((word) (capEv * sizeof(PEvent)),
+                     HF_SWAPABLE, 0);
     nPlay = 0;
     if (!hPlay) return;
     LockAll();
@@ -926,32 +1125,26 @@ BuildPlay(dword from)
     runStart[hdr.nStaff] = nPlay;
     UnlockAll();
 
-    /* Notenzeilen nach der Zeit zusammenfuehren */
+    /* Notenzeilen nach der Zeit zusammenfuehren, im selben
+     * Block (PlayMergeRuns): Der schon gemischte Anfang
+     * waechst Zeile fuer Zeile, ein zweiter Block in
+     * Listengroesse ist nicht mehr noetig. Jede Zeile fuer
+     * sich ist schon geordnet ("an" bei t, "aus" beim
+     * naechsten Einsatz, also nie fallend). */
     if (hdr.nStaff > 1 && nPlay) {
-        hOut = MemAlloc(MAXPEV * sizeof(PEvent), HF_SWAPABLE, 0);
-        if (hOut) {
-            src = (PEvent *) MemLock(hPlay);
-            dst = (PEvent *) MemLock(hOut);
-            for (s = 0; s < hdr.nStaff; s++) pos[s] = runStart[s];
-            for (i = 0; i < nPlay; i++) {
-                best = 0xffff;
-                for (s = 0; s < hdr.nStaff; s++) {
-                    if (pos[s] >= runStart[s + 1]) continue;
-                    if (best == 0xffff) {
-                        best = s;
-                        continue;
-                    }
-                    if (src[pos[s]].t < src[pos[best]].t ||
-                        (src[pos[s]].t == src[pos[best]].t && src[pos[s]].st == EV_OFF &&
-                         src[pos[best]].st == EV_ON)) best = s;
-                }
-                dst[i] = src[pos[best]++];
-            }
-            MemUnlock(hOut);
-            MemUnlock(hPlay);
-            MemFree(hPlay);
-            hPlay = hOut;
+        word merged = runStart[1];
+        src = (PEvent *) MemLock(hPlay);
+        for (s = 1; s < hdr.nStaff; s++) {
+            PlayMergeRuns(src, 0, merged, runStart[s + 1]);
+            merged = runStart[s + 1];
         }
+        MemUnlock(hPlay);
+    }
+    /* Block auf die wirkliche Eintragszahl schrumpfen, damit
+     * waehrend des Abspielens kein Ballast im Heap liegt. */
+    if (nPlay && nPlay < playCap) {
+        MemReAlloc(hPlay, nPlay * sizeof(PEvent), 0);
+        playCap = nPlay;
     }
     /* Ticks -> ms */
     src = (PEvent *) MemLock(hPlay);
@@ -992,7 +1185,7 @@ DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
              sword x0, sword x1)
 {
     GrSaveState(gs);
-    GrApplyTranslation(gs, MakeWWFixed(DOC_M),
+    GrApplyTranslation(gs, MakeWWFixed(PageLeft(pg)),
                        MakeWWFixed(PageTop(pg)));
     GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
     headDraw = FALSE;                   /* Kopf steht schon */
@@ -1084,13 +1277,14 @@ static void
 DrawCursorNow(GStateHandle gs, Boolean erase)
 {
     word  i;
-    sword x, y, top;
+    sword x, y, top, left;
 
     if (!nSys) return;
     LockAll();
     x = CursorX(&i);
     y = sys[i].sy[curStaff];
     top = PageTop(sys[i].page);
+    left = PageLeft(sys[i].page);
     UnlockAll();
     /* Nur der Strich selbst (4 Punkte breit, Erfahrungswert etwas
      * breiter als der Cursor) wird weiss uebermalt; danach malt
@@ -1098,11 +1292,11 @@ DrawCursorNow(GStateHandle gs, Boolean erase)
      * Noten an dieser Stelle wieder vollstaendig stehen. */
     if (erase) {
         GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
-        GrFillRect(gs, DOC_M + x / UPP - 2, top + (y - sp) / UPP,
-                   DOC_M + x / UPP + 2, top + (y + sp * 5) / UPP);
+        GrFillRect(gs, left + x / UPP - 2, top + (y - sp) / UPP,
+                   left + x / UPP + 2, top + (y + sp * 5) / UPP);
     }
     GrSaveState(gs);
-    GrApplyTranslation(gs, MakeWWFixed(DOC_M), MakeWWFixed(top));
+    GrApplyTranslation(gs, MakeWWFixed(left), MakeWWFixed(top));
     GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
     headDraw = FALSE;
     gfxLayers = TRUE;
@@ -1146,6 +1340,34 @@ StopPlay(void)
         GrDestroyState(gs);
     }
     playSys = 0xffff;
+    /* Abspielliste freigeben: Sie wird bei jedem Start neu
+     * aufgebaut (BuildPlay), muss also nicht im Heap liegen
+     * bleiben, waehrend danach Grafik verschoben wird
+     * (KR-16, 22.12.2026). */
+    if (hPlay) MemFree(hPlay);
+    hPlay = NullHandle;
+    playCap = 0;
+    nPlay = 0;
+}
+
+/* Naechsten Abspiel-Tick stellen: Einmal-Zeitgeber, der sich
+ * am Ende von SeqTick selbst wieder stellt (wie der Klang-
+ * Pump in nsound.goh). Frueher war es ein Dauer-Zeitgeber alle
+ * 2 Uhr-Ticks: Hinkte die Oberflaeche auf langsamer Hardware
+ * hinterher (grosse Partitur, Rollen und Neuzeichnen je
+ * System), reihten sich die Tick-Nachrichten in der
+ * Warteschlange, statt zusammenzufallen - die Anzeige blieb
+ * bei einem Drittel stehen, waehrend die Musik weiterlief,
+ * und jede wartende Nachricht belegt Heap (Johannes,
+ * 22.12.2026). Jetzt ist immer hoechstens ein Tick unterwegs;
+ * die Tonzeiten kommen weiter aus der absoluten Uhr, ein
+ * spaeter Tick holt alle faelligen Toene und malt gleich die
+ * gerade klingende Note statt jeder Zwischennote. */
+static void
+ArmSeqTimer(void)
+{
+    seqTimer = TimerStart(TIMER_EVENT_ONE_SHOT, curDoc, 2,
+                          MSG_NC_TICK, 0, &seqTimerId);
 }
 
 /***********************************************************************
@@ -1171,13 +1393,13 @@ StartPlay(Boolean fromCursor)
     playTick0 = from;
     playT0 = TimerGetCount();
     playing = TRUE;
-    /* Zeitgeber alle 2 Uhr-Ticks (30-mal je Sekunde): Die Tonzeiten
-     * kommen aus der absoluten Uhr (playT0), das Tempo haengt also
-     * nicht an der Zeichenzeit; seltener zu wecken haelt ausserdem
-     * die Nachrichtenwarteschlange klein, wenn das Zeichnen auf
-     * langsamer Hardware hinterherhaengt. */
-    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, curDoc, 2, MSG_NC_TICK,
-                          2, &seqTimerId);
+    /* Zeitgeber alle 2 Uhr-Ticks, aber als Einmal-Zeitgeber
+     * mit Wiederanlauf in SeqTick (siehe ArmSeqTimer): Die
+     * Tonzeiten kommen aus der absoluten Uhr (playT0), das
+     * Tempo haengt also nicht an der Zeichenzeit, und die
+     * Nachrichtenwarteschlange kann sich nicht mit Ticks
+     * fuellen, wenn das Zeichnen hinterherhaengt. */
+    ArmSeqTimer();
     /* nur der Cursor verschwindet; die erste klingende Note malt
      * SeqTick gruen - kein Neuaufbau der ganzen Seite */
     {
@@ -1254,6 +1476,20 @@ SeqTick(void)
                 word  i = SysAt(ON(0, newEv[0]));
                 if (i != playSys) {
                     sword top = PageTop(sys[i].page);
+                    /* Nur die klingende Note sichtbar machen,
+                     * nicht die ganze Seitenbreite: Das alte
+                     * Rechteck war so breit wie die Seite und
+                     * passte nie ganz in ein schmaleres
+                     * Fenster, also rollte die Ansicht bei
+                     * jedem Systemwechsel auch waagrecht und
+                     * baute alle Schichten neu auf - bei
+                     * 30 Seiten der Stau, in dem die Anzeige
+                     * stehen blieb (Johannes, 22.12.2026).
+                     * Jetzt: Spalte der Note plus Rand, Hoehe
+                     * des Systems; ist das schon sichtbar,
+                     * rollt die Ansicht gar nicht. */
+                    sword x = PageLeft(sys[i].page) +
+                              ColX(i, ON(0, newEv[0])) / UPP;
                     playSys = i;
                     /* Beim ersten System die Seitenoberkante mit
                      * zeigen, sonst rollt die Ansicht an der
@@ -1261,8 +1497,8 @@ SeqTick(void)
                      * fehlen am Anfang der Wiedergabe. */
                     @send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
                             0, MRVM_0_PERCENT,
-                            top + sys[i].yBot / UPP, DOC_M + PgWPt(),
-                            i ? top + sys[i].yTop / UPP : top, DOC_M);
+                            top + sys[i].yBot / UPP, x + 24,
+                            i ? top + sys[i].yTop / UPP : top, x - 24);
                 }
             }
         }
@@ -1270,6 +1506,7 @@ SeqTick(void)
     UnlockAll();
     if (gs) GrDestroyState(gs);
     if (playPos >= nPlay && ms > last + 400) StopPlay();
+    else if (playing) ArmSeqTimer();    /* naechster Tick */
 }
 
 #pragma code_seg()

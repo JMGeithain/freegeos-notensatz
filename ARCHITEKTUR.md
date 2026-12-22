@@ -1,9 +1,10 @@
-# Notensatz 2.0 – Architektur (Teststand, 21. Dezember 2026)
+# Notensatz 2.0 – Architektur (22. Dezember 2026)
 
-> **Ehrlicher Stand:** Stufe 2 (Grafikschicht auf `grobj.geo`) ist
-> gebaut und in Basebox teilweise bewiesen, aber **nicht fertig**.
-> Version 1.4 bleibt die ausgelieferte Fassung. Dieses Paket ist ein
-> Teststand, kein Release. Offene Fehler stehen unten.
+> **Stand:** Version 2.0, Stufe 2 (Grafikschicht auf `grobj.geo`),
+> MIDI-Import, lange Partituren in Seiten-Spalten und fünf kleine
+> Werkzeug-Gruppen mit Umbruch im schwebenden Kasten. In Basebox
+> geprüft; Johannes' Retest auf seinem System steht aus. Offene
+> Punkte stehen unten.
 
 ## Dokumentmodell
 
@@ -281,3 +282,322 @@ Merge, `main` unverändert.
   Johannes' Retest entscheidet über das Holpern auf seiner
   Hardware. Größen: DE NC 141.308, DE EC 181.556, EN NC
   140.860, EN EC 181.108 Byte, 0 Compiler-Warnungen.
+
+## Redraw-Fix 22.12.2026 (Johannes' Retest)
+
+Johannes bestätigte Ansicht, Griffe, Entf, Abspielen mit Grafiken
+dahinter und MIDI Import/Export. Einziger offener Fehler: Beim
+Grafik anklicken, duplizieren oder verschieben baute sich der
+Bildschirm gefühlt 2–3 mal auf.
+
+Ursache: Dieselbe Geste invalidierte mehrfach hintereinander.
+`MSG_META_LARGE_END_SELECT` bzw. die Befehle in `ngrobj.goc`
+(`GfxArrange`, `GfxDeleteSel`, `GfxToLayer`, Pfeile,
+Zwischenablage) riefen `InvalidateAll()`, danach zeichnete
+`Changed(TRUE)` im Gestenende (`GfxGestureEndNow`), und der
+Handler `MSG_NP_GFX_END` invalidierte unbedingt noch einmal.
+Gezählt: Anklicken/Verschieben 2 volle Aufbauten, Duplizieren/
+Löschen 3, Klick auf die andere Ebene 3 (zusätzlich beim
+Drücken), Hinter/Vor die Noten 4. Dazu setzte `Changed()` bei
+jeder Grafik-Änderung den Notensatz neu (`Relayout`), obwohl
+sich keine Note geändert hatte.
+
+Fix — genau ein Aufbau je Geste/Befehl, am Gestenende:
+
+- `GfxGestureEndNow()` gibt zurück, ob `Changed()` schon
+  gezeichnet hat (Stand geändert). Der Handler zeichnet nur,
+  wenn noch nicht gezeichnet wurde (Anklicken/Verschieben:
+  Stand gleich, Griffe/neue Lage einmal zeigen).
+- Die Zwischenstationen in `ngrobj.goc` invalidieren nicht mehr
+  selbst (Mausende, Menübefehle, Löschen, Ebenenwechsel,
+  Pfeile, Ausschneiden/Einfügen). Ausnahmen mit eigenem
+  einzigen Aufbau: Alles markieren und Esc (kein Gestenende,
+  keine Dokumentänderung) und der Klick auf die andere Ebene
+  (Griffe sofort beim Drücken; `redrawDone` in `GfxState`
+  verhindert den zweiten Aufbau am Gestenende, solange sich
+  nichts geändert hat).
+- Kopieren zeichnet gar nicht mehr neu (am Bild ändert sich
+  nichts), nur die Statuszeile wird aufgefrischt.
+- `gfxOnlyChange`: Bei reiner Grafik-Änderung (Gestenende,
+  `GfxChangedNotify`) entfällt `Relayout` in `Changed()`.
+  Rückgängig setzt den Merker nicht, dort können Noten
+  zurückkommen.
+- Die Statuszeile frischt der Gestenende-Handler immer auf
+  (kein voller Aufbau): Beim Ebenen-Klick stand dort in
+  Basebox einmal noch der Takt statt „Grafik: 1 markiert“,
+  obwohl die Griffe sichtbar waren.
+
+Messwerte (Host-Prüfstand Abschnitt 20, Zähler
+`mockInvalidateAll` für volle Neuzeichnungen im Hauptmodul;
+der zusätzliche Aufbau in `ngrobj.goc` ist im Code gezählt):
+vorher Anklicken/Verschieben 1 + 1 = 2, Duplizieren 2 + 1 = 3,
+Löschen 2 + 1 = 3, Ebenen-Klick 3; nachher je 1, Ebenen-Klick
+1 beim Drücken und 0 am Gestenende. Dirty und Undo-Schritt
+beim Duplizieren bleiben geprüft, Anklicken macht nicht
+schmutzig.
+
+Bewiesen hier: Host 0 Fehler, `midi_check.py` in Ordnung,
+DE/EN NC/EC 0 Compiler-Warnungen (Glue-Warnungen
+`ngrobj_TEXT`/Fixed Size bleiben). Basebox mit Maria-Kopie
+(Original unverändert, SHA-256 geprüft): Ellipse anklicken
+(Griffe bleiben, „Grafik: 1 markiert“, Ansicht steht),
+duplizieren, verschieben, hinter die Noten, F5 mehrstimmig
+grün, Entf löscht beide Ellipsen ohne Sprung, Speichern/
+Wiederöffnen mit Ellipsen, Ebenen-Klick mit Status, EN
+öffnen/Ellipse/Duplicate/Delete/F5, PC/GEOS sauber zu DOS
+verlassen (Screenshots `bilder/basebox-redraw-*.png`).
+Nicht bewiesen: die Zahl der Aufbauten auf Johannes'
+Hardware — Basebox ist zu schnell zum Zählen, gezählt wurde
+im Host-Test; sein Retest entscheidet. Größen: DE NC
+141.324, DE EC 181.584, EN NC 140.892, EN EC 181.152 Byte.
+Nichts hochgeladen, `main` unverändert.
+
+## KR-16 und Grafik-Menü 22.12.2026 (Johannes' Retest)
+
+Menü: „Aktive Ebene: hinter/vor den Noten“ (EN „Active layer:
+behind/in front of the notes“) ist die Zeichenebene für neue
+Grafiken; „Hinter die Noten legen“ / „Vor die Noten holen“
+verschiebt die markierte Grafik. Doppelte Hotkeys beseitigt
+(DE Nach vorn c, Nach hinten t, Grafik löschen s; EN Bring
+forward w, Send backward c; Ebenen DE h/v, EN b/f).
+
+KR-16-Reproduktion (Basebox, erzeugte Partitur 4 Stimmen × 1200
+Viertel, 30 Seiten, Ellipse, GeoDraw parallel): verschieben,
+F5, File-Menü → KR-16, Ansicht grau. Ohne zweites Programm kein
+KR-16. Nach den ersten Speicher-Senkungen kam KR-16 später in
+derselben Sitzung wieder (Exit) — Anhäufung.
+
+Ursachen und Fixes:
+
+- **System-Undo der Bibliothek (Anhäufung):** grobj zeichnet
+  jede Geste als Undo-Kette mit Objektkopien auf
+  (`grobjUndo.asm`, VM-DB-Items im Clipboard-/Undo-File).
+  Unser Strg+Z ist das eigene Schnappschuss-Undo, das
+  System-Undo wird nie abgespielt, die Ketten blieben im Heap.
+  Fix: `GfxGestureBegin()` klammert mit
+  `MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE)` aus (leert
+  zugleich eine alte Kette), `MSG_NP_GFX_END` gibt mit ACCEPT
+  wieder frei; Tiefenzähler `gfxUndoDepth` für verschachtelte
+  und gesammelte Gestenenden. Farb-/Liniensteuerungen ohne
+  Geste: `GfxChangedNotify()` leert die Kette mit
+  IGNORE(TRUE)+ACCEPT. Verschachtelte IGNORE/ACCEPT in
+  `GfxToLayer`/Restore/Konvertierung bleiben paarig.
+- **Undo-Budget:** `UNDO_BYTES` 400.000 je Stapel → 96.000 für
+  Undo+Redo zusammen (`UndoPut` zählt beide).
+- **Schnappschuss-Größe:** `SnapTake()` rechnet die Größe vorher
+  exakt aus; über `IO_MAX` (65.000) Rückgabe `NullHandle` ohne
+  Belegung und ohne Transferketten (vorher: Ketten erzeugen,
+  in 1-KB-Schritten bis 65 KB wachsen, alles wegwerfen — bei
+  jedem Gestenabschluss). `IoWrite` wächst um mindestens
+  8 KB bzw. 50 %. Block wird exakt geholt, kein
+  abschließendes Schrumpfen.
+- **Verschieben ohne Schnappschuss:** `SnapSameGfx()` vergleicht
+  die gespeicherten Fingerprints (Objektzahl je Ebene) mit den
+  aktuellen; gleich → kein neuer Schnappschuss, ein Aufbau wie
+  bisher. Verhalten äquivalent, weil die Partitur sich während
+  einer Grafik-Geste nicht ändert und der Fingerprint nur die
+  Objektzahl kennt (Verschieben/Färben/Drehen war schon vorher
+  kein Undo-Schritt).
+- **Kein sauberer Stand möglich:** `CleanSnapRefresh()` gibt
+  dann Undo- und Redo-Stapel frei, statt alte Schnappschüsse
+  im knappen Heap zu halten. Bei Partitur über 64-KB-Block
+  gibt es ehrlich kein Rückgängig, aber kein KR-16.
+- **Abspiel-Liste:** Kapazität aus wirklicher Tonzahl statt
+  immer `MAXPEV` (7000 × 8 = 56 KB, Merge-Block noch einmal
+  56 KB, beide zugleich gesperrt); Merge-Block nur `nPlay`
+  Einträge, danach `hPlay` auf `nPlay` geschrumpft,
+  `PlayAdd` prüft `playCap`, `StopPlay` gibt `hPlay` frei.
+- **Satz-Blöcke:** Spalten exakt nach verschiedenen
+  Einsatzzeiten aller Stimmen gezählt (Merge wie Layout
+  Schritt 2, ohne Belegung) statt Summe aller Ereignisse
+  (RIESIG: 5104 → 1502 Spalten, 41 KB → 12 KB). Nach dem Satz
+  schrumpfen `hCol`/`hLw` auf `nCol+16`, `hSys` auf `nSys+8`
+  (Systeme-Schätzung Takte: 300 → rund 60); `LayoutSize`
+  wächst bei Bedarf nach, Fehlschlag beim Schrumpfen ist kein
+  Fehler.
+
+Messwerte (Host Abschnitt 21): zu großer Schnappschuss 0
+Ketten, mittlerer 51.632 Byte, Verschieben 0 Ketten und 1
+Neuzeichnung, Duplizieren weiterhin Ketten und Undo-Schritt,
+Undo 51.632 von 96.000 Byte Budget, Abspielen 6400 Einträge in
+51.200 Byte Block exakt, nach Stopp frei, Satz 1000 Spalten
+(Block 1005), 50 Systeme (Block 58), System-Undo nach Geste
+freigegeben, Undo bei zu großer Partitur frei.
+
+Bewiesen hier: Host 0 Fehler, DE/EN NC/EC 0
+Compiler-Warnungen (Glue-Warnungen bleiben). Basebox: KR-16-
+Folge (RIESIG, Ellipse, GeoDraw parallel, verschieben, F5,
+Esc, File-Menü) danach ohne KR-16, weiter mit Duplizieren,
+achtmal Verschieben, F5, Entf, File-Menü, Exit mit
+Verwerfen-Rückfrage; Maria DE Ellipse/Grafik-Menü/F5/
+Speichern/Wiederöffnen mit Ellipse; EN nur `notensen.geo` in
+`WORLD`, `grobj.geo` in `SYSTEM`, Maria/Graphics-Menü/
+Ellipse/Duplicate/Delete/F5; PC/GEOS sauber zu DOS verlassen.
+GeoWecker stand im Testdrive nicht zur Verfügung, GeoDraw ist
+schwerer. Ob KR-16 auf Johannes' System weg ist, zeigt sein
+Retest. Größen: DE NC 142.484, DE EC 183.192, EN NC 142.052,
+EN EC 182.760 Byte. Nichts hochgeladen, `main` unverändert,
+1.4 ausgeliefert.
+
+## KR-16 zweite Runde und Abspielanzeige (22.12.2026)
+
+- **Schnappschuss-Gesamtgrenze:** `SNAP_BYTES` (96.000) gilt für sauberer
+  Stand + Undo + Redo zusammen (`SnapTotal()`), nicht mehr nur für die
+  Stapel. `CleanSnapRefresh()` berechnet `SnapNeed()` und gibt alte
+  Schritte schon vor `SnapTake()` her (`SnapDropOldest`/`SnapTrimStacks`),
+  damit die Belegungs-Spitze beim Klick/Gestenbeginn wegfällt.
+  `UndoPut()` und `GfxGestureEndNow()` halten die Grenze nach dem Legen,
+  ohne den jüngsten Schritt sofort zu opfern. Bei mittlerer Partitur
+  (Schnappschuss 51.632 Byte) bleibt nur der saubere Stand; kleine Partitur
+  behält viele Schritte (Host: 28 Schritte, Summe 15.316 Byte).
+- **Klick ohne Grafiktreffer:** `NoteMouseDown()` zeichnet über
+  `Changed(FALSE)` alle Schichten; `ngrobj.goc` setzt dann `redrawDone`,
+  das Gestenende invalidiert nicht ein zweites Mal. Klick neben allen
+  Systemen (`FALSE`) zeichnet wie bisher am Gestenende einmal.
+- **Abspiel-Liste ohne zweiten Block:** `BuildPlay()` zählt exakt wie
+  erzeugt (ab `from`, ohne Pausen und angebundene „an“-Einträge) und
+  mischt die geordneten Stimmen-Läufe im selben Block
+  (`PlayMergeRuns`/`PlayRotate`/`PlayReverse`, aus vor an bei gleicher
+  Zeit). Host misst genau eine Belegung.
+- **Abspiel-Tick:** `ArmSeqTimer()` stellt einen Einmal-Zeitgeber;
+  `SeqTick()` stellt ihn am Ende wieder, solange gespielt wird. Höchstens
+  ein Tick unterwegs, keine Warteschlangen-Flut auf langsamer Hardware.
+  Roll-Rechteck nur Spalte der klingenden Note ±24 statt Seitenbreite.
+- **Einsatzzeiten exakt:** `onOfs[s]`/`onCap` statt `onStride`; jede
+  sichtbare Zeile bekommt `stN[s]+1` Einträge, Block wächst mit 1 KB Luft
+  und schrumpft bei viel Überschuss.
+
+Bewiesen hier: Host 0 Fehler (Abschnitte 21/22), DE/EN NC/EC 0
+Compiler-Warnungen (Glue-Warnungen bleiben). Basebox DE: RIESIG.NOT
+(30 Seiten) + GeoDraw parallel, Klick ohne KR-16, Abspielanzeige folgt und
+rollt, Esc stoppt, Ellipse/Duplizieren, Exit mit Rückfrage, PC/GEOS sauber
+zu DOS verlassen; EN nur eine Sprachfassung in `WORLD`, Maria-Kopie,
+Graphics-Menü, sauber zu DOS verlassen. GeoWecker stand nicht zur
+Verfügung; Johannes' Hardware und Stück sind der Maßstab. Größen: DE NC
+143.628, DE EC 185.020, EN NC 143.180, EN EC 184.572 Byte. Nichts
+hochgeladen, `main` unverändert, 1.4 ausgeliefert.
+
+
+## Lange Partituren und eigene Werkzeug-Gruppe (22.12.2026)
+
+- **Seiten in Spalten:** `MAXPAGES` 200 statt 30. `MaxRows()` (A4 hoch
+  38, A3 hoch 27) begrenzt nur noch die Spaltenhöhe, damit `DocH` in
+  16 Bit bleibt; `PageLeft(p)`/`PageTop(p)` geben die Lage in Spalte
+  `p/MaxRows`, Zeile `p%MaxRows`. `PageAt()`/`PageInRect()` für Maus,
+  Textklick und Sichtbarkeit je Seite. Alle Zeichenwege (Noten, Cursor,
+  Abspiel-Ausschnitt, Druck-Ursprung, grobj-Ebenen, Einfügepunkt,
+  NOTSATZ1-3-Konverter) rechnen über `PageLeft/PageTop`; das
+  Zeichnen fragt nur Seiten im Ausschnitt. `GfxLayoutChanged(oldW,oldH)`
+  schiebt Grafikobjekte nur bei Formatwechsel (alte Lage aus der
+  Objektmitte in alter Anordnung), beim bloßen Wachsen bleibt alles
+  stehen. `MAXPEV` 8000 (64.000 Byte Block), übrige Grenzen unverändert.
+  Gemessen an Johannes' MIDI-Kopie: 51 Seiten, 101 Systeme, 2 Spalten,
+  Dokument 1238×32620, Abspielliste 6748, Datei 51.153 Byte (Host-Probe).
+- **Eigene Werkzeuge als Gruppe:** `NNoteControlClass` (GenControl,
+  kein Dialog, `ATTR_GEN_CONTROL_PROHIBIT_UI`), 10 Merkmale ohne Lücke
+  (Notenwerte, Punktiert, Kreuz, b, Auflösungszeichen, Haltebogen,
+  Pause, Werkzeugwahl, Abspielen, Stopp), Vorlagen in der nicht
+  ablösbaren Ressource `NNoteToolUI`, INI-Schlüssel `NoteTools`.
+  Die Steuerung hängt unsichtbar im Optionsmenü (sonst wird die Gruppe
+  nie aufgebaut, Vorbild IconEd) und steht auf der Self-Load-Liste;
+  `NToolControl` zusätzlich auf der Active List, `NShowBarList` auf der
+  Startup-Load-Liste, App-Kategorie `[Notensatz]`. Notenleiste ist ein
+  Werkzeugkasten mit der Gruppe `NNoteTools` und steht in der
+  Leisten-Liste. *Einstellungen speichern* sendet
+  `MSG_META_SAVE_OPTIONS` an die App (wie GeoWrite); *Werkzeuge zeigen*
+  ist eine Boolean-Gruppe mit INI-Schlüssel `showBars`, zusätzlich über
+  `ReadSettings/WriteSettings` gesichert. `ApplyBars()` verbindet
+  Zeigen-Maske und Benutzerebene (Grafikleiste nur Profi).
+  `NoteToolObj()` findet das sichtbare Werkzeug im duplizierten Block
+  (`TEMP_GEN_CONTROL_INSTANCE`) und gibt 0 bei ausgeblendetem Werkzeug;
+  Notenwert-/Punkt-Sync läuft darüber.
+- Bewiesen: Host 0 Fehler (Abschnitte 23/24), DE/EN NC/EC 0
+  Compiler-Warnungen, Basebox DE/EN wie in README beschrieben
+  (MIDI-Ende Takt 100, Werkzeug-Gruppe, Persistenz über Neustart,
+  sauber zu DOS). Alter `PRIVDATA\STATE`-Zustand der Vorversion gab
+  einmal KR-09 beim Start. Größen: DE NC 147.626, DE EC 188.578,
+  EN NC 147.146, EN EC 188.098 Byte. Nichts hochgeladen.
+
+## Werkzeug-Gruppe aktiv, schwebender Kasten vorn (22.12.2026)
+
+- **Ursache:** Die zehn Vorlagen in `NNoteToolUI` hatten
+  `~(GS_USABLE | GS_ENABLED)`. `GenControlGenerateToolboxUI`/
+  `ProcessChildren` (`Library/User/Gen/genControl.asm`) setzen kopierte
+  Werkzeuge nur usable und geben den Enabled-Stand der Steuerung an die
+  Werkzeug-Gruppe (`toolParent`) weiter; `GenControlSetEnabled` ruft dafür
+  `GenControlUpdateToolEnableStatus`, weil die Gruppe generisch nicht Kind
+  der Steuerung ist. GEOS-eigene Steuerungen nehmen Vorlagen nur
+  `-usable` (z. B. `Library/Text/UI/uiFont.ui`). IconEd nimmt auch
+  `-enabled`, schaltet seine Kopien aber selbst frei — dieser Teil fehlte,
+  also blieben alle Kopien grau, auf jeder Leiste. Nur `@NToolbar` in
+  `NEnableList` reichte für andere Leisten nicht, und `NFloatBox` hatte
+  keine Fensterpriorität.
+- **Fix (`notensat.goc`, keine neue `.goh`-Logik):** Vorlagen nur
+  `& ~GS_USABLE`; `@NNoteControl` in `NEnableList` (direkte
+  Enabled-Nachricht an die Steuerung, Bibliothek reicht an die Gruppe
+  weiter, wo immer sie liegt); Steuerung startet ohne Dokument
+  deaktiviert. `MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(toolBlock,
+  toolboxFeatures)` schaltet bei jedem Gruppen-Aufbau nur sichtbare
+  Kopien per `@send MSG_GEN_SET_ENABLED(VUM_MANUAL)` frei und
+  synchronisiert Notenwert (`MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION`),
+  Punkt (`MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE`) und Werkzeugwahl;
+  ausgeblendete Kopien werden nicht angesprochen (Bibliothek löscht sie
+  danach). `NFloatBox`: `GIT_COMMAND` plus
+  `ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY = WIN_PRIO_ON_TOP` (8, vor dem
+  Rest des Programms; modal 6 bleibt darüber, wie IconEd). Keine
+  zusätzliche `MGCNLT_ACTIVE_LIST`: GenControl verwaltet das selbst, EC
+  lief ohne Beschwerde.
+- Bewiesen: Host 0 Fehler (Abschnitt 25: 13/3/0 Nachrichten),
+  `midi_check.py` in Ordnung, DE/EN NC/EC 0 Compiler-Warnungen. Basebox
+  DE/EN/EC, Maria-Kopie, Neustart-Persistenz und sauberes Verlassen wie
+  in README beschrieben. Größen: DE NC 147.854, DE EC 189.042, EN NC
+  147.358, EN EC 188.546 Byte. Nichts hochgeladen, `main` unverändert.
+
+## Fünf kleine Werkzeug-Gruppen (22.12.2026)
+
+- **Warum:** Eine große Gruppe bricht im schwebenden Werkzeugkasten
+  nicht sinnvoll um. Jetzt fünf Gruppen: Notenwerte (Notenwerte,
+  Punktiert), Zeichen und Pause (Kreuz, b, Auflösungszeichen,
+  Haltebogen, Pause), Basiswerkzeuge (Zeiger, Noten, Text),
+  Zeichenwerkzeuge (Linie bis Textrahmen), Abspielen (Abspielen,
+  Stopp); EN entsprechend.
+- **Aufbau (`notensat.goc`, keine neue `.goh`-Logik):** Fünf
+  Steuerungen der Klasse `NNoteControlClass`, unterschieden über das
+  Instanzfeld `NNCI_group` (0–4). `NoteToolTables()` liefert je Gruppe
+  Werkzeug-Tabelle, Namens-Tabelle und INI-Schlüssel (`NoteTools`,
+  `SignTools`, `MouseTools`, `DrawTools`, `PlayTools`) — bewusst keine
+  Zeiger-Tabelle in gemeinsam genutzter Code-Ressource.
+  `MSG_GEN_CONTROL_GET_INFO` und
+  `MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI` arbeiten
+  gruppenabhängig; TWEAK schaltet nur sichtbare Kopien frei und
+  synchronisiert Notenwert, Punkt und Werkzeugwahl.
+  `NoteToolObj(ctrl, tmpl, feat)` adressiert den duplizierten Block der
+  jeweiligen Gruppe.
+- **Aktiv/Vordergrund:** Alle fünf Steuerungen hängen unsichtbar im
+  Optionen-Menü, stehen auf der Self-Load-Options-Liste und in
+  `NEnableList` (ohne Dokument gesperrt, mit Dokument aktiv, egal wo
+  die Gruppe liegt). `NFloatBox` behält `GIT_COMMAND` und
+  `ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY = WIN_PRIO_ON_TOP`.
+- **Reihenfolge:** Alle fünf Gruppen starten auf `NToolbar`. In
+  `NToolGroupList` stehen die vier neuen Gruppen am Ende, nach den
+  grobj-Gruppen, weil `toolLayout` Gruppennummern speichert — so
+  verschiebt eine gespeicherte Einrichtung keine falschen Gruppen.
+  Merkmal-Bits je Gruppe ab `0x001` ohne Lücke, Masken `0x3`, `0x1f`,
+  `0x1`, `0x1`, `0x3`.
+- **Geteilte Werkzeugwahl:** `NMouseList` (Zeiger, Noten, Text) und
+  `NDrawList` (sieben Zeichenwerkzeuge), beide
+  `GIGBT_EXCLUSIVE_NONE`; `SyncMouseTools()` setzt beide auf `sMouse`
+  (fehlende Kennung = keine Markierung). `MSG_NC_SET_MOUSE` fängt
+  Auswahl `> MM_G_FRAME` (z. B. `-1` beim erneuten Klick) ab und setzt
+  die Markierung zurück.
+- **Umbruch:** `HINT_ALLOW_CHILDREN_TO_WRAP` nur an den Leisten und am
+  schwebenden Kasten, nicht innen in Gruppen/Listen — innen gequetscht
+  wurde die erste Gruppe im ersten Basebox-Versuch auf zwei Symbole.
+  So rutscht jede Gruppe als Ganzes in die nächste Zeile; Mindestbreite
+  ist die breiteste Gruppe (Zeichenwerkzeuge).
+- Bewiesen: Host 0 Fehler (Abschnitte 24/25), `midi_check.py` in
+  Ordnung, DE/EN NC/EC 0 Compiler-Warnungen; Basebox DE (alle Gruppen
+  in den Kasten, drei Breiten, Werkzeuge/Abspielen/Stopp im schmalen
+  Kasten, Vordergrund, Stopp ausblenden, Einstellungen speichern,
+  Neustart-Persistenz), EN und DE EC kurz. Größen: DE NC 149.114,
+  DE EC 190.546, EN NC 148.634, EN EC 190.066 Byte.

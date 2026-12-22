@@ -82,7 +82,13 @@
 #define MG_B        (52 * UPP)
 #define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
 #define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
-#define MAXPAGES    30          /* hoechstens; bei A3 hoch weniger (16 Bit) */
+#define MAXPAGES    200         /* hoechstens gezeigte Seiten; am Bildschirm
+                                 * stehen sie bei Bedarf in mehreren Spalten
+                                 * nebeneinander (siehe PageLeft/PageTop in
+                                 * nlayout.goh), damit die Dokumenthoehe in
+                                 * 16 Bit bleibt. Frueher war bei 30 Seiten
+                                 * Schluss und der Rest der Partitur fehlte
+                                 * im Bild (MIDI-Import, 22.12.2026). */
 #define MAXCOL      7000        /* Spalten (Zeitpunkte und Taktstriche) */
 #define MAXSYS      300         /* Systeme (Zeilen) */
 #define MAXITEM     160         /* Ereignisse je Zeile und Notenzeile */
@@ -111,7 +117,12 @@
 #define ACC_OFS     40          /* Stufe st liegt bei a[st + ACC_OFS] */
 
 /* Abspielen */
-#define MAXPEV      7000        /* Ereignisse der Abspielliste */
+#define MAXPEV      8000        /* Ereignisse der Abspielliste; 8000 x 8 Byte
+                                 * = 64000 Byte, noch ein Heap-Block unter
+                                 * 64 KB. Die Liste wird exakt so gross
+                                 * geholt, wie das Stueck sie braucht
+                                 * (BuildPlay), die Grenze kostet also bei
+                                 * kleinen Stuecken keinen Speicher. */
 #define EV_ON       0x90
 #define EV_OFF      0x80
 

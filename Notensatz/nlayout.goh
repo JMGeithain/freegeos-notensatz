@@ -94,8 +94,15 @@ static sbyte   keyTab[7];           /* Vorzeichen der Tonart je Stammton */
 static sbyte   accSt[ACC_N];        /* Vorzeichengedaechtnis im Takt */
 
 /* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, stN[s]) = Ende.
- * Je Notenzeile onStride Eintraege (LayoutSize). */
-static word    onStride = 1;
+ * Je Notenzeile genau stN[s] + 1 Eintraege hintereinander
+ * (onOfs[s] = Anfang der Zeile im Block, LayoutSize rechnet
+ * es aus). Frueher bekam jede der vier Zeilen so viel Platz
+ * wie die laengste Zeile plus Luft - bei ungleichen Stimmen
+ * oder einer einzigen langen Zeile lagen bis zu drei
+ * Viertel des Blocks ungenutzt im Heap (bei 1500 Ereignissen
+ * 24 KB statt 6 KB, KR-16 am 22.12.2026). */
+static word    onOfs[MAXSTAFF];     /* Anfang je Notenzeile in onT[] */
+static word    onCap;               /* Eintraege, die in hOn passen */
 
 /* Seitenmasse in Punkten je Format (PF_...): A4 = 595 x 842,
  * A3 = 842 x 1191; quer jeweils vertauscht. */
@@ -116,19 +123,32 @@ PgHPt(void)
     return pgHPt[hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P];
 }
 
-/* Wie viele Seiten zeigt der Bildschirm hoechstens? Die Seiten stehen
- * untereinander, ihre Lage ist eine 16-Bit-Zahl in Punkten; bei
- * A3 hochkant (1191 Punkt je Seite) passen darum nur 27 statt 30
- * Seiten in den Bereich. Der Satz meldet den Rest als "zu lang". */
+/* Wie viele Seiten passen am Bildschirm untereinander in eine
+ * Spalte? Ihre Lage ist eine 16-Bit-Zahl in Punkten; bei A4
+ * hochkant (842 Punkt je Seite) sind das 38, bei A3 hochkant
+ * (1191 Punkt) nur 27. Mehr Seiten stehen in weiteren Spalten
+ * rechts daneben (PageLeft/PageTop weiter unten): Die erste
+ * Spalte behaelt ihre Lage, wenn das Stueck waechst, nur die
+ * Seiten dahinter kommen in die naechste Spalte. So bleibt die
+ * Dokumenthoehe immer im 16-Bit-Bereich, und erst bei MAXPAGES
+ * Seiten meldet der Satz den Rest als "zu lang". */
 static word
-MaxPages(void)
+MaxRows(void)
 {
-    word n = (word) ((32767 - DOC_M * 2 + PAGE_GAP) / (PgHPt() + PAGE_GAP));
+    return (word) ((32767 - DOC_M * 2 + PAGE_GAP) / (PgHPt() + PAGE_GAP));
+}
 
-    return n < MAXPAGES ? n : MAXPAGES;
+/* Zahl der Seitenspalten am Bildschirm (1 = wie bisher) */
+word
+PageCols(void)
+{
+    word rows = MaxRows();
+
+    if (!rows) rows = 1;
+    return (word) ((nPages + rows - 1) / rows);
 }
 static word    colCap, sysCap;      /* Platz in den Bloecken (LayoutSize) */
-#define ON(s, e)   onT[(word) (s) * onStride + (e)]
+#define ON(s, e)   onT[onOfs[s] + (e)]
 
 /***********************************************************************
  *              LayoutAlloc / LayoutFree
@@ -143,10 +163,12 @@ LayoutAlloc(void)
     /* klein anfangen; LayoutSize vergroessert nach Bedarf */
     colCap = 64;
     sysCap = 4;
-    onStride = 64;
+    onCap = 256;
+    onOfs[0] = 0;
+    onOfs[1] = onOfs[2] = onOfs[3] = 64;
     hCol = MemAlloc(colCap * sizeof(Col), HF_SWAPABLE, HAF_ZERO_INIT);
     hSys = MemAlloc(sysCap * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
-    hOn = MemAlloc(MAXSTAFF * onStride * sizeof(dword), HF_SWAPABLE, HAF_ZERO_INIT);
+    hOn = MemAlloc(onCap * sizeof(dword), HF_SWAPABLE, HAF_ZERO_INIT);
     hLw = MemAlloc(colCap, HF_SWAPABLE, HAF_ZERO_INIT);
 }
 
@@ -165,22 +187,30 @@ LayoutAlloc(void)
  * AUFGERUFEN:  Layout, bevor es sperrt (MemReAlloc braucht ungesperrte
  *              Bloecke)
  * RUECKGABE:   FALSE, wenn der Speicher nicht reicht
- * VORGEHEN:    Spalten hoechstens: alle Ereignisse + Taktstriche + Ende;
- *              Systeme hoechstens: Takte + 1; Einsatzzeiten: laengste
- *              Notenzeile + 1, dazu etwas Luft fuer neue Noten.
+ * VORGEHEN:    Spalten exakt: verschiedene Einsatzzeiten aller
+ *              Notenzeilen (gleichzeitige Noten teilen eine Spalte)
+ *              + Taktstriche + Ende. Frueher zaehlte die Schaetzung
+ *              alle Ereignisse aller Stimmen zusammen - bei vier
+ *              Stimmen im gleichen Rhythmus viermal zu viel
+ *              (30 Seiten: 5104 statt 1502 Spalten, 41 KB statt
+ *              12 KB im Heap, KR-16 am 22.12.2026).
+ *              Systeme hoechstens: Takte + 1 (LayoutShrink gibt
+ *              den Rest nach dem Satz wieder her);
+ *              Einsatzzeiten: je Notenzeile genau stN + 1
+ *              Eintraege (onOfs), plus etwas Luft im Block,
+ *              damit kleine Aenderungen nicht gleich wieder
+ *              wachsen muessen.
  ***********************************************************************/
 static Boolean
 LayoutSize(void)
 {
-    word   s, e, maxN = 0, cols, syss, stride;
-    dword  T = 0, t, L = MeasureTicks(), bars;
-    NEvent *p;
+    word   s, e, cols, syss, onNeed, newOfs[MAXSTAFF];
+    word   pos[MAXSTAFF];
+    dword  T = 0, t, L = MeasureTicks(), bars, tmin, ton[MAXSTAFF];
+    NEvent *p, *pp[MAXSTAFF];
 
     if (lockDepth) return TRUE;         /* gesperrt: so lassen */
-    cols = 4;
     for (s = 0; s < hdr.nStaff; s++) {
-        if (stN[s] > maxN) maxN = stN[s];
-        cols += stN[s];
         t = 0;
         p = (NEvent *) MemLock(stH[s]);
         for (e = 0; e < stN[s]; e++) t += EvTicks(&p[e]);
@@ -189,11 +219,42 @@ LayoutSize(void)
     }
     bars = T / (L ? L : 1) + 3;
     if (bars > MAXCOL) bars = MAXCOL;
+    /* Verschiedene Einsatzzeiten zaehlen, wie Layout Schritt 2
+     * die Spalten anlegt: Je Notenzeile Einsatzzeit des
+     * naechsten Ereignisses merken, kleinste zaehlen und alle
+     * Zeilen mit dieser Zeit vorruecken. Kein Speicher noetig,
+     * nur die Notenzeilen kurz sperren. */
+    cols = 2;                           /* Ende + Luft */
+    for (s = 0; s < MAXSTAFF; s++) {
+        pos[s] = 0;
+        ton[s] = 0;
+        pp[s] = (s < hdr.nStaff) ?
+            (NEvent *) MemLock(stH[s]) : NULL;
+    }
+    for (;;) {
+        tmin = 0xffffffffUL;
+        for (s = 0; s < hdr.nStaff; s++)
+            if (pos[s] < stN[s] && ton[s] < tmin) tmin = ton[s];
+        if (tmin == 0xffffffffUL) break;
+        cols++;
+        for (s = 0; s < hdr.nStaff; s++)
+            if (pos[s] < stN[s] && ton[s] == tmin)
+                ton[s] += EvTicks(&pp[s][pos[s]++]);
+    }
+    for (s = 0; s < hdr.nStaff; s++) MemUnlock(stH[s]);
     cols += (word) bars;
     if (cols > MAXCOL) cols = MAXCOL;
     syss = (bars > MAXSYS) ? MAXSYS : (word) bars;
-    stride = maxN + 1 + 16;
-    if (stride > MAXEV + 1) stride = MAXEV + 1;
+    /* Einsatzzeiten exakt je Zeile: Anfang onOfs[s], dahinter
+     * stN[s] + 1 Eintraege (letzter = Ende der Zeile). Zeilen
+     * ueber hdr.nStaff bekommen keinen Platz, ON() wird nur
+     * fuer sichtbare Zeilen benutzt. */
+    onNeed = 0;
+    for (s = 0; s < MAXSTAFF; s++) {
+        newOfs[s] = onNeed;
+        if (s < hdr.nStaff) onNeed += stN[s] + 1;
+    }
+    if (onNeed < 16) onNeed = 16;
 
     if (cols > colCap || cols + 256 < colCap) {
         if (!MemReAlloc(hCol, cols * sizeof(Col), 0)) return FALSE;
@@ -204,10 +265,15 @@ LayoutSize(void)
         if (!MemReAlloc(hSys, syss * sizeof(Sys), 0)) return FALSE;
         sysCap = syss;
     }
-    if (stride > onStride || stride + 128 < onStride) {
-        if (!MemReAlloc(hOn, MAXSTAFF * stride * sizeof(dword), 0)) return FALSE;
-        onStride = stride;
+    if (onNeed > onCap || onNeed + 1024 < onCap) {
+        /* Etwas Luft lassen (256 Eintraege = 1 KB), damit
+         * nicht jede neue Note den Block wachsen laesst;
+         * schrumpfen erst, wenn ueber 4 KB frei wuerden. */
+        word want = onNeed + 256;
+        if (!MemReAlloc(hOn, want * sizeof(dword), 0)) return FALSE;
+        onCap = want;
     }
+    for (s = 0; s < MAXSTAFF; s++) onOfs[s] = newOfs[s];
     return TRUE;
 }
 
@@ -869,7 +935,7 @@ Layout(void)
     /* 1. Einsatzzeiten (nie ueber den Block hinaus schreiben) */
     for (s = 0; s < hdr.nStaff; s++) {
         t = 0;
-        for (e = 0; e < stN[s] && e + 1 < onStride; e++) {
+        for (e = 0; e < stN[s]; e++) {
             ON(s, e) = t;
             t += EvTicks(&ev[s][e]);
         }
@@ -1082,10 +1148,14 @@ Layout(void)
             firstOnPage = first;
             yPos = MG_T;
         }
-        if (page >= MaxPages()) {
+        if (page >= MAXPAGES) {
+            /* Ehrliche Grenze: Mehr als MAXPAGES Seiten zeigt
+             * auch die Spalten-Darstellung nicht (Grafik-Objekte
+             * merken ihre Seite in einem Byte, MAXSYS begrenzt
+             * die Systeme). Die Statuszeile sagt es dann. */
             nSys = first;
             tooLong = TRUE;
-            page = MaxPages() - 1;
+            page = MAXPAGES - 1;
             break;
         }
         y->page = page;
@@ -1099,6 +1169,25 @@ Layout(void)
     }
     nPages = page + 1;
     UnlockAll();
+    /* Satz-Bloecke auf die wirkliche Groesse schrumpfen:
+     * Die Schaetzung fuer Systeme (Takte) ist bei 30 Seiten
+     * 300, gebraucht werden rund 60 - der Rest laege sonst
+     * dauerhaft im Heap (KR-16, 22.12.2026). Etwas Luft
+     * bleibt, damit kleine Aenderungen nicht gleich wieder
+     * wachsen muessen; LayoutSize waechst bei Bedarf nach.
+     * Schlaegt das Schrumpfen fehl, bleibt der Block wie er
+     * ist (kein Fehler, nur mehr Speicher). */
+    if (!lockDepth) {
+        word want = nCol + 16;
+        if (want < colCap &&
+            MemReAlloc(hCol, want * sizeof(Col), 0) &&
+            MemReAlloc(hLw, want, 0))
+            colCap = want;
+        want = nSys + 8;
+        if (want < sysCap &&
+            MemReAlloc(hSys, want * sizeof(Sys), 0))
+            sysCap = want;
+    }
 }
 
 #pragma code_seg()
@@ -1110,21 +1199,75 @@ Layout(void)
 sword
 DocW(void)
 {
-    return DOC_M * 2 + PgWPt();
+    word cols = PageCols();
+
+    return (sword) (DOC_M * 2 + cols * PgWPt() +
+                    (cols - 1) * PAGE_GAP);
 }
 
-/* Hoehe aller Seiten untereinander (fuer die Ansicht). */
+/* Hoehe der laengsten Seitenspalte (fuer die Ansicht). Sie
+ * bleibt unter 32767 Punkten, weil eine Spalte hoechstens
+ * MaxRows() Seiten enthaelt; die Breite waechst stattdessen
+ * mit der Zahl der Spalten und bleibt bei MAXPAGES Seiten
+ * weit unter der 16-Bit-Grenze. */
 sword
 DocH(void)
 {
-    return DOC_M * 2 + nPages * PgHPt() + (nPages - 1) * PAGE_GAP;
+    word rows = nPages < MaxRows() ? nPages : MaxRows();
+
+    if (!rows) rows = 1;
+    return (sword) (DOC_M * 2 + rows * PgHPt() +
+                    (rows - 1) * PAGE_GAP);
 }
 
-/* Oberkante von Seite p am Bildschirm */
+/* Linke Kante von Seite p am Bildschirm: Seite 0 bis
+ * MaxRows()-1 stehen in der ersten Spalte, die naechsten
+ * MaxRows() Seiten in der zweiten daneben und so weiter. */
+sword
+PageLeft(word p)
+{
+    return (sword) (DOC_M + (p / MaxRows()) * (PgWPt() + PAGE_GAP));
+}
+
+/* Oberkante von Seite p am Bildschirm (Zeile in ihrer Spalte) */
 sword
 PageTop(word p)
 {
-    return DOC_M + p * (PgHPt() + PAGE_GAP);
+    return (sword) (DOC_M + (p % MaxRows()) * (PgHPt() + PAGE_GAP));
+}
+
+/* Seite unter dem Bildschirmpunkt (x, y) und die Lage darin in
+ * internen Einheiten (px, py). Rueckgabe 0xffff, wenn der Punkt
+ * links/oberhalb des Blattbereichs oder rechts von der letzten
+ * Seitenspalte liegt; in den Abstaenden zwischen den Seiten
+ * kommt die naechste Seite mit px/py ausserhalb der Seite
+ * heraus, dann findet die Trefferpruefung kein System. */
+static word
+PageAt(sword x, sword y, sword *px, sword *py)
+{
+    word col, row, p;
+
+    if (x < DOC_M || y < DOC_M) return 0xffff;
+    col = (word) ((x - DOC_M) / (PgWPt() + PAGE_GAP));
+    row = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
+    if (col >= PageCols() || row >= MaxRows()) return 0xffff;
+    p = (word) (col * MaxRows() + row);
+    *px = (sword) ((x - PageLeft(p)) * UPP);
+    *py = (sword) ((y - PageTop(p)) * UPP);
+    return p;
+}
+
+/* Beruehrt Seite p das Rechteck (l, t, r, b) in
+ * Dokumentpunkten? Damit das Neuzeichnen bei vielen Seiten
+ * nur die sichtbaren Blaetter und Ebenen anfasst, statt alle
+ * Seiten der Partitur durchzugehen. */
+Boolean
+PageInRect(word p, sword l, sword t, sword r, sword b)
+{
+    sword left = PageLeft(p), top = PageTop(p);
+
+    return (Boolean)(left <= r && left + PgWPt() + 4 >= l &&
+                     top <= b && top + PgHPt() + 4 >= t);
 }
 
 /***********************************************************************
@@ -1140,14 +1283,15 @@ Relayout(void)
     word           old = nPages;
     static word    oldW, oldH;          /* Blattgroesse beim letzten Satz */
     PageSizeReport psr;
-    sword oldPitch = oldH ? (sword)(oldH + PAGE_GAP) : 0;
-
     Layout();
     /* Seitenformat gewechselt: Grafik-Objekte haengen an ihrer
-     * Seite und ziehen mit dem neuen Seitenabstand mit; die
-     * Grenzen der beiden grobj-Ebenen folgen der Dokumentgroesse. */
-    if (oldPitch && PgHPt() != oldH)
-        GfxLayoutChanged(oldPitch, (sword)(PgHPt() + PAGE_GAP));
+     * Seite und ziehen an deren neue Bildschirm-Lage mit (bei
+     * Spalten-Darstellung aendern sich Abstand und Zeilenzahl);
+     * die Grenzen der beiden grobj-Ebenen folgen der
+     * Dokumentgroesse. Waechst nur die Seitenzahl, bleibt jede
+     * alte Seite an ihrer Stelle, dann ist nichts zu schieben. */
+    if (oldW && oldH && (PgWPt() != oldW || PgHPt() != oldH))
+        GfxLayoutChanged(oldW, oldH);
     else
         GfxLayoutChanged(0, 0);
     /* Neue Seitenzahl oder neues Format: die Ansicht braucht die neue
@@ -1288,7 +1432,7 @@ ShowCursor(void)
     top = PageTop(sys[i].page);
     yt = top + (sys[i].sy[curStaff] - sp * 2) / UPP;
     yb = top + (sys[i].sy[curStaff] + sp * 6) / UPP;
-    x = DOC_M + x / UPP;
+    x = PageLeft(sys[i].page) + x / UPP;
     UnlockAll();
     /* Reihenfolge: y-Merkmale, y-Rand, x-Merkmale, x-Rand, unten,
      * rechts, oben, links - gerollt wird nur, wenn noetig */
@@ -1326,10 +1470,9 @@ HitTest(sword x, sword y, HitInfo *h)
     sdword dd;
     Sys   *q;
 
-    if (y < DOC_M || x < DOC_M || !nSys) return FALSE;
-    p = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
-    px = (x - DOC_M) * UPP;
-    py = (y - PageTop(p)) * UPP;
+    if (!nSys) return FALSE;
+    p = PageAt(x, y, &px, &py);
+    if (p == 0xffff) return FALSE;
     LockAll();
     for (i = 0; i < nSys; i++) {
         q = &sys[i];
@@ -1484,6 +1627,16 @@ UpdateStatus(void)
         strcpy(p, "  |  ");
         p += strlen(p);
         p = PutField(p, @StrStatus, 3);
+    }
+    if (PageCols() > 1) {
+        /* Lange Partitur: Die Seiten stehen in Spalten
+         * nebeneinander, das soll man in der Statuszeile
+         * sehen, statt die Fortsetzung zu suchen. */
+        strcpy(p, "  |  ");
+        p += strlen(p);
+        p = PutField(p, @StrTooLong, 1);
+        p = PutNum(p, PageCols(), 1);
+        p = PutField(p, @StrTooLong, 2);
     }
     if (tooLong) {
         strcpy(p, "  |  ");

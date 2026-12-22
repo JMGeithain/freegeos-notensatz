@@ -1,8 +1,8 @@
 NOTENSATZ HILFE - VORSCHLAG
 ===========================
 
-Hinweis: Version 2.0 ist ein Teststand (Grafik auf grobj.geo in SYSTEM,
-nur eine Sprachfassung in WORLD); Version 1.4 bleibt ausgeliefert.
+Hinweis: Version 2.0 (Grafik auf grobj.geo in SYSTEM,
+nur eine Sprachfassung in WORLD).
 
 
 In GeoWrite schreiben und zur FreeGEOS-Hilfe "Notensatz Hilfe" umwandeln
@@ -319,6 +319,17 @@ hier fest, welche Werkzeuggruppen zu sehen sind und wo sie stehen.
 Men� Optionen, "Schwebender Werkzeugkasten" �ffnet ein kleines
 Fenster, das Sie frei auf den Bildschirm legen k�nnen.
 
+Auch die eigenen Werkzeuge sind eine Gruppe, "Notensatz-Werkzeuge":
+Notenwerte, Punktiert, Kreuz, b, Auflösungszeichen, Haltebogen,
+Pause, Werkzeugwahl, Abspielen und Stopp lassen sich einzeln ein-
+und ausblenden oder als Gruppe auf eine andere Leiste legen.
+"Einstellungen speichern" im Menü Optionen behält die Einrichtung
+wie in GeoWrite, auch nach dem Neustart. Über "Werkzeuge zeigen"
+lassen sich die drei Leisten ganz ein- und ausblenden (die
+Grafikleiste nur auf der Benutzerebene Profi).
+Lange Partituren (bis 200 Seiten) stehen in Seiten-Spalten
+nebeneinander; die Statuszeile sagt es an.
+
 --------------------------------------------------------------------
 Seite EBENE: Benutzerebene
 --------------------------------------------------------------------
@@ -384,3 +395,15 @@ Punkte), Esc hebt die Markierung auf und stoppt das Abspielen.
 F5 spielt auch mit markierter Grafik. Abspielen mehrstimmig
 zeichnet weniger (ein Ausschnitt je System); ob es auf
 Johannes' Hardware nicht mehr holpert, zeigt sein Retest.
+
+WERKZEUGE UND SCHWEBENDER KASTEN (22.12.2026)
+Die eigene Gruppe "Notensatz-Werkzeuge" steht in Optionen/
+Werkzeugleisten einrichten und kann auf obere Leiste,
+Notenleiste, Grafikleiste oder in den schwebenden
+Werkzeugkasten gelegt werden. Einzelne Werkzeuge lassen
+sich ein-/ausblenden. Ohne Dokument sind die Werkzeuge
+grau, mit Dokument sofort aktiv - auf jeder Leiste und im
+schwebenden Kasten. Der schwebende Kasten bleibt vor der
+Partitur, auch nach Klick in die Partitur oder Appwechsel;
+modale Dialoge liegen darueber. Einrichtung erst mit
+Optionen/Einstellungen speichern dauerhaft.

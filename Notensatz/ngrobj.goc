@@ -12,8 +12,10 @@
  *  (wie in GeoDraw). Die Noten sind keine Grafikobjekte: Der Satz
  *  wird berechnet und von NScore gezeichnet, zwischen den beiden
  *  Ebenen. Koordinaten der Grafik: Dokumentpunkte, Seiten wie am
- *  Bildschirm untereinander (DOC_M Rand, PAGE_GAP Abstand); alte
- *  Partituren (NOTSATZ1-3) werden beim Laden umgerechnet.
+ *  Bildschirm (DOC_M Rand, PAGE_GAP Abstand, lange Partituren in
+ *  mehreren Seitenspalten nebeneinander, siehe PageLeft/PageTop
+ *  in nlayout.goh); alte Partituren (NOTSATZ1-3) werden beim
+ *  Laden umgerechnet.
  *
  *  Anfassen-ueberall und Klick-Auswahl ueber beide Ebenen stammen
  *  aus dem Prototyp 1c, den Johannes auf seinem System bestaetigt
@@ -65,6 +67,7 @@ static GfxState *St(void) { return GfxStatePtr(); }
 #define gDragDY      (St()->dragDY)
 #define gDragOffset  (St()->dragOffset)
 #define gGesture     (St()->gesture)
+#define gRedrawDone  (St()->redrawDone)
 #define gBounds      (St()->bounds)
 #define gBoundsN     (St()->boundsN)
 #define gBoundsCnt   (St()->boundsCount)
@@ -182,10 +185,11 @@ static void InvalidateAll(void);
     GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
     GrFillRect(gstate, r.R_left, r.R_top, r.R_right, r.R_bottom);
     for (p = 0; p < nPages; p++) {
-        sword top = PageTop(p), fx0, fy0, fx1, fy1;
-        if (top > r.R_bottom || top + PgHPt() + 4 < r.R_top) continue;
-        fx0 = DOC_M + 3; fy0 = top + 3;
-        fx1 = DOC_M + PgWPt() + 3; fy1 = top + PgHPt() + 3;
+        sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
+        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+            continue;
+        fx0 = left + 3; fy0 = top + 3;
+        fx1 = left + PgWPt() + 3; fy1 = top + PgHPt() + 3;
         if (fx0 < r.R_left) fx0 = r.R_left;
         if (fy0 < r.R_top) fy0 = r.R_top;
         if (fx1 > r.R_right) fx1 = r.R_right;
@@ -194,8 +198,8 @@ static void InvalidateAll(void);
             GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
             GrFillRect(gstate, fx0, fy0, fx1, fy1);
         }
-        fx0 = DOC_M; fy0 = top;
-        fx1 = DOC_M + PgWPt(); fy1 = top + PgHPt();
+        fx0 = left; fy0 = top;
+        fx1 = left + PgWPt(); fy1 = top + PgHPt();
         if (fx0 < r.R_left) fx0 = r.R_left;
         if (fy0 < r.R_top) fy0 = r.R_top;
         if (fx1 > r.R_right) fx1 = r.R_right;
@@ -339,16 +343,24 @@ static void GfxSetBounds(void)
     @send ScoreOptr()::MSG_VIS_SET_SIZE(DocW(), DocH());
 }
 
-/* Seitenformat gewechselt: Objekte haengen an ihrer Seite. Der
- * Seitenabstand (Pitch) aendert sich, also jedes Objekt um
- * Seite * Pitch-Differenz verschieben. Die Seite ergibt sich aus
- * der Mitte des Objekts im alten Abstand. */
-void GfxLayoutChanged(sword oldPitch, sword newPitch)
+/* Seitenformat gewechselt: Objekte haengen an ihrer Seite.
+ * Blattgroesse, Seitenabstand und die Zahl der Seiten je
+ * Spalte aendern sich, also jedes Objekt um die Differenz
+ * zwischen neuer und alter Bildschirm-Lage seiner Seite
+ * verschieben. Die Seite ergibt sich aus der Mitte des
+ * Objekts in der alten Anordnung (Spalte und Zeile wie in
+ * PageLeft/PageTop, nur mit der alten Blattgroesse).
+ * oldW/oldH = 0: kein Formatwechsel, nur Grenzen anpassen -
+ * waechst die Partitur in eine zweite Seitenspalte, bleiben
+ * alle alten Seiten und ihre Objekte an ihrer Stelle. */
+void GfxLayoutChanged(word oldW, word oldH)
 {
     word layer, i, n;
     BoundsForgetBoth();     /* Objekte wandern mit der Seite */
     if (!gOpen) { return; }
-    if (oldPitch != newPitch && oldPitch > 0) {
+    if (oldW && oldH && (oldW != PgWPt() || oldH != PgHPt())) {
+        word oldRows = (word) ((32767 - DOC_M * 2 + PAGE_GAP) /
+                               (oldH + PAGE_GAP));
         for (layer = 0; layer < 2; layer++) {
             optr body = BodyOf(layer);
             /* Alle Objekte ueber die Auswahl-Liste erreichen:
@@ -359,19 +371,28 @@ void GfxLayoutChanged(sword oldPitch, sword newPitch)
             for (i = 0; i < n; i++) {
                 optr obj = NullOptr;
                 RectDWord b;
-                sdword cy, page, dy;
+                sdword cx, cy, col, row, page, dx, dy;
                 PointDWFixed dist;
                 /* Auswahl-Array direkt lesen (keine Nachricht
                  * dafuer; wie im Prototyp 1c) */
                 obj = @call body::MSG_NB_SEL_GET(i);
                 if (!OptrToHandle(obj)) continue;
                 @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+                cx = (b.RD_left + b.RD_right) / 2 - DOC_M;
                 cy = (b.RD_top + b.RD_bottom) / 2 - DOC_M;
-                page = cy / oldPitch;
-                if (page < 0) page = 0;
-                dy = page * (newPitch - oldPitch);
-                if (dy) {
-                    dist.PDF_x.DWF_int = 0;
+                col = cx / (oldW + PAGE_GAP);
+                row = cy / (oldH + PAGE_GAP);
+                if (col < 0) col = 0;
+                if (row < 0) row = 0;
+                if (row >= oldRows) row = oldRows - 1;
+                page = col * oldRows + row;
+                /* Neue Lage der Seite minus alte Lage */
+                dx = PageLeft((word) page) -
+                     (DOC_M + col * (oldW + PAGE_GAP));
+                dy = PageTop((word) page) -
+                     (DOC_M + row * (oldH + PAGE_GAP));
+                if (dx || dy) {
+                    dist.PDF_x.DWF_int = dx;
                     dist.PDF_x.DWF_frac = 0;
                     dist.PDF_y.DWF_int = dy;
                     dist.PDF_y.DWF_frac = 0;
@@ -792,18 +813,40 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
                 gLayer = want;
                 GfxActivateForMode();
                 @call BodyOf(want)::MSG_NB_SELECT_HIT();
+                /* Griffe sofort beim Druecken zeigen. Das ist
+                 * der eine Aufbau dieser Geste (Redraw-Fix
+                 * 22.12.2026): redrawDone sagt dem Gestenende,
+                 * dass es bei unveraendertem Stand nicht noch
+                 * einmal aufbauen muss. Frueher baute sich der
+                 * Bildschirm hier, am Mausende und im
+                 * Gestenende dreimal hintereinander auf. */
                 InvalidateAll();
+                gRedrawDone = TRUE;
                 retVal->flags = MRF_PROCESSED;
                 return;
             }
             ClearOtherSelection(myLayer);
         } else if (!handleHit) {
             /* Kein Grafiktreffer: Auswahl weg, Klick an die
-             * Noten (Cursor setzen / Note markieren). */
+             * Noten (Cursor setzen / Note markieren).
+             * NoteMouseDown zeichnet ueber Changed(FALSE)
+             * schon einmal alle Schichten neu (Cursor,
+             * Markierung, weggefallene Griffe). Das
+             * Gestenende darf dann nicht noch einmal alle
+             * Schichten invalidieren: Ein einziger Klick ins
+             * 30-seitige Stueck baute so zweimal das ganze
+             * Dokument auf (vier Schichten je Aufbau) und
+             * endete mit GeoWecker parallel in KR-16, Ansicht
+             * grau (Johannes, 22.12.2026). redrawDone sagt
+             * dem Gestenende: Aufbau schon erledigt. Nur wenn
+             * der Klick neben allen Systemen lag
+             * (NoteMouseDown FALSE, kein Changed), zeichnet
+             * das Gestenende wie bisher einmal. */
             ClearOtherSelection(myLayer);
             @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
-            NoteMouseDown((sword)x, (sword)y,
-                largeMouseDataStruct->LMD_uiFunctionsActive);
+            if (NoteMouseDown((sword)x, (sword)y,
+                    largeMouseDataStruct->LMD_uiFunctionsActive))
+                gRedrawDone = TRUE;
             retVal->flags = MRF_PROCESSED;
             return;
         }
@@ -863,10 +906,15 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
     }
     @callsuper();
     gGesture = FALSE;
-    /* Nach der Geste stimmt das Bild aller Schichten wieder. */
-    InvalidateAll();
+    /* Nicht hier invalidieren (Redraw-Fix 22.12.2026):
+     * Das Gestenende (MSG_NP_GFX_END) zeichnet genau einmal,
+     * wenn der Stand abgeschlossen ist - bei Aenderung ueber
+     * Changed(), sonst selbst. Frueher kam hier ein Aufbau,
+     * dann einer aus Changed() und noch einer aus dem
+     * Gestenende-Handler: der Bildschirm baute sich beim
+     * Anklicken, Duplizieren und Verschieben gefuehlt
+     * 2-3 mal auf (Johannes). Status zeigt das Gestenende. */
     GfxGestureEnd();
-    UpdateStatus();
 }
 /* Tasten: Grafik-Tasten an den Body (Entf, Pfeile), Rest an den
  * Inhalt (Noteneingabe). */
@@ -986,9 +1034,20 @@ void GfxArrange(word cmd)
         break;
     }
     RefreshChildKnown();
-    InvalidateAll();
-    if (cmd != GC_SELALL) GfxGestureEnd();
-    UpdateStatus();
+    /* Genau ein Aufbau je Befehl (Redraw-Fix 22.12.2026):
+     * Alles markieren aendert das Dokument nicht und hat
+     * kein Gestenende, also zeichnet es hier einmal selbst.
+     * Alle anderen Befehle (Duplizieren, Ebene wechseln,
+     * Gruppe, Ausrichten, Drehen) schliesst das Gestenende
+     * ab und zeichnet dort einmal - hier nicht noch einmal
+     * invalidieren, sonst sind es wieder zwei Aufbauten
+     * plus der aus Changed(). */
+    if (cmd == GC_SELALL) {
+        InvalidateAll();
+        UpdateStatus();
+    } else {
+        GfxGestureEnd();
+    }
 }
 void GfxDeleteSel(void)
 {
@@ -1005,9 +1064,9 @@ void GfxDeleteSel(void)
         if (@call BodyOf(layer)::MSG_GB_GET_NUM_SELECTED_GROBJS() > 0)
             @call BodyOf(layer)::MSG_GB_DELETE_SELECTED_GROBJS();
     RefreshChildKnown();
-    InvalidateAll();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange), nicht
+     * hier und dort und in Changed() noch einmal. */
     GfxGestureEnd();
-    UpdateStatus();
 }
 @method NBodyClass, MSG_NB_SET_PASTE_POINT
 {
@@ -1046,9 +1105,10 @@ void GfxToLayer(word layer)
     @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
     GfxActivateForMode();
     RefreshChildKnown();
-    InvalidateAll();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange). Frueher
+     * waren es hier, in GfxArrange, in Changed() und im
+     * Gestenende-Handler vier Aufbauten hintereinander. */
     GfxGestureEnd();
-    UpdateStatus();
 }
 /* Welche Taste gehoert der markierten Grafik? Nur Entf/
  * Rueckschritt (loeschen, wie die Bibliothek im Body),
@@ -1119,9 +1179,10 @@ Boolean GfxKey(word character, word flags)
         }
     }
     BoundsForgetBoth();             /* Objekte sind gewandert */
-    InvalidateAll();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange): Der
+     * Stand ist gleich (Objektzahl unveraendert), also
+     * zeichnet der Gestenende-Handler einmal die neue Lage. */
     GfxGestureEnd();
-    UpdateStatus();
     return TRUE;
 }
 
@@ -1146,9 +1207,12 @@ Boolean GfxClipboardCopy(Boolean cut)
     if (cut) @call BodyOf(gLayer)::MSG_META_CLIPBOARD_CUT();
     else @call BodyOf(gLayer)::MSG_META_CLIPBOARD_COPY();
     RefreshChildKnown();
-    InvalidateAll();
+    /* Ausschneiden: ein Aufbau am Gestenende (siehe
+     * GfxArrange). Kopieren aendert am Bild gar nichts,
+     * also gar nicht neu zeichnen - nur die Statuszeile
+     * auffrischen, damit Einfuegen frei wird. */
     if (cut) GfxGestureEnd();
-    UpdateStatus();
+    else UpdateStatus();
     return TRUE;
 }
 Boolean GfxClipboardPaste(void)
@@ -1161,12 +1225,11 @@ Boolean GfxClipboardPaste(void)
      * Lage ueber den Transfer-Ursprung nicht - ehrlich im
      * Hilfe-Text vermerkt. */
     @call BodyOf(gLayer)::MSG_NB_SET_PASTE_POINT(
-        DOC_M + PgWPt() / 2, PageTop(0) + PgHPt() / 2);
+        PageLeft(0) + PgWPt() / 2, PageTop(0) + PgHPt() / 2);
     @call BodyOf(gLayer)::MSG_META_CLIPBOARD_PASTE();
     RefreshChildKnown();
-    InvalidateAll();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange). */
     GfxGestureEnd();
-    UpdateStatus();
     return TRUE;
 }
 
@@ -1220,7 +1283,7 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
     if (!n) return FALSE;
     /* Ausschnitt auf die Seite beschneiden: Objekte anderer
      * Seiten koennen hier nichts beitragen. */
-    px0 = DOC_M; py0 = PageTop(pg);
+    px0 = PageLeft(pg); py0 = PageTop(pg);
     px1 = px0 + PgWPt(); py1 = py0 + PgHPt();
     if (cx0 < px0) cx0 = px0;
     if (cy0 < py0) cy0 = py0;
@@ -1494,8 +1557,12 @@ static byte FillMaskOf(const GObj *o)
         (byte)(o->fillPat - MASK_BASE) :
         patMask2[o->fillPat < NPAT ? o->fillPat : 0];
 }
-/* Dokumentpunkte aus Seitenkoordinaten (1/8 Punkt) */
-static sdword DocX(sword v) { return DOC_M + v / UPP; }
+/* Dokumentpunkte aus Seitenkoordinaten (1/8 Punkt); die Seite
+ * kann bei langen Partituren in einer weiteren Spalte stehen */
+static sdword DocX(word page, sword v)
+{
+    return PageLeft(page) + v / UPP;
+}
 static sdword DocY(word page, sword v)
 {
     return PageTop(page) + v / UPP;
@@ -1558,8 +1625,8 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
         optr obj;
         GrObjInitializeData id;
         ClassStruct *cls = NULL;
-        sdword x1 = DocX(o->x1), y1 = DocY(o->page, o->y1);
-        sdword x2 = DocX(o->x2), y2 = DocY(o->page, o->y2);
+        sdword x1 = DocX(o->page, o->x1), y1 = DocY(o->page, o->y1);
+        sdword x2 = DocX(o->page, o->x2), y2 = DocY(o->page, o->y2);
 
         switch (o->type) {
         case GO_LINE: case GO_ARROW: cls = &LineClass; break;
@@ -1612,7 +1679,7 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
             SplineSetPointParams sp;
             if (np > MAXPOLY) np = MAXPOLY;
             for (k = 0; k < np; k++) {
-                pts[k].PF_x.WWF_int = (sword)DocX(src[k].P_x);
+                pts[k].PF_x.WWF_int = (sword)DocX(o->page, src[k].P_x);
                 pts[k].PF_x.WWF_frac = 0;
                 pts[k].PF_y.WWF_int = (sword)DocY(o->page, src[k].P_y);
                 pts[k].PF_y.WWF_frac = 0;

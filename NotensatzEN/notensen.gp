@@ -59,6 +59,7 @@ resource GfxUI        ui-object
 resource GfxHeadUI    object
 resource BodyGOAM     object read-only shared
 resource ToolUI       ui-object
+resource NNoteToolUI  ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
 resource ScoreCode    code read-only shared
@@ -90,6 +91,7 @@ export NScoreClass
 export NTextClass
 export NAttrProxyClass
 export NColorSelClass
+export NNoteControlClass
 export NHeadClass
 export NBodyClass
 export NSheetClass

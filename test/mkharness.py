@@ -52,6 +52,7 @@ sig = {
     'MSG_NP_NOTIFY': 'void %s(optr text)',
     'MSG_NC_SET_DOT': 'void %s(word selectedBooleans)',
     'MSG_NC_SET_OPTIONS': 'void %s(word selectedBooleans)',
+    'MSG_NC_SET_SHOW_BARS': 'void %s(word selectedBooleans)',
     'MSG_NC_IS_MODIFIED': 'Boolean %s(void)',
     'MSG_NC_WRITE_FILE': 'Boolean %s(FileHandle fh)',
     'MSG_NC_READ_FILE': 'word %s(FileHandle fh)',
@@ -95,6 +96,7 @@ sig = {
     'MSG_META_COLORED_OBJECT_SET_COLOR': 'void %s(ColorQuad colorQuad)',
     'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',
     'MSG_GEN_CONTROL_GET_INFO': 'void %s(GenControlBuildInfo *info)',
+    'MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI': 'void %s(MemHandle toolBlock, word toolboxFeatures)',
     'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
@@ -134,7 +136,7 @@ s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
-s = re.sub(r'@(?:call|send) curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK))\(', r'NContentClass_\1(', s)
+s = re.sub(r'@(?:call|send) curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
 s = re.sub(r'@(?:call|send) curDoc::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) self::(MSG_META_DOC_OUTPUT_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
@@ -154,7 +156,7 @@ left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in
 assert not left, left[:5]
 
 head = ['#include "mock.h"', 'static optr oself;', '#define ObjDerefGen(o) (&mockSelf)',
-        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; } mockSelf, *pself = &mockSelf;']
+        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; ChunkHandle NNCI_name; word NNCI_group; } mockSelf, *pself = &mockSelf;']
 for n, v in chunks:
     head.append('static const char S_%s[] = %s;' % (n, v))
 head += protos
@@ -179,7 +181,7 @@ Boolean GfxIsPointerTool(void) { return TRUE; }
 void GfxSetPointerTool(void) {}
 void GfxSetTool(word m) { (void)m; }
 void GfxActivateForMode(void) {}
-void GfxLayoutChanged(sword a, sword b) { (void)a; (void)b; }
+void GfxLayoutChanged(word a, word b) { (void)a; (void)b; }
 Boolean GfxDrawLayer(GStateHandle g, word p, Boolean b, Boolean pr,
                      sword x0, sword y0, sword x1, sword y1)
 { word layer = b ? 0 : 1; RectDWord *o = &mockGfxObj[layer];
@@ -224,7 +226,7 @@ Boolean GfxClipboardCopy(Boolean c) { (void)c; return FALSE; }
 Boolean GfxClipboardPaste(void) { return FALSE; }
 Boolean GfxClipboardHasGrobj(void) { return FALSE; }
 word GfxTransferTake(word l, sword *x, sword *y)
-{ (void)l; *x = *y = 0; return 0; }
+{ (void)l; *x = *y = 0; mockTransferTake++; return 0; }
 Boolean GfxTransferRestore(word l, word c, sword x, sword y)
 { (void)l; (void)c; (void)x; (void)y; return TRUE; }
 void GfxTransferFree(word c) { (void)c; }
@@ -235,7 +237,7 @@ Boolean GfxTransferRestoreFrom(word l, FileHandle f, word c, sword x, sword y)
 void GfxTransferFreeIn(FileHandle f, word c) { (void)f; (void)c; }
 Boolean GfxIsOpen(void) { return TRUE; }
 void GfxPositionBodies(void) {}
-void GfxInvalidateAll(void) {}
+void GfxInvalidateAll(void) { mockInvalidateAll++; }
 void GfxInvalidateBodies(void) {}
 void GfxAddTextFrame(const char *t, word n) { (void)t; (void)n; }
 void GfxSuspendNotify(Boolean o) { (void)o; }

@@ -1216,7 +1216,7 @@ DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen)
     if (!gfxLayers) return;
     GrSaveState(gs);
     GrApplyScale(gs, MakeWWFixed(UPP), MakeWWFixed(UPP));
-    GrApplyTranslation(gs, MakeWWFixed(-DOC_M),
+    GrApplyTranslation(gs, MakeWWFixed(-PageLeft(pg)),
                        MakeWWFixed(-PageTop(pg)));
     /* Ausschnitt in Dokumentpunkten mitgeben (intern durch
      * UPP, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
@@ -1225,9 +1225,9 @@ DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen)
      * ganze Seite. Wurde gezeichnet, war die Bibliothek am
      * GState - Ink muss danach einmal zuruecksetzen. */
     drawn = GfxDrawLayer(gs, pg, back, !screen,
-                         DOC_M + clipX0 / UPP,
+                         PageLeft(pg) + clipX0 / UPP,
                          PageTop(pg) + clipY0 / UPP,
-                         DOC_M + clipX1 / UPP,
+                         PageLeft(pg) + clipX1 / UPP,
                          PageTop(pg) + clipY1 / UPP);
     GrRestoreState(gs);
     if (drawn) inkReset = TRUE;

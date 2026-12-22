@@ -167,9 +167,17 @@ static inline void GrGetMaskBounds(GStateHandle g, Rectangle *r) { r->R_left = m
 static inline void GrGetWinBounds(GStateHandle g, Rectangle *r) { r->R_left = 0; r->R_top = 0; r->R_right = mockWinW - 1; r->R_bottom = mockWinH - 1; }
 extern int invalCount;
 static inline void GrInvalRect(GStateHandle g, sword l, sword t, sword r, sword b) { invalCount++; }
-static inline dword mock_noop(void) { return 0; }
+static int mockNoopCount;   /* Nachrichten an Oberflaechenobjekte (Abschnitt 24) */
+static inline dword mock_noop(void) { mockNoopCount++; return 0; }
+#define VUM_MANUAL 0
 static inline dword TimerGetCount(void) { return mockTime; }
-static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id) { return 1; }
+/* Abspiel-Zeitgeber messen (Abschnitt 22): Art und Zahl der
+ * MSG_NC_TICK-Zeitgeber - Einmal-Zeitgeber mit Wiederanlauf
+ * statt Dauer-Zeitgeber, der die Warteschlange fuellt. */
+static int mockTickTimers;      /* gestellte Abspiel-Ticks */
+static int mockTickTimerType;   /* zuletzt: ONE_SHOT/CONTINUAL */
+static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id)
+{ if (m == MSG_NC_TICK) { mockTickTimers++; mockTickTimerType = t; } return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
 static inline void *LMemDeref(optr o) { return (void *) o; }
 static inline MemHandle OptrToHandle(optr o) { return 1023; }
@@ -183,7 +191,11 @@ static char mockIsVM[1024];
 static void *memTab[1024]; static int memLocks[1024]; static word memSize[1024];
 #define HF_SWAPABLE 0
 #define HAF_ZERO_INIT 1
-static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
+/* Belegungen messen (Abschnitt 22: Abspielliste ohne zweiten
+ * Block, Schnappschuss-Spitze). */
+static int mockAllocCalls;
+static long mockAllocBytes;
+static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; mockAllocCalls++; mockAllocBytes += size; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
 static int mockMove;                 /* 1: unverriegelte Bloecke wandern (wie im GEOS-Heap) */
 static inline void *MemLock(MemHandle h)
 {
@@ -471,7 +483,39 @@ static inline void ClipboardRegisterItem(TransferBlockID b, word fl)
 static inline void ClipboardAddToNotificationList(optr o) {}
 static inline void ClipboardRemoveFromNotificationList(optr o) {}
 
-typedef struct { optr GCBI_controllerName; } GenControlBuildInfo;
+/* Eigene Werkzeug-Gruppe (22.12.2026): Typen wie in
+ * Objects/gCtrlC.goh, damit MSG_GEN_CONTROL_GET_INFO im
+ * Host-Pruefstand laeuft und die Tabellen geprueft werden. */
+typedef word ChunkHandle;
+#define GCCF_IS_DIRECTLY_A_FEATURE 1
+typedef struct {
+    ChunkHandle GCCI_object;
+    word GCCI_featureMask;
+    byte GCCI_flags;
+} GenControlChildInfo;
+typedef struct {
+    ChunkHandle GCFI_object;
+    optr GCFI_name;
+    word GCFI_flags;
+} GenControlFeaturesInfo;
+typedef struct {
+    optr GCBI_controllerName;
+    const char *GCBI_initFileKey;
+    MemHandle GCBI_toolBlock;
+    const GenControlChildInfo *GCBI_toolList;
+    word GCBI_toolCount;
+    const GenControlFeaturesInfo *GCBI_toolFeaturesList;
+    word GCBI_toolFeaturesCount;
+    word GCBI_toolFeatures;
+} GenControlBuildInfo;
+#define OptrToChunk(o) 0
+#define TEMP_GEN_CONTROL_INSTANCE 0
+typedef struct {
+    MemHandle TGCI_toolBlock;
+    word TGCI_toolboxFeatures;
+} TempGenControlInstance;
+static inline void *ObjVarDerefData(optr o, word t)
+{ (void)o; (void)t; return 0; }
 
 /* ---- 2.0: grobj-Stubs fuer den Host-Pruefstand ---- */
 typedef struct { byte HP_type; byte HP_data; } GraphicPattern;
@@ -524,4 +568,12 @@ static int mockGfxDeleted;      /* GfxDeleteSel-Aufrufe */
 static int mockGfxHandles;      /* GfxDrawHandles-Aufrufe */
 static int mockMakeVisible;     /* Cursor sichtbar machen */
 static int mockSetDocBounds;    /* Dokumentgrenzen gemeldet */
+/* Redraw-Fix 22.12.2026: volle Neuzeichnungen (GfxInvalidateAll)
+ * zaehlen. Ein Klick/Duplizieren/Verschieben darf genau eine
+ * ausloesen, nicht zwei oder drei hintereinander. */
+static int mockInvalidateAll;   /* GfxInvalidateAll-Aufrufe */
+/* KR-16 (22.12.2026): Transferketten-Erzeugungen zaehlen.
+ * Jeder Schnappschuss erzeugt je Ebene eine Kette; Anklicken
+ * und Verschieben duerfen keine mehr erzeugen. */
+static int mockTransferTake;
 static inline void FileDelete(const char *n) { char p[128]; sprintf(p, "out/%s", n); remove(p); }

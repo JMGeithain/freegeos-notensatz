@@ -57,7 +57,14 @@ extern byte     sMouse;             /* MM_POINTER/MM_NOTE/MM_TEXT */
 extern word     nPages;             /* Seitenzahl aus dem Satz */
 word PgWPt(void);                   /* Seitenbreite in Punkten */
 word PgHPt(void);                   /* Seitenhoehe in Punkten */
+sword PageLeft(word p);             /* linke Kante Seite p (Punkte);
+                                     * lange Partituren stehen in
+                                     * mehreren Seitenspalten */
 sword PageTop(word p);              /* Oberkante Seite p (Punkte) */
+word PageCols(void);                /* Seitenspalten am Bildschirm */
+Boolean PageInRect(word p, sword l, sword t, sword r, sword b);
+                                    /* beruehrt Seite p das Rechteck
+                                     * (Dokumentpunkte)? */
 sword DocW(void);                   /* Dokumentbreite (Punkte) */
 sword DocH(void);                   /* Dokumenthoehe (Punkte) */
 void Changed(Boolean dirty);        /* nach Aenderung: Satz+Zeichnen */
@@ -100,6 +107,14 @@ typedef struct {
     sdword     dragDY;
     Boolean    dragOffset;
     Boolean    gesture;     /* Mausgeste laeuft (Ziehen) */
+    /* Redraw-Fix (22.12.2026): TRUE, wenn diese Geste schon
+     * einmal voll neu gezeichnet hat (Klick auf die andere
+     * Ebene zeigt die Griffe sofort beim Druecken). Das
+     * Gestenende zeichnet dann nicht noch einmal, solange
+     * sich der Stand nicht geaendert hat. Zurueckgesetzt
+     * wird der Merker am Gestenende und bei jeder neuen
+     * Geste (GfxGestureBegin). */
+    Boolean    redrawDone;  /* diese Geste hat schon gezeichnet */
     /* Grenzen-Zwischenspeicher je Ebene (Abspiel-Reparatur
      * 21.12.2026): Die Rechtecke aller Objekte einer Ebene,
      * damit beim Abspielen nur die Ebene gezeichnet wird, deren
@@ -139,8 +154,11 @@ Boolean GfxIsPointerTool(void);
 void GfxSetPointerTool(void);       /* Zeiger-Werkzeug einschalten */
 void GfxSetTool(word mouse);        /* MM_G_*: grobj-Werkzeug setzen */
 void GfxActivateForMode(void);      /* Maus je nach sMouse verteilen */
-void GfxLayoutChanged(sword oldPitch, sword newPitch);
-                                    /* Seitenformat: Objekte mitziehen,
+void GfxLayoutChanged(word oldW, word oldH);
+                                    /* Seitenformat gewechselt (alte
+                                     * Blattgroesse in Punkten, 0/0 =
+                                     * kein Wechsel): Objekte an die
+                                     * neue Lage ihrer Seite ziehen,
                                      * Grenzen anpassen */
 Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
                      Boolean print,

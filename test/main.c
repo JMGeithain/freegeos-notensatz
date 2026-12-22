@@ -806,11 +806,13 @@ int main(void)
                   "Kaputter Kopf: Format %d, Groesse %d", hdr.pageFmt, hdr.size);
             FileClose(fh, 0);
         }
-        /* A3 hoch: Seitenzahl-Grenze wegen der 16-Bit-Koordinaten */
+        /* Seiten je Spalte wegen der 16-Bit-Koordinaten:
+         * A3 hoch 27, A4 hoch 38; mehr Seiten stehen in
+         * weiteren Spalten daneben (Abschnitt 23). */
         hdr.pageFmt = PF_A3P;
-        CHECK(MaxPages() == 27, "A3 hoch: MaxPages %d statt 27", MaxPages());
+        CHECK(MaxRows() == 27, "A3 hoch: MaxRows %d statt 27", MaxRows());
         hdr.pageFmt = PF_A4P;
-        CHECK(MaxPages() == MAXPAGES, "A4 hoch: MaxPages %d", MaxPages());
+        CHECK(MaxRows() == 38, "A4 hoch: MaxRows %d statt 38", MaxRows());
     }
 
     /* ---- 16: Abspielen ohne Flackern (nur Ausschnitt neu) ---- */
@@ -1263,6 +1265,671 @@ int main(void)
         playing = FALSE;
         mockGfxSel = 0;
         sMouse = MM_POINTER;
+    }
+
+    /* ---- 20: Redraw-Fix (Johannes, 22.12.2026) ----
+     * Beim Grafik anklicken, duplizieren oder verschieben
+     * wurde der Bildschirm gefuehlt 2-3 mal aufgebaut.
+     * Gezaehlt werden die vollen Neuzeichnungen
+     * (GfxInvalidateAll) des Gestenendes im Hauptmodul:
+     * Frueher zeichnete Changed() einmal und der
+     * Gestenende-Handler danach noch einmal; dazu kam das
+     * Invalidieren in ngrobj.goc am Mausende bzw. im Befehl
+     * (dort jetzt entfernt, siehe ARCHITEKTUR.md). Ziel:
+     * genau ein Aufbau je Geste/Befehl. Der Schnappschuss-
+     * Vergleich entscheidet: Stand gleich (Anklicken,
+     * Verschieben ohne Objektzahl-Aenderung) zeichnet der
+     * Handler einmal, Stand geaendert (Duplizieren,
+     * Loeschen) zeichnet Changed() einmal und der Handler
+     * nicht noch einmal. Dirty/Undo muessen bleiben. */
+    printf("20: Redraw: ein Aufbau je Grafik-Geste\n");
+    {
+        int undo0;
+        /* Sauberen Stand sichern (wie nach dem Laden). */
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+        UndoClear();            /* Stapel leer: Undo zaehlbar */
+        deferCleanSnap = FALSE; /* Lade-Timer ist durch */
+        CleanSnapRefresh();
+        /* Anklicken/Verschieben: Stand gleich, ein Aufbau,
+         * Partitur bleibt sauber. */
+        scoreDirty = FALSE;
+        mockInvalidateAll = 0;
+        GfxGestureEnd();
+        printf("   Anklicken/Verschieben: %d Neuzeichnung(en)\n",
+               mockInvalidateAll);
+        CHECK(mockInvalidateAll == 1,
+              "Anklicken: %d Neuzeichnungen statt 1",
+              mockInvalidateAll);
+        CHECK(!scoreDirty, "Anklicken macht Partitur schmutzig");
+        /* Duplizieren: ein Objekt mehr, ein Aufbau, dirty
+         * und ein Undo-Schritt. */
+        undo0 = undoN;
+        scoreDirty = FALSE;
+        mockGfxChild[1]++;
+        mockInvalidateAll = 0;
+        GfxGestureEnd();
+        printf("   Duplizieren: %d Neuzeichnung(en)\n",
+               mockInvalidateAll);
+        CHECK(mockInvalidateAll == 1,
+              "Duplizieren: %d Neuzeichnungen statt 1",
+              mockInvalidateAll);
+        CHECK(scoreDirty, "Duplizieren nicht als geaendert gemeldet");
+        CHECK(undoN == undo0 + 1,
+              "Duplizieren ohne Undo-Schritt (%d statt %d)",
+              undoN, undo0 + 1);
+        /* Loeschen (Entf): Objekt wieder weg, ein Aufbau. */
+        mockGfxChild[1]--;
+        mockInvalidateAll = 0;
+        GfxGestureEnd();
+        printf("   Loeschen: %d Neuzeichnung(en)\n",
+               mockInvalidateAll);
+        CHECK(mockInvalidateAll == 1,
+              "Loeschen: %d Neuzeichnungen statt 1",
+              mockInvalidateAll);
+        /* Ebenen-Klick: Der Klick auf die andere Ebene hat
+         * beim Druecken schon einmal gezeichnet (Griffe
+         * sofort sichtbar, ngrobj.goc setzt redrawDone).
+         * Das Gestenende darf dann nicht noch einmal
+         * aufbauen, solange sich nichts geaendert hat. */
+        gfxState.redrawDone = TRUE;
+        mockInvalidateAll = 0;
+        GfxGestureEnd();
+        printf("   Ebenen-Klick: %d Neuzeichnung(en) am Ende\n",
+               mockInvalidateAll);
+        CHECK(mockInvalidateAll == 0,
+              "Ebenen-Klick: %d Neuzeichnungen am Gestenende statt 0",
+              mockInvalidateAll);
+        CHECK(!gfxState.redrawDone,
+              "redrawDone nach Gestenende nicht zurueckgesetzt");
+    }
+
+
+    /* ---- 21: KR-16 Speicher (Johannes, 22.12.2026) ----
+     * Grosse Partitur (30 Seiten, vier Stimmen), Abspielen
+     * und Grafik verschieben, zweites Programm parallel:
+     * Hauptspeicher unter 640 K voll. Gezaehlt wird hier,
+     * was der Fix messbar kleiner macht:
+     * 1. Schnappschuss ueber der 64-KB-Grenze wird ohne
+     *    Transferketten abgelehnt (frueher 65-KB-Block plus
+     *    zwei Ketten je Gestenabschluss, dann weggeworfen).
+     * 2. Anklicken/Verschieben erzeugt keine Ketten mehr
+     *    (frueher voller Schnappschuss je Geste).
+     * 3. Schnappschuss-Grenze SNAP_BYTES fuer sauberen Stand
+     *    plus beide Stapel zusammen (frueher 96 KB nur fuer
+     *    die Stapel, sauberer Stand bis 65 KB noch dazu).
+     * 4. Abspielliste exakt statt zweimal 56 KB, nach dem
+     *    Anhalten freigegeben. */
+    printf("21: KR-16 Speicher bei grosser Partitur\n");
+    {
+        int tt0, i;
+        dword sum;
+        /* Vier Stimmen, je 1200 Viertel: Schnappschuss
+         * rund 77 KB, also ueber der Blockgrenze. */
+        newScore(PR_CHOIR, 0, 4, 4, 0, "Gross", "");
+        for (s = 0; s < hdr.nStaff; s++) {
+            StaffEnsure(s, 1200);
+            for (e = 0; e < 1200; e++) {
+                NEvent *evp = E(s, e);
+                memset(evp, 0, sizeof *evp);
+                evp->dur = DU_4; evp->n = 1;
+                evp->st[0] = (sbyte) (e % 7);
+            }
+            stN[s] = 1200;
+        }
+        mockGfxChild[0] = 0; mockGfxChild[1] = 1;
+        UndoClear();
+        deferCleanSnap = FALSE;
+        tt0 = mockTransferTake;
+        CleanSnapRefresh();
+        printf("   zu grosser Schnappschuss: %d Ketten, cleanSnap %d\n",
+               mockTransferTake - tt0, (int) cleanSnap);
+        CHECK(mockTransferTake == tt0 && !cleanSnap,
+              "KR-16: zu grosser Schnappschuss erzeugt Ketten");
+        /* Mittlere Partitur: Schnappschuss rund 52 KB. */
+        for (s = 0; s < hdr.nStaff; s++) stN[s] = 800;
+        Changed(TRUE);              /* Satz + sauberer Stand */
+        CHECK(cleanSnap && SnapSize(cleanSnap) > 40000,
+              "KR-16: mittlerer Schnappschuss fehlt (%d)",
+              cleanSnap ? SnapSize(cleanSnap) : 0);
+        printf("   Schnappschuss %d Byte\n", SnapSize(cleanSnap));
+        /* Anklicken/Verschieben: keine neuen Ketten, ein Aufbau */
+        tt0 = mockTransferTake;
+        mockInvalidateAll = 0;
+        GfxGestureEnd();
+        printf("   Verschieben: %d Ketten, %d Neuzeichnung(en)\n",
+               mockTransferTake - tt0, mockInvalidateAll);
+        CHECK(mockTransferTake == tt0,
+              "KR-16: Verschieben erzeugt Transferketten");
+        CHECK(mockInvalidateAll == 1,
+              "KR-16: Verschieben %d Neuzeichnungen statt 1",
+              mockInvalidateAll);
+        /* Duplizieren: Ketten bleiben, aber sauberer Stand
+         * (52 KB) plus Vorher-Stand (52 KB) liegen ueber der
+         * Gesamtgrenze SNAP_BYTES - der Undo-Schritt wird
+         * ehrlich hergegeben statt den Heap zu fuellen.
+         * Bei normaler Partitur bleibt Undo (Abschnitt 22). */
+        mockGfxChild[1]++;
+        tt0 = mockTransferTake;
+        GfxGestureEnd();
+        printf("   Duplizieren gross: %d Ketten, Summe %lu Byte\n",
+               mockTransferTake - tt0, (unsigned long) SnapTotal());
+        CHECK(mockTransferTake > tt0 && SnapTotal() <= SNAP_BYTES,
+              "KR-16: Duplizieren ohne Ketten oder Summe %lu zu gross",
+              (unsigned long) SnapTotal());
+        /* Undo-Budget: viele Schritte, Summe bleibt begrenzt */
+        for (i = 0; i < 8; i++) {
+            UndoPush();
+            CleanSnapRefresh();
+        }
+        sum = SnapTotal();      /* sauberer Stand plus Stapel */
+        printf("   Schnappschuesse: %d Schritte, Summe %lu Byte "
+               "(Grenze %lu)\n",
+               undoN, (unsigned long) sum,
+               (unsigned long) SNAP_BYTES);
+        CHECK(sum <= SNAP_BYTES,
+              "KR-16: Schnappschuss-Summe %lu ueber Grenze",
+              (unsigned long) sum);
+        /* Abspielen: Liste exakt, nach Stopp frei */
+        StartPlay(FALSE);
+        printf("   Abspielen: %d Eintraege, Block %d Byte\n",
+               nPlay, hPlay ? memSize[hPlay] : 0);
+        CHECK(playing && nPlay > 1000 &&
+              memSize[hPlay] == nPlay * (int) sizeof(PEvent) &&
+              memSize[hPlay] < 56000,
+              "KR-16: Abspielblock %d Byte bei %d Eintraegen",
+              hPlay ? memSize[hPlay] : 0, nPlay);
+        StopPlay();
+        CHECK(!hPlay && !nPlay,
+              "KR-16: Abspielliste nach Stopp nicht frei");
+        /* Satz-Bloecke auf Ist-Groesse geschrumpft */
+        printf("   Satz: %d Spalten (Block %d), %d Systeme (Block %d)\n",
+               nCol, colCap, nSys, sysCap);
+        CHECK(gfxUndoDepth == 0,
+              "KR-16: System-Undo nach Geste nicht freigegeben (%d)",
+              gfxUndoDepth);
+        CHECK(colCap <= nCol + 16 && sysCap <= nSys + 8,
+              "KR-16: Satz-Bloecke nicht geschrumpft (%d/%d)",
+              colCap, sysCap);
+        /* Zu grosse Partitur: alte Undo-Schritte hergeben */
+        for (s = 0; s < hdr.nStaff; s++) stN[s] = 1200;
+        CleanSnapRefresh();
+        CHECK(!cleanSnap && !undoN && !redoN,
+              "KR-16: Undo bei zu grosser Partitur nicht frei (%d/%d)",
+              undoN, redoN);
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+    }
+
+    /* ---- 22: KR-16 zweite Runde + Abspielanzeige (Johannes,
+     * 22.12.2026) ----
+     * Nach der ersten Runde: ein Klick ins 30-seitige Stueck
+     * mit GeoWecker parallel gab KR-16, Ansicht grau; ohne
+     * Wecker blieb die Abspielanzeige bei einem Drittel
+     * stehen, Musik lief bis Ende. Gemessen wird hier:
+     * 1. Einsatzzeiten exakt je Zeile statt viermal laengste.
+     * 2. Abspielliste: ein einziger Block (Mischen im selben
+     *    Block statt zweitem Block in Listengroesse), exakt
+     *    ab Cursor gezaehlt (F6), geordnet, aus vor an.
+     * 3. Abspiel-Tick als Einmal-Zeitgeber mit Wiederanlauf
+     *    statt Dauer-Zeitgeber (Warteschlangen-Flut).
+     * 4. Schnappschuss-Summe unter SNAP_BYTES, Undo bei
+     *    normaler Partitur bleibt.
+     * 5. Klick auf Note: ein Aufbau, Gestenende baut nicht
+     *    noch einmal auf (redrawDone aus ngrobj.goc). */
+    printf("22: KR-16 zweite Runde, Abspielanzeige\n");
+    {
+        int i, sorted;
+        long fullBytes;
+        /* 1. Ungleiche Stimmen: 1200 + 3x100 Viertel */
+        newScore(PR_CHOIR, 0, 4, 4, 0, "Ungleich", "");
+        for (s = 0; s < hdr.nStaff; s++) {
+            word n = s ? 100 : 1200;
+            StaffEnsure(s, n);
+            for (e = 0; e < n; e++) {
+                NEvent *evp = E(s, e);
+                memset(evp, 0, sizeof *evp);
+                evp->dur = DU_4; evp->n = 1;
+                evp->st[0] = (sbyte) (e % 7 - (s * 2));
+            }
+            stN[s] = n;
+        }
+        Changed(TRUE);
+        printf("   Einsatzzeiten: Block %d Byte fuer %d Eintraege "
+               "(frueher %d)\n",
+               memSize[hOn], onCap, 4 * 1217 * 4);
+        CHECK(memSize[hOn] < 4 * 1217 * 4 / 2,
+              "KR-16: Einsatzzeiten-Block %d Byte zu gross",
+              memSize[hOn]);
+        CHECK(EvOnset(0, 1200) == 1200 * 48 &&
+              EvOnset(1, 100) == 100 * 48 &&
+              EvOnset(3, 50) == 50 * 48,
+              "Einsatzzeiten falsch (%lu/%lu)",
+              (unsigned long) EvOnset(0, 1200),
+              (unsigned long) EvOnset(1, 100));
+
+        /* 2. Ungleiche Rhythmen, Akkorde, Haltebogen: mischen */
+        for (s = 0; s < hdr.nStaff; s++) {
+            word n = (s == 1) ? 200 : (s == 2) ? 50 : 100;
+            StaffEnsure(s, n);
+            for (e = 0; e < n; e++) {
+                NEvent *evp = E(s, e);
+                memset(evp, 0, sizeof *evp);
+                evp->dur = (s == 1) ? DU_8 : (s == 2) ? DU_2 : DU_4;
+                evp->n = (e % 10 == 0) ? 2 : 1;
+                evp->st[0] = (sbyte) (e % 7 - (s * 2));
+                evp->st[1] = (sbyte) (evp->st[0] + 2);
+                if (e % 25 == 0) evp->fl |= EF_TIE;
+            }
+            stN[s] = n;
+        }
+        Changed(TRUE);
+        mockAllocCalls = 0; mockAllocBytes = 0;
+        mockTickTimers = 0;
+        StartPlay(FALSE);
+        fullBytes = mockAllocBytes;
+        printf("   Abspielen: %d Eintraege, %d Belegung(en), "
+               "%ld Byte\n", nPlay, mockAllocCalls, fullBytes);
+        CHECK(playing && mockAllocCalls == 1,
+              "KR-16: Abspielen %d Belegungen statt 1 (zweiter Block?)",
+              mockAllocCalls);
+        CHECK(fullBytes == (long) nPlay * (long) sizeof(PEvent),
+              "KR-16: Abspielblock %ld Byte bei %d Eintraegen",
+              fullBytes, nPlay);
+        sorted = 1;
+        {
+            PEvent *pp = (PEvent *) MemLock(hPlay);
+            for (i = 1; i < nPlay; i++) {
+                if (pp[i].t < pp[i - 1].t) sorted = 0;
+                if (pp[i].t == pp[i - 1].t &&
+                    pp[i - 1].st == EV_ON && pp[i].st == EV_OFF)
+                    sorted = 0;     /* aus muss vor an kommen */
+            }
+            MemUnlock(hPlay);
+        }
+        CHECK(sorted, "Abspielliste nicht geordnet (aus vor an)");
+        /* 3. Einmal-Zeitgeber mit Wiederanlauf */
+        CHECK(mockTickTimers == 1 &&
+              mockTickTimerType == TIMER_EVENT_ONE_SHOT,
+              "Abspiel-Tick kein Einmal-Zeitgeber (%d/%d)",
+              mockTickTimers, mockTickTimerType);
+        mockTime += 10;
+        NContentClass_MSG_NC_TICK();
+        CHECK(mockTickTimers == 2 && playing,
+              "Abspiel-Tick stellt sich nicht wieder (%d)",
+              mockTickTimers);
+        StopPlay();
+        NContentClass_MSG_NC_TICK();
+        CHECK(mockTickTimers == 2 && !playing,
+              "Abspiel-Tick laeuft nach Stopp weiter (%d)",
+              mockTickTimers);
+        /* F6 nahe am Ende: Liste nur fuer den Rest */
+        curStaff = 0; curPos = 90;
+        mockAllocCalls = 0; mockAllocBytes = 0;
+        StartPlay(TRUE);
+        printf("   F6 bei 90/100: %d Eintraege, %ld Byte "
+               "(voll %ld)\n", nPlay, mockAllocBytes, fullBytes);
+        CHECK(playing && mockAllocCalls == 1 &&
+              mockAllocBytes < fullBytes / 2,
+              "KR-16: F6-Liste %ld Byte, nicht nur der Rest",
+              mockAllocBytes);
+        StopPlay();
+
+        /* 4. Normale Partitur: Undo bleibt, Summe begrenzt */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Klein", "");
+        type("4cdef|4gabc");
+        for (i = 0; i < 20; i++) {
+            UndoPush();
+            CleanSnapRefresh();
+        }
+        printf("   Klein: %d Undo-Schritte, Summe %lu Byte\n",
+               undoN, (unsigned long) SnapTotal());
+        CHECK(SnapTotal() <= SNAP_BYTES && undoN >= 5,
+              "Undo bei kleiner Partitur weg (%d Schritte, %lu Byte)",
+              undoN, (unsigned long) SnapTotal());
+        DoUndo();
+        CHECK(stN[0] == 8, "Rueckgaengig klein geht nicht (%d)",
+              stN[0]);
+        Changed(TRUE);
+
+        /* 5. Klick auf Note: genau ein Aufbau */
+        sPreview = 0;
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+        mockInvalidateAll = 0;
+        LockAll();
+        {
+            sword x = DOC_M + ColX(0, 0) / UPP;
+            sword y = PageTop(0) + (sys[0].sy[0] + sp * 2) / UPP;
+            Boolean hit;
+            UnlockAll();
+            hit = NoteMouseDown(x, y, 0);
+            CHECK(hit && mockInvalidateAll == 1,
+                  "Klick: %d Aufbauten statt 1", mockInvalidateAll);
+            /* ngrobj.goc setzt redrawDone nach dem Klick ohne
+             * Grafiktreffer; das Gestenende darf dann nicht
+             * noch einmal alles invalidieren. */
+            gfxState.redrawDone = TRUE;
+            GfxGestureEnd();
+            CHECK(mockInvalidateAll == 1,
+                  "Klick: Gestenende baut noch einmal auf (%d)",
+                  mockInvalidateAll);
+        }
+    }
+
+
+    /* ---- 23: Lange Partitur ueber 30 Seiten (Johannes,
+     * 22.12.2026) ----
+     * MIDI-Import mit 102 Takten, vier Stimmen: Das Liedblatt
+     * hoerte nach 30 Seiten auf, Noten zu schreiben, das
+     * Abspielen lief weiter. Ursache: MAXPAGES 30 und die
+     * 16-Bit-Dokumenthoehe (A4 hoch hoechstens 38 Seiten
+     * untereinander). Jetzt stehen die Seiten bei Bedarf in
+     * mehreren Spalten nebeneinander: erste Spalte wie
+     * bisher, Fortsetzung rechts daneben. Geprueft wird mit
+     * einer erzeugten Partitur gleicher Groessenordnung
+     * (4 Stimmen, je 1400 Sechzehntel = 87,5 Takte):
+     * alle Systeme/Seiten da, Dokumentmasse in 16 Bit,
+     * Maus auf der letzten Seite, Zeichnen nur der
+     * sichtbaren Seite, Speichern/Wiedereroeffnen,
+     * Abspielliste vollstaendig, A3 hoch mit 27 Zeilen. */
+    printf("23: Lange Partitur, Seiten in Spalten\n");
+    {
+        word pages0, sys0;
+        HitInfo h;
+        int hit;
+        sword hx, hy;
+        newScore(PR_CHOIR, 1, 4, 4, 0, "Lang", "");
+        for (s = 0; s < hdr.nStaff; s++) {
+            StaffEnsure(s, 1400);
+            for (e = 0; e < 1400; e++) {
+                NEvent *evp = E(s, e);
+                memset(evp, 0, sizeof *evp);
+                evp->dur = DU_16;
+                if (s == 0) {           /* nur Stimme 1 klingt */
+                    evp->n = 1;
+                    evp->st[0] = (sbyte) (e % 7);
+                } else {
+                    evp->fl = EF_REST;
+                }
+            }
+            stN[s] = 1400;
+        }
+        Changed(TRUE);
+        pages0 = nPages;
+        sys0 = nSys;
+        printf("   %d Systeme, %d Seiten, %d Spalten, "
+               "Dokument %d x %d, Satzspalten %d, tooLong %d\n",
+               nSys, nPages, PageCols(), DocW(), DocH(),
+               nCol, tooLong);
+        CHECK(nPages > 38 && !tooLong,
+              "Lang: nur %d Seiten, tooLong %d", nPages, tooLong);
+        CHECK(PageCols() == 2 && DocH() <= 32767 &&
+              DocW() == DOC_M * 2 + 2 * PgWPt() + PAGE_GAP,
+              "Lang: Spalten %d, Dokument %d x %d",
+              PageCols(), DocW(), DocH());
+        CHECK(PageLeft(0) == DOC_M && PageTop(0) == DOC_M &&
+              PageLeft(37) == DOC_M &&
+              PageTop(37) == DOC_M + 37 * (PgHPt() + PAGE_GAP) &&
+              PageLeft(38) == DOC_M + PgWPt() + PAGE_GAP &&
+              PageTop(38) == DOC_M,
+              "Lang: Seitenlage falsch (%d/%d, %d/%d)",
+              PageLeft(37), PageTop(37), PageLeft(38), PageTop(38));
+        LockAll();
+        CHECK(sys[nSys - 1].page == nPages - 1,
+              "Lang: letztes System auf Seite %d statt %d",
+              sys[nSys - 1].page, nPages - 1);
+        /* Maus auf dem letzten System (zweite Spalte) */
+        hx = PageLeft(sys[nSys - 1].page) +
+             ColX(nSys - 1, sys[nSys - 1].t0) / UPP;
+        hy = PageTop(sys[nSys - 1].page) +
+             (sys[nSys - 1].sy[0] + sp * 2) / UPP;
+        UnlockAll();
+        hit = HitTest(hx, hy, &h);
+        printf("   Maus letztes System: Treffer %d, "
+               "Ereignis %d, Stelle %d\n", hit, h.ev, h.pos);
+        CHECK(hit && h.pos > 1300,
+              "Lang: Maus auf letzter Seite trifft nicht "
+              "(hit %d, Stelle %d)", hit, h.pos);
+        /* Zeichnen: Maske nur auf Seite 39 (zweite Spalte)
+         * darf nicht alle Seiten aufbauen */
+        mockMaskL = PageLeft(38);
+        mockMaskT = PageTop(38);
+        mockMaskR = mockMaskL + PgWPt();
+        mockMaskB = mockMaskT + PgHPt();
+        mockDrawCnt = 0;
+        NScoreClass_MSG_VIS_DRAW(1);
+        printf("   Zeichnen Seite 39 allein: %d Befehle\n",
+               mockDrawCnt);
+        CHECK(mockDrawCnt > 50 && mockDrawCnt < 2000,
+              "Lang: Seite 39 zeichnet %d Befehle", mockDrawCnt);
+        mockMaskL = mockMaskT = -30000;
+        mockMaskR = mockMaskB = 30000;
+        snap("23-letzte-seite", nPages - 1, 1.0, TRUE);
+        /* Abspielen: Stimme 1 vollstaendig bis ans Ende */
+        BuildPlay(0);
+        printf("   Abspielliste: %d Eintraege\n", nPlay);
+        CHECK(nPlay == 2800,
+              "Lang: Abspielliste %d statt 2800 Eintraege", nPlay);
+        if (hPlay) MemFree(hPlay);
+        hPlay = NullHandle;
+        nPlay = 0;
+        /* Speichern und wieder oeffnen: alles noch da */
+        fh = FileCreate("LANG.NOT", 0, 0);
+        CHECK(NContentClass_MSG_NC_WRITE_FILE(fh),
+              "Lang: Speichern fehlgeschlagen");
+        FileClose(fh, 0);
+        NContentClass_MSG_NC_NEW();
+        fh = FileOpen("LANG.NOT", 0);
+        {
+            word err = NContentClass_MSG_NC_READ_FILE(fh);
+            CHECK(err == FERR_OK && nPages == pages0 &&
+                  nSys == sys0 && stN[0] == 1400 &&
+                  stN[3] == 1400 && PageCols() == 2,
+                  "Lang: nach Wiedereroeffnen %d Seiten, "
+                  "%d Systeme, Ereignisse %d/%d (err %d)",
+                  nPages, nSys, stN[0], stN[3], err);
+        }
+        FileClose(fh, 0);
+        /* A3 hochkant: 27 Seiten je Spalte, Hoehe bleibt
+         * in 16 Bit, Spaltenzahl waechst entsprechend */
+        hdr.pageFmt = PF_A3P;
+        Changed(TRUE);
+        printf("   A3 hoch: %d Seiten, %d Spalten, "
+               "Dokument %d x %d\n",
+               nPages, PageCols(), DocW(), DocH());
+        CHECK(MaxRows() == 27 && DocH() <= 32767 &&
+              PageLeft(27) == DOC_M + PgWPt() + PAGE_GAP &&
+              PageTop(27) == DOC_M,
+              "Lang A3: Zeilen %d, Dokument %d x %d",
+              MaxRows(), DocW(), DocH());
+        hdr.pageFmt = PF_A4P;
+        Changed(TRUE);
+        /* Abspielliste ueber der alten Grenze 7000:
+         * 1300 Akkorde zu 3 Toenen = 7800 Eintraege,
+         * Block 62400 Byte, noch unter 64 KB */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Akkorde", "");
+        StaffEnsure(0, 1300);
+        for (e = 0; e < 1300; e++) {
+            NEvent *evp = E(0, e);
+            memset(evp, 0, sizeof *evp);
+            evp->dur = DU_4;
+            evp->n = 3;
+            evp->st[0] = 0;
+            evp->st[1] = 2;
+            evp->st[2] = 4;
+        }
+        stN[0] = 1300;
+        Changed(TRUE);
+        BuildPlay(0);
+        printf("   Akkorde: Abspielliste %d Eintraege, "
+               "Block %d Byte\n",
+               nPlay, hPlay ? memSize[hPlay] : 0);
+        CHECK(nPlay == 7800 && MAXPEV >= 7800,
+              "Akkorde: Abspielliste %d statt 7800", nPlay);
+        if (hPlay) MemFree(hPlay);
+        hPlay = NullHandle;
+        nPlay = 0;
+    }
+
+    /* ---- 24. Kleine Werkzeug-Gruppen + Werkzeuge zeigen ----
+     * (22.12.2026, Johannes: eigene Werkzeuge einrichten,
+     * Konfiguration speichern, Leisten ein-/ausblenden; danach:
+     * Werkzeuge in kleinere Gruppen zerlegen, die im
+     * schwebenden Werkzeugkasten umbrechen, wenn man ihn
+     * schmaler zieht.) Im Host pruefbar: die Anmeldung der
+     * fuenf Steuerungen (2/5/1/1/2 Werkzeuge, Bits je Gruppe
+     * ohne Luecke, Vorgabe alle, je ein INI-Schluessel) und
+     * die Leisten-Maske aus Benutzerebene + "zeigen". Das
+     * echte Einrichten/Speichern/Umbrechen prueft Basebox. */
+    {
+        static const struct {
+            word n;             /* Werkzeuge in der Gruppe */
+            word all;           /* Vorgabe-Maske: alle zeigen */
+            const char *key;    /* INI-Schluessel der Gruppe */
+        } grp[5] = {
+            { 2, 0x03, "NoteTools"  },  /* Notenwerte */
+            { 5, 0x1f, "SignTools"  },  /* Zeichen und Pause */
+            { 1, 0x01, "MouseTools" },  /* Basiswerkzeuge */
+            { 1, 0x01, "DrawTools"  },  /* Zeichenwerkzeuge */
+            { 2, 0x03, "PlayTools"  }   /* Abspielen */
+        };
+        GenControlBuildInfo info;
+        word g, i, total = 0;
+
+        for (g = 0; g < 5; g++) {
+            word mask = 0;
+
+            mockSelf.NNCI_group = g;
+            NNoteControlClass_MSG_GEN_CONTROL_GET_INFO(&info);
+            printf("   Werkzeug-Gruppe %d: %d Stueck, Vorgabe "
+                   "0x%x, INI-Schluessel %s\n", g,
+                   info.GCBI_toolCount, info.GCBI_toolFeatures,
+                   info.GCBI_initFileKey);
+            CHECK(info.GCBI_toolCount == grp[g].n &&
+                  info.GCBI_toolFeaturesCount == grp[g].n &&
+                  info.GCBI_toolFeatures == grp[g].all &&
+                  !strcmp(info.GCBI_initFileKey, grp[g].key),
+                  "Werkzeuge: Anmeldung Gruppe %d falsch "
+                  "(%d/%d, 0x%x, %s)", g, info.GCBI_toolCount,
+                  info.GCBI_toolFeaturesCount,
+                  info.GCBI_toolFeatures, info.GCBI_initFileKey);
+            for (i = 0; i < info.GCBI_toolCount; i++) {
+                CHECK(info.GCBI_toolList[i].GCCI_featureMask ==
+                          (word) (1 << i) &&
+                      info.GCBI_toolList[i].GCCI_flags ==
+                          GCCF_IS_DIRECTLY_A_FEATURE,
+                      "Werkzeuge: Gruppe %d Bit %d ist 0x%x statt "
+                      "0x%x (Luecke legt die Steuerung lahm)", g, i,
+                      info.GCBI_toolList[i].GCCI_featureMask, 1 << i);
+                mask |= info.GCBI_toolList[i].GCCI_featureMask;
+            }
+            CHECK(mask == grp[g].all,
+                  "Werkzeuge: Gruppe %d Maske 0x%x statt 0x%x",
+                  g, mask, grp[g].all);
+            total += info.GCBI_toolCount;
+        }
+        CHECK(total == 11,
+              "Werkzeuge: %d statt 11 (10 alte + geteilte "
+              "Werkzeugwahl)", total);
+        /* Ausgeblendetes Werkzeug ansprechen darf nichts tun
+         * (im Host gibt es keinen duplizierten Block) */
+        CHECK(NoteToolObj(0, 0, NFEAT_DUR) == 0,
+              "Werkzeuge: NoteToolObj ohne Block nicht 0");
+        /* Klick aufs schon markierte Werkzeug meldet "nichts
+         * gewaehlt" (-1): Das alte Werkzeug muss gelten bleiben */
+        sMouse = MM_NOTE;
+        NProcessClass_MSG_NC_SET_MOUSE(0xffff);
+        CHECK(sMouse == MM_NOTE,
+              "Werkzeuge: Abwaehlen hat Werkzeug auf %d gesetzt",
+              sMouse);
+        sMouse = MM_POINTER;
+        /* Leisten: zeigen-Maske und Benutzerebene zusammen */
+        sLevel = 2; sShowBars = 7;
+        CHECK(ApplyBars() == 7, "Leisten: alle zeigen != 7");
+        sShowBars = 2;
+        CHECK(ApplyBars() == 2, "Leisten: nur Notenleiste != 2");
+        sShowBars = 7; sLevel = 1;
+        CHECK(ApplyBars() == 3,
+              "Leisten: Grafikleiste trotz Ebene 1 sichtbar");
+        sShowBars = 0; sLevel = 2;
+        CHECK(ApplyBars() == 0, "Leisten: keine zeigen != 0");
+        NProcessClass_MSG_NC_SET_SHOW_BARS(5);
+        CHECK(sShowBars == 5 && ApplyBars() == 5,
+              "Leisten: Auswahl 5 nicht uebernommen (%d)",
+              sShowBars);
+        sShowBars = 7; sLevel = 2;
+        ApplyBars();
+    }
+
+    /* ---- 25. Werkzeug-Kopien freischalten + synchron halten ----
+     * (22.12.2026, Johannes: Die ganze Noten-Werkzeug-Gruppe war
+     * inaktiv/grau, auch im schwebenden Kasten. Ursache: Die
+     * Vorlagen hatten ~GS_ENABLED wie in IconEd, aber niemand
+     * schaltete die Kopien frei. Jetzt sind die Vorlagen nur
+     * ~GS_USABLE, die Steuerungen stehen in der NEnableList und
+     * MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI schaltet jede
+     * sichtbare Kopie frei und setzt Notenwert/Punkt/Werkzeug
+     * auf den wirklichen Stand. Im Host zaehlbar: die Zahl der
+     * Nachrichten an die Kopien je Gruppe. Ausgeblendete
+     * Werkzeuge duerfen keine bekommen (die Bibliothek loescht
+     * sie gleich danach).
+     * Gruppe 0 alle: 2x freischalten + 2x Auswahl = 4.
+     * Gruppe 0 nur Notenwert: 1 + 1 = 2.
+     * Gruppe 1 alle: 5x freischalten, keine Auswahl = 5.
+     * Gruppe 2 / 3: je 1x freischalten + 1x Auswahl = 2.
+     * Gruppe 4 nur Abspielen: 1.
+     * Keins sichtbar / kein Block: 0. */
+    {
+        mockSelf.NNCI_group = 0;
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, 0x3);
+        CHECK(mockNoopCount == 4,
+              "Werkzeuge: Aufbau Notenwerte alle = %d statt 4",
+              mockNoopCount);
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, NFEAT_DUR);
+        CHECK(mockNoopCount == 2,
+              "Werkzeuge: Aufbau nur Notenwert = %d statt 2 "
+              "(ausgeblendete angesprochen?)", mockNoopCount);
+        mockSelf.NNCI_group = 1;
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, 0x1f);
+        CHECK(mockNoopCount == 5,
+              "Werkzeuge: Aufbau Zeichen alle = %d statt 5",
+              mockNoopCount);
+        mockSelf.NNCI_group = 2;
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, NFEAT_MOUSE);
+        CHECK(mockNoopCount == 2,
+              "Werkzeuge: Aufbau Basiswerkzeuge = %d statt 2",
+              mockNoopCount);
+        mockSelf.NNCI_group = 3;
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, NFEAT_DRAW);
+        CHECK(mockNoopCount == 2,
+              "Werkzeuge: Aufbau Zeichenwerkzeuge = %d statt 2",
+              mockNoopCount);
+        mockSelf.NNCI_group = 4;
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, NFEAT_PLAY);
+        CHECK(mockNoopCount == 1,
+              "Werkzeuge: Aufbau nur Abspielen = %d statt 1",
+              mockNoopCount);
+        mockNoopCount = 0;
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            1, 0);
+        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
+            0, 0x3);
+        CHECK(mockNoopCount == 0,
+              "Werkzeuge: Aufbau ohne Werkzeuge/Block = %d statt 0",
+              mockNoopCount);
+        mockSelf.NNCI_group = 0;
+        printf("   Werkzeuge: Kopien freischalten/Auswahl je "
+               "Gruppe 4/2/5/2/2/1/0 Nachrichten wie erwartet\n");
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();
