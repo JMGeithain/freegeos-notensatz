@@ -6,7 +6,7 @@ Maus ein, und das Programm setzt sie selbst: Taktstriche, Zeilen- und
 Seitenumbruch, Hälse, Fähnchen und Balken, Vorzeichen, Pausen, Hilfslinien,
 Haltebögen und Akkorde. Die Seiten lassen sich drucken (DIN A4 oder
 A3, hochkant oder quer), die
-Partitur als MIDI-Datei speichern und mit den Klängen des
+Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen des
 [Klaviers](https://github.com/JMGeithain/freegeos-klavier) abspielen.
 
 ![Menuett](bilder/menuett.png)
@@ -22,10 +22,13 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 
 ## Installation
 
+**Version 2.0 ist ein Teststand** (Stufe 2: Grafikschicht auf der
+PC/GEOS-Bibliothek `grobj.geo`), kein Release; Version 1.4 bleibt die
+ausgelieferte Fassung. `grobj.geo` muss in `SYSTEM` vorhanden sein.
 `notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
-`fertig` bzw. aus dem Download *notensatz-geo* unter Actions → *Bauen* in den
-Ordner `WORLD` der FreeGEOS-Installation kopieren und im GeoManager
-**Notensatz** öffnen.
+`fertig` in den Ordner `WORLD` der FreeGEOS-Installation kopieren und im
+GeoManager **Notensatz** öffnen. Nur **eine** Sprachfassung in `WORLD`
+legen (gleicher Token).
 
 **English version:** `notensen.geo` (error-checking version `notensec.geo`)
 in the `fertig` folder is the same program with an English user interface
@@ -36,7 +39,7 @@ document format, so scores can be exchanged freely between them. If both
 versions sit in `WORLD`, a double-click on a score opens whichever one
 FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The About box shows the running language
-("Version 1.4 (English)" / "Version 1.4 (Deutsch)"). Note
+("Version 2.0 (English)" / "Version 2.0 (Deutsch)", Teststand). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -183,7 +186,20 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
   Viertel, Spur 0 mit Tempo, Takt- und Tonart, Titel, Rechten und den
   Kopfzeilen als Text, dann eine Spur je Notenzeile mit dem GM-Programm des
   Klangs und der 1. Strophe als Liedtext (Karaoke-Silben). Gebundene Noten
-  klingen durch.
+  klingen durch. Zusätzlich schreibt der Export Notensatz-Blöcke
+  (FF 7F, Kennung `NS`/`NL`) mit Kopf und allen Strophen, damit ein
+  erneuter Import die Partitur vollständig zurückholt.
+- **MIDI-Datei importieren …** (Menü *Datei*, aus PR #5 „Notensatz 1.5:
+  MIDI-Datei importieren“, Branch `midi-import-1.5`, Stand `269542c`, auf
+  den 2.0-Teststand portiert): Spuren werden Notenzeilen (höchstens 4,
+  ohne Schlagzeug auf Kanal 10; eine Klavierspur wird am c′ geteilt),
+  Schlüssel nach Lage, Tempo/Taktart/Tonart/Titel/Rechte aus der Datei,
+  Auftakt geraten, leere Anfangstakte weg, Raster 1/16 (1/32), Akkorde,
+  Pausen, Haltebogen über den Taktstrich, Kreuz/b nach Tonart, Liedtext
+  nach Zeit (FF 05, Karaoke FF 01). Mehr als 4 Stimmen oder eine sehr
+  lange Datei meldet das Programm. Der Import ersetzt die Partitur im
+  offenen Dokument (Rückgängig holt sie zurück) und markiert sie als
+  geändert, damit Speichern sie sichert.
 - **Abspielen** (Bedienleiste, F5) mit den zwölf Klängen des Klaviers
   (Flügel bis Harfe), Hall und Lautstärke im Menü *Klang*. Die klingenden
   Noten werden grün, die Ansicht rollt mit (nur beim Wechsel in ein
@@ -296,7 +312,10 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 ## Technik
 
 - **Quelltext:** `notensat.goc` (Klassen, Oberfläche, Eingabe), `nlayout.goh`
-  (Satz), `ndraw.goh` (Zeichnen), `nfile.goh` (Dateien, MIDI, Abspielen),
+  (Satz), `ndraw.goh` (Zeichnen), `nfile.goh` (Dateien, MIDI-Export,
+  Abspielen), `nmidi.goh` (MIDI-Import, 1084 Zeilen aus PR #5 – ehrlich:
+  das bleibt eine `.goh`-Implementierung und wird nicht vermehrt; neue
+  Logik gehört in eigene Module, Kritik von RainerB/Jirka),
   `nsound.goh` (Klangerzeugung aus dem Klavier). Jede Funktion und Methode hat
   einen Kopfkommentar (Zweck, Aufrufer, Parameter, Rückgabe, Vorgehen).
 - **Gezeichnet wird in 1/8 Punkt** (GrApplyScale), damit auch der Drucker
@@ -350,8 +369,123 @@ den Prüfstand laufen.
 
 Zweite Stimme in einer Notenzeile, Triolen, Dynamik und
 Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
-MIDI-Dateien öffnen, Kopieren und Einfügen, Transponieren.
+Kopieren und Einfügen von Noten, Transponieren.
 
 ---
 
 2026 © Johannes Möller, Syhra · Apache-2.0
+
+
+## Version 2.0 (Teststand, 21. Dezember 2026)
+
+Stufe 2 stellt die Grafikschicht auf `grobj.geo` um (zwei Ebenen
+hinter/vor den Noten, Anfassen-überall aus Prototyp 1c). **Das ist
+noch kein Release:** Version 1.4 bleibt ausgeliefert. Attach-
+Wettlauf und Transfer-Ursprung sind korrigiert; Ebenenwechsel geht
+in Basebox ohne Absturz. Offen bleiben u. a. ausgegrautes Grafik-
+Kopieren im Edit-Menü, KR-09 nach Grafik-Undo/Scrollen und beim
+Wiederöffnen einer gespeicherten Grafik, Exit-Hänger und zeitweise
+graue NC-Ansicht. Zoom ist behoben und in Basebox bewiesen.
+Details, Beweisstand und offene Punkte stehen in `ARCHITEKTUR.md`.
+
+**Abspiel-Reparatur (21. Dezember 2026 abends):** Johannes meldete
+stockendes Abspielen. Ursache: Jeder Notenwechsel zeichnete beide
+grobj-Ebenen zweimal mit, auch leere, und `Ink()` setzte bei jedem
+Farbwechsel acht Zeichenwerte zurück. Jetzt wird eine Ebene im
+Ausschnitt um die klingende Note nur gezeichnet, wenn ein Objekt
+ihn berührt (Objekt-Grenzen werden zwischengespeichert und bei
+jeder Grafik-Änderung verworfen), und das Zurücksetzen läuft nur
+einmal je Zeichendurchlauf bzw. nach einem grobj-Durchlauf.
+Host-Test zählt: Notenwechsel ohne Grafik 0 von 4 Ebenen
+gezeichnet, 2 Zurücksetzen (eines je Übermalen), Ausschnitt
+42×84 Punkte, nichts weiß gelöscht. In Basebox (Maria-Kopie,
+DE und EN) lief das Abspielen mit grüner Note, Kopf sofort
+sichtbar, auch mit Linien hinter und vor den Noten. Ob es auf
+Johannes' langsamerer Hardware nicht mehr stockt, kann nur sein
+Retest zeigen – Basebox ist schneller. Größen: DE `notensat.geo`
+127.754, DE EC 161.466, EN `notensen.geo` 127.370, EN EC
+161.082 Byte; 0 Compiler-Warnungen (bekannte Glue-Warnungen
+`ngrobj_TEXT`/Fixed Size bleiben).
+
+Danke an Wilfried, Falk und Hubert sowie an Rainer (RainerB) und
+Jirka Kunze für Kritik an `.goh`-Implementierungen und
+Projektstruktur, die in Stufe 2 aufgenommen wurde.
+
+**MIDI-Import (22. Dezember 2026, Nacht):** Auf Johannes' Freigabe
+wurde PR #5 geholt, gebaut und in Basebox geprüft und dann auf
+diesen 2.0-Teststand portiert – **ohne Upload**, `main` unverändert,
+1.4 bleibt ausgeliefert. Johannes hatte in 1.5 einmal einen KR-09
+beim Speichern einer importierten Partitur (Datei nicht mehr
+bekannt); mit einer anderen MIDI-Datei gingen Speichern und
+Wiederöffnen. In Basebox war der KR-09 **nicht reproduzierbar**:
+1.5 importierte `MENUETT.MID` und eine aus Maria exportierte
+MIDI-Datei und speicherte danach ohne Absturz (Dokument, `*.NOT`-
+Export und MIDI speichern). Eingegrenzt und gehärtet wurde deshalb
+nach Code-Audit, als Hypothese bis zu Johannes' Retest auf seiner
+Hardware: Der Import geht jetzt an das offene Dokumentobjekt
+(`curDoc`) statt an die Vorlage, ein unmöglicher Auftakt aus der
+Datei wird in `HdrCheck` verworfen statt im Kopf stehen zu bleiben,
+ein fehlgeschlagener Arbeitsspeicher beim Import lässt keine alten
+Zeiger stehen, und der Import meldet die Partitur ausdrücklich als
+geändert (sauberer Schnappschuss samt Grafik-Ebenen). Bewiesen ist
+nur: DE/EN NC/EC bauen mit 0 Compiler-Warnungen, Host-Prüfstand
+0 Fehler (Szenario 18 aus PR #5 plus Speichern-nach-Import und
+Auftakt-Check), Basebox 2.0 importiert MENUETT, Maria-MIDI und eine
+fremde Datei mit 6 Stimmen (Warnung, 4 übernommen), speichert,
+schließt, öffnet wieder und spielt das Menuett ab. Offen: In einer
+langen Basebox-Sitzung mit mehreren Importen/Speichern kam einmal
+KR-16 (konventioneller Speicher voll) mit grauer Ansicht; frisch
+gestartet ging derselbe Import. Ob das ein Leck oder nur knapper
+Speicher ist, ist nicht geklärt – bitte im Retest darauf achten.
+Größen jetzt: DE `notensat.geo` 139.284, DE EC 178.888,
+EN `notensen.geo` 138.836, EN EC 178.440 Byte.
+
+**Fehlerfix nach Johannes' Retest (22. Dezember 2026):** Johannes
+meldete drei Fehler im 2.0-Teststand: Die Ansicht sprang beim
+Anlegen und Löschen eines Grafikobjekts ans Ende der Partitur, eine
+Markierung war kurz sichtbar und dann weg (Entf löschte nicht), und
+das Abspielen holperte mehrstimmig mehr als in 1.4/1.5. Ursachen
+und Fixes:
+
+- **Ansichtssprung:** `Changed()` rollte bei jeder Änderung zum
+  Noten-Cursor, auch bei Grafik-Meldungen; dazu meldete `Relayout()`
+  die Dokumentgrenzen bei jeder Änderung neu und `GfxSetBounds()`
+  setzte Body-Grenzen bei jedem Durchlauf. Jetzt rollt `Changed()`
+  nur noch bei normaler Notenarbeit (nicht bei Grafik-Meldung,
+  Grafik-Werkzeug oder Markierung), und Grenzen werden nur bei
+  echter Änderung gemeldet/gesetzt.
+- **Markierung/Entf:** Die Bodies zeichnen in dieser Ansicht nicht
+  selbst; das Neuzeichnen malte die Ellipse ohne Griffe neu, und
+  Entf kam bei Fokus auf Ansicht/Inhalt nie bei der Bibliothek an
+  (der alte `GfxKey()` schluckte sogar jede Taste). Jetzt malt
+  `NScore` eigene Griff-Quadrate (weiß mit schwarzem Rand, Größe
+  folgt dem Zoom) als letzte Schicht, und Entf/Rückschritt, Pfeile
+  und Esc werden auch im Inhaltspfad als Grafik-Tasten behandelt;
+  F5 und Notennamen bleiben frei. Anfassen-überall und
+  Klick-Auswahl über beide Ebenen (Prototyp 1c) bleiben erhalten.
+- **Abspiel-Holpern:** `SeqTick()` malte synchron je Stimme zweimal,
+  und jeder Ausschnitt zeichnete das ganze System mit allen Stimmen
+  und Strophen neu – bei Maria bis zu 8 System-Durchläufe je
+  Notenwechsel. Jetzt werden alle geänderten Stimmen eines Ticks in
+  einem gemeinsamen Ausschnitt je System übermalt, Liedtext,
+  Schlüssel/Tonart/Taktart und Taktnummer bleiben im
+  Abspiel-Ausschnitt weg (sie stehen schon da, nichts wird weiß
+  gelöscht), Nachbar-Ereignisse werden nur im Ausschnitt gemalt, und
+  eine große Grafik wird nur im kleinen Ausschnitt gerastert.
+  Gerollt wird nur bei Systemwechsel, die Tonzeiten kommen weiter
+  aus der absoluten Uhr.
+
+Bewiesen ist nur hier: Host-Prüfstand 0 Fehler (neuer Abschnitt 19:
+kein Cursor-Rollen bei Grafik, Griffe im Zeichnen, Entf/F5/Esc,
+4 Stimmen zugleich 8 statt 32 Zeichenbefehle, 0 weiß gelöscht,
+große Ellipse 1 von 2 Ebenen in 80×304 Punkten), DE/EN NC/EC mit
+0 Compiler-Warnungen gebaut, in Basebox mit Maria-Kopie Ellipse/
+Rechteck/Linie ohne Ansichtssprung angelegt, markiert (Griffe
+bleiben), mit Entf ohne Sprung gelöscht, hinter die Noten gelegt,
+F5 mehrstimmig mit grünen Noten, MIDI-Export/-Import, Speichern/
+Wiederöffnen, EN öffnen/Menüs/F5/Grafik, DE-EC Rauchtest und
+PC/GEOS sauber zu DOS verlassen. **Ob das Abspielen auf Johannes'
+Hardware nicht mehr holpert, zeigt nur sein Retest** – Basebox ist
+schneller. Größen jetzt: DE `notensat.geo` 141.308, DE EC 181.556,
+EN `notensen.geo` 140.860, EN EC 181.108 Byte. Nichts hochgeladen,
+`main` unverändert, 1.4 bleibt ausgeliefert.

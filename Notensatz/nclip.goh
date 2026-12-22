@@ -14,8 +14,10 @@
  *    Text    im GEOS-Textformat (CIF_TEXT) - geht also auch von und zu
  *            GeoWrite. Kopiert wird der ganze Text, in dem die Schreib-
  *            marke steht: Kopfzeile, Textrahmen oder Strophe.
- *    Grafik  in einem eigenen Format (Hersteller 16506, Art 1): die
- *            markierten Objekte mit ihren Texten und Punkten.
+ *    Grafik  im grobj-Transferformat der Bibliothek (CIF_GROBJ,
+ *            dazu Graphics-String) - also austauschbar mit GeoDraw.
+ *            Das alte eigene Format (Hersteller 16506, Art 1) wird
+ *            beim Einfuegen noch gelesen und konvertiert.
  *  Einfuegen: Text in die Kopfzeile, den Textrahmen oder den Liedtext
  *  (dort verteilen sich die Silben wie beim Tippen); sonst Grafik, und
  *  Text ohne Schreibmarke wird ein neuer Textrahmen.
@@ -36,7 +38,8 @@
 static byte
 TxContext(void)
 {
-    if (gEdit != 0xffff) return CT_FRAME;
+    /* Textobjekte der Grafik bearbeitet grobj selbst; hier nur
+     * Kopfzeile und Liedtext der Partitur. */
     if (txEdit && sMouse == MM_TEXT) return (txEl == TE_LYRICS) ? CT_LYR : CT_HDR;
     return CT_NONE;
 }
@@ -75,7 +78,10 @@ ClipPasteable(void)
     ClipboardQueryItem(TIF_NORMAL, &q);
     if (q.CQA_numFormats) {
         ok = ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT) ||
-             ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT);
+             ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT) ||
+             ClipboardTestItemFormat(q.CQA_header,
+                 FormatIDFromManufacturerAndType(
+                     MANUFACTURER_ID_GEOWORKS, CIF_GROBJ));
     }
     ClipboardDoneWithItem(q.CQA_header);
     return ok;
@@ -100,12 +106,28 @@ SendSelectNotify(Boolean force)
     n.NSSC_selectionType = ct ? SDT_TEXT : SDT_GRAPHICS;
     n.NSSC_clipboardableSelection = (ct != CT_NONE) || sel;
     n.NSSC_deleteableSelection = (ct != CT_NONE) || sel;
-    n.NSSC_selectAllAvailable = (gN > 0);
+    n.NSSC_selectAllAvailable = TRUE;
     n.NSSC_pasteable = ClipPasteable();
     st = (byte) ((n.NSSC_clipboardableSelection ? 1 : 0) | (n.NSSC_selectAllAvailable ? 2 : 0) |
                  (n.NSSC_pasteable ? 4 : 0) | (ct ? 8 : 0));
     if (!force && st == lastSel) return;
     lastSel = st;
+    /* Eigene Menuepunkte selbst freischalten (siehe NEditMenu):
+     * Ausschneiden/Kopieren/Loeschen nur mit Markierung oder
+     * Schreibmarke, Einfuegen nur mit passendem Inhalt. */
+    if (n.NSSC_clipboardableSelection) {
+        @send NCutTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NCopyTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NDeleteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    } else {
+        @send NCutTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NCopyTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NDeleteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (n.NSSC_pasteable)
+        @send NPasteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else
+        @send NPasteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     SendNotify(GWNT_SELECT_STATE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_SELECT_STATE_CHANGE,
                &n, sizeof(n));
 }
@@ -218,21 +240,6 @@ ClipCopy(Boolean cut)
             Changed(TRUE);
         }
         break;
-    case CT_FRAME:
-        GfxLockAll();
-        n = gob[gEdit].dLen;
-        if (n > GTEXT_MAX) n = GTEXT_MAX;
-        memcpy(buf, gdat + gob[gEdit].dOfs, n);
-        GfxUnlockAll();
-        ClipCopyText(buf, n);
-        if (cut && n) {
-            TxUndoSave();
-            GfxSetData(gEdit, buf, 0);
-            gCaret = 0;
-            GfxTextFit(gEdit);
-            Changed(TRUE);
-        }
-        break;
     case CT_LYR:
         n = VerseText(lyS, lyV, buf, sizeof(buf));
         ClipCopyText(buf, n);
@@ -248,8 +255,7 @@ ClipCopy(Boolean cut)
         break;
     default:
         if (!GfxSelCount()) return;
-        ClipCopyGfx();
-        if (cut) GfxDeleteSel();
+        GfxClipboardCopy(cut);
         break;
     }
     SendSelectNotify(TRUE);
@@ -261,82 +267,15 @@ ClipDelete(void)
 {
     byte ct = TxContext();
 
-    if (ct == CT_FRAME) GfxKey(VC_DEL | (CS_CONTROL << 8), 0);
-    else if (ct != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
+    if (ct != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
     else GfxDeleteSel();
     SendSelectNotify(TRUE);
 }
 
 /* ---- Grafik ---- */
 
-/***********************************************************************
- *              ClipCopyGfx
- ***********************************************************************
- * ZWECK:       Markierte Grafik als eigenes Format in die Zwischenablage.
- * VORGEHEN:    Ein VM-Block in der Datei der Zwischenablage: Zahl der
- *              Objekte, die Objekte (Daten neu durchgezaehlt), Laenge
- *              der Daten, Daten. Dazu der Kopf (ClipboardItemHeader)
- *              und anmelden.
- ***********************************************************************/
-static void
-ClipCopyGfx(void)
-{
-    VMFileHandle         cf = ClipboardGetClipboardFile();
-    VMBlockHandle        db, hb;
-    MemHandle            mh;
-    ClipboardItemHeader *ch;
-    byte                *d, *dd;
-    GObj                *o;
-    word                 i, n = 0, dl = 0, size;
-
-    GfxLockAll();
-    for (i = 0; i < gN; i++) {
-        if (gob[i].flags & GF_SEL) {
-            n++;
-            dl += gob[i].dLen;
-        }
-    }
-    GfxUnlockAll();
-    if (!n) return;
-    size = 4 + n * sizeof(GObj) + dl;
-    db = VMAlloc(cf, size, 0);
-    d = (byte *) VMLock(cf, db, &mh);
-    *(word *) d = n;
-    *(word *) (d + 2 + n * sizeof(GObj)) = dl;
-    o = (GObj *) (d + 2);
-    dd = d + 4 + n * sizeof(GObj);
-    dl = 0;
-    GfxLockAll();
-    for (i = 0; i < gN; i++) {
-        if (!(gob[i].flags & GF_SEL)) continue;
-        *o = gob[i];
-        memcpy(dd + dl, gdat + gob[i].dOfs, gob[i].dLen);
-        o->dOfs = dl;
-        dl += gob[i].dLen;
-        o++;
-    }
-    GfxUnlockAll();
-    VMDirty(mh);
-    VMUnlock(mh);
-
-    hb = VMAlloc(cf, sizeof(ClipboardItemHeader), 0);
-    ch = (ClipboardItemHeader *) VMLock(cf, hb, &mh);
-    memset(ch, 0, sizeof(*ch));
-    ch->CIH_owner = @NApp;
-    ch->CIH_flags = 0;
-    strcpy(ch->CIH_name, T("Notensatz-Grafik", "Notensatz graphic"));
-    ch->CIH_formatCount = 1;
-    ch->CIH_sourceID = 0;
-    ch->CIH_formats[0].CIFI_format = NGFX_FORMAT;
-    ch->CIH_formats[0].CIFI_vmChain = VMCHAIN_MAKE_FROM_VM_BLOCK(db);
-    memcpy(ch->CIH_formats[0].CIFI_renderer.GT_chars, "NOTS", 4);
-    ch->CIH_formats[0].CIFI_renderer.GT_manufID = 16506;
-    VMDirty(mh);
-    VMUnlock(mh);
-    ClipboardRegisterItem(BlockIDFromFileAndBlock(cf, hb), TIF_NORMAL);
-}
-
-/* Grafik aus der Zwischenablage anhaengen und markieren */
+/* Altes eigenes Grafikformat (1.4) einfuegen: Objekte lesen und
+ * ueber den Konverter als grobj-Objekte anlegen. */
 static Boolean
 ClipPasteGfx(void)
 {
@@ -344,8 +283,8 @@ ClipPasteGfx(void)
     ClipboardRequestArgs r;
     MemHandle            mh;
     byte                *d;
-    GObj                 o;
-    word                 i, n, dl, k;
+    word                 n, dl, i, k;
+    static GObj          objs[MAXGOBJ];
     Boolean              done = FALSE;
 
     ClipboardQueryItem(TIF_NORMAL, &q);
@@ -353,30 +292,23 @@ ClipPasteGfx(void)
         ClipboardRequestItemFormat(NGFX_FORMAT, q.CQA_header, &r);
         d = (byte *) VMLock(r.CRA_file, VMCHAIN_GET_VM_BLOCK(r.CRA_data), &mh);
         n = *(word *) d;
+        if (n > MAXGOBJ) n = MAXGOBJ;
         dl = *(word *) (d + 2 + n * sizeof(GObj));
-        UndoPush();
-        GfxSelNone();
-        for (i = 0; i < n && GfxEnsure(gN + 1); i++) {
-            o = ((GObj *) (d + 2))[i];
+        for (i = 0, k = 0; i < n; i++) {
+            GObj o = ((GObj *) (d + 2))[i];
+            if (o.type < GO_LINE || o.type > GO_TEXT) continue;
+            if ((dword)o.dOfs + o.dLen > dl) continue;
             if (o.page >= nPages) o.page = 0;
             o.flags |= GF_SEL;
-            GfxLockAll();
-            k = gN++;
-            gob[k] = o;
-            gob[k].dLen = 0;
-            GfxUnlockAll();
-            if (o.dLen && (dword) o.dOfs + o.dLen <= dl) {
-                GfxSetData(k, d + 4 + n * sizeof(GObj) + o.dOfs, o.dLen);
-            }
+            objs[k++] = o;
         }
+        UndoPush();
+        GfxSelNone();
+        done = GfxConvertOld(objs, k, d + 4 + n * sizeof(GObj), dl);
         VMUnlock(mh);
-        done = TRUE;
     }
     ClipboardDoneWithItem(q.CQA_header);
-    if (done) {
-        GfxShowAttrs();
-        Changed(TRUE);
-    }
+    if (done) Changed(TRUE);
     return done;
 }
 
@@ -393,13 +325,14 @@ static void
 ClipPaste(void)
 {
     MemHandle h;
-    char     *t, buf[GTEXT_MAX + 2], *ht;
-    word      len, i, n, max, k;
+    char     *t, *ht;
+    word      len, i, n, max;
     byte      ct = TxContext(), c;
-    sword     y = MG_T;
-    word      pg = 0;
-    dword     t0;
 
+    if (ct == CT_NONE && GfxClipboardPaste()) {
+        SendSelectNotify(TRUE);
+        return;
+    }
     if (ct == CT_NONE && ClipPasteGfx()) {
         SendSelectNotify(TRUE);
         return;
@@ -434,47 +367,12 @@ ClipPaste(void)
         txBatch = FALSE;
         Changed(TRUE);
         break;
-    case CT_FRAME:
-        GfxLockAll();
-        n = gob[gEdit].dLen;
-        if (n > GTEXT_MAX) n = GTEXT_MAX;
-        memcpy(buf, gdat + gob[gEdit].dOfs, n);
-        GfxUnlockAll();
-        if (gCaret > n) gCaret = n;
-        TxUndoSave();
-        for (i = 0; i < len && n < GTEXT_MAX; i++) {
-            c = (byte) t[i];
-            if (c == '\n') continue;
-            if (c < ' ' && c != '\r') c = ' ';
-            memmove(buf + gCaret + 1, buf + gCaret, n - gCaret);
-            buf[gCaret++] = (char) c;
-            n++;
-        }
-        GfxSetData(gEdit, buf, n);
-        GfxTextFit(gEdit);
-        Changed(TRUE);
-        break;
     default:
-        /* neuer Textrahmen ueber dem System mit dem Cursor */
-        LockAll();
-        t0 = ON(curStaff, (curPos < stN[curStaff]) ? curPos : stN[curStaff]);
-        for (i = 0; i + 1 < nSys && t0 >= sys[i].t1; i++) ;
-        if (i < nSys) {
-            pg = sys[i].page;
-            y = sys[i].yTop - 30 * UPP;
-            if (y < MG_T) y = MG_T;
-        }
-        UnlockAll();
+        /* neuer Textrahmen (grobj-Textobjekt) */
         UndoPush();
-        k = GfxAdd(GO_TEXT, pg, MG_L, y, MG_L + 200 * UPP, y + 20 * UPP);
-        if (k != 0xffff) {
-            n = (len > GTEXT_MAX) ? GTEXT_MAX : len;
-            for (i = 0; i < n; i++) if (t[i] == '\n') t[i] = ' ';
-            GfxSetData(k, t, n);
-            GfxTextFit(k);
-            GfxSelNone();
-            GfxSelect(k, FALSE);
-        }
+        for (i = 0; i < len; i++) if (t[i] == '\n') t[i] = ' ';
+        GfxSelNone();
+        GfxAddTextFrame(t, len);
         Changed(TRUE);
         break;
     }

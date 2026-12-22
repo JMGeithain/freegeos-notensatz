@@ -344,7 +344,8 @@ static inline void GrSetLineMaskSys(GStateHandle g, word m) {}
 #define UIFA_EXTEND 0x04
 #define UIFA_ADJUST 0x08
 static inline void GrSetAreaMaskSys(GStateHandle g, word m) { fprintf(LOG, "MASK %d\n", m); }
-static inline void GrSetMixMode(GStateHandle g, int m) {}
+extern int mockInkResets; /* Ink-Zuruecksetzen zaehlen (Abspielen) */
+static inline void GrSetMixMode(GStateHandle g, int m) { mockInkResets++; }
 static inline void GrDrawRect(GStateHandle g, sword l, sword t, sword r, sword b) {}
 #define C_YELLOW 14
 #define C_LIGHT_GREEN 10
@@ -471,3 +472,56 @@ static inline void ClipboardAddToNotificationList(optr o) {}
 static inline void ClipboardRemoveFromNotificationList(optr o) {}
 
 typedef struct { optr GCBI_controllerName; } GenControlBuildInfo;
+
+/* ---- 2.0: grobj-Stubs fuer den Host-Pruefstand ---- */
+typedef struct { byte HP_type; byte HP_data; } GraphicPattern;
+#define PT_SOLID 0
+#define CMT_CLOSEST 0
+#define CIF_GROBJ 2
+#define PEC_FORM_FEED 0
+#define VMAF_FORCE_READ_WRITE 0
+#define VMO_CREATE_TRUNCATE 0
+#define VMO_OPEN 0
+#define MSG_NC_FONT_SYNC 9999
+#define MSG_NC_GFX_REDRAW 9998
+typedef struct { word GADA_geoAttrs; word GADA_geoDimensionAttrs; } GeoAndDimensionAttrs;
+#define VCGA_CUSTOM_MANAGE_CHILDREN 1
+typedef struct { word PCPR_firstPage, PCPR_lastPage; } PCPageRange;
+static inline void GrSetAreaColorMap(GStateHandle g, word m) {}
+static inline void GrSetLineColorMap(GStateHandle g, word m) {}
+static inline void GrSetTextColorMap(GStateHandle g, word m) {}
+static inline void GrSetAreaPattern(GStateHandle g, GraphicPattern p) {}
+static char mockVMName[64];
+static inline FileHandle VMOpen(const char *n, word a, word b, word c)
+{ FILE *f; snprintf(mockVMName, sizeof(mockVMName), "out/%s", n);
+  f = fopen(mockVMName, "ab"); if (f) fclose(f); return 9; }
+static inline void VMUpdate(FileHandle f) {}
+static inline void VMClose(FileHandle f, Boolean b)
+{ FILE *fp = fopen(mockVMName, "wb");
+  if (fp) { if (mockVMMap && memTab[mockVMMap])
+              fwrite(memTab[mockVMMap], 1, memSize[mockVMMap], fp);
+            else fputc(0, fp);
+            fclose(fp); } }
+static int mockGfxConverted, mockGfxTypes[16];
+static word mockGfxChild[2];
+/* Abspiel-Reparatur: Rechteck wie in GEOS, Zaehler fuer
+ * Ebenen-Zeichnungen und das eine Objekt je Ebene, das der
+ * GfxDrawLayer-Stub (mkharness.py) gegen den Ausschnitt
+ * prueft - wie die echte Funktion in ngrobj.goc. */
+typedef struct { sdword RD_left, RD_top, RD_right, RD_bottom; }
+    RectDWord;
+static int mockGfxDrawCalls;    /* GfxDrawLayer-Aufrufe */
+static int mockGfxDrawn;        /* davon wirklich gezeichnet */
+static sword mockGfxClip[4];    /* letzter Ausschnitt */
+static RectDWord mockGfxObj[2]; /* Objekt je Ebene (Stub) */
+/* Fehlerfix 22.12.2026: Markierung, Loeschen, Griffe und
+ * Ansichtssprung. mockMakeVisible zaehlt, wie oft die
+ * Ansicht zum Cursor rollen soll (MSG_GEN_VIEW_MAKE_RECT_
+ * VISIBLE, in mkharness.py umgehaengt), mockSetDocBounds
+ * die Dokumentgrenzen-Meldungen an die Ansicht. */
+static word mockGfxSel;         /* markierte Grafikobjekte */
+static int mockGfxDeleted;      /* GfxDeleteSel-Aufrufe */
+static int mockGfxHandles;      /* GfxDrawHandles-Aufrufe */
+static int mockMakeVisible;     /* Cursor sichtbar machen */
+static int mockSetDocBounds;    /* Dokumentgrenzen gemeldet */
+static inline void FileDelete(const char *n) { char p[128]; sprintf(p, "out/%s", n); remove(p); }

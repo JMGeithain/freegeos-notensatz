@@ -181,6 +181,14 @@ WriteMidi(void)
     WrMeta0(0x01, htx.subtitle);                /* Text */
     WrMeta0(0x01, htx.lyricist);
     WrMeta0(0x01, hdr.composer);
+    /* Notensatz-Block (FF 7F, Kennung 7D "NS"): Kopf und Texte, damit
+     * "MIDI-Datei importieren" die Partitur vollstaendig zurueckholt;
+     * andere Programme ueberlesen ihn (aus PR #5) */
+    WrVlq(0); WrByte(0xff); WrByte(0x7f);
+    WrVlq(4 + sizeof(ScoreHdr) + sizeof(ScoreText));
+    WrByte(0x7d); WrByte('N'); WrByte('S'); WrByte(1);
+    for (j = 0; j < sizeof(ScoreHdr); j++) WrByte(((const byte *) &hdr)[j]);
+    for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &htx)[j]);
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, nWritten - start);
 
@@ -192,6 +200,14 @@ WriteMidi(void)
         WrBig(0, 4);
         start = nWritten;
         WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(gmProg[hdr.instr]);
+        if (lyrLen[s]) {
+            /* alle Strophen als Notensatz-Block (7D "NL"); lyr[]
+             * ist durch LockAll gesperrt, lyrLen die Laenge */
+            WrVlq(0); WrByte(0xff); WrByte(0x7f);
+            WrVlq(3 + lyrLen[s]);
+            WrByte(0x7d); WrByte('N'); WrByte('L');
+            for (j = 0; j < lyrLen[s]; j++) WrByte((byte) lyr[s][j]);
+        }
         last = 0;
         lp = VerseStart(s, 0);                  /* 1. Strophe als Liedtext */
         for (e = 0; e < stN[s]; e++) {
@@ -244,6 +260,42 @@ WriteMidi(void)
     WrFlush();
     UnlockAll();
     return !ferr;
+}
+
+
+/***********************************************************************
+ *              HdrCheck
+ ***********************************************************************
+ * ZWECK:       Kopf der Partitur pruefen und Unsinniges auf die Vorgabe
+ *              setzen (Datei, MIDI-Import mit Notensatz-Block, aus
+ *              PR #5). Die Zahl der Notenzeilen prueft der Aufrufer.
+ *              Neu gegenueber PR #5: auch der Auftakt wird geprueft.
+ *              Ein Auftakt groesser/gleich einem ganzen Takt (aus
+ *              einem fremden oder beschaedigten NS-Block) blieb im
+ *              PR im Kopf stehen, obwohl der Import ihn lokal
+ *              verwarf; Satz, Status und naechstes Speichern
+ *              arbeiteten dann mit einem unmoeglichen Wert.
+ ***********************************************************************/
+static void
+HdrCheck(ScoreHdr *h)
+{
+    word s;
+
+    h->title[sizeof(h->title) - 1] = 0;
+    h->composer[sizeof(h->composer) - 1] = 0;
+    if (h->tempo < 30 || h->tempo > 240) h->tempo = 100;
+    if (h->key < -7 || h->key > 7) h->key = 0;
+    if (h->tsNum < 1 || h->tsNum > 12) h->tsNum = 4;
+    if (h->tsDen != 2 && h->tsDen != 4 && h->tsDen != 8) h->tsDen = 4;
+    if (h->instr >= NINSTR) h->instr = 0;
+    if (h->preset >= NPRESET) h->preset = PR_TREBLE;
+    if (h->size < 4 || h->size > 8) h->size = 7;
+    /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
+     * unsinniger Wert wird ebenfalls zu A4 hochkant. */
+    if (h->pageFmt >= NPF) h->pageFmt = PF_A4P;
+    for (s = 0; s < MAXSTAFF; s++) if (h->clef[s] >= NCLEF) h->clef[s] = CLEF_G;
+    /* Auftakt in Achteln muss kuerzer als ein Takt sein */
+    if (h->pickup >= h->tsNum * 8 / h->tsDen) h->pickup = 0;
 }
 
 /***********************************************************************
@@ -304,12 +356,68 @@ IoRead(void *p, word n)
 static Boolean WriteScore(void);
 static word    ReadScore(void);
 
-/* Stellung von Cursor und Text-Schreibmarke im Schnappschuss */
+/* Stellung von Cursor und Text-Schreibmarke im Schnappschuss.
+ * Ab 2.0 stehen hier auch die Transferketten der beiden Grafik-
+ * Ebenen (in der Zwischenablage-Datei) mit ihren Mittelpunkten,
+ * damit Rueckgaengig Noten und Grafik gemeinsam zurueckholt.
+ * Alte Schnappschuesse (Dokumente bis 1.4) haben nur die ersten
+ * 10 Byte; SnapRestore erkennt sie an der Kennung dahinter. */
 typedef struct {
     word  len;                  /* Laenge des ganzen Schnappschusses */
     word  curPos, lyK;
     byte  curStaff, lyS, lyV, txEl;
+    word  chain[2];             /* Transferkette hinten/vorn, 0 = leer */
+    sword cx[2], cy[2];         /* Mittelpunkt je Ebene */
+    word  gfxHash[2];           /* Kennzahl je Ebene (GfxFingerprint) */
 } SnapHead;
+#define SNAPHEAD_OLD 10
+
+/* Alte Grafik aus NOTSATZ3, wartet auf Konvertierung (ReadScore) */
+static MemHandle oldGfxH;       /* GObj[] + Daten dahinter */
+static word oldGfxN, oldGfxDLen;
+static Boolean oldGfxPending;   /* TRUE: GfxConvertOld noch noetig */
+static Boolean scoreOnly;       /* SnapTake ohne Grafik (Dokument) */
+
+/* Dokument-Laden: Map und Partitur-Block werden gelesen und
+ * die Werte hier abgelegt, der Inhalt haengt dann Bodies an
+ * und packt aus (MSG_NC_DOC_LOAD_UI). Das geschieht synchron
+ * im Dokument-Faden, bevor ATTACH_UI zurueckkehrt: Asynchron
+ * kamen die Bodies erst in eine schon geoeffnete Ansicht und
+ * blieben ungeoeffnet/grau (Haenger nach App-Wechsel). */
+static FileHandle docLoadFile;
+static MemHandle docLoadScore;
+static word docLoadBodyBlock;
+static word docLoadChain[2];
+static sword docLoadCx[2], docLoadCy[2];
+static Boolean docLoadRestore;  /* Ketten wiederherstellen */
+static Boolean docLoadNew;      /* leere Partitur statt Score */
+static Boolean docLoadSave;     /* danach speichern (neu) */
+static Boolean docLoadRepaired; /* alte Fassung: geaendert merken */
+/* Transferketten aus MSG_NC_DOC_PACK (UI-Faden) fuer DocSave */
+static word docChain[2];
+static sword docCx[2], docCy[2];
+
+/* Alte Grafik (aus ReadScore) in grobj-Objekte verwandeln */
+static void
+ConvertOldGfx(void)
+{
+    byte *d;
+    if (!oldGfxPending) return;
+    oldGfxPending = FALSE;
+    if (!GfxIsOpen()) { GfxClearAll(); }
+    else {
+        GfxClearAll();
+        if (oldGfxH && oldGfxN) {
+            d = (byte *) MemLock(oldGfxH);
+            GfxConvertOld((GObj *)d, oldGfxN,
+                          d + oldGfxN * sizeof(GObj), oldGfxDLen);
+            MemUnlock(oldGfxH);
+        }
+    }
+    if (oldGfxH) MemFree(oldGfxH);
+    oldGfxH = NullHandle;
+    oldGfxN = oldGfxDLen = 0;
+}
 
 /***********************************************************************
  *              SnapTake
@@ -337,10 +445,21 @@ SnapTake(void)
     sh.lyS = lyS;
     sh.lyV = lyV;
     sh.txEl = txEl;
+    sh.chain[0] = sh.chain[1] = 0;
+    sh.cx[0] = sh.cy[0] = sh.cx[1] = sh.cy[1] = 0;
+    sh.gfxHash[0] = sh.gfxHash[1] = 0;
+    if (!scoreOnly && GfxIsOpen()) {
+        sh.gfxHash[0] = GfxFingerprint(0);
+        sh.gfxHash[1] = GfxFingerprint(1);
+        sh.chain[0] = GfxTransferTake(0, &sh.cx[0], &sh.cy[0]);
+        sh.chain[1] = GfxTransferTake(1, &sh.cx[1], &sh.cy[1]);
+    }
     IoWrite(&sh, sizeof(sh));
     ok = WriteScore() && !ioErr;
     ioH = NullHandle;
     if (!ok) {
+        GfxTransferFree(sh.chain[0]);
+        GfxTransferFree(sh.chain[1]);
         MemFree(h);
         return NullHandle;
     }
@@ -348,6 +467,32 @@ SnapTake(void)
     MemUnlock(h);
     MemReAlloc(h, ioLen, 0);
     return h;
+}
+
+/* Zwei Schnappschuesse gleich? Partitur-Bytes und Grafik-
+ * Kennzahlen vergleichen (Kettennummern und Cursor zaehlen
+ * nicht: Sie aendern sich bei jedem Schnappschuss). */
+static Boolean
+SnapEqual(MemHandle a, MemHandle b)
+{
+    SnapHead ha, hb;
+    byte *pa, *pb;
+    Boolean eq;
+    if (!a || !b) return FALSE;
+    ha = *(SnapHead *) MemLock(a); MemUnlock(a);
+    hb = *(SnapHead *) MemLock(b); MemUnlock(b);
+    if (ha.len != hb.len) return FALSE;
+    if (ha.gfxHash[0] != hb.gfxHash[0] ||
+        ha.gfxHash[1] != hb.gfxHash[1]) return FALSE;
+    if ((ha.chain[0] == 0) != (hb.chain[0] == 0) ||
+        (ha.chain[1] == 0) != (hb.chain[1] == 0)) return FALSE;
+    pa = (byte *) MemLock(a);
+    pb = (byte *) MemLock(b);
+    eq = (memcmp(pa + sizeof(SnapHead), pb + sizeof(SnapHead),
+                 ha.len - sizeof(SnapHead)) == 0);
+    MemUnlock(a);
+    MemUnlock(b);
+    return eq;
 }
 
 /* Groesse eines Schnappschusses (Byte) */
@@ -360,6 +505,21 @@ SnapSize(MemHandle h)
     return n;
 }
 
+/* Schnappschuss samt Transferketten freigeben */
+static void
+SnapFree(MemHandle h)
+{
+    SnapHead sh;
+    if (!h) return;
+    sh = *(SnapHead *) MemLock(h);
+    MemUnlock(h);
+    if (sh.len > sizeof(sh)) {
+        GfxTransferFree(sh.chain[0]);
+        GfxTransferFree(sh.chain[1]);
+    }
+    MemFree(h);
+}
+
 /***********************************************************************
  *              SnapRestore
  ***********************************************************************
@@ -370,11 +530,19 @@ SnapRestore(MemHandle h)
 {
     SnapHead sh;
     word     err;
+    Boolean  oldHead;
 
+    memset(&sh, 0, sizeof(sh));
     ioH = h;
     ioPos = 0;
     ioLen = sizeof(sh);
     IoRead(&sh, sizeof(sh));
+    /* Alter Schnappschuss: Kennung steht schon bei Byte 10 */
+    oldHead = (memcmp((byte *)&sh + SNAPHEAD_OLD, "NOTSATZ", 7) == 0);
+    if (oldHead) {
+        ioPos = SNAPHEAD_OLD;
+        sh.chain[0] = sh.chain[1] = 0;
+    }
     ioLen = sh.len;
     err = ReadScore();
     ioH = NullHandle;
@@ -386,6 +554,14 @@ SnapRestore(MemHandle h)
     lyK = sh.lyK;
     txEl = (sh.txEl < NTE) ? sh.txEl : TE_LYRICS;
     selEv = 0xffff;
+    /* Grafik: alte Objekte konvertieren oder Ebenen aus den
+     * Transferketten des Schnappschusses wiederherstellen. */
+    if (oldGfxPending) {
+        ConvertOldGfx();
+    } else if (!scoreOnly && GfxIsOpen()) {
+        GfxTransferRestore(0, sh.chain[0], sh.cx[0], sh.cy[0]);
+        GfxTransferRestore(1, sh.chain[1], sh.cx[1], sh.cy[1]);
+    }
     return TRUE;
 }
 
@@ -404,7 +580,7 @@ WriteScore(void)
     word    s, n;
     Boolean ok = TRUE;
 
-    if (IoWrite(NOT_MAGIC, 8) != 8) return FALSE;
+    if (IoWrite(NOT_MAGIC4, 8) != 8) return FALSE;
     if (IoWrite(&hdr, sizeof(hdr)) != sizeof(hdr)) return FALSE;
     if (IoWrite(&htx, sizeof(htx)) != sizeof(htx)) return FALSE;
     for (s = 0; s < hdr.nStaff && ok; s++) {
@@ -423,19 +599,9 @@ WriteScore(void)
             MemUnlock(lyrH[s]);
         }
     }
-    /* Grafik: Zahl der Objekte, die Objekte, Laenge der Daten, Daten
-     * (vorher aufgeraeumt, damit nur Benutztes hineinkommt) */
-    if (ok) {
-        GfxCompact();
-        n = gN;
-        if (IoWrite(&n, 2) != 2) ok = FALSE;
-        if (ok && n && IoWrite(MemLock(gH), n * sizeof(GObj)) != n * sizeof(GObj)) ok = FALSE;
-        if (n) MemUnlock(gH);
-        n = gdLen;
-        if (ok && IoWrite(&n, 2) != 2) ok = FALSE;
-        if (ok && n && IoWrite(MemLock(gdH), n) != n) ok = FALSE;
-        if (n) MemUnlock(gdH);
-    }
+    /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
+     * Dokuments bzw. als Transferketten im Schnappschuss und in
+     * der *.NOT-Datei (NOTSATZ4, siehe WriteNotFile). */
     return ok;
 }
 
@@ -456,14 +622,15 @@ ReadScore(void)
     ScoreText x;
     word     s, n, i, k;
     NEvent  *e;
-    Boolean  v2, v3;
+    Boolean  v2, v3, v4;
     MemHandle tb;
     char    *tp;
     GObj    *go;
 
     if (IoRead(magic, 8) != 8) return FERR_FORMAT;
+    v4 = (memcmp(magic, NOT_MAGIC4, 8) == 0);
     v3 = (memcmp(magic, NOT_MAGIC, 8) == 0);
-    v2 = v3 || (memcmp(magic, NOT_MAGIC2, 8) == 0);
+    v2 = v4 || v3 || (memcmp(magic, NOT_MAGIC2, 8) == 0);
     if (!v2 && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
     if (IoRead(&h, sizeof(h)) != sizeof(h)) return FERR_FORMAT;
     memset(&x, 0, sizeof(x));
@@ -472,19 +639,7 @@ ReadScore(void)
     x.lyricist[sizeof(x.lyricist) - 1] = 0;
     x.rights[sizeof(x.rights) - 1] = 0;
     if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
-    h.title[sizeof(h.title) - 1] = 0;
-    h.composer[sizeof(h.composer) - 1] = 0;
-    if (h.tempo < 30 || h.tempo > 240) h.tempo = 100;
-    if (h.key < -7 || h.key > 7) h.key = 0;
-    if (h.tsNum < 1 || h.tsNum > 12) h.tsNum = 4;
-    if (h.tsDen != 2 && h.tsDen != 4 && h.tsDen != 8) h.tsDen = 4;
-    if (h.instr >= NINSTR) h.instr = 0;
-    if (h.preset >= NPRESET) h.preset = PR_TREBLE;
-    if (h.size < 4 || h.size > 8) h.size = 7;
-    /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
-     * unsinniger Wert wird ebenfalls zu A4 hochkant. */
-    if (h.pageFmt >= NPF) h.pageFmt = PF_A4P;
-    for (s = 0; s < MAXSTAFF; s++) if (h.clef[s] >= NCLEF) h.clef[s] = CLEF_G;
+    HdrCheck(&h);
     for (s = 0; s < MAXSTAFF; s++) {
         stN[s] = 0;
         LyrSet(s, "", 0);
@@ -524,36 +679,37 @@ ReadScore(void)
             }
         }
     }
-    /* Grafik (ab NOTSATZ3) */
-    GfxClear();
+    /* Grafik: NOTSATZ4 traegt sie als Transferketten ausserhalb
+     * dieses Blocks; NOTSATZ3 als alte GObj-Saetze, die der
+     * Aufrufer ueber ConvertOldGfx() in grobj-Objekte verwandelt.
+     * NOTSATZ1/2 hatten keine Grafik. */
+    if (oldGfxH) MemFree(oldGfxH);
+    oldGfxH = NullHandle;
+    oldGfxN = oldGfxDLen = 0;
+    oldGfxPending = FALSE;
     if (v3) {
-        if (IoRead(&n, 2) != 2 || n > MAXGOBJ || !GfxEnsure(n)) return FERR_FORMAT;
-        if (n) {
-            go = (GObj *) MemLock(gH);
-            k = IoRead(go, n * sizeof(GObj));
-            MemUnlock(gH);
-            if (k != n * sizeof(GObj)) return FERR_FORMAT;
+        word gn, gd;
+        if (IoRead(&gn, 2) != 2 || gn > MAXGOBJ) return FERR_FORMAT;
+        oldGfxH = MemAlloc(gn * sizeof(GObj) + GD_MAX, HF_SWAPABLE, 0);
+        if (!oldGfxH) return FERR_FORMAT;
+        if (gn) {
+            go = (GObj *) MemLock(oldGfxH);
+            k = IoRead(go, gn * sizeof(GObj));
+            MemUnlock(oldGfxH);
+            if (k != gn * sizeof(GObj)) return FERR_FORMAT;
         }
-        gN = n;
-        if (IoRead(&n, 2) != 2 || n > GD_MAX || !GfxDataEnsure(n)) {
-            gN = 0;
-            return FERR_FORMAT;
+        if (IoRead(&gd, 2) != 2 || gd > GD_MAX) return FERR_FORMAT;
+        if (gd) {
+            tp = (char *) MemLock(oldGfxH) + gn * sizeof(GObj);
+            k = IoRead(tp, gd);
+            MemUnlock(oldGfxH);
+            if (k != gd) return FERR_FORMAT;
         }
-        if (n) {
-            tp = (char *) MemLock(gdH);
-            k = IoRead(tp, n);
-            MemUnlock(gdH);
-            if (k != n) {
-                gN = 0;
-                return FERR_FORMAT;
-            }
-        }
-        gdLen = n;
         /* Objekte pruefen: Art, Seite, Daten im Block */
-        go = (GObj *) MemLock(gH);
-        for (i = 0, k = 0; i < gN; i++) {
+        go = (GObj *) MemLock(oldGfxH);
+        for (i = 0, k = 0; i < gn; i++) {
             if (go[i].type < GO_LINE || go[i].type > GO_TEXT || go[i].page >= MAXPAGES ||
-                (dword) go[i].dOfs + go[i].dLen > gdLen) continue;
+                (dword) go[i].dOfs + go[i].dLen > gd) continue;
             if (go[i].fillPat >= NPAT && (go[i].fillPat < MASK_BASE ||
                 go[i].fillPat > MASK_BASE + SDM_0)) go[i].fillPat = 0;
             if (go[i].lineMask && (go[i].lineMask < MASK_BASE ||
@@ -562,11 +718,130 @@ ReadScore(void)
             if (go[i].type == GO_TEXT && (go[i].tf.size < 4 || go[i].tf.size > 72)) go[i].tf.size = 12;
             go[k++] = go[i];
         }
-        MemUnlock(gH);
-        gN = k;
+        MemUnlock(oldGfxH);
+        oldGfxN = k;
+        oldGfxDLen = gd;
+        oldGfxPending = TRUE;
+    } else if (!v4) {
+        oldGfxPending = TRUE;           /* keine Grafik: Ebenen leeren */
     }
     hdr = h;
     htx = x;
+    return FERR_OK;
+}
+
+/* ---- *.NOT als NOTSATZ4 ----
+ * Aufbau: 8 Byte "NOTSATZ4", dann der Partitur-Block wie im
+ * Dokument (Kopf, Texte, Notenzeilen), dann ein Wort Laenge und
+ * das Abbild einer VM-Datei mit den beiden Transferketten der
+ * Grafik-Ebenen (Map-Block: Ketten und Mittelpunkte). So bleibt
+ * die Grafik vollstaendig grobj (Drehen, Spline, RGB), statt in
+ * das alte 28-Byte-Format zurueckgepresst zu werden.
+ * Geschrieben wird ueber eine Zwischendatei im PRIVDATA-Ordner;
+ * ihr Rohinhalt wird an die *.NOT-Datei angehaengt. Beim Lesen
+ * umgekehrt. Alte *.NOT (NOTSATZ1-3) liest ReadScore wie bisher
+ * und der Konverter macht grobj-Objekte daraus. */
+typedef struct {
+    word chain[2];
+    sword cx[2], cy[2];
+} NotMap;
+
+static Boolean
+WriteNotFile(void)
+{
+    VMFileHandle vf;
+    VMBlockHandle mb;
+    MemHandle mh;
+    NotMap *nm;
+    FileHandle tf;
+    byte buf[512];
+    word n;
+    Boolean ok = TRUE;
+
+    if (!WriteScore()) return FALSE;
+    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE,
+                VMO_CREATE_TRUNCATE, 0);
+    if (!vf) return FALSE;
+    mb = VMAlloc(vf, sizeof(NotMap), 0);
+    nm = (NotMap *) VMLock(vf, mb, &mh);
+    memset(nm, 0, sizeof(*nm));
+    VMUnlock(mh);
+    /* Ketten in die Zwischendatei (Auswahl bleibt erhalten) */
+    {
+        sword cx0, cy0, cx1, cy1;
+        word c0 = GfxTransferTakeTo(0, vf, &cx0, &cy0);
+        word c1 = GfxTransferTakeTo(1, vf, &cx1, &cy1);
+        nm = (NotMap *) VMLock(vf, mb, &mh);
+        nm->chain[0] = c0; nm->cx[0] = cx0; nm->cy[0] = cy0;
+        nm->chain[1] = c1; nm->cx[1] = cx1; nm->cy[1] = cy1;
+        VMDirty(mh);
+        VMUnlock(mh);
+    }
+    VMSetMapBlock(vf, mb);
+    VMUpdate(vf);
+    VMClose(vf, FALSE);
+    /* Rohinhalt der Zwischendatei anhaengen: erst Laenge, dann Bytes */
+    tf = FileOpen("NSNOTTMP", FILE_ACCESS_R | FILE_DENY_W);
+    if (!tf) return FALSE;
+    {
+        dword total = 0, pos;
+        while ((n = FileRead(tf, buf, sizeof(buf), FALSE)) > 0)
+            total += n;
+        FilePos(tf, 0, FILE_POS_START);
+        if (IoWrite(&total, 4) != 4) ok = FALSE;
+        pos = 0;
+        while (ok && pos < total) {
+            n = FileRead(tf, buf, sizeof(buf), FALSE);
+            if (!n) { ok = FALSE; break; }
+            if (IoWrite(buf, n) != n) ok = FALSE;
+            pos += n;
+        }
+    }
+    FileClose(tf, FALSE);
+    FileDelete("NSNOTTMP");
+    return ok;
+}
+
+/* NOTSATZ4-Anhang lesen (nach ReadScore): VM-Abbild in eine
+ * Zwischendatei, oeffnen, Ebenen aus den Ketten herstellen. */
+static word
+ReadNotTail(void)
+{
+    dword total, pos;
+    FileHandle tf;
+    VMFileHandle vf;
+    VMBlockHandle mb;
+    MemHandle mh;
+    NotMap nm;
+    byte buf[512];
+    word n;
+
+    if (IoRead(&total, 4) != 4) return FERR_FORMAT;
+    tf = FileCreate("NSNOTTMP", FILE_CREATE_TRUNCATE | FCF_NATIVE |
+                    FILE_ACCESS_W | FILE_DENY_RW, 0);
+    if (!tf) return FERR_FORMAT;
+    pos = 0;
+    while (pos < total) {
+        n = (word)((total - pos > sizeof(buf)) ? sizeof(buf)
+                                               : total - pos);
+        if (IoRead(buf, n) != n) { FileClose(tf, FALSE); return FERR_FORMAT; }
+        if (FileWrite(tf, buf, n, FALSE) != n) {
+            FileClose(tf, FALSE);
+            return FERR_FORMAT;
+        }
+        pos += n;
+    }
+    FileClose(tf, FALSE);
+    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_OPEN, 0);
+    if (!vf) return FERR_FORMAT;
+    mb = VMGetMapBlock(vf);
+    if (!mb) { VMClose(vf, FALSE); return FERR_FORMAT; }
+    nm = *(NotMap *) VMLock(vf, mb, &mh);
+    VMUnlock(mh);
+    GfxTransferRestoreFrom(0, vf, nm.chain[0], nm.cx[0], nm.cy[0]);
+    GfxTransferRestoreFrom(1, vf, nm.chain[1], nm.cx[1], nm.cy[1]);
+    VMClose(vf, FALSE);
+    FileDelete("NSNOTTMP");
     return FERR_OK;
 }
 
@@ -693,7 +968,7 @@ PlayTicks(void)
 }
 
 /***********************************************************************
- *              DrawEventNow
+ *              DrawPlayClip / DrawPlayChanges
  ***********************************************************************
  * ZWECK:       Ereignis e der Notenzeile s sofort uebermalen (gruene
  *              Wiedergabe-Farbe an/aus), ohne den Ausschnitt vorher
@@ -708,33 +983,88 @@ PlayTicks(void)
  *              Farbe. Kein leerer Zwischenzustand, kein Flackern.
  *              Der Kopf bleibt weg (headDraw), er steht schon da.
  ***********************************************************************/
+/* Einen Abspiel-Ausschnitt direkt uebermalen: Seite pg,
+ * Spalten x0..x1 und Zeilen y0..y1 in Seitenkoordinaten
+ * (intern, UPP), ohne Kopf und ohne Liedtext (playClip),
+ * Grafik-Ebenen nur bei Objekttreffer im Ausschnitt. */
 static void
-DrawEventNow(GStateHandle gs, word s, word e)
+DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
+             sword x0, sword x1)
 {
-    word  i;
-    sword x, y;
-    dword t;
-
-    if (e >= stN[s] || !nSys) return;
-    t = ON(s, e);
-    i = SysAt(t);
-    /* Stelle des Ereignisses in Seitenkoordinaten (intern, UPP):
-     * x aus der Satz-Spalte, y die oberste Linie seiner Notenzeile. */
-    x = ColX(i, t);
-    y = sys[i].sy[s];
     GrSaveState(gs);
     GrApplyTranslation(gs, MakeWWFixed(DOC_M),
-                       MakeWWFixed(PageTop(sys[i].page)));
+                       MakeWWFixed(PageTop(pg)));
     GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
-    /* Ausschnitt grosszuegig um die Note (Erfahrungswerte in
-     * Linienabstaenden: Vorzeichen links, Hals/Faehnchen oben,
-     * Liedtext unten). Kopf auslassen, er steht schon; danach
-     * headDraw wieder an, damit normales Zeichnen ihn bringt. */
-    headDraw = FALSE;
-    DrawPage(gs, sys[i].page, TRUE, y - sp * 5, y + sp * 9,
-             x - sp * 4, x + sp * 3);
+    headDraw = FALSE;                   /* Kopf steht schon */
+    gfxLayers = TRUE;                   /* Grafik im Ausschnitt mitmalen */
+    playClip = TRUE;                    /* nur Farbwechsel, s. ndraw */
+    DrawPage(gs, pg, TRUE, y0, y1, x0, x1);
+    playClip = FALSE;
+    gfxLayers = FALSE;
     headDraw = TRUE;
     GrRestoreState(gs);
+}
+/* Alle geaenderten klingenden Ereignisse eines Uhr-Ticks
+ * zusammen uebermalen. Vorher malte SeqTick je Stimme
+ * zweimal (alte Note schwarz, neue gruen), und jeder
+ * Ausschnitt zeichnete das ganze System mit allen Stimmen
+ * und Strophen neu - bei Maria 4 Stimmen also bis zu
+ * 8 System-Durchlaeufe je Notenwechsel, synchron im
+ * Tick, der auch die Toene schickt. Das holperte
+ * mehrstimmig (Johannes, 22.12.2026), obwohl die Tonzeiten
+ * aus der absoluten Uhr kommen: Die Zeichenzeit blockierte
+ * die Nachrichtenwarteschlange.
+ * Jetzt: je betroffenem System ein einziger Ausschnitt
+ * ueber alle geaenderten Spalten und Zeilen (meist ein
+ * System, beim Systemwechsel zwei). ch[s] sagt, ob sich
+ * Stimme s geaendert hat, oldEv/newEv sind die Ereignisse
+ * davor/danach (0xffff = keins). Voraussetzung: LockAll(). */
+static void
+DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *newEv)
+{
+    word s, k, i;
+    static Boolean done[MAXSYS];    /* statisch: Stapel schonen */
+
+    if (!nSys) return;
+    for (i = 0; i < nSys; i++) done[i] = FALSE;
+    for (s = 0; s < hdr.nStaff; s++) {
+        word evs[2];
+        if (!ch[s]) continue;
+        evs[0] = oldEv[s];
+        evs[1] = newEv[s];
+        for (k = 0; k < 2; k++) {
+            sword x0, x1, y0, y1;
+            word s2, k2;
+            if (evs[k] == 0xffff || evs[k] >= stN[s]) continue;
+            i = SysAt(ON(s, evs[k]));
+            if (done[i]) continue;
+            done[i] = TRUE;
+            /* Huelle aller geaenderten Ereignisse dieses
+             * Systems: Spalten und Zeilen zusammenfassen. */
+            x0 = x1 = ColX(i, ON(s, evs[k]));
+            y0 = y1 = sys[i].sy[s];
+            for (s2 = 0; s2 < hdr.nStaff; s2++) {
+                word e2[2];
+                if (!ch[s2]) continue;
+                e2[0] = oldEv[s2];
+                e2[1] = newEv[s2];
+                for (k2 = 0; k2 < 2; k2++) {
+                    sword x, y;
+                    if (e2[k2] == 0xffff || e2[k2] >= stN[s2])
+                        continue;
+                    if (SysAt(ON(s2, e2[k2])) != i) continue;
+                    x = ColX(i, ON(s2, e2[k2]));
+                    y = sys[i].sy[s2];
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+            DrawPlayClip(gs, sys[i].page, y0 - sp * 5, y1 + sp * 9,
+                         x0 - sp * 4, x1 + sp * 3);
+        }
+    }
 }
 
 /***********************************************************************
@@ -775,13 +1105,17 @@ DrawCursorNow(GStateHandle gs, Boolean erase)
     GrApplyTranslation(gs, MakeWWFixed(DOC_M), MakeWWFixed(top));
     GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
     headDraw = FALSE;
+    gfxLayers = TRUE;
+    playClip = TRUE;                    /* Liedtext steht schon */
     DrawPage(gs, sys[i].page, TRUE, y - sp, y + sp * 5,
              x - sp, x + sp);
+    playClip = FALSE;
+    gfxLayers = FALSE;
     headDraw = TRUE;
     GrRestoreState(gs);
 }
 
-static void
+void
 StopPlay(void)
 {
     GStateHandle gs;
@@ -798,9 +1132,15 @@ StopPlay(void)
      * nicht die ganze Partitur (das war ein sichtbares Flackern). */
     gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
     if (gs) {
+        Boolean ch[MAXSTAFF];
+        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
         LockAll();
-        for (s = 0; s < hdr.nStaff; s++)
-            if (playEv[s] != 0xffff) DrawEventNow(gs, s, playEv[s]);
+        for (s = 0; s < hdr.nStaff; s++) {
+            ch[s] = (Boolean)(playEv[s] != 0xffff);
+            oldEv[s] = playEv[s];
+            newEv[s] = 0xffff;
+        }
+        DrawPlayChanges(gs, ch, oldEv, newEv);
         UnlockAll();
         DrawCursorNow(gs, FALSE);
         GrDestroyState(gs);
@@ -821,7 +1161,7 @@ StartPlay(Boolean fromCursor)
     word  s;
 
     StopPlay();
-    @call NContent::MSG_NC_PREVIEW_OFF();
+    @call curDoc::MSG_NC_PREVIEW_OFF();
     if (fromCursor) from = MeasStart(EvOnset(curStaff, curPos));
     BuildPlay(from);
     if (!nPlay) return;
@@ -836,7 +1176,7 @@ StartPlay(Boolean fromCursor)
      * nicht an der Zeichenzeit; seltener zu wecken haelt ausserdem
      * die Nachrichtenwarteschlange klein, wenn das Zeichnen auf
      * langsamer Hardware hinterherhaengt. */
-    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, @NContent, 2, MSG_NC_TICK,
+    seqTimer = TimerStart(TIMER_EVENT_CONTINUAL, curDoc, 2, MSG_NC_TICK,
                           2, &seqTimerId);
     /* nur der Cursor verschwindet; die erste klingende Note malt
      * SeqTick gruen - kein Neuaufbau der ganzen Seite */
@@ -861,7 +1201,7 @@ SeqTick(void)
 {
     dword   ms, tk, last;
     PEvent *p;
-    word    s, e, old;
+    word    s, e;
     GStateHandle gs;
 
     if (!playing) return;
@@ -874,23 +1214,35 @@ SeqTick(void)
     last = p[nPlay - 1].t;
     MemUnlock(hPlay);
 
-    /* klingende Ereignisse je Notenzeile */
+    /* Klingende Ereignisse je Notenzeile erst sammeln, dann
+     * alle Aenderungen zusammen uebermalen (DrawPlayChanges:
+     * ein Ausschnitt je System statt zwei je Stimme). Die
+     * Toene oben sind schon geschickt, bevor gezeichnet
+     * wird, und die Zeichenzeit ist jetzt klein genug, dass
+     * der naechste Tick nicht dahinter wartet. */
     tk = PlayTicks();
     gs = NullHandle;
     LockAll();
-    for (s = 0; s < hdr.nStaff; s++) {
-        e = (playEv[s] == 0xffff) ? 0 : playEv[s];
-        while (e < stN[s] && ON(s, e + 1) <= tk) e++;
-        if (e < stN[s] && ON(s, e) > tk) e = 0xffff;
-        if (e >= stN[s]) e = 0xffff;
-        if (e != playEv[s]) {
-            old = playEv[s];
-            playEv[s] = e;
-            if (!gs) gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-            if (gs) {
-                if (old != 0xffff) DrawEventNow(gs, s, old);
-                if (e != 0xffff) DrawEventNow(gs, s, e);
+    {
+        Boolean ch[MAXSTAFF];
+        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+        Boolean any = FALSE;
+        for (s = 0; s < hdr.nStaff; s++) {
+            e = (playEv[s] == 0xffff) ? 0 : playEv[s];
+            while (e < stN[s] && ON(s, e + 1) <= tk) e++;
+            if (e < stN[s] && ON(s, e) > tk) e = 0xffff;
+            if (e >= stN[s]) e = 0xffff;
+            ch[s] = (Boolean)(e != playEv[s]);
+            oldEv[s] = playEv[s];
+            newEv[s] = e;
+            if (ch[s]) {
+                any = TRUE;
+                playEv[s] = e;
             }
+        }
+        if (any) {
+            gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+            if (gs) DrawPlayChanges(gs, ch, oldEv, newEv);
             /* Ansicht mitrollen (erste Notenzeile) - aber nur, wenn
              * die klingende Note in ein neues System wechselt. Vorher
              * wurde das bei jeder Note verlangt; die Ansicht pruefte
@@ -898,8 +1250,8 @@ SeqTick(void)
              * System laengst zu sehen war. Gerollt wird jetzt nur am
              * Systemanfang, und die Ansicht rollt nur, wenn das neue
              * System nicht schon sichtbar ist. */
-            if (s == 0 && e != 0xffff && nSys) {
-                word  i = SysAt(ON(s, e));
+            if (ch[0] && newEv[0] != 0xffff && nSys) {
+                word  i = SysAt(ON(0, newEv[0]));
                 if (i != playSys) {
                     sword top = PageTop(sys[i].page);
                     playSys = i;
@@ -907,7 +1259,7 @@ SeqTick(void)
                      * zeigen, sonst rollt die Ansicht an der
                      * Ueberschrift und den Texten vorbei und sie
                      * fehlen am Anfang der Wiedergabe. */
-                    @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
+                    @send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
                             0, MRVM_0_PERCENT,
                             top + sys[i].yBot / UPP, DOC_M + PgWPt(),
                             i ? top + sys[i].yTop / UPP : top, DOC_M);
@@ -932,11 +1284,12 @@ SeqTick(void)
 @method NContentClass, MSG_NC_NEW
 {
     StopPlay();
-    ScoreInit();
+    ScoreInit();                        /* leert auch die Grafik */
     UndoClear();
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
+    CleanSnapRefresh();                 /* Vorher-Stand fuer Grafik */
     UpdateTextMenus();
     @send self::MSG_NC_SET_TITLE_BAR();
 }
@@ -953,7 +1306,8 @@ SeqTick(void)
     Boolean ok;
 
     mf = fh;
-    ok = WriteScore();                  /* Export: das Dokument bleibt geaendert */
+    ioH = NullHandle;
+    ok = WriteNotFile();                /* NOTSATZ4 mit Grafik */
     return ok;
 }
 
@@ -969,7 +1323,10 @@ SeqTick(void)
 
     StopPlay();
     mf = fh;
+    ioH = NullHandle;
     err = ReadScore();
+    if (!err && oldGfxPending) ConvertOldGfx();
+    else if (!err) err = ReadNotTail();
     if (err) ScoreInit();
     curStaff = 0;
     curPos = 0;
@@ -977,9 +1334,12 @@ SeqTick(void)
     UndoClear();
     scoreDirty = FALSE;
     @send process::MSG_NP_SET_INSTR(hdr.instr);
+    txEl = TE_LYRICS;
     Relayout();
     Changed(FALSE);
+    CleanSnapRefresh();                 /* Vorher-Stand fuer Grafik */
     UpdateTextMenus();
+    @send self::MSG_NC_SET_TITLE_BAR();
     return err;
 }
 
@@ -999,9 +1359,31 @@ SeqTick(void)
     MemHandle h;
 
     StopPlay();
+    /* Nur die Partitur in den Block: Die Grafik lebt in den
+     * Bodies der Dokumentdatei. Ihre Transferketten holen wir
+     * hier im UI-Faden (Bodies!) in dieselbe Datei; DocSave im
+     * Prozess schreibt sie nur noch in die Map. */
+    docChain[0] = GfxTransferTakeTo(0, file, &docCx[0], &docCy[0]);
+    docChain[1] = GfxTransferTakeTo(1, file, &docCx[1], &docCy[1]);
+    scoreOnly = TRUE;
     h = SnapTake();
+    scoreOnly = FALSE;
     if (h) scoreDirty = FALSE;
     return h;
+}
+
+/* Dokument anhaengen: Bodies aus der VM-Datei in den Baum holen.
+ * Rueckgabe TRUE: Bodies waren neu (alte Fassung oder neues
+ * Dokument), alte Grafik muss noch konvertiert werden. */
+@method NContentClass, MSG_NC_DOC_ATTACH
+{
+    GfxSetBodyBlock(bodyBlock);
+    return GfxDocAttach(file);
+}
+@method NContentClass, MSG_NC_DOC_DETACH
+{
+    StopPlay();
+    GfxDocDetach();
 }
 
 /* Partitur aus einem Schnappschuss-Block holen (Dokument oeffnen,
@@ -1011,7 +1393,10 @@ SeqTick(void)
     Boolean ok;
 
     StopPlay();
+    scoreOnly = TRUE;
     ok = SnapRestore(h);
+    scoreOnly = FALSE;
+    if (ok && oldGfxPending) ConvertOldGfx();
     if (!ok) ScoreInit();
     txEdit = FALSE;
     UndoClear();
@@ -1019,8 +1404,62 @@ SeqTick(void)
     @send process::MSG_NP_SET_INSTR(hdr.instr);
     Relayout();
     Changed(FALSE);
+    CleanSnapRefresh();                 /* Vorher-Stand fuer Grafik */
     UpdateTextMenus();
     return ok;
+}
+
+
+/* Dokument im UI-Faden laden (Werte hat der Prozess in den
+ * docLoad*-Variablen abgelegt): Bodies anhaengen, Partitur
+ * auspacken, alte Grafik konvertieren bzw. Ketten holen.
+ * Asynchron, damit Prozess und UI sich nicht gegenseitig
+ * blockieren (siehe docLoad*-Kommentar oben). */
+@method NContentClass, MSG_NC_DOC_LOAD_UI
+{
+    Boolean created, ok = TRUE;
+    StopPlay();
+    deferCleanSnap = TRUE;      /* Stand erst nach Attach (Timer) */
+    GfxSetBodyBlock(docLoadBodyBlock);
+    created = GfxDocAttach(docLoadFile);
+    if (docLoadNew) {
+        @call self::MSG_NC_NEW();
+    } else if (docLoadScore) {
+        ok = @call self::MSG_NC_DOC_UNPACK(docLoadScore);
+        MemFree(docLoadScore);
+        docLoadScore = NullHandle;
+        if (ok && (docLoadRestore || created)) {
+            /* Ketten sofort einfuegen, solange der Ansicht-
+             * Ursprung noch 0 ist: Spaeter eingefuegt landeten
+             * die Objekte um den Scroll-Versatz verschoben
+             * (21.12.2026 in Basebox). Sichtbar macht sie das
+             * zweite Neuzeichnen im Timer (MSG_NC_FONT_SYNC). */
+            GfxTransferRestoreFrom(0, docLoadFile, docLoadChain[0],
+                                   docLoadCx[0], docLoadCy[0]);
+            GfxTransferRestoreFrom(1, docLoadFile, docLoadChain[1],
+                                   docLoadCx[1], docLoadCy[1]);
+            Relayout();
+            Changed(FALSE);
+        }
+    }
+    CleanSnapRefresh();                 /* Stand nach dem Laden */
+    if (docLoadRepaired && OptrToHandle(curDoc))
+        @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
+    GfxDocLoaded();
+    /* Schriftmenues erst jetzt stellen: Die grobj-Steuerungen
+     * melden beim Anhaengen ihre Vorgabe (12 Punkt) und wuerden
+     * die Liedtext-Schrift der Partitur (Maria: 9 Punkt)
+     * ueberschreiben, wenn UpdateTextMenus frueher liefe. */
+    txEl = TE_LYRICS;
+    UpdateTextMenus();
+    { word tid;
+      TimerStart(TIMER_EVENT_ONE_SHOT, oself, 30, MSG_NC_FONT_SYNC,
+                 30, &tid); }
+    @send self::MSG_NC_SET_TITLE_BAR();
+    if (docLoadSave)
+        @send process::MSG_NP_DOC_SAVE(docLoadFile);
+    docLoadNew = docLoadSave = docLoadRestore = FALSE;
+    docLoadRepaired = FALSE;
 }
 
 /***********************************************************************
@@ -1037,7 +1476,10 @@ SeqTick(void)
     StopPlay();
     UndoPush();
     mf = fh;
+    ioH = NullHandle;
     err = ReadScore();
+    if (!err && oldGfxPending) ConvertOldGfx();
+    else if (!err) err = ReadNotTail();
     if (err) {
         DoUndo();                       /* alte Partitur zurueck */
         UndoFree(redoSt, &redoN);
@@ -1182,7 +1624,7 @@ OpenSelected(void)
         KMessage(@StrErrOpen, CDT_ERROR);
         return;
     }
-    err = @call NContent::MSG_NC_IMPORT_FILE(fh);
+    err = @call curDoc::MSG_NC_IMPORT_FILE(fh);
     FileClose(fh, FALSE);
     if (err) KMessage(@StrErrFormat, CDT_ERROR);
 }
@@ -1200,6 +1642,64 @@ OpenSelected(void)
         GFS_GET_ENTRY_TYPE(entryFlags) == GFSET_FILE) {
         @call NOpenDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
         OpenSelected();
+    }
+}
+
+
+/***********************************************************************
+ *              MidiOpenSelected
+ ***********************************************************************
+ * ZWECK:       Datei, "MIDI-Datei importieren": die im Dialog gewaehlte
+ *              MIDI-Datei als Partitur einlesen (nmidi.goh, aus PR #5)
+ *              und melden, wenn etwas nicht ging oder weggelassen
+ *              wurde. Ziel ist in 2.0 das Dokumentobjekt curDoc
+ *              (nicht die Vorlage @NContent wie in 1.5): Nur curDoc
+ *              haengt an Ansicht, Bodies und Dokumentsteuerung;
+ *              ein Aufruf an die Vorlage liefe ins Leere bzw. auf
+ *              ein nicht geoeffnetes Objekt (KR-09-Verdacht beim
+ *              anschliessenden Speichern, siehe ARCHITEKTUR.md).
+ ***********************************************************************/
+static void
+MidiOpenSelected(void)
+{
+    dword      flags;
+    DiskHandle disk;
+    FileHandle fh;
+    word       err;
+
+    if (!OptrToHandle(curDoc)) return;  /* kein Dokument offen */
+    flags = @call NMidiInSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName);
+    if (GFS_GET_ENTRY_TYPE((word) flags) != GFSET_FILE) return;
+    @call NMidiInSel::MSG_GEN_PATH_GET(fsPath, sizeof(fsPath));
+    disk = @call NMidiInSel::MSG_GEN_PATH_GET_DISK_HANDLE();
+    FilePushDir();
+    FileSetCurrentPath(disk, fsPath);
+    fh = FileOpen(fsName, FILE_ACCESS_R | FILE_DENY_W);
+    FilePopDir();
+    if (!fh) {
+        KMessage(@StrErrOpen, CDT_ERROR);
+        return;
+    }
+    err = @call curDoc::MSG_NC_IMPORT_MIDI(fh);
+    FileClose(fh, FALSE);
+    if (err & 0xff) KMessage(@StrErrMidi, CDT_ERROR);
+    else if (err & MIW_PARTS) KMessage(@StrMidiParts, CDT_NOTIFICATION);
+    else if (err & MIW_LONG) KMessage(@StrMidiLong, CDT_NOTIFICATION);
+}
+
+/* Knopf "Importieren" im Dialog "MIDI-Datei importieren" */
+@method NProcessClass, MSG_NP_MIDI_OPEN
+{
+    MidiOpenSelected();
+}
+
+/* Doppelklick auf eine MIDI-Datei im Auswahlfenster */
+@method NProcessClass, MSG_NP_MIDI_OPEN_SELECTED
+{
+    if ((entryFlags & GFSEF_OPEN) && !(entryFlags & (GFSEF_ERROR | GFSEF_NO_ENTRIES)) &&
+        GFS_GET_ENTRY_TYPE(entryFlags) == GFSET_FILE) {
+        @call NMidiInDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+        MidiOpenSelected();
     }
 }
 
@@ -1221,7 +1721,7 @@ OpenSelected(void)
     if (!GetName(@NSaveName, ".NOT")) return;
     fh = CreateFile(@NSaveSel, &disk);
     if (fh) {
-        ok = @call NContent::MSG_NC_WRITE_FILE(fh);
+        ok = @call curDoc::MSG_NC_WRITE_FILE(fh);
         FileClose(fh, FALSE);
     }
     FilePopDir();
@@ -1246,7 +1746,7 @@ OpenSelected(void)
     if (!GetName(@NMidiName, ".MID")) return;
     fh = CreateFile(@NMidiSel, &disk);
     if (fh) {
-        ok = @call NContent::MSG_NC_WRITE_MIDI(fh);
+        ok = @call curDoc::MSG_NC_WRITE_MIDI(fh);
         FileClose(fh, FALSE);
     }
     FilePopDir();
@@ -1278,6 +1778,22 @@ OpenSelected(void)
  * VORGEHEN:    VMInfo prueft den Block, ohne ihn zu laden (ein freier
  *              Block fuehrte bei VMLock zum Absturz KR-07).
  ***********************************************************************/
+/* Map-Block ab 2.0: Kennung, Partitur-Block, Body-Block und die
+ * Transferketten der Grafik (fuer Zurueck zur gespeicherten
+ * Fassung). Bis 1.4 war die Map selbst der Partitur-Schnappschuss. */
+typedef struct {
+    char magic[8];              /* "NSMAP2\0\0" */
+    word scoreBlock;
+    word bodyBlock;
+    word chain[2];
+    sword cx[2], cy[2];
+    word version;               /* 2 */
+} DocMap;
+
+static Boolean docRepaired;
+static DocMap curMap;
+static Boolean curMapValid;
+
 static Boolean
 DocMapOk(FileHandle file, VMBlockHandle vb)
 {
@@ -1286,36 +1802,43 @@ DocMapOk(FileHandle file, VMBlockHandle vb)
     byte        *d;
     Boolean      ok;
 
-    if (!vb || !VMInfo(file, vb, &vi) || vi.size < sizeof(SnapHead) + 8) return FALSE;
+    if (!vb || !VMInfo(file, vb, &vi) || vi.size < SNAPHEAD_OLD + 8) return FALSE;
     d = (byte *) VMLock(file, vb, &mh);
-    ok = ((SnapHead *) d)->len >= sizeof(SnapHead) + 8 &&
+    /* Neuer Kopf (2.0) oder alter Kopf bis 1.4 (10 Byte): Die
+     * Kennung steht direkt hinter dem jeweiligen Kopf. */
+    ok = ((SnapHead *) d)->len >= SNAPHEAD_OLD + 8 &&
          ((SnapHead *) d)->len <= vi.size &&
-         memcmp(d + sizeof(SnapHead), NOT_MAGIC, 7) == 0;
+         (memcmp(d + SNAPHEAD_OLD, "NOTSATZ", 7) == 0 ||
+          (vi.size >= sizeof(SnapHead) + 8 &&
+           memcmp(d + sizeof(SnapHead), "NOTSATZ", 7) == 0));
     VMUnlock(mh);
     return ok;
 }
-
-/***********************************************************************
- *              DocFindScore
- ***********************************************************************
- * ZWECK:       Den Block mit der Partitur finden. Normal ist es der
- *              Map-Block. Zeigt die Map ins Leere (Dateien, die eine
- *              fruehere Fassung beim Sichern verdorben hat), werden die
- *              Bloecke der Datei durchsucht und die Map repariert.
- * RUECKGABE:   Block oder 0 (keine Partitur in der Datei)
- ***********************************************************************/
-static Boolean docRepaired;         /* DocFindScore hat die Map repariert */
-
+static Boolean
+DocIsNewMap(FileHandle file, VMBlockHandle vb, DocMap *out)
+{
+    VMInfoStruct vi;
+    MemHandle mh;
+    DocMap *m;
+    if (!vb || !VMInfo(file, vb, &vi) || vi.size < sizeof(DocMap))
+        return FALSE;
+    m = (DocMap *) VMLock(file, vb, &mh);
+    if (memcmp(m->magic, "NSMAP2", 6) != 0) {
+        VMUnlock(mh);
+        return FALSE;
+    }
+    *out = *m;
+    VMUnlock(mh);
+    return TRUE;
+}
 static VMBlockHandle
 DocFindScore(FileHandle file)
 {
     VMBlockHandle vb = VMGetMapBlock(file), h;
 
     if (DocMapOk(file, vb)) return vb;
-    /* Blockkennungen: ab 0x20 (Kopf) in Schritten von 12 Byte */
     for (h = 0x2c; h < 0x2c + 12 * 600; h += 12) {
         if (DocMapOk(file, h)) {
-            VMSetMapBlock(file, h);
             docRepaired = TRUE;
             return h;
         }
@@ -1323,128 +1846,244 @@ DocFindScore(FileHandle file)
     return 0;
 }
 
-/***********************************************************************
- *              DocSave
- ***********************************************************************
- * ZWECK:       Partitur in die Dokumentdatei schreiben.
- * VORGEHEN:    Immer derselbe Map-Block, nur in der Groesse angepasst
- *              (frueher: alten Block freigeben, neuen anlegen - das
- *              konnte im Sicherungsmodus der GEOS-Dokumente eine Map
- *              auf einen freien Block hinterlassen).
- ***********************************************************************/
+/* Partitur in die Dokumentdatei schreiben: Partitur-Block,
+ * Transferketten der Grafik und Map. Die Bodies selbst stehen
+ * schon als Objekte in der Datei. */
 static Boolean
 DocSave(FileHandle file)
 {
-    MemHandle     h, mh;
-    VMBlockHandle vb;
-    word          n;
-    byte         *d;
+    MemHandle h, mh;
+    VMBlockHandle vb, mapBlock;
+    word n;
+    byte *d;
+    DocMap *m;
+    sword cx0, cy0, cx1, cy1;
+    word c0, c1;
 
-    h = @call NContent::MSG_NC_DOC_PACK();
+    h = @call curDoc::MSG_NC_DOC_PACK(file);
     if (!h) return FALSE;
     n = SnapSize(h);
-    vb = VMGetMapBlock(file);
+    /* alte Ketten freigeben, neue aus den Ebenen holen */
+    if (curMapValid) {
+        GfxTransferFreeIn(file, curMap.chain[0]);
+        GfxTransferFreeIn(file, curMap.chain[1]);
+    }
+    c0 = docChain[0]; cx0 = docCx[0]; cy0 = docCy[0];
+    c1 = docChain[1]; cx1 = docCx[1]; cy1 = docCy[1];
+    vb = curMapValid ? curMap.scoreBlock : 0;
     if (vb && DocMapOk(file, vb)) {
         d = (byte *) VMLock(file, vb, &mh);
         if (!MemReAlloc(mh, n, 0)) {
-            VMUnlock(mh);
-            MemFree(h);
-            return FALSE;
+            VMUnlock(mh); MemFree(h); return FALSE;
         }
         d = (byte *) MemDeref(mh);
     } else {
         vb = VMAlloc(file, n, 0);
-        if (!vb) {
-            MemFree(h);
-            return FALSE;
-        }
+        if (!vb) { MemFree(h); return FALSE; }
         d = (byte *) VMLock(file, vb, &mh);
-        VMSetMapBlock(file, vb);
     }
     memcpy(d, MemLock(h), n);
     MemUnlock(h);
     VMDirty(mh);
     VMUnlock(mh);
     MemFree(h);
+    /* Map schreiben (bestehende wiederverwenden) */
+    mapBlock = VMGetMapBlock(file);
+    {
+        DocMap old;
+        if (!DocIsNewMap(file, mapBlock, &old)) mapBlock = 0;
+    }
+    if (!mapBlock) mapBlock = VMAlloc(file, sizeof(DocMap), 0);
+    if (!mapBlock) return FALSE;
+    m = (DocMap *) VMLock(file, mapBlock, &mh);
+    memset(m, 0, sizeof(*m));
+    memcpy(m->magic, "NSMAP2", 6);
+    m->scoreBlock = vb;
+    m->bodyBlock = GfxDocBodyBlock();
+    m->chain[0] = c0; m->cx[0] = cx0; m->cy[0] = cy0;
+    m->chain[1] = c1; m->cx[1] = cx1; m->cy[1] = cy1;
+    m->version = 2;
+    curMap = *m;
+    curMapValid = TRUE;
+    VMDirty(mh);
+    VMUnlock(mh);
+    VMSetMapBlock(file, mapBlock);
     return TRUE;
 }
 
-/***********************************************************************
- *              DocLoad
- ***********************************************************************
- * ZWECK:       Partitur aus der Dokumentdatei (keine: leere Partitur).
- ***********************************************************************/
+/* Partitur aus der Dokumentdatei laden. restoreGfx: Grafik aus
+ * den Ketten der Map wiederherstellen (Zurueck zur gespeicherten
+ * Fassung); sonst gelten die Bodies in der Datei. */
 static Boolean
-DocLoad(FileHandle file)
+DocLoad(FileHandle file, Boolean restoreGfx)
 {
-    MemHandle     h, mh;
-    VMBlockHandle vb;
-    word          n;
-    byte         *src;
-    Boolean       ok;
+    MemHandle h, mh;
+    VMBlockHandle vb, mapBlock;
+    word n;
+    byte *src;
+    DocMap map;
 
-    vb = DocFindScore(file);
-    if (!vb) {
-        @call NContent::MSG_NC_NEW();
-        return VMGetMapBlock(file) == 0;    /* leere Datei ist kein Fehler */
+    /* Werte fuer den UI-Faden ablegen, dort geht es weiter */
+    docLoadFile = file;
+    docLoadScore = NullHandle;
+    docLoadBodyBlock = 0;
+    docLoadChain[0] = docLoadChain[1] = 0;
+    docLoadCx[0] = docLoadCy[0] = docLoadCx[1] = docLoadCy[1] = 0;
+    docLoadRestore = restoreGfx;
+    docLoadNew = docLoadSave = docLoadRepaired = FALSE;
+
+    mapBlock = VMGetMapBlock(file);
+    if (DocIsNewMap(file, mapBlock, &map)) {
+        curMap = map;
+        curMapValid = TRUE;
+        /* Bodies nicht aus der Datei wiederverwenden: In ihnen
+         * steht Sitzungszustand (Fenster, Ziel/Fokus, Auswahl-
+         * Array, Skalenfaktor), der beim Wiedereroeffnen grau
+         * haengen liess bzw. KR-07/KR-09/KR-01 gab. Massgeblich
+         * sind die Transferketten der Map; die Bodies werden
+         * je Laden frisch angelegt und die Ketten eingefuegt.
+         * Der alte Body-Block bleibt als toter Block in der
+         * Datei (ehrlich vermerkt), die Map zeigt beim
+         * naechsten Speichern auf den neuen. */
+        docLoadBodyBlock = 0;
+        docLoadRestore = TRUE;
+        docLoadChain[0] = map.chain[0];
+        docLoadCx[0] = map.cx[0]; docLoadCy[0] = map.cy[0];
+        docLoadChain[1] = map.chain[1];
+        docLoadCx[1] = map.cx[1]; docLoadCy[1] = map.cy[1];
+        vb = map.scoreBlock;
+        if (!DocMapOk(file, vb)) return FALSE;
+    } else {
+        /* Alte Fassung (bis 1.4) oder leere Datei */
+        curMapValid = FALSE;
+        vb = DocFindScore(file);
+        if (!vb) {
+            docLoadNew = TRUE;
+            docLoadSave = TRUE;     /* leere Partitur hineinschreiben */
+            @call curDoc::MSG_NC_DOC_LOAD_UI();
+            return mapBlock == 0;
+        }
+        /* Beim naechsten Speichern entsteht die neue Map mit
+         * Bodies; Datei gilt als geaendert, damit das geschieht. */
+        docLoadRepaired = TRUE;
     }
     src = (byte *) VMLock(file, vb, &mh);
     n = ((SnapHead *) src)->len;
     h = MemAlloc(n, HF_SWAPABLE, 0);
-    if (!h) {
-        VMUnlock(mh);
-        return FALSE;
-    }
+    if (!h) { VMUnlock(mh); return FALSE; }
     memcpy(MemLock(h), src, n);
     MemUnlock(h);
     VMUnlock(mh);
-    ok = @call NContent::MSG_NC_DOC_UNPACK(h);
-    MemFree(h);
-    return ok;
+    docLoadScore = h;               /* UI-Faden gibt frei */
+    @call curDoc::MSG_NC_DOC_LOAD_UI();
+    return TRUE;
 }
 
-/* Neues Dokument: leere Partitur hineinschreiben */
-@method NProcessClass, MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE
+/* Das Dokumentobjekt selbst ist der Inhalt der Ansicht
+ * (wie in GeoDraw und im grobj-Prototyp 1c): Die Dokument-
+ * steuerung erzeugt es je Dokument, es haengt Blatt, beide
+ * Grafikebenen und Noten in Zeichenreihenfolge ein. Nur so
+ * werden die Bodies geoeffnet und nehmen Maus und Ziel an;
+ * als nachtraeglich eingehängte Kinder eines festen Inhalts
+ * blieben sie ungeoeffnet und jeder synchrone Aufruf hing. */
+
+/* Neues Dokument: noch nichts schreiben; Attach laedt leer
+ * und meldet sich zum Speichern (DocLoad ohne Score). */
+@method NContentClass, MSG_GEN_DOCUMENT_INITIALIZE_DOCUMENT_FILE
 {
-    @call NContent::MSG_NC_NEW();
-    return !DocSave(file);
+    if (@callsuper()) return TRUE;
+    curMapValid = FALSE;
+    return FALSE;
 }
 
-/* Dokument geoeffnet (auch neu, aus Vorlage, nach Neustart) */
-@method NProcessClass, MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT
+/* Dokument geoeffnet (auch neu, aus Vorlage, nach Neustart):
+ * erst Oberklasse (Ansicht verbinden, grosses Modell), dann
+ * Partitur und Grafikebenen laden. */
+@method NContentClass, MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT
 {
-    curDoc = document;
-    @call document::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+    /* Wie GeoDraw: grosses Dokumentmodell, Maus in Fenster-
+     * koordinaten, Kinder-Geometrie selbst verwalten. Ohne
+     * diese Bits oeffnet die Ansicht die Kinder (Blatt,
+     * Grafikebenen, Noten) nicht und die Maus erreicht die
+     * Bodies nie. */
+    @call self::MSG_VIS_CONTENT_SET_ATTRS(
+        VCNA_LARGE_DOCUMENT_MODEL |
+        VCNA_WINDOW_COORDINATE_MOUSE_EVENTS |
+        VCNA_VIEW_DOC_BOUNDS_SET_MANUALLY, 0);
+    /* Wie GeoDraw: Inhalt ist nicht "managed" und verwaltet
+     * seine Kinder-Geometrie selbst (alle Schichten decken
+     * die ganze Dokumentflaeche ab, MSG_VIS_POSITION_BRANCH
+     * unten). Sonst legt die Geometrie die Schichten
+     * nebeneinander und die Ansicht bleibt grau. */
+    @call self::MSG_VIS_SET_ATTRS(0, VA_MANAGED, VUM_MANUAL);
+    { GeoAndDimensionAttrs set, clear;
+      set.GADA_geoAttrs = VCGA_CUSTOM_MANAGE_CHILDREN;
+      set.GADA_geoDimensionAttrs = 0;
+      clear.GADA_geoAttrs = 0;
+      clear.GADA_geoDimensionAttrs = 0;
+      @call self::MSG_VIS_COMP_SET_GEO_ATTRS(set, clear); }
+    @callsuper();
+    pself = ObjDerefGen(oself);
+    curDoc = oself;
+    /* Zwischenablage-Aenderungen an dieses Dokument melden
+     * ("Einfuegen" neu pruefen). Frueher stand das beim
+     * Programmstart mit noch leerem curDoc und wurde nie
+     * abgemeldet. */
+    ClipboardAddToNotificationList(oself);
+    /* Echte (duplizierte) Ansicht merken, nicht die Vorlage
+     * @NView: Zoom, Rollbalken-Grenzen und Sichtbarmachen
+     * muessen an dieses Objekt gehen. */
+    curView = @call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW();
+    pself = ObjDerefGen(oself);
+    if (pself->GDI_display)
+        curView = ConstructOptr(pself->GDI_display,
+                                OptrToChunk(curView));
+    @call self::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
     docRepaired = FALSE;
-    if (!DocLoad(file)) KMessage(@StrErrFormat, CDT_ERROR);
-    /* reparierte Datei beim naechsten Speichern richtig schreiben */
-    if (docRepaired) @send document::MSG_GEN_DOCUMENT_MARK_DIRTY();
+    if (!DocLoad(pself->GDI_fileHandle, FALSE))
+        KMessage(@StrErrFormat, CDT_ERROR);
+    ApplyZoom();                        /* Ansicht aus der GEOS.INI */
 }
 
-/* Dokument geschlossen: leere Partitur, bis das naechste kommt */
-@method NProcessClass, MSG_META_DOC_OUTPUT_DETACH_UI_FROM_DOCUMENT
+/* Dokument geschlossen: Bodies aus dem Baum, leere Partitur.
+ * Keinen Dokument-Speicher von Hand freigeben (KR-09). */
+@method NContentClass, MSG_GEN_DOCUMENT_DETACH_UI_FROM_DOCUMENT
 {
-    curDoc = NullOptr;
+    StopPlay();
+    ClipboardRemoveFromNotificationList(oself);
+    GfxDocDetach();
     docName[0] = 0;
-    @call NContent::MSG_NC_NEW();
+    curMapValid = FALSE;
+    @callsuper();
+    if (curDoc == oself) { curDoc = NullOptr; curView = NullOptr; }
 }
 
 /* Speichern, automatisch Sichern */
-@method NProcessClass, MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE
+@method NContentClass, MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE
+{
+    pself = ObjDerefGen(oself);
+    DocSave(pself->GDI_fileHandle);
+}
+
+/* UI ist mit dem neuen Dokument fertig: jetzt schreiben */
+@method NProcessClass, MSG_NP_DOC_SAVE
 {
     DocSave(file);
 }
 
 /* "Zurueck zur gespeicherten Fassung" */
-@method NProcessClass, MSG_META_DOC_OUTPUT_READ_CACHED_DATA_FROM_FILE
+@method NContentClass, MSG_GEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE
 {
-    DocLoad(file);
+    pself = ObjDerefGen(oself);
+    DocLoad(pself->GDI_fileHandle, TRUE);
 }
 
 /* "Speichern unter": neuer Name */
-@method NProcessClass, MSG_META_DOC_OUTPUT_SAVE_AS_COMPLETED
+@method NContentClass, MSG_GEN_DOCUMENT_SAVE_AS_COMPLETED
 {
-    @call document::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+    @call self::MSG_GEN_DOCUMENT_GET_FILE_NAME(docName);
+    @callsuper();
+    @send self::MSG_NC_SET_TITLE_BAR();
 }
 
 /***********************************************************************

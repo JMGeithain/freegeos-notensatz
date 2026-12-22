@@ -1,6 +1,10 @@
 NOTENSATZ HELP - PROPOSAL
 =========================
 
+Note: Version 2.0 is a test build (graphics on grobj.geo in SYSTEM,
+only one language version in WORLD); version 1.4 remains released.
+
+
 Write in GeoWrite and convert to the FreeGEOS help "Notensatz Help"
 (USERDATA\HELP). Context of the first page: TOC.
 
@@ -264,8 +268,16 @@ You bring scores from earlier versions (*.NOT) into the open
 document with File, "Import *.NOT file"; "Export as *.NOT file"
 writes one.
 
+File, "Import MIDI file" loads a MIDI file (*.MID) into the open
+document: up to 4 staves (drums are dropped, a piano track is
+split at middle c), with tempo, time signature, key, title and
+lyrics from the file. More than 4 parts or a very long file is
+reported. The score is then marked as changed; Save stores it
+as usual.
+
 File, "Save as MIDI file" writes a MIDI file that any music
-program can read.
+program can read. The header and all verses are stored in the
+file as well, so importing it again restores the full score.
 
 File, Print prints the pages (DIN A4) - on any printer that GEOS
 knows, also to a PDF file.
@@ -352,3 +364,22 @@ File and playback
   F5 / F6            Play / play from the cursor
   Esc                Stop; also ends text entry
   F1                 this help
+
+GRAPHICS (2.0, TEST BUILD)
+Two layers behind/in front of the notes, tools in the graphics bar.
+grobj.geo must be in SYSTEM. Only one language version in WORLD.
+Open: graphics copy in Edit menu, graphics undo, exit.
+Layer change works in Basebox. Red notes warn about bar overhang.
+Pickup counts eighth notes.
+Playback fix 2026-12-21: graphics layers are drawn in the
+clip around the sounding note only if an object touches it
+(against stuttering playback).
+
+FIX 2026-12-22
+Creating/deleting graphics no longer jumps to the end of the
+score. The selection stays visible with handle squares, Del
+deletes the selected graphic, arrow keys move it (Shift = 10
+points), Esc clears the selection and stops playback. F5 plays
+even with a graphic selected. Multi-voice playback draws less
+(one clip per system); Johannes' retest decides whether it
+still stutters on his hardware.

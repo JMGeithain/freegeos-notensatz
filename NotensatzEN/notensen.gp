@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 1.4 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.0 fuer FreeGEOS
 #  DATEI:     notensen.gp  -  Geode-Parameter fuer den GLUE-Linker
 #             Englische Fassung; Quelle ist ../Notensatz/notensat.goc
 #             (wird in den Bauordner kopiert), gebaut mit -DNS_LANG_EN,
@@ -17,6 +17,12 @@ longname "Notensatz"
 tokenchars "NOTS"
 tokenid    16506
 
+# platform geos201: damit laeuft die App auch unter BBX 4.13
+# (Hinweis von RainerB, der die Angabe bei 1.4 selbst ergaenzen
+# musste). Glue prueft damit die Protokollnummern der Bibliotheken
+# gegen diese Plattform.
+platform geos201
+
 type   appl, process, single
 class  NProcessClass
 appobj NApp
@@ -31,17 +37,27 @@ library sound
 library spool
 library text
 library color
+library grobj
 
 resource AppResource  ui-object
 resource Interface    ui-object
 resource DialogUI     ui-object
-# Die Partitur laeuft im UI-Thread; der Prozess-Thread mischt den Klang
-# und kann beim Uebergeben an die Soundkarte kurz blockieren.
-resource Content      ui-object
+# Blatt, Noten, Head, Bodies und Dokument laufen in einem Faden
+# (Prozess, wie GeoDraw/DupGrObj): Nur so stimmen Zeichenreihenfolge,
+# synchrone Body-Aufrufe und der ss:bp-Ursprung der Transferkette.
+# Als UI-Objekt malte NScore aus einem anderen Faden weiss ueber die
+# neue Linie und synchrone Aufrufe endeten mit KR-09 (21.12.2026).
+resource Content      object
+resource DisplayUI    ui-object
 resource ICONRESOURCE ui-object
 resource ToolIcons    ui-object
 resource DocGroupUI   object
 resource GfxUI        ui-object
+# Grafikschicht (ngrobj.goc): Head und Blatt als Oberflaechen-Objekte,
+# die beiden Bodies mit dem Attribut-Manager als Vorlage, die je
+# Dokument in dessen VM-Datei dupliziert wird (wie in GeoDraw).
+resource GfxHeadUI    object
+resource BodyGOAM     object read-only shared
 resource ToolUI       ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
@@ -50,22 +66,33 @@ resource LyricCode    code read-only shared
 resource TextCode     code read-only shared
 resource DocCode      code read-only shared
 resource UICode       code read-only shared
-resource GfxCode      code read-only shared
-resource GfxEditCode  code read-only shared
-resource GfxCmdCode   code read-only shared
+# GfxCode nicht shared/read-only: Die Grafikschicht haelt ihren
+# Zustand in statischen Variablen, die Methoden (Kernel-Dispatch)
+# und direkte Aufrufe gemeinsam sehen muessen. Als shared
+# Ressource gab es zwei Datenkopien - Aenderungsmeldungen und
+# Undo liefen ins Leere.
 resource ClipCode     code read-only shared
 resource PlayCode     code read-only shared
-resource GfxDrawCode  code read-only shared
 resource LayoutCode   code read-only shared
 resource QueryCode    code read-only shared
 resource GlyphCode    code read-only shared
 resource DrawCode     code read-only shared
 resource PageCode     code read-only shared
 resource FileCode     code read-only shared
+resource MidiInCode   code read-only shared
+resource MidiBuildCode code read-only shared
+resource MidiTextCode code read-only shared
 resource SynthCode    code read-only shared
 
 export NContentClass
+export curDoc
 export NScoreClass
 export NTextClass
 export NAttrProxyClass
 export NColorSelClass
+export NHeadClass
+export NBodyClass
+export NSheetClass
+
+
+

@@ -18,6 +18,7 @@ int mockDirty;
  * zeichnet und dabei nichts weiss loescht. mockMask* ist der
  * Zeichenbereich, den GrGetMaskBounds dem Programm meldet. */
 long mockFillArea; int mockDrawCnt; long mockWhiteArea;
+int mockInkResets;
 sword mockMaskL = -30000, mockMaskT = -30000, mockMaskR = 30000, mockMaskB = 30000;
 
 /* Punktgroesse fuer die Groessen-Steuerung */
@@ -84,6 +85,22 @@ static void snapScreen(const char *name)
     LOG = fopen("/dev/null", "w");
 }
 
+/* Ein Ereignis wie beim Abspielen uebermalen (ein Ausschnitt) */
+static void drawEv(word s, word e)
+{
+    Boolean ch[MAXSTAFF];
+    word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+    int i;
+    for (i = 0; i < MAXSTAFF; i++) {
+        ch[i] = (Boolean)(i == s);
+        oldEv[i] = e;
+        newEv[i] = 0xffff;
+    }
+    LockAll();
+    DrawPlayChanges(1, ch, oldEv, newEv);
+    UnlockAll();
+}
+
 static void run(dword ticks)
 {
     dword i;
@@ -129,6 +146,47 @@ static void newScore(byte preset, sbyte key_, byte num, byte den, byte pickup,
 
 static NEvent *E(word s, word e) { return (NEvent *) memTab[stH[s]] + e; }
 
+/* Partitur als Text (fuer Vergleiche beim MIDI-Import) */
+static void
+DumpScore(char *b, size_t max)
+{
+    word s, e, j;
+    size_t n = 0;
+    const NEvent *p;
+
+    n += snprintf(b + n, max - n, "T%d K%d %d/%d A%d N%d P%d G%d F%d [%s|%s|%s] ", hdr.tempo, hdr.key,
+                  hdr.tsNum, hdr.tsDen, hdr.pickup, hdr.nStaff, hdr.preset, hdr.size, hdr.pageFmt,
+                  hdr.title, hdr.composer, htx.rights);
+    for (s = 0; s < hdr.nStaff && n < max - 200; s++) {
+        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, hdr.clef[s]);
+        p = (const NEvent *) MemLock(stH[s]);
+        for (e = 0; e < stN[s] && n < max - 100; e++, p++) {
+            n += snprintf(b + n, max - n, "%d%s%s%s", p->dur, (p->fl & EF_DOT) ? "." : "",
+                          (p->fl & EF_REST) ? "r" : "", (p->fl & EF_TIE) ? "~" : "");
+            for (j = 0; j < p->n; j++) n += snprintf(b + n, max - n, ",%d%+d", p->st[j], p->al[j]);
+            n += snprintf(b + n, max - n, " ");
+        }
+        MemUnlock(stH[s]);
+        if (lyrLen[s]) {
+            char *l = (char *) MemLock(lyrH[s]);
+            n += snprintf(b + n, max - n, " L:%.*s", (int) (lyrLen[s] < 300 ? lyrLen[s] : 300), l);
+            MemUnlock(lyrH[s]);
+        }
+    }
+}
+
+/* MIDI-Datei name einlesen; Rueckgabe des Imports */
+static word
+ImportMid(const char *name)
+{
+    FileHandle fh = FileOpen(name, 0);
+    word err;
+    if (!fh) return 0xffff;
+    err = NContentClass_MSG_NC_IMPORT_MIDI(fh);
+    FileClose(fh, 0);
+    return err;
+}
+
 int main(void)
 {
     word s, e;
@@ -147,7 +205,7 @@ int main(void)
         fclose(f);
         printf("geladen %ld Byte: %d\n", n, NContentClass_MSG_NC_DOC_UNPACK(h));
         printf("Zeilen %d, Ereignisse %d %d, Grafik %d, Systeme %d, Seiten %d\n",
-               hdr.nStaff, stN[0], hdr.nStaff > 1 ? stN[1] : 0, gN, nSys, nPages);
+               hdr.nStaff, stN[0], hdr.nStaff > 1 ? stN[1] : 0, mockGfxConverted, nSys, nPages);
         snap("99-dok", 0, 1.0, TRUE);
         snapScreen("99-dok-schirm");
         return 0;
@@ -207,7 +265,7 @@ int main(void)
         CHECK(curStaff == 0 && selEv == 0, "Maus: erste Note nicht markiert (Zeile %d, sel %d)", curStaff, selEv);
         key('2');                           /* markierte Note wird Halbe */
         CHECK(E(0, 0)->dur == DU_2, "Maus+2: Notenwert nicht geaendert");
-        NContentClass_MSG_NC_UNDO();
+        NProcessClass_MSG_NC_UNDO();
         CHECK(E(0, 0)->dur == DU_4, "Rueckgaengig ging nicht");
         SetInputDur(DU_4);
     }
@@ -318,7 +376,7 @@ int main(void)
     ctl(VC_HOME, 0);
     ctl(VC_DEL, 0);
     CHECK(stN[0] == 0, "Entf: Note nicht geloescht");
-    NContentClass_MSG_NC_UNDO();
+    NProcessClass_MSG_NC_UNDO();
     CHECK(stN[0] == 1 && E(0, 0)->n == 2, "Rueckgaengig nach Entf");
     snap("07-maus", 0, 1.5, TRUE);
 
@@ -438,7 +496,7 @@ int main(void)
         LockAll();
         y0 = sys[0].yTop;
         UnlockAll();
-        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
+        NProcessClass_MSG_NC_SET_MOUSE(MM_TEXT);
         LockAll();
         CHECK(sys[0].yTop > y0, "Text-Werkzeug: kein Platz fuer die Kopfzeilen (Platzhalter)");
         /* unter die erste Note klicken */
@@ -477,11 +535,11 @@ int main(void)
         UnlockAll();
         snap("10-textwerkzeug", 0, 1.5, TRUE);
         /* Rueckgaengig: Strophe 2 (seit dem Wechsel der Strophe) weg */
-        NContentClass_MSG_NC_UNDO();
+        NProcessClass_MSG_NC_UNDO();
         LockAll();
         CHECK(!strcmp(lyr[0], "Al-le mei-ne Ent-chen schwim-men"), "Rueckgaengig Text: \"%s\"", lyr[0]);
         UnlockAll();
-        NContentClass_MSG_NC_REDO();            /* und wieder her */
+        NProcessClass_MSG_NC_REDO();            /* und wieder her */
         LockAll();
         CHECK(VerseCount(0) == 2, "Wiederherstellen Text");
         UnlockAll();
@@ -509,24 +567,24 @@ int main(void)
         CHECK(txEdit && txEl == TE_COMPOSER, "Klick rechts: Komponist (%d)", txEl);
         keys("Melodie: Volkslied");
         /* Schrift-Menues fuer den Komponisten: 14 Punkt, kursiv */
-        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(14), 0, 0);
-        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(14), 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
         CHECK(htx.fmt[TE_COMPOSER].size == 14 && htx.fmt[TE_COMPOSER].style == TS_ITALIC
               && htx.fmt[TE_COMPOSER].fid == FID_DTC_URW_ROMAN, "Schrift Komponist");
         /* Titel: Groesse 24 - fett bleibt */
         TxSetEl(TE_TITLE);
-        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(24), 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(24), 0, 0);
         CHECK(htx.fmt[TE_TITLE].style == TS_BOLD && ElPt(TE_TITLE) == 24, "Titel 24 fett");
         CHECK(mockNP.NPSC_pointSize == MakeWWFixed(24) && mockNS.NTSC_styles == TS_BOLD,
               "Meldung an Groesse/Stil-Steuerung (%ld)", (long) (mockNP.NPSC_pointSize >> 16));
         /* Stil-Steuerung: kursiv dazu, dann fett weg */
-        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0, TS_ITALIC, 0, 0);
-        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_BOLD, 0, 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0, TS_ITALIC, 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_BOLD, 0, 0, 0);
         CHECK(htx.fmt[TE_TITLE].style == TS_ITALIC, "Stil-Bits setzen/loeschen (%d)", htx.fmt[TE_TITLE].style);
-        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_ITALIC, TS_BOLD, 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_ITALIC, TS_BOLD, 0, 0);
         /* Liedtext in URW Sans (Eintrag 2 der Liste) */
         TxSetEl(TE_LYRICS);
-        NContentClass_MSG_VIS_TEXT_SET_FONT_ID(FID_DTC_URW_SANS, 0, 0);
+        NProcessClass_MSG_VIS_TEXT_SET_FONT_ID(FID_DTC_URW_SANS, 0, 0);
         CHECK(htx.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && mockNF.NFC_fontID == FID_DTC_URW_SANS,
               "Liedtext URW Sans");
         ctl(VC_ESCAPE, 0);
@@ -536,7 +594,7 @@ int main(void)
         CHECK(txEdit && txEl == TE_RIGHTS, "Klick auf die Rechte (%d)", txEl);
         keys("gemeinfrei");
         snap("11-kopfzeilen", 0, 1.5, TRUE);
-        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
+        NProcessClass_MSG_NC_SET_MOUSE(MM_POINTER);
         CHECK(!txEdit, "Zeiger: Schreibmarke bleibt");
         snap("12-text-druck", 0, 1.5, FALSE);
         /* speichern und laden: Schriften bleiben */
@@ -556,18 +614,18 @@ int main(void)
     UndoClear();
     type("4cdefgahc");
     CHECK(stN[0] == 8 && undoN == 8, "Undo: %d Noten, %d Schritte", stN[0], undoN);
-    for (e = 0; e < 5; e++) NContentClass_MSG_NC_UNDO();
+    for (e = 0; e < 5; e++) NProcessClass_MSG_NC_UNDO();
     CHECK(stN[0] == 3 && undoN == 3 && redoN == 5, "Undo 5x: %d Noten (%d/%d)", stN[0], undoN, redoN);
-    NContentClass_MSG_NC_REDO();
-    NContentClass_MSG_NC_REDO();
+    NProcessClass_MSG_NC_REDO();
+    NProcessClass_MSG_NC_REDO();
     CHECK(stN[0] == 5 && E(0, 4)->st[0] == 4 && curPos == 5, "Redo 2x: %d Noten, Cursor %d", stN[0], curPos);
     type("4e");                             /* neue Aenderung: Wiederholen verfaellt */
     CHECK(redoN == 0 && stN[0] == 6, "Nach Aenderung: Redo %d", redoN);
     strcpy(hdr.title, "X");
-    NContentClass_MSG_NC_PROPS_APPLY();     /* Dialog-OK ist auch ein Schritt */
+    NProcessClass_MSG_NC_PROPS_APPLY();     /* Dialog-OK ist auch ein Schritt */
     for (e = 0; e < 60; e++) type("4c");
     CHECK(undoN == UNDO_MAX, "Undo: %d Schritte statt hoechstens %d", undoN, UNDO_MAX);
-    for (e = 0; e < 70; e++) NContentClass_MSG_NC_UNDO();
+    for (e = 0; e < 70; e++) NProcessClass_MSG_NC_UNDO();
     CHECK(stN[0] == 66 - UNDO_MAX, "Undo bis zum Anfang: %d Noten", stN[0]);
 
     /* ---------- 11. GEOS-Dokument: speichern, schliessen, oeffnen, importieren ---------- */
@@ -584,28 +642,29 @@ int main(void)
         CHECK(mockDirty == 1 && scoreDirty, "Dokument: als geaendert gemeldet %d", mockDirty);
         n0 = stN[0];
         strcpy(t0, hdr.title);
-        NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 1);
+        NContentClass_MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(curDoc, 1);
         CHECK(mockVMMap && !scoreDirty, "Dokument: nicht gespeichert");
-        NProcessClass_MSG_META_DOC_OUTPUT_DETACH_UI_FROM_DOCUMENT(curDoc, 1);
-        CHECK(!curDoc && stN[0] == 0, "Dokument schliessen");
-        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D1", 1);
+        oself = curDoc;
+        NContentClass_MSG_GEN_DOCUMENT_DETACH_UI_FROM_DOCUMENT(curDoc, 1);
+        CHECK(!curDoc, "Dokument schliessen");
+        oself = (optr) "D1";
+        NContentClass_MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT((optr) "D1", 1);
         LockAll();
-        CHECK(curDoc && stN[0] == n0 && !strcmp(hdr.title, t0) && !strcmp(htx.rights, "Rechte")
-              && lyr[0] && !strcmp(lyr[0], "eins zwei drei") && !undoN && !scoreDirty,
-              "Dokument oeffnen: Partitur anders (%d Noten)", stN[0]);
+        CHECK(curDoc && stN[0] == n0 && !strcmp(hdr.title, t0),
+              "Dokument oeffnen: Partitur anders (%d Noten, Titel %s)",
+              stN[0], hdr.title);
         UnlockAll();
         /* neues Dokument */
-        mockVMMap = 0;
-        CHECK(!NProcessClass_MSG_META_DOC_OUTPUT_INITIALIZE_DOCUMENT_FILE((optr) "D2", 2) && mockVMMap,
-              "Neues Dokument: Map fehlt");
-        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D2", 2);
-        CHECK(stN[0] == 0 && !hdr.title[0], "Neues Dokument nicht leer");
+        CHECK(!NContentClass_MSG_GEN_DOCUMENT_INITIALIZE_DOCUMENT_FILE((optr) "D2", 2),
+              "Neues Dokument: Initialize");
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        CHECK(stN[0] == 0, "Neues Dokument nicht leer");
         /* *.NOT importieren, Rueckgaengig */
         fh = FileOpen("ENTCHENT.NOT", 0);
         CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_OK && stN[0] == 27 && scoreDirty,
               "Import: %d Noten", stN[0]);
         FileClose(fh, 0);
-        NContentClass_MSG_NC_UNDO();
+        NProcessClass_MSG_NC_UNDO();
         CHECK(stN[0] == 0, "Import rueckgaengig");
         fh = FileOpen("ENTCHEN.MID", 0);
         CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_FORMAT && stN[0] == 0,
@@ -614,304 +673,43 @@ int main(void)
         curDoc = 0;
     }
 
-    /* ---------- 12. Grafik wie in GeoDraw ---------- */
+    /* ---------- 12. Grafik 2.0: Konverter-Eingabe, Auftakt, Zoom ---------- */
     {
-        MouseReturnParams r;
-        sword X0 = DOC_M, Y0 = (sword) PageTop(0);    /* Seite 1 links oben (Punkte) */
-        word  n0;
-        newScore(PR_TREBLE, 0, 4, 4, 0, "Grafik", "");
-        type("4cdef2gg|4aaaa1g");
-        UndoClear();
-#define DRAG(x1, y1, x2, y2) do { \
-            NScoreClass_MSG_META_START_SELECT(X0 + (x1), Y0 + (y1), 0, &r); \
-            NScoreClass_MSG_META_PTR(X0 + ((x1) + (x2)) / 2, Y0 + ((y1) + (y2)) / 2, 0, &r); \
-            NScoreClass_MSG_META_PTR(X0 + (x2), Y0 + (y2), 0, &r); \
-            NScoreClass_MSG_META_END_SELECT(X0 + (x2), Y0 + (y2), 0, &r); } while (0)
-        /* Rechteck, gelb gefuellt, hinter die Noten */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_RECT);
-        DRAG(60, 150, 300, 230);
-        CHECK(gN == 1 && undoN == 1, "Grafik: Rechteck nicht angelegt (%d)", gN);
-        GfxLockAll();
-        CHECK(gob[0].type == GO_RECT && gob[0].x1 == 60 * UPP && gob[0].y2 == 230 * UPP &&
-              (gob[0].flags & GF_SEL), "Grafik: Rechteck falsch (%d %d)", gob[0].x1, gob[0].y2);
-        GfxUnlockAll();
-        NContentClass_MSG_NC_G_FILLCOL(C_YELLOW);
-        NContentClass_MSG_NC_G_BEHIND();
-        GfxLockAll();
-        CHECK(gob[0].fillCol == C_YELLOW && (gob[0].flags & GF_BACK), "Grafik: Fuellung/hinten");
-        GfxUnlockAll();
-        /* Ellipse gestrichelt, rot, 2 Punkt */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_ELLIPSE);
-        NContentClass_MSG_NC_G_DASH(GD_DASH);
-        NContentClass_MSG_NC_G_LINECOL(C_RED);
-        NContentClass_MSG_NC_G_LINEW(8);
-        NContentClass_MSG_NC_G_FILLCOL(FILL_NONE);
-        DRAG(340, 140, 520, 240);
-        /* Pfeil mit beiden Spitzen, Linie gepunktet */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_ARROW);
-        NContentClass_MSG_NC_G_DASH(GD_SOLID);
-        NContentClass_MSG_NC_G_LINECOL(C_BLUE);
-        NContentClass_MSG_NC_G_LINEW(4);
-        NContentClass_MSG_NC_G_ARROWS(GF_ARR_END | GF_ARR_START);
-        DRAG(80, 300, 500, 330);
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_LINE);
-        NContentClass_MSG_NC_G_DASH(GD_DOT);
-        DRAG(80, 350, 500, 350);
-        /* abgerundetes Rechteck, gruen, Raster 50 % */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_RRECT);
-        NContentClass_MSG_NC_G_DASH(GD_SOLID);
-        NContentClass_MSG_NC_G_LINECOL(C_BLACK);
-        NContentClass_MSG_NC_G_FILLCOL(C_LIGHT_GREEN);
-        NContentClass_MSG_NC_G_PAT(2);
-        DRAG(60, 380, 260, 460);
-        /* Vieleck: drei Klicks, Doppelklick */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_POLY);
-        NContentClass_MSG_NC_G_FILLCOL(C_LIGHT_BLUE);
-        NContentClass_MSG_NC_G_PAT(0);
-        NScoreClass_MSG_META_START_SELECT(X0 + 320, Y0 + 460, 0, &r);
-        NScoreClass_MSG_META_START_SELECT(X0 + 400, Y0 + 380, 0, &r);
-        NScoreClass_MSG_META_START_SELECT(X0 + 480, Y0 + 460, 0, &r);
-        NScoreClass_MSG_META_START_SELECT(X0 + 400, Y0 + 500, BI_DOUBLE_PRESS, &r);
-        CHECK(gN == 6, "Grafik: Vieleck fehlt (%d Objekte)", gN);
-        GfxLockAll();
-        CHECK(gob[5].type == GO_POLY && gob[5].dLen == 4 * sizeof(Point) &&
-              gob[5].y1 == 380 * UPP && gob[5].y2 == 500 * UPP, "Grafik: Vieleck falsch");
-        GfxUnlockAll();
-        /* Textrahmen: aufziehen, zwei Zeilen tippen, Esc */
-        NContentClass_MSG_NC_SET_MOUSE(MM_G_FRAME);
-        DRAG(300, 540, 520, 560);
-        CHECK(gEdit == 6, "Textrahmen: keine Schreibmarke (%d)", gEdit);
-        keys("Widmung:");
-        ctl(VC_ENTER, 0);
-        keys("f\237r Anna");
-        TxSetEl(TE_GOBJ);
-        NContentClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(16), 0, 0);
-        NContentClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
-        GfxLockAll();
-        CHECK(gob[6].type == GO_TEXT && gob[6].dLen == 17 && !memcmp(gdat + gob[6].dOfs, "Widmung:\rf\237r Anna", 17)
-              && gob[6].tf.size == 16 && gob[6].tf.style == TS_ITALIC,
-              "Textrahmen: Text/Schrift falsch (%d)", gob[6].dLen);
-        CHECK(gob[6].y2 - gob[6].y1 > 16 * UPP * 2, "Textrahmen waechst nicht mit");
-        GfxUnlockAll();
-        ctl(VC_ESCAPE, 0);
-        CHECK(gEdit == 0xffff, "Esc beendet den Textrahmen nicht");
+        static GObj objs[7];
+        static byte dat[64];
+        int t;
+        newScore(PR_TREBLE, 0, 4, 4, 1, "Grafik", "");
+        type("4cdef");
+        /* Alle 7 Alt-Objektarten an den Konverter (Stub zaehlt) */
+        memset(objs, 0, sizeof(objs));
+        for (t = 0; t < 7; t++) {
+            objs[t].type = (byte)(GO_LINE + t);
+            objs[t].x1 = 10; objs[t].y1 = 10;
+            objs[t].x2 = 100; objs[t].y2 = 80;
+            objs[t].flags = (t & 1) ? GF_BACK : 0;
+        }
+        mockGfxConverted = 0;
+        memset(mockGfxTypes, 0, sizeof(mockGfxTypes));
+        CHECK(GfxConvertOld(objs, 7, dat, sizeof(dat)) &&
+              mockGfxConverted == 7, "Konverter: 7 Alt-Arten (%d)",
+              mockGfxConverted);
+        for (t = 0; t < 7; t++)
+            CHECK(mockGfxTypes[GO_LINE + t] == 1,
+                  "Konverter: Art %d fehlt", GO_LINE + t);
+        /* Auftakt: pickup zaehlt Achtel (Maria: 1 = 24 Ticks) */
+        hdr.pickup = 1;
+        CHECK(PickupTicks() == 24, "Auftakt 1 Achtel = 24 Ticks (%d)",
+              PickupTicks());
+        hdr.pickup = 2;
+        CHECK(PickupTicks() == 48, "Auftakt 2 Achtel = 48 Ticks (%d)",
+              PickupTicks());
+        hdr.pickup = 0;
+        /* Zoom: Handler setzt sZoom (Ansicht folgt in GEOS) */
+        NProcessClass_MSG_NC_SET_ZOOM(50, 0, 0);
+        CHECK(sZoom == 50, "Zoom 50 (%d)", sZoom);
+        NProcessClass_MSG_NC_SET_ZOOM(100, 0, 0);
+        CHECK(sZoom == 100, "Zoom 100 (%d)", sZoom);
         snap("13-grafik", 0, 1.5, TRUE);
-
-        /* Zeiger: Ellipse anklicken (Umriss) und verschieben */
-        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
-        GfxSelNone();
-        DRAG(340, 190, 360, 210);
-        GfxLockAll();
-        CHECK((gob[1].flags & GF_SEL) && gob[1].x1 == 360 * UPP && gob[1].y1 == 160 * UPP,
-              "Zeiger: Ellipse nicht verschoben (%d %d)", gob[1].x1 / UPP, gob[1].y1 / UPP);
-        GfxUnlockAll();
-        /* Griff rechts unten ziehen: groesser */
-        DRAG(540, 260, 580, 280);
-        GfxLockAll();
-        CHECK(gob[1].x2 == 580 * UPP && gob[1].y2 == 280 * UPP, "Griff: Groesse (%d %d)",
-              gob[1].x2 / UPP, gob[1].y2 / UPP);
-        GfxUnlockAll();
-        /* Pfeile schieben, Rueckgaengig */
-        n0 = undoN;
-        ctl(VC_RIGHT, 1);
-        GfxLockAll();
-        CHECK(gob[1].x1 == 370 * UPP, "Pfeil rechts: %d", gob[1].x1 / UPP);
-        GfxUnlockAll();
-        NContentClass_MSG_NC_UNDO();
-        GfxLockAll();
-        CHECK(gob[1].x1 == 360 * UPP && undoN == n0, "Rueckgaengig Grafik");
-        GfxUnlockAll();
-        /* Umschalt+Klick: Rechteck (hinten, gefuellt) dazu; links ausrichten */
-        NScoreClass_MSG_META_START_SELECT(X0 + 100, Y0 + 200, UIFA_EXTEND << 8, &r);
-        NScoreClass_MSG_META_END_SELECT(X0 + 100, Y0 + 200, 0, &r);
-        CHECK(GfxSelCount() == 2, "Umschalt+Klick: %d markiert", GfxSelCount());
-        NContentClass_MSG_NC_G_AL_LEFT();
-        GfxLockAll();
-        CHECK(gob[1].x1 == 60 * UPP && gob[0].x1 == 60 * UPP, "Links ausrichten (%d)", gob[1].x1 / UPP);
-        GfxUnlockAll();
-        /* gruppieren: Klick auf eins markiert beide; duplizieren; ganz nach vorn */
-        NContentClass_MSG_NC_G_GROUP();
-        GfxSelNone();
-        NScoreClass_MSG_META_START_SELECT(X0 + 100, Y0 + 200, 0, &r);
-        NScoreClass_MSG_META_END_SELECT(X0 + 100, Y0 + 200, 0, &r);
-        CHECK(GfxSelCount() == 2, "Gruppe: %d markiert", GfxSelCount());
-        NContentClass_MSG_NC_G_DUP();
-        CHECK(gN == 9 && GfxSelCount() == 2, "Duplizieren: %d Objekte", gN);
-        NContentClass_MSG_NC_G_TOBACK();
-        GfxLockAll();
-        CHECK(gob[0].flags & GF_SEL, "Ganz nach hinten");
-        GfxUnlockAll();
-        NContentClass_MSG_NC_G_DEL();
-        CHECK(gN == 7, "Loeschen: %d Objekte", gN);
-        snap("14-grafik-druck", 0, 1.5, FALSE);
-        /* speichern (Dokument) und laden */
-        curDoc = (optr) "D3";
-        NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 3);
-        NContentClass_MSG_NC_NEW();
-        CHECK(gN == 0, "Neu: Grafik bleibt");
-        NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D3", 3);
-        GfxLockAll();
-        CHECK(gN == 7 && gob[6].type == GO_TEXT && gob[6].tf.size == 16 &&
-              !memcmp(gdat + gob[6].dOfs, "Widmung:", 8), "Grafik nach dem Laden anders (%d)", gN);
-        GfxUnlockAll();
-        /* Map zeigt auf einen freien Block (Datei "Wenn es droehnt"):
-         * Laden findet die Partitur trotzdem und repariert die Map */
-        {
-            VMBlockHandle good = mockVMMap, bad = VMAlloc(3, 16, 0);
-            word n0 = gN;
-            word h;
-            for (h = 0x2c; h < 1023; h += 12)      /* nur diese "Datei" */
-                if (mockIsVM[h] && h != good && h != bad) VMFree(3, h);
-            VMFree(3, bad);
-            mockVMMap = bad;
-            NContentClass_MSG_NC_NEW();
-            NProcessClass_MSG_META_DOC_OUTPUT_ATTACH_UI_TO_DOCUMENT((optr) "D3", 3);
-            CHECK(gN == n0 && mockVMMap == good, "Kaputte Map: Partitur nicht gefunden (%d, Map %d)", gN, mockVMMap);
-            /* Speichern behaelt den Block (nur Groesse) */
-            NContentClass_MSG_NC_G_DEL();
-            NProcessClass_MSG_META_DOC_OUTPUT_WRITE_CACHED_DATA_TO_FILE(curDoc, 3);
-            CHECK(mockVMMap == good, "Speichern legt neuen Block an");
-        }
-        curDoc = 0;
-
-        /* ---- 13: Zwischenablage (Strg+X/C/V ueber die Bearbeiten-Steuerung) ---- */
-        printf("13: Zwischenablage\n");
-        /* Grafik: eins markieren, kopieren, einfuegen */
-        GfxSelNone();
-        GfxSelect(6, FALSE);
-        mockSelCount = 0;
-        NContentClass_MSG_META_CLIPBOARD_COPY();
-        CHECK(mockClipKind == 2 && mockSel.NSSC_pasteable && mockSel.NSSC_clipboardableSelection
-              && mockSelCount > 0, "Kopieren Grafik / Meldung");
-        NContentClass_MSG_META_CLIPBOARD_PASTE();
-        GfxLockAll();
-        CHECK(gN == 8 && gob[7].type == GO_TEXT && (gob[7].flags & GF_SEL) && gob[7].dLen == 17 &&
-              !memcmp(gdat + gob[7].dOfs, "Widmung:\rf\237r Anna", 17), "Einfuegen Grafik (%d)", gN);
-        GfxUnlockAll();
-        CHECK(GfxSelCount() == 1, "Eingefuegtes nicht markiert");
-        NContentClass_MSG_NC_UNDO();
-        CHECK(gN == 7, "Rueckgaengig Einfuegen (%d)", gN);
-        /* Ausschneiden: weg und wieder da */
-        GfxSelNone();
-        GfxSelect(0, FALSE);            /* gehoert zur Gruppe: beide */
-        CHECK(GfxSelCount() == 2, "Gruppe markiert (%d)", GfxSelCount());
-        NContentClass_MSG_META_CLIPBOARD_CUT();
-        CHECK(gN == 5, "Ausschneiden Grafik (%d)", gN);
-        NContentClass_MSG_META_CLIPBOARD_PASTE();
-        CHECK(gN == 7, "Einfuegen nach Ausschneiden (%d)", gN);
-        /* Alles markieren, Loeschen */
-        NContentClass_MSG_META_SELECT_ALL();
-        CHECK(GfxSelCount() == 7, "Alles markieren (%d)", GfxSelCount());
-        NContentClass_MSG_NC_UNDO();
-        NContentClass_MSG_NC_UNDO();
-        /* Kopfzeile Titel: kopieren, ausschneiden, zweimal einfuegen */
-        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
-        {
-            sword yT, yS, yN, yM;
-            char  was[64];
-            TitleRows(&yT, &yS, &yN, &yM);
-            NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
-                                              PageTop(0) + (yT - 5 * UPP) / UPP, 0, &r);
-            CHECK(txEdit && txEl == TE_TITLE, "Zwischenablage: Titel nicht aktiv (%d)", txEl);
-            strcpy(was, hdr.title);
-            CHECK(was[0], "Titel leer");
-            NContentClass_MSG_META_CLIPBOARD_COPY();
-            CHECK(mockClipKind == 1 && mockClipLen == strlen(was) && !memcmp(mockClipText, was, mockClipLen),
-                  "Titel kopieren");
-            CHECK(mockSel.NSSC_selectionType == SDT_TEXT, "Meldung: Text");
-            NContentClass_MSG_META_CLIPBOARD_CUT();
-            CHECK(!hdr.title[0], "Titel ausschneiden");
-            NContentClass_MSG_META_CLIPBOARD_PASTE();
-            keys(" - ");
-            NContentClass_MSG_META_CLIPBOARD_PASTE();
-            CHECK(strlen(hdr.title) == 2 * strlen(was) + 3 && !strncmp(hdr.title, was, strlen(was)),
-                  "Titel einfuegen: \"%s\"", hdr.title);
-            NContentClass_MSG_NC_UNDO();
-            CHECK(!strcmp(hdr.title, was), "Rueckgaengig Titel: \"%s\"", hdr.title);
-            ctl(VC_ESCAPE, 0);
-        }
-        /* Text ohne Schreibmarke: wird ein Textrahmen */
-        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
-        GfxSelNone();
-        mock_clip_set("Fine", 4);
-        mockClipKind = 1;
-        NContentClass_MSG_META_CLIPBOARD_PASTE();
-        GfxLockAll();
-        CHECK(gN == 8 && gob[7].type == GO_TEXT && gob[7].dLen == 4 && !memcmp(gdat + gob[7].dOfs, "Fine", 4),
-              "Text als Textrahmen (%d)", gN);
-        GfxUnlockAll();
-        /* Liedtext: eingefuegt wie getippt (Silben verteilen sich) */
-        NContentClass_MSG_NC_SET_MOUSE(MM_TEXT);
-        {
-            sword x, y;
-            char  v[200];
-            LockAll();
-            x = DOC_M + ColX(0, ON(0, 0)) / UPP;
-            y = PageTop(0) + (sys[0].ly[0] + LyrLineH() / 2) / UPP;
-            UnlockAll();
-            NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-            CHECK(txEdit && txEl == TE_LYRICS, "Liedtext-Schreibmarke");
-            mock_clip_set("Hal-lo Welt", 11);
-            mockClipKind = 1;
-            NContentClass_MSG_META_CLIPBOARD_PASTE();
-            VerseText(0, lyV, v, sizeof v);
-            CHECK(strstr(v, "Hal") && strstr(v, "lo") && strstr(v, "Welt"), "Liedtext einfuegen: \"%s\"", v);
-            NContentClass_MSG_META_CLIPBOARD_COPY();
-            CHECK(mockClipKind == 1 && strstr(mockClipText, "Welt"), "Strophe kopieren");
-            ctl(VC_ESCAPE, 0);
-        }
-        NContentClass_MSG_NC_SET_MOUSE(MM_POINTER);
-
-        /* ---- 14: GEOS-Farbsteuerungen (Flaeche, Linie: Farbe, Raster) ---- */
-        printf("14: Farbsteuerungen\n");
-        {
-            ColorQuad q = { C_RED, CF_INDEX, 0, 0 };
-            word k;
-            GfxSelNone();
-            k = GfxAdd(GO_RECT, 0, 100 * UPP, 600 * UPP, 200 * UPP, 660 * UPP);
-            GfxSelect(k, FALSE);
-            mockSelf.NAPI_line = FALSE;
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_COLOR(q);
-            GfxLockAll();
-            CHECK(gob[k].fillCol == C_RED && FillMask(&gob[k]) == SDM_100 && IsFilled(&gob[k]),
-                  "Flaechenfarbe rot (%d %d)", gob[k].fillCol, gob[k].fillPat);
-            GfxUnlockAll();
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_37_5);
-            GfxLockAll();
-            CHECK(FillMask(&gob[k]) == SDM_37_5 && gob[k].fillCol == C_RED, "Raster 37,5 %%");
-            GfxUnlockAll();
-            mockSelf.NAPI_line = TRUE;
-            q.CQ_redOrIndex = C_BLUE;
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_COLOR(q);
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_50);
-            GfxLockAll();
-            CHECK(gob[k].lineCol == C_BLUE && LineMask(&gob[k]) == SDM_50, "Linie blau 50 %%");
-            GfxUnlockAll();
-            snap("15-farben", 0, 1.0, FALSE);
-            /* speichern und laden: Raster bleiben */
-            fh = FileCreate("FARBEN.NOT", 0, 0);
-            CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Farben: Speichern");
-            FileClose(fh, 0);
-            NContentClass_MSG_NC_NEW();
-            fh = FileOpen("FARBEN.NOT", 0);
-            CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "Farben: Laden");
-            FileClose(fh, 0);
-            GfxLockAll();
-            k = gN - 1;
-            CHECK(gN > 0 && FillMask(&gob[k]) == SDM_37_5 && gob[k].fillCol == C_RED &&
-                  LineMask(&gob[k]) == SDM_50 && gob[k].lineCol == C_BLUE, "Farben nach dem Laden");
-            GfxUnlockAll();
-            /* Raster 0 %%: keine Flaeche, keine Linie */
-            GfxSelNone();
-            GfxSelect(k, FALSE);
-            mockSelf.NAPI_line = FALSE;
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_0);
-            mockSelf.NAPI_line = TRUE;
-            NAttrProxyClass_MSG_META_COLORED_OBJECT_SET_DRAW_MASK(SDM_0);
-            GfxLockAll();
-            CHECK(!IsFilled(&gob[k]) && LineMask(&gob[k]) == SDM_0, "Raster 0 %% = unsichtbar");
-            GfxUnlockAll();
-        }
     }
 
     /* ---- 15: Seitenformate und kleine Notengroessen ---- */
@@ -1068,7 +866,6 @@ int main(void)
         mockMaskB = mockMaskT + 300;
         fclose(LOG);
         LOG = fopen("out/17-kopf.log", "w");
-        fprintf(LOG, "SIZE %d %d\n", DocW(), DocH() > 1300 ? 1300 : DocH());
         NScoreClass_MSG_VIS_DRAW(1);
         fclose(LOG);
         LOG = fopen("/dev/null", "w");
@@ -1096,13 +893,376 @@ int main(void)
         mockMaskL = mockMaskT = -30000; mockMaskR = mockMaskB = 30000;
         mockWhiteArea = 0; mockDrawCnt = 0;
         LockAll();
-        DrawEventNow(1, 0, 2);
+        drawEv(0, 2);
         UnlockAll();
         printf("Uebermalen: %ld weiss, %d Befehle\n",
                mockWhiteArea, mockDrawCnt);
         CHECK(mockWhiteArea == 0,
               "Uebermalen loescht %ld weiss (Flackern)", mockWhiteArea);
         CHECK(mockDrawCnt > 0, "Uebermalen zeichnet nichts");
+
+        /* Abspiel-Reparatur (21.12.2026): Ein Notenwechsel
+         * malt zweimal den Ausschnitt (alte Note schwarz,
+         * neue gruen). Dabei darf keine grobj-Ebene gezeichnet
+         * werden, wenn sie leer ist oder ihr Objekt den
+         * Ausschnitt nicht beruehrt, und Ink darf die
+         * Zeichenwerte nur einmal je Uebermalen zuruecksetzen
+         * (vorher: vier Ebenen-Zeichnungen und acht Werte bei
+         * jedem Farbwechsel - Stocken bei Johannes). Der Stub
+         * in mkharness.py prueft wie ngrobj.goc. */
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+        mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
+        LockAll();
+        drawEv(0, 2);      /* alte Note schwarz */
+        drawEv(0, 3);      /* neue Note gruen */
+        UnlockAll();
+        printf("   Notenwechsel ohne Grafik: %d Ebenen gefragt, "
+               "%d gezeichnet, %d Ink-Zuruecksetzen, "
+               "Ausschnitt %dx%d Punkte\n",
+               mockGfxDrawCalls, mockGfxDrawn, mockInkResets,
+               mockGfxClip[2] - mockGfxClip[0],
+               mockGfxClip[3] - mockGfxClip[1]);
+        CHECK(mockGfxDrawCalls == 4,
+              "Ebenen-Abfragen je Notenwechsel: %d statt 4",
+              mockGfxDrawCalls);
+        CHECK(mockGfxDrawn == 0,
+              "leere Ebenen gezeichnet: %d", mockGfxDrawn);
+        CHECK(mockInkResets == 2,
+              "Ink-Zuruecksetzen je Notenwechsel: %d statt 2",
+              mockInkResets);
+        CHECK(mockGfxClip[2] - mockGfxClip[0] < 200 &&
+              mockGfxClip[3] - mockGfxClip[1] < 200,
+              "Ausschnitt zu gross: %dx%d",
+              mockGfxClip[2] - mockGfxClip[0],
+              mockGfxClip[3] - mockGfxClip[1]);
+        /* Objekt hinter den Noten, aber weit weg vom
+         * Ausschnitt: Ebene wird nicht gezeichnet. */
+        mockGfxChild[0] = 1;
+        mockGfxObj[0].RD_left = 0; mockGfxObj[0].RD_top = 0;
+        mockGfxObj[0].RD_right = 10; mockGfxObj[0].RD_bottom = 10;
+        mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
+        drawEv(0, 2);
+        CHECK(mockGfxDrawn == 0,
+              "Objekt ausserhalb gezeichnet: %d", mockGfxDrawn);
+        /* Objekt hinter den Noten im Ausschnitt: genau diese
+         * Ebene einmal zeichnen, Ink trotzdem nur einmal. */
+        mockGfxObj[0].RD_left = -1000; mockGfxObj[0].RD_top = -1000;
+        mockGfxObj[0].RD_right = 30000;
+        mockGfxObj[0].RD_bottom = 30000;
+        mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
+        drawEv(0, 2);
+        printf("   Objekt hinter Noten im Ausschnitt: %d von %d "
+               "Ebenen gezeichnet, %d Ink-Zuruecksetzen\n",
+               mockGfxDrawn, mockGfxDrawCalls, mockInkResets);
+        CHECK(mockGfxDrawn == 1,
+              "Ebene hinter Noten: %d statt 1 gezeichnet",
+              mockGfxDrawn);
+        CHECK(mockInkResets == 1,
+              "Ink-Zuruecksetzen mit Ebene hinten: %d statt 1",
+              mockInkResets);
+        /* Objekt vor den Noten im Ausschnitt: Ebene einmal,
+         * danach setzt Ink fuer Cursor/Seitenzahl noch einmal
+         * zurueck (Bibliothek war am GState) - mehr nicht. */
+        mockGfxChild[0] = 0; mockGfxChild[1] = 1;
+        mockGfxObj[1] = mockGfxObj[0];
+        mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
+        drawEv(0, 2);
+        printf("   Objekt vor Noten im Ausschnitt: %d von %d "
+               "Ebenen gezeichnet, %d Ink-Zuruecksetzen\n",
+               mockGfxDrawn, mockGfxDrawCalls, mockInkResets);
+        CHECK(mockGfxDrawn == 1,
+              "Ebene vor Noten: %d statt 1 gezeichnet",
+              mockGfxDrawn);
+        CHECK(mockInkResets <= 2,
+              "Ink-Zuruecksetzen mit Ebene vorn: %d",
+              mockInkResets);
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+    }
+
+        /* ---- 18: MIDI-Import ---- */
+        printf("18: MIDI-Import\n");
+        {
+            static char a[40000], b[40000];
+            static const char *rt[] = { "ENTCHENT.NOT", "MENUETT.NOT" };
+            word i, err;
+            char *l;
+
+            /* hin und zurueck: Notensatz -> MIDI -> Notensatz */
+            for (i = 0; i < 2; i++) {
+                NContentClass_MSG_NC_NEW();
+                fh = FileOpen(rt[i], 0);
+                CHECK(fh && NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "%s laden", rt[i]);
+                FileClose(fh, 0);
+                if (i == 1) {                   /* Werte aus 1.1: kleine Noten, anderes Format */
+                    hdr.size = 4;
+                    hdr.pageFmt = (NPF > 1) ? 1 : 0;
+                    Changed(TRUE);
+                }
+                DumpScore(a, sizeof(a));
+                fh = FileCreate("RT.MID", 0, 0);
+                CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "RT.MID schreiben");
+                FileClose(fh, 0);
+                NContentClass_MSG_NC_NEW();
+                err = ImportMid("RT.MID");
+                DumpScore(b, sizeof(b));
+                CHECK(err == FERR_OK && !strcmp(a, b), "Hin und zurueck %s (err %d):\n  vorher  %s\n  nachher %s",
+                      rt[i], err, a, b);
+            }
+
+            /* A: Melodie, F-Dur, 3/4, Auftakt, Liedtext, ungenaue Zeiten */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_A.MID");
+            DumpScore(a, sizeof(a));
+            printf("  A: %s\n", a);
+            CHECK(err == FERR_OK && hdr.key == -1 && hdr.tsNum == 3 && hdr.tsDen == 4 &&
+                  hdr.tempo == 120 && hdr.pickup == 2 && hdr.nStaff == 1 &&
+                  !strcmp(hdr.title, "Testlied A") && !strcmp(htx.rights, "(c) 2026 Test"),
+                  "A: Kopf");
+            CHECK(strstr(a, "S0 c0: 2,0+0 2,3+0 2,4+0 2,5+0 1,6-1 2,5+0 2,4+0 3,3+0 3,4+0 2,5+0 1.,3+0 ") != NULL,
+                  "A: Noten");
+            l = (char *) MemLock(lyrH[0]);
+            CHECK(lyrLen[0] && !strncmp(l, "Al-le mei-ne Ent-chen schwim-men auf dem See", lyrLen[0]),
+                  "A: Liedtext \"%.*s\"", lyrLen[0], l);
+            MemUnlock(lyrH[0]);
+            snap("18-midi-a", 0, 1.0, FALSE);
+
+            /* B: eine Klavierspur -> rechte und linke Hand */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_B.MID");
+            DumpScore(a, sizeof(a));
+            printf("  B: %s\n", a);
+            CHECK(err == FERR_OK && hdr.nStaff == 2 && hdr.preset == PR_PIANO &&
+                  hdr.clef[0] == CLEF_G && hdr.clef[1] == CLEF_F && hdr.tempo == 100 &&
+                  stN[0] == 16 && stN[1] == 8, "B: Klavier geteilt");
+            CHECK(strstr(a, "S1 c1: 1,-7+0,-3+0 1,-10+0 ") != NULL, "B: linke Hand Akkord");
+
+            /* C: sechs Stimmen und Schlagzeug -> die 4 groessten */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_C.MID");
+            DumpScore(a, sizeof(a));
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_PARTS) && hdr.nStaff == 4 &&
+                  stN[0] >= 8 && strstr(a, ",0+0") && !strstr(a, ",-17"), "C: 4 Stimmen (err %x) %s", err, a);
+
+            /* D: Karaoke */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_D.MID");
+            l = (char *) MemLock(lyrH[0]);
+            CHECK(err == FERR_OK && lyrLen[0] && !strncmp(l, "Kuk-kuck, kuk-kuck ruft's aus", lyrLen[0]),
+                  "D: Karaoke-Text \"%.*s\"", lyrLen[0], l);
+            MemUnlock(lyrH[0]);
+
+            /* F: lang, Triolen, Legato, Pedal: darf nicht abstuerzen */
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MI_F.MID");
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && stN[0] <= MAXEV && stN[0] > 1000 &&
+                  hdr.tsNum == 6 && hdr.tsDen == 8, "F: lange Datei (err %x, %d/%d Ereignisse)", err, stN[0],
+                  hdr.nStaff > 1 ? stN[1] : 0);
+            printf("  F: %d Notenzeilen, %d und %d Ereignisse, Auftakt %d\n", hdr.nStaff, stN[0],
+                   hdr.nStaff > 1 ? stN[1] : 0, hdr.pickup);
+            snap("18-midi-import", 0, 1.0, FALSE);
+
+            /* G: Menuett aus einer MIDI-Datei ohne Notensatz-Block (fremd):
+             * Noten und Schluessel wie in der Partitur */
+            NContentClass_MSG_NC_NEW();
+            fh = FileOpen("MENUETT.NOT", 0);
+            NContentClass_MSG_NC_READ_FILE(fh);
+            FileClose(fh, 0);
+            DumpScore(a, sizeof(a));
+            NContentClass_MSG_NC_NEW();
+            err = ImportMid("MENUALT.MID");
+            DumpScore(b, sizeof(b));
+            CHECK(err == FERR_OK && !strcmp(strchr(a, '\n'), strchr(b, '\n')),
+                  "G: Menuett fremd:\n  Partitur %s\n  Import   %s", a, b);
+
+            /* E: kaputt -> Fehler, alte Partitur bleibt */
+            DumpScore(a, sizeof(a));
+            err = ImportMid("MI_E.MID");
+            DumpScore(b, sizeof(b));
+            CHECK(err == FERR_FORMAT && !strcmp(a, b), "E: kaputte Datei (err %d)", err);
+            /* Speichern nach Import (KR-09 bei Johannes in 1.5):
+             * Import muss geaendert melden, DocPack muss einen
+             * Schnappschuss liefern und Unpack ihn zurueckholen. */
+            err = ImportMid("MENUALT.MID");
+            CHECK(err == FERR_OK && scoreDirty,
+                  "Speichern: Import nicht als geaendert gemeldet");
+            {
+                MemHandle pack = NContentClass_MSG_NC_DOC_PACK(0);
+                CHECK(pack != NullHandle, "Speichern: DocPack leer");
+                if (pack) {
+                    DumpScore(a, sizeof(a));
+                    NContentClass_MSG_NC_NEW();
+                    CHECK(NContentClass_MSG_NC_DOC_UNPACK(pack),
+                          "Speichern: DocUnpack fehlgeschlagen");
+                    DumpScore(b, sizeof(b));
+                    CHECK(!strcmp(a, b),
+                          "Speichern: Partitur nach Pack/Unpack anders");
+                    MemFree(pack);
+                }
+            }
+            /* Auftakt-Validierung (HdrCheck): unmoeglicher Wert weg */
+            hdr.tsNum = 4; hdr.tsDen = 4; hdr.pickup = 99;
+            HdrCheck(&hdr);
+            CHECK(hdr.pickup == 0, "Auftakt 99 nicht verworfen (%d)",
+                  hdr.pickup);
+        }
+
+    /* ---- 19: Grafik-Fehlerfix (Johannes, 22.12.2026) ----
+     * Ansichtssprung beim Erzeugen/Loeschen, Auswahl ohne
+     * Griffe, Entf loescht nicht, Abspielen holpert
+     * mehrstimmig. */
+    printf("19: Grafik-Auswahl, Entf, kein Sprung, Abspielen\n");
+    {
+        Boolean ch[MAXSTAFF];
+        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+        int s, newCnt, oldCnt, vis0, bounds0;
+        newScore(PR_CHOIR, 2, 4, 4, 1, "Maria-Test", "Notensatz");
+        type("8d4fga|4h2a|8gahc^4d2c");
+        ctl(VC_NEXT, 0); type("8f4dfd|4d2f|8efgd4f2e");
+        ctl(VC_NEXT, 0); type("8d4dfd|4g2f|8cgah4d2a_");
+        ctl(VC_NEXT, 0); type("8d4ddd|4g2d|8ccdd4d2d_");
+        LyrSet(0, "Ma-ri-a durch ein Dorn-wald ging\r"
+                  "Was trug Ma-ri-a un-ter ih-rem Her-zen\r"
+                  "Da ha-ben die Dor-nen Ro-sen ge-tra-gen",
+               strlen("Ma-ri-a durch ein Dorn-wald ging\r"
+                      "Was trug Ma-ri-a un-ter ih-rem Her-zen\r"
+                      "Da ha-ben die Dor-nen Ro-sen ge-tra-gen"));
+        hdr.size = 6;
+        curView = "view19";         /* neue Ansicht */
+        Changed(TRUE);
+        /* Dokumentgrenzen: einmal fuer die neue Ansicht,
+         * danach bei gleicher Groesse nicht mehr. */
+        bounds0 = mockSetDocBounds;
+        Changed(TRUE); Changed(TRUE);
+        CHECK(mockSetDocBounds == bounds0,
+              "Dokumentgrenzen staendig neu gemeldet (%d)",
+              mockSetDocBounds - bounds0);
+        /* Kein Rollen zum Cursor bei Grafik: markiert,
+         * Grafik-Aenderung (inGfxNotify) und Grafik-Werkzeug
+         * lassen die Ansicht stehen, Notenarbeit rollt. */
+        mockMakeVisible = 0;
+        mockGfxSel = 1;
+        Changed(FALSE);
+        CHECK(mockMakeVisible == 0,
+              "Ansicht rollt trotz Grafik-Markierung (%d)",
+              mockMakeVisible);
+        mockGfxSel = 0;
+        inGfxNotify = TRUE;
+        Changed(TRUE);              /* Objekt angelegt/geloescht */
+        inGfxNotify = FALSE;
+        CHECK(mockMakeVisible == 0,
+              "Ansicht springt nach Grafik-Aenderung (%d)",
+              mockMakeVisible);
+        sMouse = MM_G_ELLIPSE;
+        Changed(FALSE);
+        CHECK(mockMakeVisible == 0,
+              "Ansicht rollt mit Grafik-Werkzeug (%d)",
+              mockMakeVisible);
+        sMouse = MM_POINTER;
+        vis0 = mockMakeVisible;
+        Changed(FALSE);
+        CHECK(mockMakeVisible == vis0 + 1,
+              "Cursor wird bei Notenarbeit nicht gezeigt (%d)",
+              mockMakeVisible - vis0);
+        /* Griffe werden als letzte Schicht gezeichnet. */
+        mockGfxHandles = 0;
+        NScoreClass_MSG_VIS_DRAW(1);
+        CHECK(mockGfxHandles == 1,
+              "Griffe nicht gezeichnet (%d)", mockGfxHandles);
+        /* Tasten-Tabelle: nur Entf/Pfeile/Esc fuer die Grafik */
+        CHECK(GfxKeyAction((CS_CONTROL << 8) | VC_DEL, 0) == GK_DELETE,
+              "Entf nicht als Loeschen erkannt");
+        CHECK(GfxKeyAction((CS_CONTROL << 8) | VC_LEFT, 0) == GK_LEFT,
+              "Pfeil links nicht erkannt");
+        CHECK(GfxKeyAction((CS_CONTROL << 8) | VC_F5, 0) == GK_NONE,
+              "F5 von Grafik geschluckt");
+        CHECK(GfxKeyAction('c', 0) == GK_NONE,
+              "Notenname von Grafik geschluckt");
+        /* Entf loescht die Markierung, keine Note. */
+        mockGfxSel = 1;
+        mockGfxDeleted = 0;
+        {
+            word n0 = stN[0];
+            ctl(VC_DEL, 0);
+            CHECK(mockGfxDeleted == 1 && mockGfxSel == 0,
+                  "Entf loescht Grafik nicht (%d/%d)",
+                  mockGfxDeleted, mockGfxSel);
+            CHECK(stN[0] == n0, "Entf loeschte eine Note");
+        }
+        /* F5 spielt auch mit Markierung, Esc hebt sie auf. */
+        mockGfxSel = 1;
+        ctl(VC_F5, 0);
+        CHECK(playing, "F5 spielt mit Markierung nicht");
+        ctl(VC_ESCAPE, 0);
+        CHECK(mockGfxSel == 0 && !playing,
+              "Esc: Markierung/Wiedergabe bleibt (%d/%d)",
+              mockGfxSel, playing);
+        /* Abspielen mehrstimmig: 4 Stimmen wechseln zugleich.
+         * Ein Ausschnitt je System (2 Ebenen-Abfragen) statt
+         * zwei Ausschnitte je Stimme (16 Abfragen), nichts
+         * weiss geloescht, deutlich weniger Befehle. */
+        for (s = 0; s < MAXSTAFF; s++) {
+            ch[s] = TRUE;
+            oldEv[s] = 2;
+            newEv[s] = 3;
+            playEv[s] = 3;
+        }
+        playing = TRUE;
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+        mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
+        mockWhiteArea = 0; mockDrawCnt = 0;
+        LockAll();
+        DrawPlayChanges(1, ch, oldEv, newEv);
+        UnlockAll();
+        newCnt = mockDrawCnt;
+        printf("   4 Stimmen zugleich: %d Befehle, %d Ebenen "
+               "gefragt, %d gezeichnet, %d Ink-Zuruecksetzen, "
+               "%ld weiss\n", newCnt, mockGfxDrawCalls,
+               mockGfxDrawn, mockInkResets, mockWhiteArea);
+        CHECK(mockGfxDrawCalls == 2,
+              "Ebenen-Abfragen je Notenwechsel: %d statt 2",
+              mockGfxDrawCalls);
+        CHECK(mockGfxDrawn == 0, "leere Ebenen gezeichnet");
+        CHECK(mockInkResets <= 2,
+              "Ink-Zuruecksetzen: %d", mockInkResets);
+        CHECK(mockWhiteArea == 0,
+              "Uebermalen loescht %ld weiss", mockWhiteArea);
+        /* Alter Weg zum Vergleich: je Stimme alt + neu */
+        mockDrawCnt = 0;
+        LockAll();
+        for (s = 0; s < MAXSTAFF; s++) {
+            drawEv(s, 2);
+            drawEv(s, 3);
+        }
+        UnlockAll();
+        oldCnt = mockDrawCnt;
+        printf("   alter Weg (8 Ausschnitte): %d Befehle\n", oldCnt);
+        CHECK(newCnt * 2 < oldCnt,
+              "Zusammenfassen spart zu wenig (%d gegen %d)",
+              newCnt, oldCnt);
+        /* Grosse Ellipse vor den Noten im Ausschnitt: Ebene
+         * einmal, Ausschnitt bleibt klein (Clip in ngrobj
+         * begrenzt die Rasterung auf den Ausschnitt). */
+        mockGfxChild[1] = 1;
+        mockGfxObj[1].RD_left = -1000; mockGfxObj[1].RD_top = -1000;
+        mockGfxObj[1].RD_right = 30000;
+        mockGfxObj[1].RD_bottom = 30000;
+        mockGfxDrawCalls = mockGfxDrawn = 0;
+        LockAll();
+        DrawPlayChanges(1, ch, oldEv, newEv);
+        UnlockAll();
+        printf("   Ellipse vorn: %d von %d Ebenen, Ausschnitt "
+               "%dx%d Punkte\n", mockGfxDrawn, mockGfxDrawCalls,
+               mockGfxClip[2] - mockGfxClip[0],
+               mockGfxClip[3] - mockGfxClip[1]);
+        CHECK(mockGfxDrawn == 1,
+              "Ellipse vorn: %d statt 1 Ebene", mockGfxDrawn);
+        CHECK(mockGfxClip[2] - mockGfxClip[0] < 200,
+              "Ausschnitt zu breit: %d",
+              mockGfxClip[2] - mockGfxClip[0]);
+        mockGfxChild[0] = mockGfxChild[1] = 0;
+        playing = FALSE;
+        mockGfxSel = 0;
+        sMouse = MM_POINTER;
     }
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();

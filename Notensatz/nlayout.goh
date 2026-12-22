@@ -87,7 +87,7 @@ static byte   *lwc;                 /* je Spalte: halbe Silbenbreite (Punkte),
 static byte    nVerse[MAXSTAFF];    /* Strophen je Notenzeile (beim Satz) */
 static word    lockDepth;
 static word    nCol, nSys;
-static word    nPages = 1;
+word    nPages = 1;
 static sword   sp = 7 * UPP;        /* Linienabstand (intern) */
 static Boolean tooLong;             /* mehr als MAXPAGES Seiten */
 static sbyte   keyTab[7];           /* Vorzeichen der Tonart je Stammton */
@@ -103,14 +103,14 @@ static const word pgWPt[NPF] = { 595, 842, 842, 1191 };
 static const word pgHPt[NPF] = { 842, 595, 1191, 842 };
 
 /* Seitenbreite der Partitur in Punkten (unsinniges Format = A4 hoch) */
-static word
+word
 PgWPt(void)
 {
     return pgWPt[hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P];
 }
 
 /* Seitenhoehe der Partitur in Punkten */
-static word
+word
 PgHPt(void)
 {
     return pgHPt[hdr.pageFmt < NPF ? hdr.pageFmt : PF_A4P];
@@ -483,8 +483,11 @@ ElFmt(byte el, FontID *fid, sword *pt, TextStyle *st)
     static const byte defPt[NTE] = { 20, 13, 11, 11, 8, 0 };
     const TextFmt *f;
 
-    if (el >= NTE) {                    /* Textrahmen der Grafik */
-        GfxFmtGet(fid, pt, st);
+    if (el >= NTE) {                    /* Grafik-Textobjekt: Schrift
+                                         * verwaltet grobj selbst */
+        *fid = FID_DTC_URW_ROMAN;
+        *pt = 12;
+        *st = 0;
         return;
     }
     f = &htx.fmt[el];
@@ -1104,21 +1107,21 @@ Layout(void)
 
 /* ---- Bildschirm-Koordinaten (Punkte) ---- */
 
-static sword
+sword
 DocW(void)
 {
     return DOC_M * 2 + PgWPt();
 }
 
 /* Hoehe aller Seiten untereinander (fuer die Ansicht). */
-static sword
+sword
 DocH(void)
 {
     return DOC_M * 2 + nPages * PgHPt() + (nPages - 1) * PAGE_GAP;
 }
 
 /* Oberkante von Seite p am Bildschirm */
-static sword
+sword
 PageTop(word p)
 {
     return DOC_M + p * (PgHPt() + PAGE_GAP);
@@ -1137,16 +1140,48 @@ Relayout(void)
     word           old = nPages;
     static word    oldW, oldH;          /* Blattgroesse beim letzten Satz */
     PageSizeReport psr;
+    sword oldPitch = oldH ? (sword)(oldH + PAGE_GAP) : 0;
 
     Layout();
+    /* Seitenformat gewechselt: Grafik-Objekte haengen an ihrer
+     * Seite und ziehen mit dem neuen Seitenabstand mit; die
+     * Grenzen der beiden grobj-Ebenen folgen der Dokumentgroesse. */
+    if (oldPitch && PgHPt() != oldH)
+        GfxLayoutChanged(oldPitch, (sword)(PgHPt() + PAGE_GAP));
+    else
+        GfxLayoutChanged(0, 0);
     /* Neue Seitenzahl oder neues Format: die Ansicht braucht die neue
      * Groesse der Partitur (DocW/DocH), sonst bleibt das Blatt alt. */
     if (nPages != old || PgWPt() != oldW || PgHPt() != oldH) {
         @call NScore::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID,
                                            VUM_DELAYED_VIA_UI_QUEUE);
+        @send GfxSheetOptr()::MSG_VIS_MARK_INVALID(
+            VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID,
+            VUM_DELAYED_VIA_UI_QUEUE);
     }
     oldW = PgWPt();
     oldH = PgHPt();
+    /* Dokumentgroesse an die Ansicht melden (wie GeoDraw):
+     * Das grosse Dokumentmodell braucht die Grenzen, sonst
+     * oeffnet die Ansicht die Kinder nicht und die Maus
+     * erreicht die Grafikebenen nie. Aber nur bei echter
+     * Aenderung oder neuer Ansicht: Relayout laeuft nach
+     * jeder Aenderung, und das staendige Neumelden liess
+     * die Ansicht ihre Geometrie/Position neu rechnen -
+     * mit ein Grund fuer den Ansichtssprung beim Erzeugen
+     * und Loeschen von Grafikobjekten (22.12.2026). */
+    {
+        static sword lastDocW, lastDocH;
+        static optr lastView;
+        if (OptrToHandle(curView) &&
+            (curView != lastView || DocW() != lastDocW ||
+             DocH() != lastDocH)) {
+            lastView = curView;
+            lastDocW = DocW();
+            lastDocH = DocH();
+            @send curView::MSG_GEN_VIEW_SET_DOC_BOUNDS(DocH(), DocW(), 0, 0);
+        }
+    }
     @send NPrintControl::MSG_PRINT_CONTROL_SET_TOTAL_PAGE_RANGE(1, nPages);
     /* Format (Groesse und Ausrichtung) an die Druck-Steuerung, damit
      * ihr Dialog gleich das richtige Papier zeigt. Raender 0: die
@@ -1257,7 +1292,7 @@ ShowCursor(void)
     UnlockAll();
     /* Reihenfolge: y-Merkmale, y-Rand, x-Merkmale, x-Rand, unten,
      * rechts, oben, links - gerollt wird nur, wenn noetig */
-    @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+    @send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                                                 0, MRVM_50_PERCENT,
                                                 yb, x + 20, yt, x - 20);
 }
@@ -1359,25 +1394,25 @@ HitTest(sword x, sword y, HitInfo *h)
  * ZWECK:       Statuszeile: Takt, Notenzeile mit Schluessel, Notenwert
  *              fuer neue Noten, "markiert", "geaendert".
  ***********************************************************************/
-static void
+void
 UpdateStatus(void)
 {
     char  buf[160], *p;
 
-    SendSelectNotify(FALSE);            /* Bearbeiten-Steuerung auf Stand */
+    /* Bearbeiten-Steuerung immer frisch melden, nicht nur bei
+     * geaendertem Kennwert: Die grobj-Bodies melden ihren eigenen
+     * Auswahlstand an dieselbe GCN-Liste und ueberschreiben sonst
+     * unseren Stand (Kopieren blieb trotz Markierung ausgegraut,
+     * weil unsere Meldung als "unveraendert" wegfiel). */
+    SendSelectNotify(TRUE);
     p = buf;
     *p++ = ' ';
-    if (IS_GFX_TOOL(sMouse) || (sMouse == MM_POINTER && GfxSelCount())) {
-        /* Grafik: Werkzeug bzw. Zahl der markierten Objekte, Tastenhilfe */
+    if (sMouse == MM_POINTER && GfxSelCount()) {
+        /* Grafik: Zahl der markierten Objekte, Tastenhilfe */
         p = PutField(p, @StrGfx, 0);
         strcpy(p, ": ");
         p += 2;
-        if (IS_GFX_TOOL(sMouse)) {
-            p = PutField(p, @StrGfx, sMouse - MM_G_LINE + 1);
-            strcpy(p, "  |  ");
-            p += strlen(p);
-            p = PutField(p, @StrGfx, (sMouse == MM_G_POLY) ? 9 : (sMouse == MM_G_FRAME) ? 10 : 8);
-        } else {
+        {
             p = PutNum(p, GfxSelCount(), 1);
             *p++ = ' ';
             p = PutField(p, @StrGfx, 11);
