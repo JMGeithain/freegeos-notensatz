@@ -52,7 +52,7 @@ jobs:
       - name: Englische Fassung bauen (notensen.geo)
         run: |
           mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
-          cp Notensatz/*.goc Notensatz/*.goh $LOCAL_ROOT/Appl/NotensatzEN/
+          cp Notensatz/*.goc Notensatz/*.goh Notensatz/*.asm $LOCAL_ROOT/Appl/NotensatzEN/
           cp NotensatzEN/local.mk NotensatzEN/notensen.gp $LOCAL_ROOT/Appl/NotensatzEN/
           cd $LOCAL_ROOT/Appl/NotensatzEN
           mkmf
@@ -67,6 +67,8 @@ jobs:
           cd test
           pip install --break-system-packages -q mido cairocffi
           mkdir -p out
+          python3 make_midi_tests.py
+          cp ../beispiele/MENUETT.MID out/MENUALT.MID
           python3 mkharness.py
           gcc -Wno-unknown-pragmas -o harness main.c -lm
           ./harness
