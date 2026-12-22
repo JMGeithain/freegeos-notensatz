@@ -1,4 +1,4 @@
-NOTENSATZ 1.4 FöR FREEGEOS
+NOTENSATZ 2.0 (TESTSTAND) FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,6 +8,10 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
+  Version 2.0 ist ein Teststand (Grafik auf grobj.geo), kein Release;
+  Version 1.4 bleibt die ausgelieferte Fassung. grobj.geo muss in
+  SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
+  (gleicher Token).
   notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
   Ordner WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und
   im GeoManager "Notensatz" îffnen.
@@ -91,7 +95,8 @@ DATEIEN
   ZurÅck zur gespeicherten Fassung usw.
   *.NOT  frÅhere Notensatz-Dateien: Datei/*.NOT-Datei importieren,
          Datei/Als *.NOT-Datei exportieren
-  *.MID  Standard-MIDI-Datei (Datei/Als MIDI-Datei speichern)
+  *.MID  Standard-MIDI-Datei (Datei/MIDI-Datei importieren und
+       Datei/Als MIDI-Datei speichern)
   Drucken Åber Datei/Drucken.
 
 RöCKGéNGIG
@@ -101,3 +106,57 @@ BENUTZEREBENE (Startdialog oder Optionen/Benutzerebene)
   Einsteiger, Fortgeschritten (mit Schrift-MenÅs), Profi (alles).
 
 2026 (c) Johannes Mîller, Syhra - Apache-2.0
+
+VERSION 2.0 (TESTSTAND, 21.12.2026)
+Grafikschicht auf grobj.geo (SYSTEM) umgestellt, zwei Ebenen
+hinter/vor den Noten. Noch kein Release, 1.4 bleibt ausgeliefert.
+Offen: Grafik-Kopieren im Edit-Menue, Grafik-Undo, Exit-Haenger,
+Wiederoeffnen mit Grafik. Ebenenwechsel geht in Basebox.
+Nur eine Sprachfassung in WORLD (gleicher Token). Details in
+ARCHITEKTUR.md. Dank an Wilfried, Falk, Hubert, Rainer und Jirka.
+
+ABSPIEL-REPARATUR (21.12.2026 abends)
+Johannes meldete stockendes Abspielen. Jetzt wird eine
+Grafik-Ebene im Ausschnitt um die klingende Note nur
+gezeichnet, wenn ein Objekt ihn berÅhrt, und Ink setzt die
+Zeichenwerte nur einmal je Zeichendurchlauf zurÅck.
+Host-Test: Notenwechsel ohne Grafik 0 von 4 Ebenen
+gezeichnet. Basebox: Maria-Kopie DE/EN spielt mit grÅner
+Note, auch mit Linien hinter/vor den Noten. Ob es auf
+Johannes' Hardware nicht mehr stockt, zeigt sein Retest.
+Grî·en: notensat.geo 127754, notensatec.geo 161466,
+notensen.geo 127370, notensec.geo 161082 Byte.
+
+MIDI-IMPORT (22.12.2026, Nacht, aus PR #5 portiert, ohne Upload)
+Datei, "MIDI-Datei importieren" holt eine *.MID-Datei in das
+offene Dokument: bis 4 Notenzeilen, ohne Schlagzeug, Klavier
+am c' geteilt, Tempo/Takt/Tonart/Titel/Liedtext aus der Datei.
+Der Export schreibt Kopf und alle Strophen mit, damit ein
+erneuter Import alles zurÅckholt. Johannes hatte in 1.5 einmal
+KR-09 beim Speichern nach Import; in Basebox war das nicht
+nachstellbar. GehÑrtet: Import an das offene Dokument,
+unmîglicher Auftakt wird verworfen, Partitur wird als geÑndert
+gemeldet. Ob der KR-09 auf Johannes' System weg ist, zeigt
+sein Retest. In langer Basebox-Sitzung kam einmal KR-16
+(Speicher voll); frisch gestartet ging derselbe Import.
+Grî·en: notensat.geo 139284, notensatec.geo 178888,
+notensen.geo 138836, notensec.geo 178440 Byte.
+
+FEHLERFIX (22.12.2026, Johannes' Retest)
+Ansicht sprang beim Grafik-Anlegen/Loeschen ans Partitur-Ende,
+Markierung verschwand, Entf loeschte nicht, Abspielen holperte
+mehrstimmig. Behoben: kein Cursor-Rollen bei Grafik-Arbeit,
+Dokumentgrenzen nur bei echter Aenderung, eigene Griff-Quadrate
+als letzte Zeichenschicht, Entf/Pfeile/Esc auch im Inhaltspfad
+(F5 und Notennamen bleiben frei), alle geaenderten Stimmen eines
+Ticks in einem Ausschnitt je System uebermalt (Host: 8 statt 32
+Befehle bei 4 Stimmen, 0 weiss geloescht), Liedtext und
+Schluessel im Abspiel-Ausschnitt nicht neu gemalt, grosse Grafik
+nur im Ausschnitt gerastert, Rollen nur bei Systemwechsel.
+Basebox mit Maria-Kopie: Ellipse/Rechteck/Linie ohne Sprung,
+Griffe bleiben, Entf ohne Sprung, hinter den Noten, F5
+mehrstimmig, MIDI-Export/-Import, Speichern/Wiedereroeffnen,
+EN und DE-EC geprueft, PC/GEOS sauber verlassen. Ob das
+Abspielen auf Johannes' Hardware nicht mehr holpert, zeigt sein
+Retest. Groessen: notensat.geo 141308, notensatec.geo 181556,
+notensen.geo 140860, notensec.geo 181108 Byte.
