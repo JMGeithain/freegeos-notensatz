@@ -1,98 +1,106 @@
-NOTENSATZ 2.0 - TESTSTAND MIT FEHLERFIX (22.12.2026)
-====================================================
-Kein Release, nichts hochgeladen. Version 1.4 bleibt ausgeliefert.
-Neu: Fehlerfix nach Johannes' Retest vom 22.12.2026, plus
-MIDI-Import aus PR #5 und Abspiel-Reparatur.
+NOTENSATZ 2.0 FöR FREEGEOS (22.12.2026)
+============================================================
+Version 2.0: Grafikschicht auf grobj.geo, MIDI-Datei
+importieren, lange Partituren in Seiten-Spalten und
+fÅnf kleine Werkzeug-Gruppen, die im schwebenden
+Werkzeugkasten umbrechen, wenn man ihn verkleinert.
 
 INSTALLATION
-------------
+------------------------------------------------------------
+- Nur EINE Sprachfassung nach WORLD kopieren:
+  deutsch fertig/notensat.geo ODER englisch
+  fertig/notensen.geo (gleicher Token, Dokumente sind
+  austauschbar). EC-Dateien nur zum Fehlersuchen.
 - grobj.geo muss in SYSTEM vorhanden sein.
-- Nur EINE Sprachfassung in WORLD legen (gleicher Token NOTS):
-  Deutsch:  fertig\notensat.geo   (EC: fertig\notensatec.geo)
-  English:  fertig\notensen.geo   (EC: fertig\notensec.geo)
-- Beispiele beispiele\MENUETT.MID und ENTCHEN.MID am besten
-  nach DOCUMENT kopieren.
+- Beispiele aus beispiele/ nach DOCUMENT kopieren.
+- Achtung alter Zustand: StÅrzt Notensatz beim ersten
+  Start mit KR-09 ab, die Zustandsdateien in
+  PRIVDATA\STATE lîschen und neu starten.
 
-DATEIEN UND PRöFSUMMEN
-----------------------
-  fertig/notensat.geo  141308 Byte
-    SHA-256 5aa75c0e0c5a433b129b63bda793566955ee75d3656885f969783516a5365c85
-  fertig/notensatec.geo  181556 Byte
-    SHA-256 8b75d3155ff727a2349794d1fec0fae0a458fe1b7d79bd43383c6c0e0fbd0579
-  fertig/notensen.geo  140860 Byte
-    SHA-256 8d735eb308f4827c41a4eb91c4e3a09f46ce887da9fb450ce3b803dd9e6e5f4d
-  fertig/notensec.geo  181108 Byte
-    SHA-256 daf2ecb82949981c75a90be8d002306cebc35b408750d54f8158c0ae4017eedd
+DATEIEN (Byte und SHA-256)
+------------------------------------------------------------
+fertig/notensat.geo    149.114
+  6494785ee8edd8c63556d1b115cdfe6ee8f0328e62d7573271fe63076fa15423
+fertig/notensatec.geo  190.546
+  14b37c4064dd23462c5d41adb922805554976a036f51eed89d2620bdf7f1fc5e
+fertig/notensen.geo    148.634
+  7fb2441dfbdd70b344eff6d7d78cd4ebbdb436655ac1951c28f018ed681a9f5e
+fertig/notensec.geo    190.066
+  8582d7d747305a6d08380c9b2aa148f8deda1af64306976ecfa540315222ad24
 
-WAS GEFIXT WURDE (Johannes' Retest 22.12.2026)
-----------------------------------------------
-1. Ansichtssprung ans Partitur-Ende beim Grafik-Anlegen und
-   -Lîschen: Changed() rollte immer zum Noten-Cursor, dazu
-   wurden Dokumentgrenzen und Body-Grenzen bei jeder énderung
-   neu gemeldet. Jetzt rollt es nur bei normaler Notenarbeit,
-   Grenzen nur bei echter énderung.
-2. Markierung kurz sichtbar, dann weg, Entf ohne Wirkung:
-   Das Neuzeichnen malte die Grafik ohne Griffe, und Entf kam
-   bei Fokus auf der Ansicht nie bei der Bibliothek an. Jetzt
-   malt die Partitur eigene Griff-Quadrate als letzte Schicht,
-   und Entf/RÅckschritt, Pfeile und Esc wirken auch dort.
-   F5 und Notennamen bleiben frei.
-3. Abspiel-Holpern mehrstimmig: Vorher malte jeder Tick je
-   Stimme zweimal das ganze System mit Strophen (Maria: bis
-   zu 8 DurchlÑufe je Notenwechsel). Jetzt ein gemeinsamer
-   Ausschnitt je System, Liedtext/SchlÅssel/Taktnummer im
-   Ausschnitt nicht neu, gro·e Grafik nur im Ausschnitt
-   gerastert, Rollen nur bei Systemwechsel, Tonzeiten aus
-   absoluter Uhr, nichts wei· gelîscht.
+FöNF WERKZEUG-GRUPPEN
+------------------------------------------------------------
+Statt einer gro·en Gruppe gibt es jetzt fÅnf kleine,
+in Optionen/Werkzeugleisten einrichten einzeln zu
+verschieben (Move Tool Group) und mit Werkzeugen
+einzeln ein-/auszublenden (Show/Hide Tools in Group):
+- Notensatz: Notenwerte (Notenwerte, Punktiert)
+- Notensatz: Zeichen und Pause (Kreuz, b,
+  Auflîsungszeichen, Haltebogen, Pause)
+- Notensatz: Basiswerkzeuge (Zeiger, Noten, Text)
+- Notensatz: Zeichenwerkzeuge (Linie bis Textrahmen)
+- Notensatz: Abspielen (Abspielen, Stopp)
+Alle starten auf der Notenleiste. Im schwebenden
+Werkzeugkasten rutschen die Gruppen beim Verkleinern
+als Ganzes in die nÑchste Zeile; schmaler als die
+Zeichenwerkzeuge (sieben Symbole) wird der Kasten
+nicht. Werkzeuge bleiben aktiv (ohne Dokument grau),
+der Kasten bleibt vor der Partitur. Eine gespeicherte
+Einrichtung aus dem vorigen Stand bitte einmal
+prÅfen; Optionen/Einstellungen speichern behÑlt die
+neue Einrichtung wie in GeoWrite.
 
-WAS BEWIESEN IST (hier, nicht auf Johannes' System)
----------------------------------------------------
-- DE/EN NC/EC gebaut, 0 Compiler-Warnungen (bekannte Glue-
-  Warnungen ngrobj_TEXT/Fixed Size bleiben).
-- Host-PrÅfstand 0 Fehler, neuer Abschnitt 19: kein Cursor-
-  Rollen bei Grafik, Griffe im Zeichnen, Entf lîscht, F5 mit
-  Markierung, Esc stoppt, 4 Stimmen zugleich 8 statt 32
-  Zeichenbefehle, 0 wei· gelîscht, gro·e Ellipse 1 von 2
-  Ebenen in 80x304 Punkten.
-- Basebox mit Maria-Kopie (DE): Ellipse, Rechteck und Linie
-  ohne Ansichtssprung angelegt, markiert (Griffe bleiben),
-  mit Entf ohne Sprung gelîscht, Ellipse hinter die Noten,
-  F5 mehrstimmig mit grÅnen Noten, MIDI-Export (3994 Byte)
-  und Re-Import, Speichern/Wiederîffnen mit Ellipse.
-  EN: îffnen, MenÅs, Ellipse markieren, Delete, F5.
-  DE-EC: îffnen und F5 ohne Fatal. PC/GEOS sauber zu DOS
-  verlassen. Screenshots in bilder\.
-- Ehrlich: Basebox ist schneller als Johannes' Hardware.
-  Ob das Abspielen dort nicht mehr holpert, zeigt nur sein
-  Retest. KR-09/KR-16 aus dem MIDI-Import bleiben offen
-  (siehe README), nichts davon ist als behoben bewiesen.
+HIER GEPRöFT
+------------------------------------------------------------
+Host-PrÅfstand 0 Fehler (fÅnf Gruppen, Masken,
+INI-SchlÅssel, Kopien freischalten je Gruppe),
+MIDI-Check in Ordnung, DE/EN NC und EC je
+0 Compiler-Warnungen. Basebox DE: alle fÅnf Gruppen
+in den schwebenden Kasten, drei Breiten umgebrochen,
+im schmalen Kasten Viertel/Ellipse/Abspielen/Stopp,
+Kasten nach Partitur-Klick vorn, Stopp ausgeblendet,
+Einstellungen speichern und Neustart (Gruppen wieder
+im Kasten, sofort aktiv). EN und DE EC kurz ebenso.
+Nicht bewiesen: Deine Hardware (Basebox ist
+schneller und vertauscht Rot/Blau), echter Drucker.
 
-TESTLISTE FöR JOHANNES - BITTE DER REIHE NACH
---------------------------------------------
-Stopp beim ersten Fehler oder KR, mit Screenshot und der
-Datei, bei der es passiert ist. Nicht weiter testen.
-Maria bitte nur als Kopie îffnen, Original nicht anfassen.
+TESTLISTE FöR JOHANNES (hÑrtester Fall zuerst)
+------------------------------------------------------------
+1. Dokument îffnen. Optionen/Werkzeugleisten
+   einrichten: alle fÅnf Gruppen nacheinander in den
+   schwebenden Werkzeugkasten legen, Apply, Dialog
+   schlie·en. Optionen/Schwebender Werkzeugkasten
+   îffnen und den Kasten schmaler ziehen: Die Gruppen
+   mÅssen als Ganzes in die nÑchste Zeile rutschen,
+   nichts darf gequetscht oder grau sein. Achtel
+   wÑhlen, Note setzen, Ellipse wÑhlen, Zeiger
+   wÑhlen, Abspielen, Stopp. In die Partitur klicken:
+   Kasten bleibt vorn. STOPP beim ersten Fehler:
+   Screenshot und sagen, bei welchem Schritt.
+2. Eine Gruppe auf die obere Leiste, dann auf die
+   Grafikleiste, dann zurÅck auf die Notenleiste
+   legen: Åberall sofort aktiv, Auswahl darf nicht
+   zurÅckfallen. Ein Werkzeug (z. B. Stopp)
+   ausblenden und wieder einblenden.
+3. Optionen/Einstellungen speichern, Notensatz
+   beenden, neu starten, Dokument îffnen:
+   Einrichtung bleibt, Gruppen sofort aktiv.
+4. Dokument schlie·en: Werkzeuge grau. Wieder
+   îffnen: sofort aktiv. Tastatur 8/4/2 und Punkt:
+   Anzeige in der Leiste muss mitgehen.
+5. Eigene Partitur îffnen, kurz Ñndern, F5, Esc,
+   speichern, schlie·en, wieder îffnen.
+6. Eigene MIDI-Datei importieren und bis zum
+   Schluss blÑttern.
+7. Wenn mîglich englische Fassung kurz: nur
+   notensen.geo in WORLD, Gruppen in Set up
+   toolbars, schwebender Kasten umbrechen.
+8. PC/GEOS sauber verlassen.
 
-1. HéRTESTER FALL: Maria-Kopie îffnen, gro·e Ellipse Åber
-   die Noten ziehen. Bleibt die Ansicht stehen? Ellipse
-   anklicken: Bleiben die Griff-Quadrate sichtbar und steht
-   unten "Grafik: 1 markiert"? Dann Entf: Ellipse weg und
-   Ansicht immer noch an derselben Stelle?
-2. F5 mehrstimmig abspielen: Holpert es noch wie vorher,
-   oder lÑuft es wie in 1.4/1.5? GrÅne Note in allen
-   Stimmen, Rollen nur beim Systemwechsel?
-3. Ellipse hinter die Noten legen, F5. Dann vor die Noten
-   holen, F5. Rechteck und Linie anlegen, markieren, Entf.
-4. Speichern, schlie·en, wieder îffnen: Grafik noch da,
-   markierbar, Entf geht?
-5. MIDI: Maria als MIDI speichern, in neues Dokument
-   importieren, speichern, schlie·en, wieder îffnen, F5.
-   Fremde MIDI-Datei ebenso (KR-09-Datei, falls gefunden).
-6. Erst wenn 1-5 gehen: englische Fassung kurz prÅfen
-   (îffnen, MenÅs, Ellipse, Delete, F5) und PC/GEOS
-   verlassen.
-
-Danke an Wilfried, Falk und Hubert sowie an Rainer (RainerB)
-und Jirka Kunze fÅr die Kritik an .goh-Implementierungen und
-Projektstruktur. Ehrlich: nmidi.goh bleibt eine .goh-Datei
-aus PR #5 und wird nicht vermehrt.
+EHRLICHE GRENZEN
+------------------------------------------------------------
+- Hîchstens 200 Seiten, 4 Notenzeilen, 1.500 Noten
+  und Pausen je Zeile, Abspielliste 8.000 EintrÑge.
+- Werkzeug-Einrichtung wird erst mit
+  "Einstellungen speichern" dauerhaft, wie in
+  GeoWrite.

@@ -1,4 +1,4 @@
-NOTENSATZ 2.0 (TESTSTAND) FöR FREEGEOS
+NOTENSATZ 2.0 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,8 +8,7 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.0 ist ein Teststand (Grafik auf grobj.geo), kein Release;
-  Version 1.4 bleibt die ausgelieferte Fassung. grobj.geo muss in
+  Version 2.0 (Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
   notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
@@ -65,9 +64,19 @@ BEARBEITEN
   In den Feldern der Dialoge gehen Strg+X/C/V und Strg+A auch.
 
 WERKZEUGLEISTEN (Optionen/Werkzeugleisten einrichten)
-  GEOS-Werkzeuge fÅr Datei, Bearbeiten, Drucken, Schrift - in der
-  Leiste oder im schwebenden Werkzeugkasten. Ein Klick in die Noten-
-  leiste lÑsst den Cursor in der Partitur.
+  GEOS-Werkzeuge fÅr Datei, Bearbeiten, Drucken, Schrift und die
+  fÅnf eigene Gruppen (Notensatz: Notenwerte, Zeichen und Pause,
+  Basiswerkzeuge, Zeichenwerkzeuge, Abspielen) - jede einzeln auf die
+  obere Leiste, die Notenleiste, die Grafikleiste oder in den
+  schwebenden Werkzeugkasten legen, Werkzeuge einzeln ein-/ausblenden.
+  Wird der schwebende Kasten schmaler gezogen, rutschen die Gruppen
+  als Ganzes in die nÑchste Zeile; Werkzeuge bleiben aktiv, Kasten vorn. Optionen/Einstellungen speichern behÑlt die
+  Einrichtung wie in GeoWrite, auch nach dem Neustart. öber
+  Optionen/Werkzeuge zeigen lassen sich die drei Leisten ganz ein-
+  und ausblenden (Grafikleiste nur fÅr Profis). Ein Klick in die
+  Notenleiste lÑsst den Cursor in der Partitur.
+  Lange Partituren (bis 200 Seiten) stehen in Seiten-Spalten
+  nebeneinander; die Statuszeile sagt es an.
 
 SCHRIFT (MenÅs Schriftart, Grî·e, Stil - wie in GeoWrite)
   Gilt fÅr den Text, in dem man zuletzt mit dem Text-Werkzeug war:
@@ -160,3 +169,152 @@ EN und DE-EC geprueft, PC/GEOS sauber verlassen. Ob das
 Abspielen auf Johannes' Hardware nicht mehr holpert, zeigt sein
 Retest. Groessen: notensat.geo 141308, notensatec.geo 181556,
 notensen.geo 140860, notensec.geo 181108 Byte.
+
+REDRAW-FIX (22.12.2026, Johannes' Retest)
+----------------------------------------
+Beim Grafik anklicken, duplizieren oder verschieben baute
+sich der Bildschirm gefuehlt 2-3 mal auf: Dieselbe Geste
+invalidierte am Mausende/im Befehl, dann in Changed() im
+Gestenende und danach noch einmal im Gestenende-Handler.
+Jetzt genau ein Aufbau je Geste/Befehl am Gestenende
+(Ebenen-Klick einmal beim Druecken), Kopieren ohne
+Neuzeichnen, bei reiner Grafik-Aenderung kein Notensatz-
+Neubau. Host-Abschnitt 20 zaehlt: vorher 2-3 Aufbauten,
+nachher je 1. Basebox mit Maria-Kopie: Ellipse anklicken/
+duplizieren/verschieben/hinter die Noten/F5/Entf,
+Speichern/Wiederoeffnen, EN kurz, Exit zu DOS. Ob es auf
+Johannes' Hardware nur einmal aufbaut, zeigt sein Retest.
+Groessen: notensat.geo 141324, notensatec.geo 181584,
+notensen.geo 140892, notensec.geo 181152 Byte. Nichts
+hochgeladen, main unveraendert, 1.4 bleibt ausgeliefert.
+Testliste und Stopp-Punkt stehen in ANLEITUNG.txt.
+
+KR-16 UND GRAFIK-MENUE (22.12.2026, Johannes' Retest)
+----------------------------------------------------
+Redraw bestaetigt viel besser. Offen: KR-16 bei 30-seitigem
+Stueck, Grafik markiert, GeoWecker parallel, Abspielen und
+Grafik verschieben. Menue jetzt klar: "Aktive Ebene: hinter
+den Noten" / "Aktive Ebene: vor den Noten" ist die
+Zeichenebene fuer neue Grafiken; "Hinter die Noten legen" /
+"Vor die Noten holen" verschiebt die markierte Grafik.
+Doppelte Hotkeys beseitigt ("Grafik loeschen" jetzt s).
+KR-16 in Basebox reproduziert: erzeugte Partitur 4 Stimmen
+x 1200 Viertel (30 Seiten), Ellipse, GeoDraw parallel,
+verschieben, F5, File-Menue: KR-16, Ansicht grau.
+Ursachen: Das System-Undo der grobj-Bibliothek zeichnete
+jede Geste als Undo-Kette auf, obwohl unser eigenes
+Schnappschuss-Undo gilt; die Ketten blieben im Heap. Dazu
+Undo-Budget 400 KB je Stapel, Schnappschuss-Versuch mit
+Transferketten auch ueber der 64-KB-Grenze bei jedem
+Gestenende, Abspiel-Liste immer 2 x 56 KB, Spalten-
+Schaetzung viermal zu gross.
+Behoben: System-Undo waehrend jeder Geste ausgeklammert,
+Undo-Budget 96 KB fuer beide Stapel, zu grosser
+Schnappschuss ohne Belegung abgelehnt und alte Undo-
+Schritte dann hergegeben, Verschieben ohne Schnappschuss,
+Abspiel-Liste exakt und nach Stopp frei, Spalten exakt
+gezaehlt, Satz-Bloecke nach dem Satz geschrumpft. Bei so
+grosser Partitur gibt es dann kein Rueckgaengig mehr,
+aber kein KR-16.
+Basebox danach: dieselbe Folge plus Duplizieren,
+achtmal Verschieben, F5, Entf, File-Menue, Exit ohne
+KR-16; Maria DE/EN Menue, Ellipse, F5, Speichern/
+Wiederoeffnen, PC/GEOS sauber zu DOS verlassen.
+GeoWecker gab es im Testdrive nicht, GeoDraw ist
+schwerer. Ob KR-16 auf Johannes' System weg ist, zeigt
+sein Retest. Groessen: notensat.geo 142484,
+notensatec.geo 183192, notensen.geo 142052,
+notensec.geo 182760 Byte. Nichts hochgeladen, main
+unveraendert, 1.4 bleibt ausgeliefert.
+Testliste und Stopp-Punkt stehen in ANLEITUNG.txt.
+
+KR-16 zweite Runde + Abspielanzeige (22.12.2026):
+Johannes bestaetigte den Redraw-Fix. Danach: 30-seitiges
+Stueck, GeoWecker parallel, ein Klick gab KR-16, Ansicht
+grau; ohne Wecker blieb die Abspielanzeige bei einem
+Drittel stehen, Musik spielte bis Ende.
+Ursachen: Schnappschuss-Budget 96 KB galt nur fuer
+Undo+Redo, sauberer Stand bis 65 KB lag zusaetzlich im
+Heap (bis ca. 161 KB), Auffrischen belegte erst und
+trimmte danach. Klick ohne Grafiktreffer baute zweimal
+alle Schichten auf. Abspiel-Liste mischte in einen
+zweiten Block in Listengroesse, F6 zaehlte die ganze
+Partitur. Abspiel-Tick als Dauer-Zeitgeber konnte die
+Nachrichtenwarteschlange fuellen, Anzeige stand, Musik
+lief weiter; Rollen mit voller Seitenbreite. Einsatz-
+zeiten viermal laengste Zeile.
+Behoben: Gesamtgrenze 96 KB fuer sauberer Stand + Undo +
+Redo, alte Schritte vor Belegung hergeben (bei grosser
+Partitur kann Rueckgaengig ehrlich fehlen, bei normaler
+bleibt es); Klick genau ein Aufbau; Abspiel-Merge im
+selben Block, F6 exakt nur Rest; Einmal-Zeitgeber mit
+Wiederanlauf, Rollen nur Note plus Rand; Einsatzzeiten
+exakt je Zeile.
+Host 0 Fehler, DE/EN NC/EC 0 Compiler-Warnungen.
+Basebox: grosse Partitur + GeoDraw parallel, Klick ohne
+KR-16, Abspielanzeige folgt und rollt, Esc stoppt,
+Ellipse/Duplizieren, Exit mit Rueckfrage, PC/GEOS sauber
+zu DOS verlassen; EN Maria-Kopie und Graphics-Menue.
+GeoWecker gab es im Testdrive nicht, GeoDraw ist
+schwerer. Ob es auf Johannes' System weg ist, zeigt sein
+Retest. Groessen: notensat.geo 143628, notensatec.geo
+185020, notensen.geo 143180, notensec.geo 184572 Byte.
+Nichts hochgeladen, main unveraendert, 1.4 bleibt
+ausgeliefert. Testliste in ANLEITUNG.txt.
+
+WERKZEUG-GRUPPE WAR INAKTIV, KASTEN JETZT VORN (22.12.2026)
+------------------------------------------------------------
+Johannes: Noten-Werkzeuge grau/inaktiv, schwebender Kasten
+muss immer vorn sein. Alte Fassung in Basebox reproduziert
+(Achtel-Klick ohne Wirkung, Status blieb Viertel).
+Ursache: Alle zehn Vorlagen hatten ~(GS_USABLE|GS_ENABLED).
+Die Bibliothek setzt Kopien nur usable und steuert Enabled
+ueber Gruppe/Steuerung; GEOS-eigene Steuerungen nehmen nur
+-usable, IconEd schaltet -enabled-Kopien selbst frei. Das
+fehlte hier. Nur Notenleiste in der Enable-Liste reichte
+fuer andere Leisten nicht, Kasten ohne Fensterprioritaet.
+Fix: Vorlagen nur ~GS_USABLE; Steuerung selbst in der
+Enable-Liste (direkt freischalten/sperren, Bibliothek gibt
+es an die Gruppe weiter, egal auf welcher Leiste);
+Steuerung startet ohne Dokument gesperrt. Beim Aufbau der
+Gruppe werden nur sichtbare Kopien freigeschaltet und
+Notenwert/Punkt/Werkzeugwahl synchron gehalten,
+ausgeblendete nicht angesprochen. Schwebender Kasten
+GIT_COMMAND + WIN_PRIO_ON_TOP, modale Dialoge darueber.
+Host 0 Fehler (13/3/0 Nachrichten), MIDI-Check in Ordnung,
+DE/EN NC/EC 0 Compiler-Warnungen. Basebox DE: Leiste,
+schwebender Kasten (Partitur-Klick, Appwechsel, zurueck),
+obere Leiste, Grafikleiste, Stopp aus/ein, Einstellungen
+speichern + Neustart sofort aktiv, Maria-Kopie
+oeffnen/aendern/abspielen/speichern/wieder oeffnen,
+PC/GEOS sauber zu DOS. EN kurz mit schwebendem Kasten,
+DE EC kurz ohne Beschwerde. Originale unveraendert.
+Groessen: notensat.geo 147854, notensatec.geo 189042,
+notensen.geo 147358, notensec.geo 188546 Byte. Nichts
+hochgeladen, kein Commit, main unveraendert, 1.4 bleibt
+ausgeliefert. Testliste in ANLEITUNG.txt.
+
+FöNF KLEINE WERKZEUG-GRUPPEN (22.12.2026, VERSION 2.0)
+------------------------------------------------------------
+Die eine grosse Gruppe ist in fÅnf kleine zerlegt:
+Notenwerte, Zeichen und Pause, Basiswerkzeuge
+(Zeiger, Noten, Text), Zeichenwerkzeuge (Linie bis
+Textrahmen) und Abspielen. Jede Gruppe lÑsst sich
+einzeln verschieben, ihre Werkzeuge einzeln ein-/
+ausblenden. Im schwebenden Werkzeugkasten brechen
+die Gruppen beim Verkleinern als Ganzes in die
+nÑchste Zeile um (innen gequetscht wird nichts;
+erster Versuch mit inneren Umbruch-Hinweisen wurde
+verworfen). Aktiv ohne/mit Dokument und Vordergrund
+des Kastens bleiben wie bisher. Basis- und
+Zeichenwerkzeuge teilen sich die Werkzeugwahl und
+bleiben synchron, erneuter Klick auf das markierte
+Symbol lÑsst die Markierung stehen.
+Host 0 Fehler, MIDI-Check in Ordnung, DE/EN NC/EC
+0 Compiler-Warnungen. Basebox DE: alle Gruppen in
+den Kasten, drei Breiten, Werkzeuge/Abspielen/Stopp
+im schmalen Kasten, Vordergrund, Stopp ausblenden,
+Einstellungen speichern, Neustart sofort aktiv;
+EN und DE EC kurz. Grîssen: notensat.geo 149114,
+notensatec.geo 190546, notensen.geo 148634,
+notensec.geo 190066 Byte. Testliste in ANLEITUNG.txt.
