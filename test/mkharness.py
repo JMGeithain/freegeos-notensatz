@@ -128,10 +128,131 @@ rep = {
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',
     '@NContent, 1, MSG_NC_TICK': '0, 1, MSG_NC_TICK',
     '@NContent, 24,': '0, 24,',
+    # MSG_GEN_DOCUMENT_GROUP_GET_VIEW liefert einen optr, keinen dword.
+    'curView = @call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW();': 'curView = mock_get_view();',
 }
 for a, b in rep.items():
     s = s.replace(a, b)
+# Der Dokumentgruppen-Aufruf liefert einen optr. Vor der allgemeinen
+# Ersetzung von Objektaufrufen abfangen, damit kein dword-Mock entsteht.
+s = re.sub(r'curView\s*=\s*@call\s+NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW\(\)\s*;',
+            'curView = mock_get_view();', s)
 s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
+s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
+s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
+s = re.sub(r'@(?:call|send) curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
+s = re.sub(r'@(?:call|send) curDoc::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@(?:send|call) self::(MSG_META_DOC_OUTPUT_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@send self::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
+s = re.sub(r'@send gfxObj\[i\]::MSG_\w+\([^)]*\)', 'mock_noop()', s)
+# Ansichtssprung-Zaehler (Fehlerfix 22.12.2026): Rollen zum
+# Cursor und Dokumentgrenzen-Meldungen zaehlen statt mock_noop
+s = re.sub(r'@send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
+           '(mockMakeVisible++)', s, flags=re.S)
+s = re.sub(r'@send curView::MSG_GEN_VIEW_SET_DOC_BOUNDS\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
+           '(mockSetDocBounds++)', s, flags=re.S)
+s = re.sub(r'@(?:call|send)\s+\w+(?:\(\))?::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s, flags=re.S)
+s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper()', '0').replace('@callsuper;', '')
+s = re.sub(r'@(Str\w+)', r'S_\1', s)
+s = re.sub(r'@(N\w+)', r'0', s)          # Objektverweise (@NSaveName ...)
+left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in l]
+assert not left, left[:5]
+
+head = ['#include "mock.h"', 'static optr oself;', '#define ObjDerefGen(o) (&mockSelf)',
+        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; ChunkHandle NNCI_name; word NNCI_group; } mockSelf, *pself = &mockSelf;']
+for n, v in chunks:
+    head.append('static const char S_%s[] = %s;' % (n, v))
+head += protos
+stubs = '''
+/* ---- 2.0 grobj-Stubs (Host) ---- */
+optr GfxHeadOptr(void) { return 0; }
+optr GfxSheetOptr(void) { return 0; }
+Boolean GfxDocAttach(FileHandle f) { (void)f; return TRUE; }
+void GfxDocDetach(void) {}
+word GfxDocBodyBlock(void) { return 0; }
+void GfxSetBodyBlock(word b) { (void)b; }
+Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
+{ word i; (void)data; (void)dLen;
+  for (i = 0; i < n; i++) { mockGfxConverted++;
+    if (objs[i].type < 16) mockGfxTypes[objs[i].type]++;
+    mockGfxChild[(objs[i].flags & GF_BACK) ? 0 : 1]++; }
+  return TRUE; }
+void GfxClearAll(void) { mockGfxChild[0] = mockGfxChild[1] = 0; }
+word GfxSelCount(void) { return mockGfxSel; }
+void GfxSelNone(void) { mockGfxSel = 0; }
+Boolean GfxIsPointerTool(void) { return TRUE; }
+void GfxSetPointerTool(void) {}
+void GfxSetTool(word m) { (void)m; }
+void GfxActivateForMode(void) {}
+void GfxLayoutChanged(word a, word b) { (void)a; (void)b; }
+Boolean GfxDrawLayer(GStateHandle g, word p, Boolean b, Boolean pr,
+                     sword x0, sword y0, sword x1, sword y1)
+{ word layer = b ? 0 : 1; RectDWord *o = &mockGfxObj[layer];
+  (void)g; (void)p; (void)pr;
+  mockGfxDrawCalls++;
+  mockGfxClip[0] = x0; mockGfxClip[1] = y0;
+  mockGfxClip[2] = x1; mockGfxClip[3] = y1;
+  /* Wie ngrobj.goc: leere Ebene oder Objekt ausserhalb des
+   * Ausschnitts (4 Punkte Zugabe) wird nicht gezeichnet. */
+  if (!mockGfxChild[layer]) return FALSE;
+  if (o->RD_right + 4 < x0 || o->RD_left - 4 > x1 ||
+      o->RD_bottom + 4 < y0 || o->RD_top - 4 > y1) return FALSE;
+  mockGfxDrawn++;
+  return TRUE; }
+void GfxArrange(word c) { (void)c; }
+void GfxDeleteSel(void) { StopPlay(); mockGfxDeleted++; mockGfxSel = 0; }
+void GfxDrawHandles(GStateHandle g, word z) { (void)g; (void)z; mockGfxHandles++; }
+void GfxToLayer(word l) { (void)l; }
+void GfxDocLoaded(void) {}
+void GfxSetLayer(word l) { (void)l; }
+word GfxLayer(void) { return 1; }
+/* Wie ngrobj.goc: nur Entf/Rueckschritt, Pfeile, Esc gehoeren
+ * der Markierung, alles andere (F5, Notennamen) bleibt frei. */
+word GfxKeyAction(word c, word f)
+{ if (f & CF_RELEASE) return GK_NONE;
+  if ((c >> 8) != CS_CONTROL) return GK_NONE;
+  switch ((byte)c) {
+  case VC_DEL: case VC_BACKSPACE: return GK_DELETE;
+  case VC_LEFT: return GK_LEFT;
+  case VC_RIGHT: return GK_RIGHT;
+  case VC_UP: return GK_UP;
+  case VC_DOWN: return GK_DOWN;
+  case VC_ESCAPE: return GK_ESCAPE;
+  default: return GK_NONE; } }
+Boolean GfxKey(word c, word f)
+{ word a = GfxKeyAction(c, f);
+  if (a == GK_NONE || !mockGfxSel) return FALSE;
+  if (a == GK_DELETE) GfxDeleteSel();
+  else if (a == GK_ESCAPE) { StopPlay(); GfxSelNone(); }
+  return TRUE; }
+Boolean GfxClipboardCopy(Boolean c) { (void)c; return FALSE; }
+Boolean GfxClipboardPaste(void) { return FALSE; }
+Boolean GfxClipboardHasGrobj(void) { return FALSE; }
+word GfxTransferTake(word l, sword *x, sword *y)
+{ (void)l; *x = *y = 0; mockTransferTake++; return 0; }
+Boolean GfxTransferRestore(word l, word c, sword x, sword y)
+{ (void)l; (void)c; (void)x; (void)y; return TRUE; }
+void GfxTransferFree(word c) { (void)c; }
+word GfxTransferTakeTo(word l, FileHandle f, sword *x, sword *y)
+{ (void)l; (void)f; *x = *y = 0; return 0; }
+Boolean GfxTransferRestoreFrom(word l, FileHandle f, word c, sword x, sword y)
+{ (void)l; (void)f; (void)c; (void)x; (void)y; return TRUE; }
+void GfxTransferFreeIn(FileHandle f, word c) { (void)f; (void)c; }
+Boolean GfxIsOpen(void) { return TRUE; }
+void GfxPositionBodies(void) {}
+void GfxInvalidateAll(void) { mockInvalidateAll++; }
+void GfxInvalidateBodies(void) {}
+void GfxAddTextFrame(const char *t, word n) { (void)t; (void)n; }
+void GfxSuspendNotify(Boolean o) { (void)o; }
+optr GfxActiveBody(void) { return 0; }
+word GfxFingerprint(word l) { return (word)(mockGfxChild[l] * 131 + l); }
+'''
+open(os.path.join(here, 'harness_gen.c'), 'w', encoding='latin-1').write('\n'.join(head) + '\n' + s + stubs)
+print('harness_gen.c geschrieben')
+, '', s, flags=re.M)
 s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)

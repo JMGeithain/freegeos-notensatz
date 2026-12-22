@@ -169,6 +169,7 @@ extern int invalCount;
 static inline void GrInvalRect(GStateHandle g, sword l, sword t, sword r, sword b) { invalCount++; }
 static int mockNoopCount;   /* Nachrichten an Oberflaechenobjekte (Abschnitt 24) */
 static inline dword mock_noop(void) { mockNoopCount++; return 0; }
+static inline optr mock_get_view(void) { return (optr) "mock-view"; }
 #define VUM_MANUAL 0
 static inline dword TimerGetCount(void) { return mockTime; }
 /* Abspiel-Zeitgeber messen (Abschnitt 22): Art und Zahl der
@@ -176,7 +177,7 @@ static inline dword TimerGetCount(void) { return mockTime; }
  * statt Dauer-Zeitgeber, der die Warteschlange fuellt. */
 static int mockTickTimers;      /* gestellte Abspiel-Ticks */
 static int mockTickTimerType;   /* zuletzt: ONE_SHOT/CONTINUAL */
-static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id)
+static inline TimerHandle TimerStart(int t, optr o, word ticks, int m, word iv, word *id)
 { if (m == MSG_NC_TICK) { mockTickTimers++; mockTickTimerType = t; } return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
 static inline void *LMemDeref(optr o) { return (void *) o; }
