@@ -128,6 +128,8 @@ rep = {
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',
     '@NContent, 1, MSG_NC_TICK': '0, 1, MSG_NC_TICK',
     '@NContent, 24,': '0, 24,',
+    # MSG_GEN_DOCUMENT_GROUP_GET_VIEW liefert einen optr, keinen dword.
+    'curView = @call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW();': 'curView = mock_get_view();',
 }
 for a, b in rep.items():
     s = s.replace(a, b)
