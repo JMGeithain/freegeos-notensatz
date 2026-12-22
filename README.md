@@ -817,3 +817,22 @@ alte `NoteTools`-Bits außerhalb der Notenwerte-Gruppe maskiert die
 Bibliothek weg. Größen: DE `notensat.geo` 149.114, DE EC 190.546,
 EN `notensen.geo` 148.634, EN EC 190.066 Byte. Testliste in
 `ANLEITUNG.txt`.
+
+### Fehlerprüf-Version läuft, Prüfstand wieder grün (22.12.2026, Version 2.0)
+
+Die EC-Fassung brach schon bei „Neues Dokument“ mit KR-06 ab. Dahinter
+steckten mehrere Fehler, die auch in der normalen Version steckten und
+dort nur nicht gemeldet wurden:
+
+- `VA_VISIBLE` an Blatt, Noten und Grafikebenen – das dürfen nur
+  Fensterobjekte haben. Bei älteren Dateien löscht es `MSG_NB_PREPARE`.
+- Das System-Undo ist jetzt ausgeklammert, solange ein Dokument offen ist
+  (die Bibliothek benutzte es, bevor es einen Undo-Kontext gab).
+- Verschachtelte Grafikbefehle gaben das System-Undo einmal zu oft frei.
+- Drei Zugriffe auf nicht verriegelte Speicherblöcke: Werkzeug-Steuerungen
+  (jetzt `MSG_NNC_FIND_TOOL`), Auswahlliste und Kinderliste der Ebenen
+  (`MSG_NB_SEL_GET`, `MSG_NB_CHILD_GET`).
+
+Der Host-Prüfstand in `test/` ließ sich mit neuerem gcc nicht mehr
+übersetzen, und `render.py` stolperte über ein Protokoll ohne Kopfzeile;
+beides ist behoben.

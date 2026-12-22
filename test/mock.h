@@ -176,7 +176,7 @@ static inline dword TimerGetCount(void) { return mockTime; }
  * statt Dauer-Zeitgeber, der die Warteschlange fuellt. */
 static int mockTickTimers;      /* gestellte Abspiel-Ticks */
 static int mockTickTimerType;   /* zuletzt: ONE_SHOT/CONTINUAL */
-static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id)
+static inline TimerHandle TimerStart(int t, optr o, word ticks, int m, word iv, word *id)
 { if (m == MSG_NC_TICK) { mockTickTimers++; mockTickTimerType = t; } return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
 static inline void *LMemDeref(optr o) { return (void *) o; }
@@ -514,7 +514,7 @@ typedef struct {
     MemHandle TGCI_toolBlock;
     word TGCI_toolboxFeatures;
 } TempGenControlInstance;
-static inline void *ObjVarDerefData(optr o, word t)
+static inline void *ObjVarFindData(optr o, word t)
 { (void)o; (void)t; return 0; }
 
 /* ---- 2.0: grobj-Stubs fuer den Host-Pruefstand ---- */

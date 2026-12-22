@@ -97,6 +97,7 @@ sig = {
     'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',
     'MSG_GEN_CONTROL_GET_INFO': 'void %s(GenControlBuildInfo *info)',
     'MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI': 'void %s(MemHandle toolBlock, word toolboxFeatures)',
+    'MSG_NNC_FIND_TOOL': 'optr %s(word tmpl, word feat)',
     'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
@@ -123,6 +124,9 @@ rep = {
     '(word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
     '@call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
     'ev = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); ev = 0;',
+    # liefert eine Objektadresse; neuere gcc (ab 14) lehnen Zahl -> Zeiger ab
+    '@call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)': 'NNoteControlClass_MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)',
+    '@call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW()': '(optr) 0',
     '@call NScore::MSG_VIS_VUP_CREATE_GSTATE()': 'mock_create_gstate()',
     '@call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName)': 'mock_getsel(fsName)',
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',

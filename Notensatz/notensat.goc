@@ -847,6 +847,8 @@
  * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,
  * Tabellen bei MSG_GEN_CONTROL_GET_INFO weiter unten). */
 @class NNoteControlClass, GenControlClass;
+    /* sichtbare Kopie des Werkzeugs tmpl (0: ausgeblendet) */
+    @message optr MSG_NNC_FIND_TOOL(ChunkHandle tmpl, word feat);
     @instance ChunkHandle NNCI_name = 0;
     @instance word NNCI_group = 0;
 @endc;
@@ -2793,7 +2795,7 @@
  * des Dokuments in Zeichenreihenfolge eingehängt werden:
  * Blatt, Ebene hinten, Noten, Ebene vorn. */
 @object NScoreClass NScore = {
-    VI_attrs = @default | VA_VISIBLE;
+    VI_attrs = @default;                /* VA_VISIBLE nur fuer Fenster */
 }
 @end Content;
 
@@ -3821,9 +3823,13 @@ GfxGestureEnd(void)
     /* System-Undo wieder freigeben (siehe GfxGestureBegin).
      * Alle offenen Ebenen auf einmal, weil sich mehrere
      * Gestenenden in dieser einen Nachricht sammeln koennen. */
-    while (gfxUndoDepth) {
+    /* Nur ein ACCEPT, egal wie tief verschachtelt: GfxGestureBegin
+     * sperrt auch nur einmal (bei Tiefe 0). Frueher kam ein ACCEPT je
+     * Ebene, "Hinter die Noten legen" gab einmal zu viel frei und der
+     * naechste Grafikbefehl brach mit KR-06 ab (22.12.2026). */
+    if (gfxUndoDepth) {
         @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-        gfxUndoDepth--;
+        gfxUndoDepth = 0;
     }
     /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
      * Hat Changed() im Abschluss schon gezeichnet (Stand
@@ -4468,13 +4474,25 @@ NoteToolTables(word group, const GenControlChildInfo **tools,
 static optr
 NoteToolObj(optr ctrl, optr tmpl, word feat)
 {
-    TempGenControlInstance *t =
-        (TempGenControlInstance *) ObjVarDerefData(ctrl,
-                                                   TEMP_GEN_CONTROL_INSTANCE);
+    /* Die Steuerungen gehoeren dem UI-Faden, hier laeuft der Prozess.
+     * Ihre Daten darf nur ihr eigener Faden lesen: Der Block ist sonst
+     * nicht verriegelt und kann verschoben oder ausgelagert sein (die
+     * Fehlerpruef-Version brach beim Werkzeugwechsel mit KR-06 ab,
+     * 22.12.2026). Also die Steuerung selbst fragen. */
+    return @call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat);
+}
 
-    if (!t || !t->TGCI_toolBlock) return 0;
-    if (!(t->TGCI_toolboxFeatures & feat)) return 0;
-    return ConstructOptr(t->TGCI_toolBlock, OptrToChunk(tmpl));
+/* Frage von NoteToolObj, beantwortet im Faden der Steuerung (UI).
+ * FindData liefert 0, solange es noch keine Leiste gibt. */
+@method NNoteControlClass, MSG_NNC_FIND_TOOL
+{
+    TempGenControlInstance *t =
+        (TempGenControlInstance *) ObjVarFindData(oself,
+                                                  TEMP_GEN_CONTROL_INSTANCE);
+
+    if (!t || !t->TGCI_toolBlock) return NullOptr;
+    if (!(t->TGCI_toolboxFeatures & feat)) return NullOptr;
+    return ConstructOptr(t->TGCI_toolBlock, tmpl);
 }
 
 /***********************************************************************

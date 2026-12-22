@@ -868,6 +868,8 @@ int main(void)
         mockMaskB = mockMaskT + 300;
         fclose(LOG);
         LOG = fopen("out/17-kopf.log", "w");
+        /* Kopfzeile fuer render.py, wie in den anderen Protokollen */
+        fprintf(LOG, "SIZE %d %d\n", DocW(), DocH() > 1300 ? 1300 : DocH());
         NScoreClass_MSG_VIS_DRAW(1);
         fclose(LOG);
         LOG = fopen("/dev/null", "w");

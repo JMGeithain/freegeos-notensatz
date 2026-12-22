@@ -37,6 +37,7 @@
     @message word MSG_NB_CHILD_COUNT();
     @message void MSG_NB_PREPARE();
     @message optr MSG_NB_SEL_GET(word index);
+    @message optr MSG_NB_CHILD_GET(word index);
     @message word MSG_NB_CREATE_TRANSFER(word vmFile, sdword cx,
                                          sdword cy);
 @endc;
