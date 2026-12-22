@@ -1,0 +1,1763 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.0 fuer FreeGEOS
+ *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
+ *
+ *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
+ *    NHeadClass   Werkzeuge (Zeiger, Linie, Rechteck, Text, ...)
+ *    NBodyClass   zwei Ebenen hinter/vor den Noten, je ein Body,
+ *                 beide an einem Attribut-Manager (GOAM)
+ *    NSheetClass  grauer Grund, weisses Blatt mit Schatten
+ *
+ *  Die Bodies leben als Objekte in der VM-Datei des Dokuments
+ *  (wie in GeoDraw). Die Noten sind keine Grafikobjekte: Der Satz
+ *  wird berechnet und von NScore gezeichnet, zwischen den beiden
+ *  Ebenen. Koordinaten der Grafik: Dokumentpunkte, Seiten wie am
+ *  Bildschirm (DOC_M Rand, PAGE_GAP Abstand, lange Partituren in
+ *  mehreren Seitenspalten nebeneinander, siehe PageLeft/PageTop
+ *  in nlayout.goh); alte Partituren (NOTSATZ1-3) werden beim
+ *  Laden umgerechnet.
+ *
+ *  Anfassen-ueberall und Klick-Auswahl ueber beide Ebenen stammen
+ *  aus dem Prototyp 1c, den Johannes auf seinem System bestaetigt
+ *  hat. Die Bibliothek grobj.geo bleibt unveraendert.
+ ***********************************************************************/
+
+@include <stdapp.goh>
+@include <grobj.goh>
+@include <Objects/clipbrd.goh>
+#include <string.h>
+#include <file.h>
+
+@include "ntypes.goh"
+@define NGROBJ_IMPL 1
+@include "ngrobj.goh"
+
+/* Assembler-Bruecke (ngrobjtr.asm). Der Ursprung muss als
+ * Fernzeiger deklariert sein, wie in der Bruecke: Mit
+ * Nahzeiger raeumte die Bruecke zwei Byte zu viel vom Stapel
+ * und das Erzeugen der Transferkette stuerzte mit KR-09 ab
+ * (21.12.2026). Gelesen wird nur der Offset, ss bleibt der
+ * Stapel des Body-Fadens. */
+/* _far _pascal wie in VConvert: Ohne diese Angabe raeumte der
+ * Aufrufer den Stapel nach C-Art auf, die Bruecke (Geos-
+ * Konvention, Pascal) aber ebenfalls - KR-09. */
+word _far _pascal NGB_CREATEGROBJTRANSFERFORMAT(
+    optr body, word vmFile, PointDWFixed *origin);
+
+/* Kein eigenes Code-Segment: wie im Prototyp 1c liegt die
+ * Grafikschicht im Standard-Code. Mit eigenem Segment gab
+ * es zwei Datenkopien (Methoden gegen direkte Aufrufe) und
+ * eigene Body-Nachrichten kamen nicht an. */
+
+/* Zustand der Grafikschicht: liegt im Hauptmodul, siehe
+ * GfxState in ngrobj.goh (zwei Datenkopien vermeiden). */
+static GfxState *St(void) { return GfxStatePtr(); }
+#define gBack        (St()->back)
+#define gFront       (St()->front)
+#define gBodyBlock   (St()->bodyBlock)
+#define gDocFile     (St()->docFile)
+#define gLayer       (St()->layer)
+#define gOpen        (St()->open)
+#define gChildKnown  (St()->childKnown)
+#define gSelKnown    (St()->selKnown)
+#define gPointerTool (St()->pointerTool)
+#define gLoaded      (St()->loaded)
+#define gSuspend     (St()->suspend)
+#define gDragDX      (St()->dragDX)
+#define gDragDY      (St()->dragDY)
+#define gDragOffset  (St()->dragOffset)
+#define gGesture     (St()->gesture)
+#define gRedrawDone  (St()->redrawDone)
+#define gBounds      (St()->bounds)
+#define gBoundsN     (St()->boundsN)
+#define gBoundsCnt   (St()->boundsCount)
+#define gBoundsValid (St()->boundsValid)
+/* Grenzen-Speicher einer Ebene verwerfen: Nach jeder Aenderung
+ * an Objekten (neu, geloescht, verschoben, gedreht, ...) sind
+ * die gespeicherten Rechtecke nicht mehr sicher. Das naechste
+ * GfxDrawLayer fuellt den Speicher dann einmal neu; bis dahin
+ * wird nichts aus dem alten Stand uebersprungen. */
+static void BoundsForget(word layer)
+{
+    gBoundsValid[layer] = FALSE;
+    gBoundsN[layer] = 0;
+}
+static void BoundsForgetBoth(void)
+{
+    BoundsForget(0);
+    BoundsForget(1);
+}
+
+optr ContentOptr(void);             /* in notensat.goc */
+optr ViewOptr(void);
+optr ScoreOptr(void);
+optr SheetOptr(void);
+
+/* ---------------- Objekte: Head, Blatt, Template ---------------- */
+
+@start GfxHeadUI;
+@object NHeadClass NHead = {
+    GH_currentTool = (ClassStruct *) &PointerClass;
+}
+/* Blatt (grauer Grund, weisse Seiten): Objekt steht hier bei
+ * seiner Klasse, nicht im Hauptmodul (siehe ngrobj.goh). */
+@object NSheetClass NSheet = {
+    VI_attrs = @default | VA_VISIBLE | VA_DRAWABLE;
+}
+@end GfxHeadUI;
+
+/* Template: wird je Dokument dupliziert und in dessen VM-Datei
+ * gelegt. Beide Bodies teilen sich einen Attribut-Manager. */
+@start BodyGOAM, notDetachable;
+@object NBodyClass NBodyBack = {
+    VI_attrs = @default | VA_VISIBLE | VA_DRAWABLE;
+    NBI_layer = 0;
+    GBI_bounds = {0, 0, 700, 900};
+    /* Kein Default-Ziel/Fokus: AttachUI griffe sonst vor dem
+     * Oeffnen der Ansicht zu, Skalenfaktor bliebe 0 und die
+     * Griffrechnung teilte durch null (KR-01). Ziel/Fokus
+     * setzt GfxActivateForMode nach dem Laden. */
+    GBI_flags = 0;
+    GBI_curScaleFactor = {{1, 0}, {1, 0}};
+    GBI_goam = @NGOAM;
+}
+@object NBodyClass NBodyFront = {
+    VI_attrs = @default | VA_VISIBLE | VA_DRAWABLE;
+    NBI_layer = 1;
+    GBI_bounds = {0, 0, 700, 900};
+    /* Kein Default-Ziel/Fokus: AttachUI griffe sonst vor dem
+     * Oeffnen der Ansicht zu, Skalenfaktor bliebe 0 und die
+     * Griffrechnung teilte durch null (KR-01). Ziel/Fokus
+     * setzt GfxActivateForMode nach dem Laden. */
+    GBI_flags = 0;
+    GBI_curScaleFactor = {{1, 0}, {1, 0}};
+    GBI_goam = @NGOAM;
+}
+@object GrObjAttributeManagerClass NGOAM = {
+    GOAMI_bodyList = NGOAMBodyList;
+}
+@chunkArray optr NGOAMBodyList = {@NBodyBack, @NBodyFront};
+@end BodyGOAM;
+
+optr GfxHeadOptr(void)  { return @NHead; }
+optr GfxSheetOptr(void) { return @NSheet; }
+word GfxDocBodyBlock(void) { return gBodyBlock; }
+void GfxSetBodyBlock(word block) { gBodyBlock = block; }
+word GfxLayer(void) { return gLayer; }
+
+static optr BodyOf(word layer) { return layer ? gFront : gBack; }
+/* Kinderzahl je Ebene echt abfragen statt nur Meldungen zu
+ * zaehlen: Nach dem Wiedereroeffnen eines Dokuments stehen die
+ * Objekte schon in den Bodies, ohne dass eine Meldung kam -
+ * Druck und Loeschen duerfen sie dann nicht fuer leer halten. */
+static void RefreshChildKnown(void)
+{
+    /* Wer die Kinderzahl neu abfragt, hat gerade etwas an der
+     * Grafik geaendert (Einfuegen, Loeschen, Ebene wechseln,
+     * Wiederherstellen, Konvertieren, Oeffnen): gespeicherte
+     * Objekt-Grenzen sicherheitshalber verwerfen. */
+    BoundsForgetBoth();
+    if (!gOpen) { gChildKnown[0] = gChildKnown[1] = 0; return; }
+    gChildKnown[0] = @call gBack::MSG_NB_CHILD_COUNT();
+    gChildKnown[1] = @call gFront::MSG_NB_CHILD_COUNT();
+}
+static void InvalidateAll(void);
+
+/* ---------------- Blatt zeichnen ----------------
+ * Grauer Grund und weisse Blaetter mit Schatten, nur im
+ * Zeichenbereich. Die Noten zeichnet NScore darueber (zwischen
+ * den Ebenen), darum hier kein Notenstrich. */
+@method NSheetClass, MSG_VIS_RECALC_SIZE
+{
+    return MAKE_SIZE_DWORD(DocW(), DocH());
+}
+@method NSheetClass, MSG_VIS_DRAW
+{
+    Rectangle r;
+    word p;
+    sword ox = pself->VI_bounds.R_left, oy = pself->VI_bounds.R_top;
+
+    GrGetMaskBounds(gstate, &r);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
+    r.R_left -= ox; r.R_right -= ox;
+    r.R_top -= oy;  r.R_bottom -= oy;
+    GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
+    GrFillRect(gstate, r.R_left, r.R_top, r.R_right, r.R_bottom);
+    for (p = 0; p < nPages; p++) {
+        sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
+        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+            continue;
+        fx0 = left + 3; fy0 = top + 3;
+        fx1 = left + PgWPt() + 3; fy1 = top + PgHPt() + 3;
+        if (fx0 < r.R_left) fx0 = r.R_left;
+        if (fy0 < r.R_top) fy0 = r.R_top;
+        if (fx1 > r.R_right) fx1 = r.R_right;
+        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
+        fx0 = left; fy0 = top;
+        fx1 = left + PgWPt(); fy1 = top + PgHPt();
+        if (fx0 < r.R_left) fx0 = r.R_left;
+        if (fy0 < r.R_top) fy0 = r.R_top;
+        if (fx1 > r.R_right) fx1 = r.R_right;
+        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
+    }
+    GrRestoreState(gstate);
+}
+
+/* ---------------- Head: Werkzeugwechsel melden ---------------- */
+@method NHeadClass, MSG_NH_IS_POINTER_TOOL
+{
+    return (Boolean)(pself->GH_currentTool ==
+                     (ClassStruct *)&PointerClass);
+}
+@method NHeadClass, MSG_GH_SET_CURRENT_TOOL
+{
+    @callsuper();
+    gPointerTool = (Boolean)(toolClass ==
+                             (ClassStruct *)&PointerClass);
+    /* Partitur weiss dann: Grafik-Werkzeug oder Zeiger, Maus
+     * entsprechend verteilen (GfxActivateForMode). */
+    GfxToolChanged((Boolean)(toolClass ==
+                             (ClassStruct *)&PointerClass));
+}
+Boolean GfxIsPointerTool(void)
+{
+    /* Aus der Werkzeugmeldung gefuehrt; synchrone Abfrage an
+     * den Head haengt in dieser Ansicht. */
+    return gPointerTool;
+}
+void GfxSetPointerTool(void)
+{
+    gPointerTool = TRUE;
+    @send NHead::MSG_GH_SET_CURRENT_TOOL(
+        (ClassStruct *)&PointerClass, 0);
+}
+/* Zeichenwerkzeug der Bibliothek setzen. Die Werkzeugknoepfe
+ * der Partitur (Linie, Rechteck, ...) schalten hier um; die
+ * Bibliothek legt die Objekte dann selbst an. Pfeil = Linie
+ * mit Pfeilspitze (Linien-Attribute), Textrahmen = Text. */
+void GfxSetTool(word mouse)
+{
+    ClassStruct *tool = (ClassStruct *)&PointerClass;
+    switch (mouse) {
+    case MM_G_LINE:
+    case MM_G_ARROW:   tool = (ClassStruct *)&LineClass; break;
+    case MM_G_RECT:    tool = (ClassStruct *)&RectClass; break;
+    case MM_G_RRECT:   tool = (ClassStruct *)&RoundedRectClass; break;
+    case MM_G_ELLIPSE: tool = (ClassStruct *)&EllipseClass; break;
+    case MM_G_POLY:    tool = (ClassStruct *)&SplineGuardianClass; break;
+    case MM_G_FRAME:   tool = (ClassStruct *)&MultTextGuardianClass; break;
+    default: break;
+    }
+    gPointerTool = (Boolean)(mouse == MM_POINTER);
+    @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, 0);
+}
+
+/* ---------------- Ebenen aktiv schalten ----------------
+ * Nur die aktive Ebene nimmt die Maus; die andere zeichnet nur.
+ * In Noten-/Text-Werkzeug nehmen beide keine Maus, damit NScore
+ * die Klicks bekommt. Ziel/Fokus an den aktiven Body, damit die
+ * grobj-Steuerungen (Gruppe, Tiefe, Attribute) dort arbeiten. */
+void GfxActivateForMode(void)
+{
+    Boolean gfxMode = (sMouse == MM_POINTER || IS_GFX_TOOL(sMouse));
+    optr active = BodyOf(gLayer), other = BodyOf(gLayer ^ 1);
+
+    if (!gOpen) return;
+    @send other::MSG_VIS_SET_ATTRS(0, VA_FULLY_ENABLED, VUM_DELAYED_VIA_UI_QUEUE);
+    if (gfxMode) {
+        @send ScoreOptr()::MSG_VIS_SET_ATTRS(0, VA_FULLY_ENABLED,
+                                             VUM_DELAYED_VIA_UI_QUEUE);
+        @send active::MSG_VIS_SET_ATTRS(VA_FULLY_ENABLED, 0, VUM_DELAYED_VIA_UI_QUEUE);
+        @send NHead::MSG_GH_SET_CURRENT_BODY(active);
+        /* Ziel und Fokus immer an den aktiven Body, nicht erst
+         * nach dem Laden: Ohne Ziel meldet der Body der
+         * Bearbeiten-Steuerung keinen Auswahlstand (Kopieren
+         * blieb ausgegraut) und die grobj-Steuerungen bleiben
+         * ohne Ziel. Wie GeoDraw/DupGrObj: Der Body ist das
+         * Ziel der Anwendung, der Head kennt ihn als Current. */
+        if (gLoaded) {
+            @send active::MSG_META_GRAB_TARGET_EXCL();
+            @send active::MSG_META_GRAB_FOCUS_EXCL();
+        }
+    } else {
+        @send active::MSG_VIS_SET_ATTRS(0, VA_FULLY_ENABLED, VUM_DELAYED_VIA_UI_QUEUE);
+        @send ScoreOptr()::MSG_VIS_SET_ATTRS(VA_FULLY_ENABLED, 0,
+                                             VUM_DELAYED_VIA_UI_QUEUE);
+    }
+}
+void GfxDocLoaded(void)
+{
+    gLoaded = TRUE;
+    GfxActivateForMode();
+    /* Erst jetzt sind die Bodies sicher geoeffnet: alle
+     * Schichten neu zeichnen lassen (App-Wechsel/grau). */
+    InvalidateAll();
+}
+void GfxSetLayer(word layer)
+{
+    gLayer = (byte)(layer ? 1 : 0);
+    GfxActivateForMode();
+}
+
+/* Grenzen der Bodies an Dokumentgroesse anpassen. Nur bei
+ * echter Groessenaenderung: Relayout ruft das nach jeder
+ * Aenderung auf, und das staendige VIS_SET_SIZE/Positionieren
+ * aller Schichten liess die Ansicht ihre Geometrie neu
+ * rechnen - zusammen mit dem Cursor-Sichtbarmachen in
+ * Changed() sprang die Ansicht beim Erzeugen/Loeschen eines
+ * Grafikobjekts ans Partiturende (Johannes, 22.12.2026).
+ * Beim Anhaengen eines Dokuments wird der Merker geloescht
+ * (GfxDocAttach), damit die Grenzen dann sicher gesetzt
+ * werden. */
+static sword gfxBoundsW, gfxBoundsH;
+static void GfxSetBounds(void)
+{
+    RectDWord b;
+    if (!gOpen) return;
+    if (gfxBoundsW == DocW() && gfxBoundsH == DocH()) return;
+    gfxBoundsW = DocW();
+    gfxBoundsH = DocH();
+    b.RD_left = 0; b.RD_top = 0;
+    b.RD_right = DocW(); b.RD_bottom = DocH();
+    @send gBack::MSG_GB_SET_BOUNDS(&b);
+    @send gFront::MSG_GB_SET_BOUNDS(&b);
+    /* Auch die sichtbare Groesse der Bodies setzen: Ohne sie
+     * war ihre Vis-Flaeche leer und neue Objekte blieben nach
+     * dem Neuzeichnen unsichtbar (21.12.2026). */
+    @send gBack::MSG_VIS_POSITION_BRANCH(0, 0);
+    @send gBack::MSG_VIS_SET_SIZE(DocW(), DocH());
+    @send gFront::MSG_VIS_POSITION_BRANCH(0, 0);
+    @send gFront::MSG_VIS_SET_SIZE(DocW(), DocH());
+    @send SheetOptr()::MSG_VIS_POSITION_BRANCH(0, 0);
+    @send SheetOptr()::MSG_VIS_SET_SIZE(DocW(), DocH());
+    @send ScoreOptr()::MSG_VIS_POSITION_BRANCH(0, 0);
+    @send ScoreOptr()::MSG_VIS_SET_SIZE(DocW(), DocH());
+}
+
+/* Seitenformat gewechselt: Objekte haengen an ihrer Seite.
+ * Blattgroesse, Seitenabstand und die Zahl der Seiten je
+ * Spalte aendern sich, also jedes Objekt um die Differenz
+ * zwischen neuer und alter Bildschirm-Lage seiner Seite
+ * verschieben. Die Seite ergibt sich aus der Mitte des
+ * Objekts in der alten Anordnung (Spalte und Zeile wie in
+ * PageLeft/PageTop, nur mit der alten Blattgroesse).
+ * oldW/oldH = 0: kein Formatwechsel, nur Grenzen anpassen -
+ * waechst die Partitur in eine zweite Seitenspalte, bleiben
+ * alle alten Seiten und ihre Objekte an ihrer Stelle. */
+void GfxLayoutChanged(word oldW, word oldH)
+{
+    word layer, i, n;
+    BoundsForgetBoth();     /* Objekte wandern mit der Seite */
+    if (!gOpen) { return; }
+    if (oldW && oldH && (oldW != PgWPt() || oldH != PgHPt())) {
+        word oldRows = (word) ((32767 - DOC_M * 2 + PAGE_GAP) /
+                               (oldH + PAGE_GAP));
+        for (layer = 0; layer < 2; layer++) {
+            optr body = BodyOf(layer);
+            /* Alle Objekte ueber die Auswahl-Liste erreichen:
+             * erst alles markieren, dann einzeln verschieben. */
+            GfxSuspendNotify(TRUE);
+            @call body::MSG_META_SELECT_ALL();
+            n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+            for (i = 0; i < n; i++) {
+                optr obj = NullOptr;
+                RectDWord b;
+                sdword cx, cy, col, row, page, dx, dy;
+                PointDWFixed dist;
+                /* Auswahl-Array direkt lesen (keine Nachricht
+                 * dafuer; wie im Prototyp 1c) */
+                obj = @call body::MSG_NB_SEL_GET(i);
+                if (!OptrToHandle(obj)) continue;
+                @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+                cx = (b.RD_left + b.RD_right) / 2 - DOC_M;
+                cy = (b.RD_top + b.RD_bottom) / 2 - DOC_M;
+                col = cx / (oldW + PAGE_GAP);
+                row = cy / (oldH + PAGE_GAP);
+                if (col < 0) col = 0;
+                if (row < 0) row = 0;
+                if (row >= oldRows) row = oldRows - 1;
+                page = col * oldRows + row;
+                /* Neue Lage der Seite minus alte Lage */
+                dx = PageLeft((word) page) -
+                     (DOC_M + col * (oldW + PAGE_GAP));
+                dy = PageTop((word) page) -
+                     (DOC_M + row * (oldH + PAGE_GAP));
+                if (dx || dy) {
+                    dist.PDF_x.DWF_int = dx;
+                    dist.PDF_x.DWF_frac = 0;
+                    dist.PDF_y.DWF_int = dy;
+                    dist.PDF_y.DWF_frac = 0;
+                    @call obj::MSG_GO_MOVE(&dist);
+                }
+            }
+            @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+            GfxSuspendNotify(FALSE);
+        }
+    }
+    GfxSetBounds();
+}
+
+/* ---------------- Dokument: Bodies holen/anlegen ----------------
+ * Rueckgabe TRUE: Dokument hatte noch keine Bodies (alte Fassung
+ * oder neu) - der Aufrufer konvertiert dann die alte Grafik.
+ * Die Bodies werden in den sichtbaren Baum gehaengt:
+ * Blatt, Ebene hinten, Noten, Ebene vorn. */
+Boolean GfxDocAttach(FileHandle file)
+{
+    MemHandle mem;
+    Boolean created = FALSE;
+
+    if (gOpen && gDocFile == file && gBodyBlock)
+        return FALSE;               /* schon angehaengt */
+    if (gOpen) GfxDocDetach();
+    gDocFile = file;
+    if (!gBodyBlock) {
+        MemHandle dupMem;
+        VMBlockHandle dupBlock;
+        /* Burden-Thread ausdruecklich der UI-Faden (Ausfuehrungs-
+         * faden des Inhalts): Mit 0 liefen die Bodies im Prozess-
+         * faden, und jeder synchrone Aufruf aus der UI haengte,
+         * weil der Prozessfaden seinerseits auf die UI wartete. */
+        dupMem = ObjDuplicateResource(OptrToHandle(@NBodyBack), 0, 0);
+        dupBlock = VMAttach(file, 0, dupMem);
+        VMPreserveBlocksHandle(file, dupBlock);
+        /* Synchron: @send in die Queue des duplizierten GOAM
+         * kam dort nicht an, die Attribut-Arrays fehlten und
+         * die Transferkette (Undo) stuerzte mit KR-09 ab. */
+        @call ConstructOptr(dupMem, OptrToChunk(@NGOAM))::
+            MSG_GOAM_CREATE_ALL_ARRAYS();
+        gBodyBlock = dupBlock;
+        created = TRUE;
+    }
+    mem = VMVMBlockToMemBlock(file, gBodyBlock);
+    gBack  = ConstructOptr(mem, OptrToChunk(@NBodyBack));
+    gFront = ConstructOptr(mem, OptrToChunk(@NBodyFront));
+    @call gBack::MSG_NB_PREPARE();
+    @call gFront::MSG_NB_PREPARE();
+
+    /* Synchron einhaengen, erst danach ATTACH_UI: Mit @send
+     * konnte der synchrone ATTACH_UI-Aufruf die noch nicht
+     * verarbeitete ADD_CHILD-Nachricht ueberholen; der Body
+     * war dann nicht im Baum/geoeffnet (grau, KR-09). */
+    @call ContentOptr()::MSG_VIS_ADD_CHILD(SheetOptr(), CCO_LAST);
+    @call ContentOptr()::MSG_VIS_ADD_NON_DISCARDABLE_VM_CHILD(
+        gBack, CCO_LAST);
+    @call ContentOptr()::MSG_VIS_ADD_CHILD(ScoreOptr(), CCO_LAST);
+    @call ContentOptr()::MSG_VIS_ADD_NON_DISCARDABLE_VM_CHILD(
+        gFront, CCO_LAST);
+    /* VUM_MANUAL, nicht VUM_NOW: VUM_NOW zwang den noch nicht
+     * geoeffneten Body mitten im Attach zum Oeffnen/Zeichnen
+     * und das Wiedereroeffnen blieb grau stehen (Diagnose-
+     * Marke STAGE 26, 21.12.2026). Geoeffnet wird der Baum
+     * danach von der Ansicht. */
+    @call SheetOptr()::MSG_VIS_SET_ATTRS(
+        VA_VISIBLE | VA_DRAWABLE, 0, VUM_MANUAL);
+    @call ScoreOptr()::MSG_VIS_SET_ATTRS(
+        VA_VISIBLE | VA_DRAWABLE, 0, VUM_MANUAL);
+    @call gBack::MSG_VIS_SET_ATTRS(
+        VA_VISIBLE | VA_DRAWABLE, 0, VUM_MANUAL);
+    @call gFront::MSG_VIS_SET_ATTRS(
+        VA_VISIBLE | VA_DRAWABLE, 0, VUM_MANUAL);
+    @call gBack::MSG_GB_ATTACH_UI(@NHead);
+    @call gFront::MSG_GB_ATTACH_UI(@NHead);
+    /* Aenderungen melden: Auswahl/Aenderung an den Body selbst
+     * (er liegt in der Dokumentdatei, Relokation stimmt).
+     * Synchron (@call), nicht @send: Nachrichten in die Queue
+     * der Bodies kamen dort nicht an, die Meldungen blieben
+     * aus und Grafik-Aenderungen ergaben keinen Undo-Schritt. */
+    @call gBack::MSG_GB_SET_ACTION_NOTIFICATION_OUTPUT(
+        gBack, MSG_GROBJ_ACTION_NOTIFICATION);
+    @call gFront::MSG_GB_SET_ACTION_NOTIFICATION_OUTPUT(
+        gFront, MSG_GROBJ_ACTION_NOTIFICATION);
+    gOpen = TRUE;
+    gLoaded = FALSE;
+    gLayer = 1;
+    gfxBoundsW = gfxBoundsH = 0;    /* Grenzen sicher setzen */
+    GfxSetBounds();
+    GfxActivateForMode();
+    /* Kinder kamen in eine schon sichtbare Ansicht: Geometrie
+     * und Bild des Inhalts neu anfordern, sonst bleibt die
+     * Ansicht leer grau. */
+    @send ContentOptr()::MSG_VIS_MARK_INVALID(
+        VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID, VUM_NOW);
+    @send ContentOptr()::MSG_VIS_INVALIDATE();
+    RefreshChildKnown();
+    InvalidateAll();
+    return created;
+}
+
+void GfxDocDetach(void)
+{
+    if (!gOpen) return;
+    /* Synchron abhaengen und entfernen, bevor die Oberklasse
+     * des Dokuments weiterlaeuft: Eingereihte Nachrichten
+     * erreichten die Bodies erst nach dem Schliessen der
+     * Datei und PC/GEOS blieb bei "One moment please..."
+     * stehen. Entfernen aber wie GeoDraw mit VUM_MANUAL:
+     * VUM_NOW zwang mitten im Abhaengen ein Neuzeichnen der
+     * schon halb geleerten Ansicht und das Schliessen blieb
+     * mit grauer Flaeche stehen (21.12.2026 in Basebox).
+     * Reihenfolge umgekehrt zum Einhaengen: vorn, hinten,
+     * Noten, Blatt. */
+    /* Auswahl weg, damit kein Objekt mit gesetztem
+     * Ausgewaehlt-Bit in der Datei landet. */
+    @call gFront::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    @call gBack::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    @call gFront::MSG_GB_DETACH_UI();
+    @call gBack::MSG_GB_DETACH_UI();
+    /* VUM_NOW wie DupGrObj: Nur so werden die Bodies wirklich
+     * geschlossen (Fenster-/Realized-Zustand weg), bevor die
+     * VM-Datei synchronisiert wird. Mit VUM_MANUAL blieben
+     * veraltete Handles in der Datei und das Wiedereroeffnen
+     * endete mit KR-07/KR-09 bzw. grauem Haenger. */
+    @call gFront::MSG_VIS_REMOVE_NON_DISCARDABLE(VUM_NOW);
+    @call gBack::MSG_VIS_REMOVE_NON_DISCARDABLE(VUM_NOW);
+    @call ScoreOptr()::MSG_VIS_REMOVE(VUM_NOW);
+    @call SheetOptr()::MSG_VIS_REMOVE(VUM_NOW);
+    gOpen = FALSE;
+    gBack = gFront = NullOptr;
+    gBodyBlock = 0;
+    gDocFile = NullHandle;
+    /* Keinen Dokument-Speicher von Hand freigeben (KR-09). */
+}
+
+void GfxSuspendNotify(Boolean on)
+{
+    gSuspend = on;
+    if (!gOpen) return;
+    if (on) {
+        @call gBack::MSG_GB_SUSPEND_ACTION_NOTIFICATION();
+        @call gFront::MSG_GB_SUSPEND_ACTION_NOTIFICATION();
+    } else {
+        @call gBack::MSG_GB_UNSUSPEND_ACTION_NOTIFICATION();
+        @call gFront::MSG_GB_UNSUSPEND_ACTION_NOTIFICATION();
+    }
+}
+
+/* Instanzdaten nur ueber Nachrichten lesen: LMemDeref auf
+ * einen Body liefert nicht die Instanz (Master-Offset). */
+@method NBodyClass, MSG_NB_CHILD_COUNT
+{
+    return pself->GBI_childCount;
+}
+/* Vor AttachUI: alte Dateien koennen Default-Ziel/Fokus und
+ * Skalenfaktor 0 gespeichert haben. Beides hier geradeziehen,
+ * sonst teilt die Bibliothek beim Ziel-Greifen durch den
+ * Skalenfaktor 0 (KR-01 beim Wiedereroeffnen). */
+@method NBodyClass, MSG_NB_PREPARE
+{
+    pself->GBI_flags = 0;
+    if (!pself->GBI_curScaleFactor.PF_x.WWF_int &&
+        !pself->GBI_curScaleFactor.PF_x.WWF_frac) {
+        pself->GBI_curScaleFactor.PF_x.WWF_int = 1;
+        pself->GBI_curScaleFactor.PF_x.WWF_frac = 0;
+    }
+    if (!pself->GBI_curScaleFactor.PF_y.WWF_int &&
+        !pself->GBI_curScaleFactor.PF_y.WWF_frac) {
+        pself->GBI_curScaleFactor.PF_y.WWF_int = 1;
+        pself->GBI_curScaleFactor.PF_y.WWF_frac = 0;
+    }
+    if (!pself->GBI_curHandleWidth) pself->GBI_curHandleWidth = 6;
+    if (!pself->GBI_curHandleHeight) pself->GBI_curHandleHeight = 6;
+}
+/* Ausgewaehltes Objekt Nr. index aus der Auswahl-Liste der
+ * Bibliothek. Dieser Handler fehlte: Die Deklaration allein
+ * lieferte Muell zurueck, Auswahl-Wiederherstellen nach dem
+ * Schnappschuss, Drehen und Seitenformat-Verschieben griffen
+ * ins Leere (Kopieren grau, KR-09, 21.12.2026). */
+@method NBodyClass, MSG_NB_SEL_GET
+{
+    optr obj = NullOptr;
+    if (!OptrToHandle(pself->GBI_selectionArray)) return NullOptr;
+    if (index >= ChunkArrayGetCount(pself->GBI_selectionArray))
+        return NullOptr;
+    ChunkArrayGetElement(pself->GBI_selectionArray, index, &obj);
+    return obj;
+}
+/* Transferkette der aktuellen Auswahl erzeugen. Laeuft im
+ * Body-Faden, damit der Ursprung als ss:bp-Zeiger auf einen
+ * Stapel zeigt, den die Bibliothek auch liest; aus einem
+ * anderen Faden zeigte ss:bp in fremden Stapel (KR-09).
+ * So braucht der Schnappschuss die Zwischenablage nicht mehr
+ * zu ersetzen. */
+@method NBodyClass, MSG_NB_CREATE_TRANSFER
+{
+    PointDWFixed origin;
+    origin.PDF_x.DWF_int = cx;
+    origin.PDF_x.DWF_frac = 0;
+    origin.PDF_y.DWF_int = cy;
+    origin.PDF_y.DWF_frac = 0;
+    return NGB_CREATEGROBJTRANSFERFORMAT(oself, vmFile, &origin);
+}
+/* Aenderungsmeldung der Bibliothek: Auswahl nur Anzeige,
+ * alles andere ist eine Aenderung der Partitur. */
+@method NBodyClass, MSG_GROBJ_ACTION_NOTIFICATION
+{
+    if (type == GOANT_SELECTED) gSelKnown++;
+    else if (type == GOANT_UNSELECTED && gSelKnown) gSelKnown--;
+    else if (type == GOANT_CREATED || type == GOANT_PASTED)
+        gChildKnown[pself->NBI_layer]++;
+    else if (type == GOANT_DELETED && gChildKnown[pself->NBI_layer])
+        gChildKnown[pself->NBI_layer]--;
+    /* Alles ausser Auswahl an/aus kann Lage oder Zahl der
+     * Objekte geaendert haben (auch Verschieben/Drehen mit
+     * der Maus und Rueckgaengig der Bibliothek): Grenzen-
+     * Speicher dieser Ebene verwerfen, damit beim Abspielen
+     * kein Objekt am falschen Ort uebersprungen wird. Nur
+     * ein Merker, kein Rueckruf (siehe unten). */
+    if (type != GOANT_SELECTED && type != GOANT_UNSELECTED &&
+        type != GOANT_NULL)
+        BoundsForget(pself->NBI_layer);
+    /* Keine Rueckrufe in die Partitur mitten in der Bibliotheks-
+     * Geste: Changed/UpdateStatus zeichnen neu und fragen die
+     * Bodies ab, waehrend die Bibliothek noch im Maus-Handler
+     * steht (KR-09 beim Zeichnen, 21.12.2026). Abgeschlossen
+     * wird die Aenderung am Gestenende (GfxGestureEnd) bzw.
+     * nach Menue-/Steuerungsbefehlen; hier nur zaehlen. */
+    (void)type;
+}
+
+word GfxSelCount(void)
+{
+    /* Auswahlzahl echt bei den Bodies abfragen. */
+    if (!gOpen) return 0;
+    return (word)(@call gBack::MSG_GB_GET_NUM_SELECTED_GROBJS() +
+                  @call gFront::MSG_GB_GET_NUM_SELECTED_GROBJS());
+}
+void GfxSelNone(void)
+{
+    if (!gOpen) return;
+    @send gBack::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    @send gFront::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    gSelKnown = 0;
+}
+void GfxClearAll(void)
+{
+    word layer;
+    if (!gOpen) return;
+    for (layer = 0; layer < 2; layer++) {
+        optr body = BodyOf(layer);
+        @call body::MSG_META_SELECT_ALL();
+        @call body::MSG_GB_DELETE_SELECTED_GROBJS();
+        gChildKnown[layer] = 0;
+        BoundsForget(layer);
+    }
+    gSelKnown = 0;
+}
+
+/* ---------------- Maus: Anfassen-ueberall + Ebenen-Weiche -------
+ * Wie Prototyp 1c: Koerper-Klick auf Auswahl wird auf den
+ * Mittelpunkt umgerechnet (Bibliothek zieht nur dort), Klick
+ * waehlt das oberste Objekt beider Ebenen, aktive Ebene wechselt
+ * mit. Zeiger-Klick ohne Grafiktreffer geht an die Noten. */
+static Boolean BodyHit(optr body, PointDWFixed *pt)
+{
+    return @call body::MSG_GB_EVALUATE_POINT_FOR_BOUNDS(pt);
+}
+@method NBodyClass, MSG_NB_SELECT_HIT
+{
+    byte *pl;
+    optr array;
+    struct { optr od; byte prio; byte other; } elem;
+    if (!pself->GBI_priorityList) return;
+    pl = (byte *)LMemDeref(ConstructOptr(OptrToHandle(oself),
+                                         pself->GBI_priorityList));
+    if (*(word *)(pl + 19) == 0) return;
+    array = ConstructOptr(OptrToHandle(oself), *(word *)(pl + 23));
+    ChunkArrayGetElement(array, 0, &elem);
+    if (OptrToHandle(elem.od) != NullHandle)
+        @call elem.od::MSG_GO_BECOME_SELECTED(HUM_NOW);
+}
+static void ClearOtherSelection(byte layer)
+{
+    optr other = BodyOf(layer ^ 1);
+    if (@call other::MSG_GB_GET_NUM_SELECTED_GROBJS() > 0) {
+        @call other::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    }
+}
+static Boolean NearHandle(sdword x, sdword y, RectDWord *b)
+{
+    sdword hx[3], hy[3];
+    word i, j;
+    hx[0] = b->RD_left;
+    hx[1] = b->RD_left + ((b->RD_right - b->RD_left) >> 1);
+    hx[2] = b->RD_right;
+    hy[0] = b->RD_top;
+    hy[1] = b->RD_top + ((b->RD_bottom - b->RD_top) >> 1);
+    hy[2] = b->RD_bottom;
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++) {
+            if (i == 1 && j == 1) continue;
+            if (x >= hx[i] - 10 && x <= hx[i] + 10 &&
+                y >= hy[j] - 10 && y <= hy[j] + 10)
+                return TRUE;
+        }
+    return FALSE;
+}
+static void InvalidateAll(void)
+{
+    /* Alle Schichten in Zeichenreihenfolge invalidieren:
+     * Blatt, Ebene hinten, Noten, Ebene vorn. Nur Blatt/Noten
+     * zu invalidieren malte die weisse Seite ueber die vordere
+     * Ebene, die neue Linie blieb unsichtbar (21.12.2026). */
+    @send SheetOptr()::MSG_VIS_INVALIDATE();
+    if (gOpen) @send gBack::MSG_VIS_INVALIDATE();
+    @send ScoreOptr()::MSG_VIS_INVALIDATE();
+    if (gOpen) @send gFront::MSG_VIS_INVALIDATE();
+}
+void GfxInvalidateAll(void) { InvalidateAll(); }
+/* Nur die beiden Ebenen neu zeichnen lassen, ohne Blatt/Noten:
+ * Nach dem Wiedereroeffnen malte das Neuzeichnen aller
+ * Schichten die weisse Seite ueber die Linien; sie wurden
+ * erst beim Scrollen sichtbar (21.12.2026 in Basebox). */
+void GfxInvalidateBodies(void)
+{
+    if (!gOpen) return;
+    @send gBack::MSG_VIS_INVALIDATE();
+    @send gFront::MSG_VIS_INVALIDATE();
+}
+/* Griffe der markierten Objekte zeichnen. Der GState steht
+ * in Dokumentpunkten (wie bei GfxDrawLayer), die Maske ist
+ * der sichtbare Ausschnitt, zoom die Ansicht in Prozent.
+ * Warum von Hand: Die Bodies zeichnen in dieser Ansicht
+ * nicht selbst - NScore malt Blatt, Ebenen und Noten in
+ * Reihenfolge. Das Neuzeichnen nach dem Markieren malte
+ * die weisse Seite und die Ellipse ohne Griffe neu, die
+ * Markierung war "kurz da und dann nicht mehr" (Johannes,
+ * 22.12.2026, Status blieb "1 markiert"). Die Invert-
+ * Griffe der Bibliothek helfen hier nicht: DRAW_HANDLES
+ * verlangt das SYS_TARGET-Bit, das unsere Objekte nicht
+ * haben (der Inhalt ist das Ziel, nicht der Body), und
+ * RAW/FORCE blieben in Basebox unsichtbar. Darum malt
+ * NScore jetzt eigene Griff-Quadrate als letzte Schicht:
+ * weiss gefuellt mit schwarzem Rand, an Ecken, Kanten-
+ * mitten und Mitte der Objektgrenzen - auf Schwarz und
+ * auf Weiss sichtbar, bei jedem Neuzeichnen gleich.
+ * Das Anfassen der Griffe bleibt Sache der Bibliothek
+ * (MSG_GB_EVALUATE_POINT_FOR_HANDLE). Die Quadratgroesse
+ * folgt dem Zoom, damit sie auf dem Bildschirm immer
+ * etwa gleich gross sind. */
+void GfxDrawHandles(GStateHandle gs, word zoom)
+{
+    word layer, i, n;
+    sword half;
+    if (!gOpen) return;
+    half = zoom ? (sword)(350 / zoom) : 3;
+    if (half < 1) half = 1;
+    for (layer = 0; layer < 2; layer++) {
+        optr body = BodyOf(layer);
+        n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+        for (i = 0; i < n; i++) {
+            optr obj = @call body::MSG_NB_SEL_GET(i);
+            RectDWord b;
+            sword xs[3], ys[3];
+            word a, c;
+            if (!OptrToHandle(obj)) continue;
+            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+            xs[0] = (sword)b.RD_left;
+            xs[1] = (sword)((b.RD_left + b.RD_right) / 2);
+            xs[2] = (sword)b.RD_right;
+            ys[0] = (sword)b.RD_top;
+            ys[1] = (sword)((b.RD_top + b.RD_bottom) / 2);
+            ys[2] = (sword)b.RD_bottom;
+            for (a = 0; a < 3; a++)
+                for (c = 0; c < 3; c++) {
+                    GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
+                    GrFillRect(gs, xs[a] - half, ys[c] - half,
+                               xs[a] + half, ys[c] + half);
+                    GrSetLineColor(gs, CF_INDEX, C_BLACK, 0, 0);
+                    GrDrawRect(gs, xs[a] - half, ys[c] - half,
+                               xs[a] + half, ys[c] + half);
+                }
+        }
+    }
+}
+
+@method NBodyClass, MSG_META_LARGE_START_SELECT
+{
+    sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
+    sdword y = largeMouseDataStruct->LMD_location.PDF_y.DWF_int;
+    RectDWord bounds;
+    word count;
+    Boolean pointer = GfxIsPointerTool();
+    gDragOffset = FALSE;
+    gGesture = TRUE;
+    StopPlay();
+    /* Ziel/Fokus setzt GfxActivateForMode beim Werkzeug-/
+     * Ebenenwechsel. Hier mitten im Maus-Start erneut zu greifen
+     * riss der Bibliothek die Mausgeste weg (Linie wurde angelegt,
+     * blieb aber unsichtbar/unauswaehlbar). */
+    GfxGestureBegin();
+    if (gOpen && pointer &&
+        !(largeMouseDataStruct->LMD_uiFunctionsActive &
+          (UIFA_EXTEND | UIFA_ADJUST))) {
+        byte myLayer = pself->NBI_layer;
+        PointDWFixed pt = largeMouseDataStruct->LMD_location;
+        Boolean hitFront = BodyHit(gFront, &pt);
+        Boolean hitBack = hitFront ? FALSE : BodyHit(gBack, &pt);
+        Boolean handleHit =
+            @call self::MSG_GB_EVALUATE_POINT_FOR_HANDLE(&pt);
+        if (!handleHit && (hitFront || hitBack)) {
+            byte want = hitFront ? 1 : 0;
+            if (want != myLayer) {
+                ClearOtherSelection(want);
+                gLayer = want;
+                GfxActivateForMode();
+                @call BodyOf(want)::MSG_NB_SELECT_HIT();
+                /* Griffe sofort beim Druecken zeigen. Das ist
+                 * der eine Aufbau dieser Geste (Redraw-Fix
+                 * 22.12.2026): redrawDone sagt dem Gestenende,
+                 * dass es bei unveraendertem Stand nicht noch
+                 * einmal aufbauen muss. Frueher baute sich der
+                 * Bildschirm hier, am Mausende und im
+                 * Gestenende dreimal hintereinander auf. */
+                InvalidateAll();
+                gRedrawDone = TRUE;
+                retVal->flags = MRF_PROCESSED;
+                return;
+            }
+            ClearOtherSelection(myLayer);
+        } else if (!handleHit) {
+            /* Kein Grafiktreffer: Auswahl weg, Klick an die
+             * Noten (Cursor setzen / Note markieren).
+             * NoteMouseDown zeichnet ueber Changed(FALSE)
+             * schon einmal alle Schichten neu (Cursor,
+             * Markierung, weggefallene Griffe). Das
+             * Gestenende darf dann nicht noch einmal alle
+             * Schichten invalidieren: Ein einziger Klick ins
+             * 30-seitige Stueck baute so zweimal das ganze
+             * Dokument auf (vier Schichten je Aufbau) und
+             * endete mit GeoWecker parallel in KR-16, Ansicht
+             * grau (Johannes, 22.12.2026). redrawDone sagt
+             * dem Gestenende: Aufbau schon erledigt. Nur wenn
+             * der Klick neben allen Systemen lag
+             * (NoteMouseDown FALSE, kein Changed), zeichnet
+             * das Gestenende wie bisher einmal. */
+            ClearOtherSelection(myLayer);
+            @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+            if (NoteMouseDown((sword)x, (sword)y,
+                    largeMouseDataStruct->LMD_uiFunctionsActive))
+                gRedrawDone = TRUE;
+            retVal->flags = MRF_PROCESSED;
+            return;
+        }
+    }
+    if (gOpen && pointer &&
+        !(largeMouseDataStruct->LMD_uiFunctionsActive &
+          (UIFA_EXTEND | UIFA_ADJUST))) {
+        count = @call self::MSG_GB_GET_NUM_SELECTED_GROBJS();
+        if (count > 0) {
+            @call self::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&bounds);
+            if (x >= bounds.RD_left && x <= bounds.RD_right &&
+                y >= bounds.RD_top && y <= bounds.RD_bottom &&
+                !NearHandle(x, y, &bounds)) {
+                gDragDX = bounds.RD_left +
+                    ((bounds.RD_right - bounds.RD_left) >> 1) - x;
+                gDragDY = bounds.RD_top +
+                    ((bounds.RD_bottom - bounds.RD_top) >> 1) - y;
+                gDragOffset = TRUE;
+                largeMouseDataStruct->LMD_location.PDF_x.DWF_int +=
+                    gDragDX;
+                largeMouseDataStruct->LMD_location.PDF_y.DWF_int +=
+                    gDragDY;
+            }
+        }
+    }
+    @callsuper();
+}
+@method NBodyClass, MSG_META_LARGE_DRAG_SELECT
+{
+    if (gOpen && pself->NBI_layer != gLayer) {
+        MouseReturnParams mrp;
+        @call BodyOf(gLayer)::MSG_META_LARGE_DRAG_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    if (gDragOffset) {
+        largeMouseDataStruct->LMD_location.PDF_x.DWF_int += gDragDX;
+        largeMouseDataStruct->LMD_location.PDF_y.DWF_int += gDragDY;
+    }
+    @callsuper();
+}
+@method NBodyClass, MSG_META_LARGE_END_SELECT
+{
+    if (gOpen && pself->NBI_layer != gLayer) {
+        MouseReturnParams mrp;
+        @call BodyOf(gLayer)::MSG_META_LARGE_END_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        gGesture = FALSE;
+        return;
+    }
+    if (gDragOffset) {
+        largeMouseDataStruct->LMD_location.PDF_x.DWF_int += gDragDX;
+        largeMouseDataStruct->LMD_location.PDF_y.DWF_int += gDragDY;
+        gDragOffset = FALSE;
+    }
+    @callsuper();
+    gGesture = FALSE;
+    /* Nicht hier invalidieren (Redraw-Fix 22.12.2026):
+     * Das Gestenende (MSG_NP_GFX_END) zeichnet genau einmal,
+     * wenn der Stand abgeschlossen ist - bei Aenderung ueber
+     * Changed(), sonst selbst. Frueher kam hier ein Aufbau,
+     * dann einer aus Changed() und noch einer aus dem
+     * Gestenende-Handler: der Bildschirm baute sich beim
+     * Anklicken, Duplizieren und Verschieben gefuehlt
+     * 2-3 mal auf (Johannes). Status zeigt das Gestenende. */
+    GfxGestureEnd();
+}
+/* Tasten: Grafik-Tasten an den Body (Entf, Pfeile), Rest an den
+ * Inhalt (Noteneingabe). */
+@method NBodyClass, MSG_META_KBD_CHAR
+{
+    byte ss = (byte) (flags >> 8);
+    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
+        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW &&
+        (((byte) character | 0x20) == 'z' ||
+         ((byte) character | 0x20) == 'y')) {
+        GfxUndoKey(((byte) character | 0x20) == 'y');
+        return;
+    }
+    /* Strg+X/C/V/A ebenfalls selbst: Die Bibliothek schluckt
+     * sie ohne Wirkung, das Menue-Kuerzel kommt nicht zum Zug,
+     * weil der Body die Taste zuerst bekommt. */
+    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
+        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
+        byte c = (byte) character | 0x20;
+        if (c == 'x' || c == 'c' || c == 'v' || c == 'a') {
+            GfxClipKey(c == 'x' ? 0 : c == 'c' ? 1 : c == 'v' ? 2 : 3);
+            return;
+        }
+    }
+    /* Entf/Pfeile loescht/schiebt die Bibliothek selbst,
+     * wenn die Taste den Body erreicht (bodyKeyboard.asm:
+     * erst der Edit-Grab eines Textrahmens, dann Entf).
+     * Johannes' Entf kam nie hier an: Der Fokus lag auf der
+     * Ansicht, und im Inhalt schluckte GfxKey die Taste ohne
+     * Wirkung. Darum macht GfxKey im Inhalt jetzt dasselbe
+     * wie die Bibliothek hier (22.12.2026). */
+    if (GfxSelCount() > 0 || !GfxIsPointerTool()) {
+        @callsuper();
+        GfxGestureEnd();
+        return;
+    }
+    NoteKey(character, flags);
+}
+
+/* ---------------- Menue Grafik ---------------- */
+void GfxArrange(word cmd)
+{
+    optr body;
+    if (!gOpen) return;
+    StopPlay();
+    if (cmd != GC_SELALL) GfxGestureBegin();
+    body = BodyOf(gLayer);
+    switch (cmd) {
+    case GC_SELALL:
+        ClearOtherSelection(gLayer);
+        @call body::MSG_META_SELECT_ALL();
+        break;
+    case GC_DUP:
+        @call body::MSG_GB_DUPLICATE_SELECTED_GROBJS();
+        break;
+    case GC_FRONT:
+        @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_UP();
+        break;
+    case GC_BACK:
+        @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_DOWN();
+        break;
+    case GC_TOFRONT:
+        @call body::MSG_GB_PULL_SELECTED_GROBJS_TO_FRONT();
+        break;
+    case GC_TOBACK:
+        @call body::MSG_GB_PUSH_SELECTED_GROBJS_TO_BACK();
+        break;
+    case GC_BEHIND: GfxToLayer(0); break;
+    case GC_BEFORE: GfxToLayer(1); break;
+    case GC_GROUP:
+        @call body::MSG_GB_GROUP_SELECTED_GROBJS();
+        break;
+    case GC_UNGROUP:
+        @call body::MSG_GB_UNGROUP_SELECTED_GROUPS();
+        break;
+    case GC_AL_LEFT:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_X | (CLRW_LEFT << 4));
+        break;
+    case GC_AL_HCENTER:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_X | (CLRW_CENTER << 4));
+        break;
+    case GC_AL_RIGHT:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_X | (CLRW_RIGHT << 4));
+        break;
+    case GC_AL_TOP:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_Y | CTBH_TOP);
+        break;
+    case GC_AL_VCENTER:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_Y | CTBH_CENTER);
+        break;
+    case GC_AL_BOTTOM:
+        @call body::MSG_GB_ALIGN_SELECTED_GROBJS(
+            AT_ALIGN_Y | CTBH_BOTTOM);
+        break;
+    case GC_ROT_LEFT:
+    case GC_ROT_RIGHT: {
+        /* Auswahl um ihren Mittelpunkt drehen (15 Grad je
+         * Menuepunkt; feiner geht es mit dem Dreh-Werkzeug der
+         * Grafikleiste). Winkel als WWFixed, Bezugspunkt ist
+         * der Auswahl-Mittelpunkt (HANDLE_CENTER). */
+        word i, n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+        WWFixedAsDWord deg =
+            MakeWWFixed((cmd == GC_ROT_LEFT) ? -15 : 15);
+        for (i = 0; i < n; i++) {
+            optr obj = @call body::MSG_NB_SEL_GET(i);
+            if (OptrToHandle(obj))
+                @call obj::MSG_GO_ROTATE(deg, HANDLE_CENTER);
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    RefreshChildKnown();
+    /* Genau ein Aufbau je Befehl (Redraw-Fix 22.12.2026):
+     * Alles markieren aendert das Dokument nicht und hat
+     * kein Gestenende, also zeichnet es hier einmal selbst.
+     * Alle anderen Befehle (Duplizieren, Ebene wechseln,
+     * Gruppe, Ausrichten, Drehen) schliesst das Gestenende
+     * ab und zeichnet dort einmal - hier nicht noch einmal
+     * invalidieren, sonst sind es wieder zwei Aufbauten
+     * plus der aus Changed(). */
+    if (cmd == GC_SELALL) {
+        InvalidateAll();
+        UpdateStatus();
+    } else {
+        GfxGestureEnd();
+    }
+}
+void GfxDeleteSel(void)
+{
+    word layer;
+    if (!gOpen) return;
+    StopPlay();
+    GfxGestureBegin();
+    /* Beide Ebenen: Normalerweise ist nur eine Ebene
+     * markiert (Klick-Auswahl loescht die andere), aber nach
+     * Konvertieren/Wiederherstellen kann die Markierung auf
+     * beiden liegen - Entf und Menue muessen dann alles
+     * Markierte loeschen, nicht nur die aktive Ebene. */
+    for (layer = 0; layer < 2; layer++)
+        if (@call BodyOf(layer)::MSG_GB_GET_NUM_SELECTED_GROBJS() > 0)
+            @call BodyOf(layer)::MSG_GB_DELETE_SELECTED_GROBJS();
+    RefreshChildKnown();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange), nicht
+     * hier und dort und in Changed() noch einmal. */
+    GfxGestureEnd();
+}
+@method NBodyClass, MSG_NB_SET_PASTE_POINT
+{
+    pself->GBI_interestingPoint.PDF_x.DWF_int = x;
+    pself->GBI_interestingPoint.PDF_x.DWF_frac = 0;
+    pself->GBI_interestingPoint.PDF_y.DWF_int = y;
+    pself->GBI_interestingPoint.PDF_y.DWF_frac = 0;
+}
+/* Auswahl in die andere Ebene legen. Weg ueber die Zwischen-
+ * ablage der Bibliothek (direktes Umhaengen liess Objekte im
+ * Prototyp festgefahren zurueck); Undo dabei ausklammern, sonst
+ * KR-09 beim Schliessen. Nachteil: Zwischenablage wird ersetzt. */
+void GfxToLayer(word layer)
+{
+    optr from, to;
+    RectDWord b;
+    if (!gOpen || layer == gLayer) {
+        if (gOpen && GfxSelCount() == 0) return;
+        if (!gOpen) return;
+        /* Auswahl liegt schon auf der Zielebene */
+        return;
+    }
+    GfxGestureBegin();
+    from = BodyOf(gLayer);
+    to = BodyOf(layer);
+    if (@call from::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0) return;
+    @call from::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
+    @call to::MSG_NB_SET_PASTE_POINT(
+        b.RD_left + ((b.RD_right - b.RD_left) >> 1),
+        b.RD_top + ((b.RD_bottom - b.RD_top) >> 1));
+    @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+    @call from::MSG_META_CLIPBOARD_CUT();
+    gLayer = (byte)layer;
+    GfxActivateForMode();
+    @call to::MSG_META_CLIPBOARD_PASTE();
+    @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    GfxActivateForMode();
+    RefreshChildKnown();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange). Frueher
+     * waren es hier, in GfxArrange, in Changed() und im
+     * Gestenende-Handler vier Aufbauten hintereinander. */
+    GfxGestureEnd();
+}
+/* Welche Taste gehoert der markierten Grafik? Nur Entf/
+ * Rueckschritt (loeschen, wie die Bibliothek im Body),
+ * Pfeile (schieben) und Esc (Markierung weg). Alles andere
+ * ist GK_NONE und geht an die Partitur weiter - F5 spielt
+ * auch mit markierter Ellipse, Notennamen geben Noten ein.
+ * Frueher meldete GfxKey jede Taste als verbraucht, tat
+ * aber nichts: Entf loeschte nicht (Johannes, 22.12.2026),
+ * weil der Fokus auf der Ansicht lag und die Taste den
+ * Body mit seiner eigenen Entf-Behandlung nie erreichte. */
+word GfxKeyAction(word character, word flags)
+{
+    if (flags & CF_RELEASE) return GK_NONE;
+    if ((character >> 8) != CS_CONTROL) return GK_NONE;
+    switch ((byte)character) {
+    case VC_DEL:
+    case VC_BACKSPACE: return GK_DELETE;
+    case VC_LEFT:  return GK_LEFT;
+    case VC_RIGHT: return GK_RIGHT;
+    case VC_UP:    return GK_UP;
+    case VC_DOWN:  return GK_DOWN;
+    case VC_ESCAPE: return GK_ESCAPE;
+    default:       return GK_NONE;
+    }
+}
+Boolean GfxKey(word character, word flags)
+{
+    word action = GfxKeyAction(character, flags);
+    word layer, i, n;
+    sdword dx = 0, dy = 0;
+    /* Schrittweite: 1 Punkt, mit Umschalt 10 Punkte. */
+    sdword step = ((flags >> 8) & (SS_LSHIFT | SS_RSHIFT)) ? 10 : 1;
+
+    if (!gOpen || action == GK_NONE || GfxSelCount() == 0)
+        return FALSE;
+    if (action == GK_DELETE) {
+        GfxDeleteSel();             /* ohne Ansichtssprung */
+        return TRUE;
+    }
+    if (action == GK_ESCAPE) {
+        StopPlay();
+        GfxSelNone();
+        InvalidateAll();
+        UpdateStatus();
+        return TRUE;
+    }
+    /* Pfeile: jedes markierte Objekt beider Ebenen um den
+     * Schritt verschieben, dann wie eine Mausgeste
+     * abschliessen (Undo-Stand, Status, Neuzeichnen). */
+    if (action == GK_LEFT) dx = -step;
+    else if (action == GK_RIGHT) dx = step;
+    else if (action == GK_UP) dy = -step;
+    else dy = step;
+    StopPlay();
+    GfxGestureBegin();
+    for (layer = 0; layer < 2; layer++) {
+        optr body = BodyOf(layer);
+        n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+        for (i = 0; i < n; i++) {
+            optr obj = @call body::MSG_NB_SEL_GET(i);
+            PointDWFixed dist;
+            if (!OptrToHandle(obj)) continue;
+            dist.PDF_x.DWF_int = dx;
+            dist.PDF_x.DWF_frac = 0;
+            dist.PDF_y.DWF_int = dy;
+            dist.PDF_y.DWF_frac = 0;
+            @call obj::MSG_GO_MOVE(&dist);
+        }
+    }
+    BoundsForgetBoth();             /* Objekte sind gewandert */
+    /* Ein Aufbau am Gestenende (siehe GfxArrange): Der
+     * Stand ist gleich (Objektzahl unveraendert), also
+     * zeichnet der Gestenende-Handler einmal die neue Lage. */
+    GfxGestureEnd();
+    return TRUE;
+}
+
+/* ---------------- Zwischenablage ---------------- */
+Boolean GfxClipboardHasGrobj(void)
+{
+    ClipboardQueryArgs q;
+    Boolean ok = FALSE;
+    ClipboardQueryItem(TIF_NORMAL, &q);
+    if (q.CQA_numFormats)
+        ok = ClipboardTestItemFormat(q.CQA_header,
+            FormatIDFromManufacturerAndType(
+                MANUFACTURER_ID_GEOWORKS, CIF_GROBJ));
+    ClipboardDoneWithItem(q.CQA_header);
+    return ok;
+}
+Boolean GfxClipboardCopy(Boolean cut)
+{
+    if (!gOpen || GfxSelCount() == 0) return FALSE;
+    StopPlay();
+    if (cut) GfxGestureBegin();
+    if (cut) @call BodyOf(gLayer)::MSG_META_CLIPBOARD_CUT();
+    else @call BodyOf(gLayer)::MSG_META_CLIPBOARD_COPY();
+    RefreshChildKnown();
+    /* Ausschneiden: ein Aufbau am Gestenende (siehe
+     * GfxArrange). Kopieren aendert am Bild gar nichts,
+     * also gar nicht neu zeichnen - nur die Statuszeile
+     * auffrischen, damit Einfuegen frei wird. */
+    if (cut) GfxGestureEnd();
+    else UpdateStatus();
+    return TRUE;
+}
+Boolean GfxClipboardPaste(void)
+{
+    if (!gOpen || !GfxClipboardHasGrobj()) return FALSE;
+    StopPlay();
+    GfxGestureBegin();
+    /* Einfuegepunkt: Mitte der ersten Seite, damit GeoDraw-
+     * Objekte sichtbar ankommen; eigene Objekte behalten ihre
+     * Lage ueber den Transfer-Ursprung nicht - ehrlich im
+     * Hilfe-Text vermerkt. */
+    @call BodyOf(gLayer)::MSG_NB_SET_PASTE_POINT(
+        PageLeft(0) + PgWPt() / 2, PageTop(0) + PgHPt() / 2);
+    @call BodyOf(gLayer)::MSG_META_CLIPBOARD_PASTE();
+    RefreshChildKnown();
+    /* Ein Aufbau am Gestenende (siehe GfxArrange). */
+    GfxGestureEnd();
+    return TRUE;
+}
+
+/* ---------------- Ebene zeichnen (Druck/Abspielen) ----------------
+ * GState steht in Dokumentpunkten (Ursprung Dokumentecke) oder
+ * wird hier auf die Seite beschnitten. DF_PRINT umgeht die
+ * Realisiert-Pruefung und unterdrueckt Griffe.
+ *
+ * Abspiel-Reparatur (21.12.2026): Gezeichnet wird nur, wenn
+ * ein Objekt der Ebene den Ausschnitt (cx0..cy1, Dokument-
+ * punkte) wirklich beruehrt. Vorher malte jeder Notenwechsel
+ * beide Ebenen zweimal (alte Note schwarz, neue gruen), auch
+ * leere Ebenen und Objekte weit weg vom Ausschnitt - vier
+ * MSG_GB_DRAW je Note, das stockte bei Johannes.
+ * Vorgehen: Objektzahl echt abfragen (leere Ebene: fertig).
+ * Sonst die gespeicherten Objekt-Rechtecke gegen den
+ * Ausschnitt pruefen (mit 4 Punkten Zugabe fuer Strich-
+ * staerke und Rundungsfehler); nur bei einem Treffer wird
+ * die Ebene gezeichnet. Der Speicher wird nach Aenderungen
+ * verworfen (BoundsForget) und hier einmal neu gefuellt,
+ * indem jedes Objekt nach seinen Grenzen gefragt wird.
+ * Rueckgabe TRUE, wenn gezeichnet wurde: Der Aufrufer weiss
+ * dann, dass die Bibliothek am GState war (Ink-Zuruecksetzen
+ * in ndraw.goh). */
+static Boolean RectHits(RectDWord *b, sword x0, sword y0,
+                        sword x1, sword y1)
+{
+    /* Beruehrt das Objekt-Rechteck den Ausschnitt? Zugabe
+     * 4 Punkte rundum, damit dicke Striche und Pfeilspitzen
+     * am Rand nicht abgeschnitten werden. */
+    return (Boolean)(b->RD_right + 4 >= x0 && b->RD_left - 4 <= x1 &&
+                     b->RD_bottom + 4 >= y0 && b->RD_top - 4 <= y1);
+}
+Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
+                     Boolean print,
+                     sword cx0, sword cy0, sword cx1, sword cy1)
+{
+    word layer = back ? 0 : 1;
+    word i, n;
+    optr body;
+    sword px0, py0, px1, py1;
+
+    if (!gOpen) return FALSE;
+    body = BodyOf(layer);
+    /* Objektzahl echt abfragen statt gezaehlter Meldungen:
+     * Nach dem Wiedereroeffnen stehen die Objekte schon in
+     * den Bodies, ohne dass eine Meldung kam. Leere Ebene
+     * ist der haeufigste Fall (Maria ohne Grafik) und kostet
+     * jetzt nur diese eine Abfrage statt einer Zeichnung. */
+    n = @call body::MSG_NB_CHILD_COUNT();
+    if (!n) return FALSE;
+    /* Ausschnitt auf die Seite beschneiden: Objekte anderer
+     * Seiten koennen hier nichts beitragen. */
+    px0 = PageLeft(pg); py0 = PageTop(pg);
+    px1 = px0 + PgWPt(); py1 = py0 + PgHPt();
+    if (cx0 < px0) cx0 = px0;
+    if (cy0 < py0) cy0 = py0;
+    if (cx1 > px1) cx1 = px1;
+    if (cy1 > py1) cy1 = py1;
+    if (cx1 < cx0 || cy1 < cy0) return FALSE;
+    /* Speicher pruefen: gueltig nur, wenn er fuer dieselbe
+     * Objektzahl gefuellt wurde. Stimmt die Zahl nicht mehr,
+     * wurde etwas geaendert, ohne dass eine Meldung kam -
+     * dann neu fuellen statt falsch ueberspringen. */
+    if (!gBoundsValid[layer] || gBoundsCnt[layer] != n) {
+        if (n <= GFX_BOUNDS_MAX) {
+            /* Einmal alle Objekte nach ihren Grenzen fragen
+             * (Kinderliste des Body in Zeichenreihenfolge,
+             * wie die Bibliothek selbst sie durchlaeuft).
+             * Danach kostet jeder Notenwechsel nur noch
+             * Rechteck-Vergleiche im eigenen Code. */
+            gBoundsN[layer] = 0;
+            for (i = 0; i < n; i++) {
+                optr obj = ObjCompFindChildByNumber(body, i,
+                    word_offsetof(GrObjBase, GrObj_offset),
+                    word_offsetof(GrObjBodyInstance, GBI_drawComp),
+                    word_offsetof(GrObjInstance, GOI_drawLink));
+                if (!OptrToHandle(obj)) continue;
+                @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(
+                    &gBounds[layer][gBoundsN[layer]]);
+                gBoundsN[layer]++;
+            }
+            gBoundsCnt[layer] = n;
+            gBoundsValid[layer] = TRUE;
+        } else {
+            /* Zu viele Objekte fuer den Speicher: unten echt
+             * nachsehen, nichts speichern. */
+            gBoundsValid[layer] = FALSE;
+            gBoundsN[layer] = 0;
+        }
+    }
+    if (gBoundsValid[layer]) {
+        Boolean hit = FALSE;
+        for (i = 0; i < gBoundsN[layer]; i++)
+            if (RectHits(&gBounds[layer][i], cx0, cy0, cx1, cy1)) {
+                hit = TRUE;
+                break;
+            }
+        if (!hit) return FALSE;     /* kein Objekt im Ausschnitt */
+    } else {
+        /* Ohne Speicher: Objekte einzeln fragen, beim ersten
+         * Treffer aufhoeren. */
+        Boolean hit = FALSE;
+        for (i = 0; i < n && !hit; i++) {
+            optr obj = ObjCompFindChildByNumber(body, i,
+                word_offsetof(GrObjBase, GrObj_offset),
+                word_offsetof(GrObjBodyInstance, GBI_drawComp),
+                word_offsetof(GrObjInstance, GOI_drawLink));
+            RectDWord b;
+            if (!OptrToHandle(obj)) continue;
+            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+            hit = RectHits(&b, cx0, cy0, cx1, cy1);
+        }
+        if (!hit) return FALSE;
+    }
+    GrSaveState(gs);
+    /* Clip auf den Ausschnitt begrenzen, nicht nur auf die
+     * Seite: Die Bibliothek zeichnet sonst jedes Objekt der
+     * Ebene ganz, auch eine seitenfuellende Ellipse bei
+     * jedem Notenwechsel - das holperte beim Abspielen
+     * (Johannes, 22.12.2026). 4 Punkte Zugabe wie beim
+     * Treffer-Test, aber nie ueber die Seite hinaus. Beim
+     * Druck und beim normalen Neuzeichnen ist der
+     * Ausschnitt die Seite bzw. die Maske, also unveraendert. */
+    GrSetClipRect(gs, PCT_INTERSECTION,
+                  cx0 - 4 > px0 ? cx0 - 4 : px0,
+                  cy0 - 4 > py0 ? cy0 - 4 : py0,
+                  cx1 + 4 < px1 ? cx1 + 4 : px1,
+                  cy1 + 4 < py1 ? cy1 + 4 : py1);
+    @call body::MSG_GB_DRAW(gs,
+        DF_PRINT,
+        GODF_DRAW_OBJECTS_ONLY |
+        (print ? GODF_DRAW_WITH_INCREASED_RESOLUTION : 0));
+    GrRestoreState(gs);
+    return TRUE;
+}
+
+/* Aktiver Body fuer Schrift-Nachrichten aus den Menues */
+optr GfxActiveBody(void)
+{
+    return gOpen ? BodyOf(gLayer) : NullOptr;
+}
+
+/* Kennzahl einer Ebene fuer den Undo-Vergleich: Objektzahl
+ * der Ebene (GBI_childCount ueber eigene Nachricht). Die Zahl
+ * blieb frueher 0, weil die eigene Body-Klasse im Hauptmodul
+ * ein zweites Mal ohne Methoden definiert war und die Bodies
+ * mit dieser leeren Klasse relokiert wurden (21.12.2026
+ * gefunden, siehe ngrobj.goh). Grenze ehrlich: Verschieben
+ * oder Faerben ohne Aenderung der Objektzahl erkennt das
+ * Undo so noch nicht. */
+word GfxFingerprint(word layer)
+{
+    word n;
+    if (!gOpen) return 0;
+    n = @call BodyOf(layer)::MSG_NB_CHILD_COUNT();
+    return (word)(n * 131 + layer);
+}
+
+/* ---------------- Transferbloecke (Undo/*.NOT) ----------------
+ * Alle Objekte einer Ebene als grobj-Transferkette in der
+ * Zwischenablage-Datei sichern. Auswahl vorher merken und
+ * danach wiederherstellen. Ursprung = Mitte der Auswahl, damit
+ * das Einfuegen an derselben Stelle landet. */
+word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
+{
+    optr body;
+    RectDWord b;
+    word chain = 0;
+    optr sel[64];
+    word i, nSel;
+
+    *cx = *cy = 0;
+    if (!gOpen) return 0;
+    body = BodyOf(layer);
+    /* bisherige Auswahl merken (hoechstens 64 Eintraege) */
+    nSel = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+    if (nSel > 64) nSel = 64;
+    for (i = 0; i < nSel; i++)
+        sel[i] = @call body::MSG_NB_SEL_GET(i);
+    gSuspend = TRUE;
+    @call body::MSG_META_SELECT_ALL();
+    if (@call body::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0) {
+        gSuspend = FALSE;
+        return 0;
+    }
+    @call body::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
+    *cx = (sword)((b.RD_left + b.RD_right) / 2);
+    *cy = (sword)((b.RD_top + b.RD_bottom) / 2);
+    /* Kette direkt im Body-Faden erzeugen
+     * (MSG_NB_CREATE_TRANSFER): Der Ursprung liegt dort auf
+     * dem richtigen Stapel (ss:bp), die Zwischenablage bleibt
+     * unveraendert und die Auswahl wird unten wiederhergestellt.
+     * Der fruehere Weg ueber Kopieren ersetzte die Zwischen-
+     * ablage bei jedem Schnappschuss und verlor die Auswahl,
+     * weil MSG_NB_SEL_GET keinen Handler hatte. */
+    chain = @call body::MSG_NB_CREATE_TRANSFER(file, *cx, *cy);
+    /* Auswahl wiederherstellen */
+    @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    for (i = 0; i < nSel; i++)
+        if (OptrToHandle(sel[i]))
+            @call sel[i]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+    gSuspend = FALSE;
+    return chain;
+}
+/* Ebene aus Transferkette wiederherstellen: Ebene leeren, Kette
+ * als Zwischenablage-Eintrag registrieren und einfuegen. Das
+ * ersetzt die Zwischenablage - beim Rueckgaengig ehrlich
+ * vermerkt. Die Kette selbst bleibt bestehen (Kopie einfuegen). */
+Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
+                               sword cx, sword cy)
+{
+    optr body;
+    VMFileHandle cf;
+    VMBlockHandle headerBlock;
+    ClipboardItemHeader *hm;
+    MemHandle hmMem;
+
+    if (!gOpen) return FALSE;
+    body = BodyOf(layer);
+    GfxSuspendNotify(TRUE);
+    @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+    @call body::MSG_META_SELECT_ALL();
+    @call body::MSG_GB_DELETE_SELECTED_GROBJS();
+    if (chain) {
+        cf = ClipboardGetClipboardFile();
+        /* Kette aus der Quelldatei in die Zwischenablage-Datei
+         * kopieren und dort als Eintrag anmelden. */
+        headerBlock = VMAlloc(cf, sizeof(ClipboardItemHeader), 0);
+        hm = (ClipboardItemHeader *)VMLock(cf, headerBlock, &hmMem);
+        memset(hm, 0, sizeof(*hm));
+        hm->CIH_owner = ConstructOptr(GeodeGetProcessHandle(), 0);
+        strcpy(hm->CIH_name, "Notensatz");
+        hm->CIH_formatCount = 1;
+        hm->CIH_formats[0].CIFI_format =
+            FormatIDFromManufacturerAndType(
+                MANUFACTURER_ID_GEOWORKS, CIF_GROBJ);
+        hm->CIH_formats[0].CIFI_vmChain =
+            VMCopyVMChain(file, VMCHAIN_MAKE_FROM_VM_BLOCK(chain), cf);
+        VMUnlock(hmMem);
+        ClipboardRegisterItem(
+            BlockIDFromFileAndBlock(cf, headerBlock), TIF_NORMAL);
+        /* Synchron (@call): Mit @send ueberholte das synchrone
+         * Einfuegen den Einfuegepunkt, die Objekte landeten
+         * versetzt (21.12.2026 in Basebox). */
+        @call body::MSG_NB_SET_PASTE_POINT(cx, cy);
+        @call body::MSG_META_CLIPBOARD_PASTE();
+        @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    }
+    @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    GfxSuspendNotify(FALSE);
+    RefreshChildKnown();
+    InvalidateAll();
+    return TRUE;
+}
+void GfxTransferFreeIn(FileHandle file, word chain)
+{
+    if (chain && file)
+        VMFreeVMChain(file, VMCHAIN_MAKE_FROM_VM_BLOCK(chain));
+}
+/* Rueckgaengig-Schnappschuesse: Ketten in der Zwischenablage-Datei */
+word GfxTransferTake(word layer, sword *cx, sword *cy)
+{
+    return GfxTransferTakeTo(layer, ClipboardGetClipboardFile(), cx, cy);
+}
+Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy)
+{
+    return GfxTransferRestoreFrom(layer, ClipboardGetClipboardFile(),
+                                  chain, cx, cy);
+}
+void GfxTransferFree(word chain)
+{
+    GfxTransferFreeIn(ClipboardGetClipboardFile(), chain);
+}
+Boolean GfxIsOpen(void) { return gOpen; }
+void GfxPositionBodies(void)
+{
+    if (!gOpen) return;
+    @send gBack::MSG_VIS_POSITION_BRANCH(0, 0);
+    @send gFront::MSG_VIS_POSITION_BRANCH(0, 0);
+}
+/* Text als neues Textobjekt auf die aktive Ebene (Einfuegen ohne
+ * Schreibmarke): Rahmen oben auf der ersten Seite. */
+void GfxAddTextFrame(const char *text, word len)
+{
+    GObj o;
+    char buf[GTEXT_MAX + 1];
+    if (!gOpen) return;
+    if (len > GTEXT_MAX) len = GTEXT_MAX;
+    memcpy(buf, text, len);
+    buf[len] = 0;
+    memset(&o, 0, sizeof(o));
+    o.type = GO_TEXT;
+    o.page = 0;
+    o.flags = GF_SEL;
+    o.lineW = 0;
+    o.lineCol = C_BLACK;
+    o.fillCol = FILL_NONE;
+    o.x1 = MG_L; o.y1 = MG_T;
+    o.x2 = MG_L + 200 * UPP; o.y2 = MG_T + 20 * UPP;
+    o.dOfs = 0; o.dLen = len;
+    o.tf.size = 12;
+    GfxConvertOld(&o, 1, (byte *)buf, len);
+}
+
+/* ---------------- Konverter NOTSATZ1-3 -> grobj ----------------
+ * Alte Objekte (28-Byte-Saetze, Seitenkoordinaten in 1/8 Punkt)
+ * werden als grobj-Objekte neu angelegt: Linie/Pfeil, Rechteck,
+ * Rundrechteck, Ellipse, Vieleck (Spline, geschlossen wenn
+ * gefuellt), Textrahmen (MultTextGuardian). Farben sind GEOS-
+ * Farbnummern und werden in RGB umgerechnet, Raster und
+ * Stricharten uebernommen, Gruppen zu echten Gruppen. */
+static const byte gfxPal[16][3] = {
+    {0,0,0},{0,0,170},{0,170,0},{0,170,170},
+    {170,0,0},{170,0,170},{170,85,0},{170,170,170},
+    {85,85,85},{85,85,255},{85,255,85},{85,255,255},
+    {255,85,85},{255,85,255},{255,255,85},{255,255,255}
+};
+static const byte patMask2[NPAT] = {
+    SDM_100, SDM_75, SDM_50, SDM_25, SDM_12_5
+};
+static byte FillMaskOf(const GObj *o)
+{
+    return (o->fillPat >= MASK_BASE) ?
+        (byte)(o->fillPat - MASK_BASE) :
+        patMask2[o->fillPat < NPAT ? o->fillPat : 0];
+}
+/* Dokumentpunkte aus Seitenkoordinaten (1/8 Punkt); die Seite
+ * kann bei langen Partituren in einer weiteren Spalte stehen */
+static sdword DocX(word page, sword v)
+{
+    return PageLeft(page) + v / UPP;
+}
+static sdword DocY(word page, sword v)
+{
+    return PageTop(page) + v / UPP;
+}
+static void SetAttrs(optr obj, const GObj *o)
+{
+    GrObjBaseLineAttrElement la;
+    GrObjBaseAreaAttrElement aa;
+    byte lc = o->lineCol & 15, fc = o->fillCol & 15;
+
+    memset(&la, 0, sizeof(la));
+    la.GOBLAE_r = gfxPal[lc][0];
+    la.GOBLAE_g = gfxPal[lc][1];
+    la.GOBLAE_b = gfxPal[lc][2];
+    la.GOBLAE_end = LE_BUTTCAP;
+    la.GOBLAE_join = LJ_MITERED;
+    la.GOBLAE_width.WWF_int = o->lineW / 4;
+    la.GOBLAE_width.WWF_frac = (o->lineW % 4) * 16384;
+    la.GOBLAE_mask = o->lineW == 0 ? SDM_0 :
+        (o->lineMask ? (byte)(o->lineMask - MASK_BASE) : SDM_100);
+    la.GOBLAE_style = o->dash == GD_DASH ? LS_DASHED :
+                      o->dash == GD_DOT ? LS_DOTTED : LS_SOLID;
+    la.GOBLAE_drawMode = MM_COPY;
+    la.GOBLAE_miterLimit.WWF_int = 10;
+    la.GOBLAE_miterLimit.WWF_frac = 0;
+    la.GOBLAE_laeType = GOLAET_BASE;
+    la.GOBLAE_lineInfo =
+        ((o->flags & GF_ARR_START) ? GOLAIR_ARROWHEAD_ON_START : 0) |
+        ((o->flags & GF_ARR_END) ? GOLAIR_ARROWHEAD_ON_END : 0) |
+        GOLAIR_ARROWHEAD_FILLED;
+    la.GOBLAE_arrowheadAngle = 20;
+    la.GOBLAE_arrowheadLength = 12;
+    @call obj::MSG_GO_SET_LINE_ATTR(&la);
+
+    memset(&aa, 0, sizeof(aa));
+    aa.GOBAAE_r = gfxPal[fc][0];
+    aa.GOBAAE_g = gfxPal[fc][1];
+    aa.GOBAAE_b = gfxPal[fc][2];
+    aa.GOBAAE_mask = (o->fillCol == FILL_NONE) ? SDM_0 :
+                     FillMaskOf(o);
+    aa.GOBAAE_drawMode = MM_COPY;
+    aa.GOBAEE_pattern.HP_type = PT_SOLID;
+    aa.GOBAEE_aaeType = GOAAET_BASE;
+    aa.GOBAAE_areaInfo = (o->fillCol == FILL_NONE) ?
+        GOAAIR_TRANSPARENT : 0;
+    @call obj::MSG_GO_SET_AREA_ATTR(&aa);
+}
+Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
+{
+    word i, k;
+    static optr created[MAXGOBJ];
+    (void)dLen;
+    for (i = 0; i < MAXGOBJ; i++) created[i] = NullOptr;
+    if (!gOpen) return FALSE;
+    GfxSuspendNotify(TRUE);
+    @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+    for (i = 0; i < n; i++) {
+        GObj *o = &objs[i];
+        optr body = BodyOf((o->flags & GF_BACK) ? 0 : 1);
+        optr obj;
+        GrObjInitializeData id;
+        ClassStruct *cls = NULL;
+        sdword x1 = DocX(o->page, o->x1), y1 = DocY(o->page, o->y1);
+        sdword x2 = DocX(o->page, o->x2), y2 = DocY(o->page, o->y2);
+
+        switch (o->type) {
+        case GO_LINE: case GO_ARROW: cls = &LineClass; break;
+        case GO_RECT: cls = &RectClass; break;
+        case GO_RRECT: cls = &RoundedRectClass; break;
+        case GO_ELLIPSE: cls = &EllipseClass; break;
+        case GO_POLY: cls = &SplineGuardianClass; break;
+        case GO_TEXT: cls = &MultTextGuardianClass; break;
+        default: continue;
+        }
+        obj = @call body::MSG_GB_INSTANTIATE_GROBJ(cls);
+        if (!OptrToHandle(obj)) continue;
+        memset(&id, 0, sizeof(id));
+        if (o->type == GO_LINE || o->type == GO_ARROW) {
+            id.GOID_position.PDF_x.DWF_int = x1;
+            id.GOID_position.PDF_y.DWF_int = y1;
+            id.GOID_width.WWF_int = (sword)(x2 - x1);
+            id.GOID_width.WWF_frac = 0;
+            id.GOID_height.WWF_int = (sword)(y2 - y1);
+            id.GOID_height.WWF_frac = 0;
+        } else {
+            sdword l = x1 < x2 ? x1 : x2, t = y1 < y2 ? y1 : y2;
+            sdword r = x1 < x2 ? x2 : x1, b = y1 < y2 ? y2 : y1;
+            if (r - l < 2) r = l + 2;
+            if (b - t < 2) b = t + 2;
+            id.GOID_position.PDF_x.DWF_int = l;
+            id.GOID_position.PDF_y.DWF_int = t;
+            id.GOID_width.WWF_int = (sword)(r - l);
+            id.GOID_width.WWF_frac = 0;
+            id.GOID_height.WWF_int = (sword)(b - t);
+            id.GOID_height.WWF_frac = 0;
+        }
+        @call obj::MSG_GO_INITIALIZE(&id);
+        if (o->type == GO_RRECT) {
+            sdword w = x2 - x1, h = y2 - y1, rad;
+            if (w < 0) w = -w;
+            if (h < 0) h = -h;
+            rad = (w < h ? w : h) / 5;
+            if (rad > 12) rad = 12;
+            @call obj::MSG_RR_SET_RADIUS((word)rad);
+        }
+        if (o->type == GO_POLY && o->dLen >= 4) {
+            optr ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
+            word np = o->dLen / sizeof(Point);
+            Point *src = (Point *)(data + o->dOfs);
+            /* Punkte in Dokumentpunkten, absolut. Die Spline
+             * erwartet bei SSPT_WWFIXED ein Feld aus PointWWFixed
+             * (ganze Punkte plus Bruchteil), nicht PointDWFixed. */
+            static PointWWFixed pts[MAXPOLY];
+            SplineSetPointParams sp;
+            if (np > MAXPOLY) np = MAXPOLY;
+            for (k = 0; k < np; k++) {
+                pts[k].PF_x.WWF_int = (sword)DocX(o->page, src[k].P_x);
+                pts[k].PF_x.WWF_frac = 0;
+                pts[k].PF_y.WWF_int = (sword)DocY(o->page, src[k].P_y);
+                pts[k].PF_y.WWF_frac = 0;
+            }
+            memset(&sp, 0, sizeof(sp));
+            sp.SSPP_points = pts;
+            sp.SSPP_numPoints = np;
+            sp.SSPP_flags = SSPT_WWFIXED;
+            @call ward::MSG_SPLINE_SET_POINTS(sp);
+            if (o->fillCol != FILL_NONE &&
+                FillMaskOf(o) != SDM_0)
+                @call ward::MSG_SPLINE_CLOSE_CURVE();
+            else
+                @call ward::MSG_SPLINE_OPEN_CURVE();
+            @call ward::MSG_SPLINE_SET_SMOOTHNESS(ST_NONE);
+        }
+        if (o->type == GO_TEXT) {
+            optr ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
+            char buf[GTEXT_MAX + 1];
+            word len = o->dLen;
+            if (len > GTEXT_MAX) len = GTEXT_MAX;
+            memcpy(buf, data + o->dOfs, len);
+            buf[len] = 0;
+            @call ward::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
+            if (o->tf.fid)
+                @call ward::MSG_VIS_TEXT_SET_FONT_ID(o->tf.fid, TEXT_ADDRESS_PAST_END, 0);
+            { WWFixed ps; ps.WWF_int = o->tf.size ? o->tf.size : 12;
+              ps.WWF_frac = 0;
+              @call ward::MSG_VIS_TEXT_SET_POINT_SIZE(
+                  ps, TEXT_ADDRESS_PAST_END, 0); }
+            if (o->tf.style)
+                @call ward::MSG_VIS_TEXT_SET_TEXT_STYLE(
+                    0, 0, 0, o->tf.style, TEXT_ADDRESS_PAST_END, 0);
+        }
+        SetAttrs(obj, o);
+        @call obj::MSG_GO_NOTIFY_GROBJ_VALID();
+        @call body::MSG_GB_ADD_GROBJ(obj,
+            GOBAGOR_LAST | GOBAGOF_DRAW_LIST_POSITION);
+        created[i] = obj;
+        if (o->flags & GF_SEL)
+            @call obj::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+    }
+    /* Gruppen: gleiche Gruppennummer je Ebene zu einer echten
+     * grobj-Gruppe verbinden. Die angelegten Objekte stehen in
+     * created[] an derselben Stelle wie die alten in objs[], so
+     * lassen sich die Mitglieder sicher wiederfinden. */
+    for (i = 0; i < n; i++) {
+        word grp = objs[i].group, layer, cnt = 0;
+        Boolean done = FALSE;
+        if (!grp || !OptrToHandle(created[i])) continue;
+        for (k = 0; k < i; k++)
+            if (objs[k].group == grp &&
+                ((objs[k].flags & GF_BACK) != 0) ==
+                ((objs[i].flags & GF_BACK) != 0)) done = TRUE;
+        if (done) continue;
+        layer = (objs[i].flags & GF_BACK) ? 0 : 1;
+        @call BodyOf(layer)::
+            MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+        for (k = 0; k < n; k++) {
+            if (objs[k].group == grp &&
+                ((objs[k].flags & GF_BACK) ? 0 : 1) == layer &&
+                OptrToHandle(created[k])) {
+                @call created[k]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+                cnt++;
+            }
+        }
+        if (cnt > 1)
+            @call BodyOf(layer)::MSG_GB_GROUP_SELECTED_GROBJS();
+        @call BodyOf(layer)::
+            MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+    }
+    /* Markierung wie in der alten Datei wiederherstellen */
+    for (i = 0; i < n; i++)
+        if ((objs[i].flags & GF_SEL) && OptrToHandle(created[i]))
+            @call created[i]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+    @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    GfxSuspendNotify(FALSE);
+    RefreshChildKnown();
+    InvalidateAll();
+    return TRUE;
+}

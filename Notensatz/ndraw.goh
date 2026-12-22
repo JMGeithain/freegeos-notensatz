@@ -23,13 +23,29 @@ static Boolean onScreen;            /* TRUE: Bildschirm, FALSE: Drucker */
  * und wird nicht erst weiss geloescht und neu aufgebaut (Flackern). */
 static sword   clipX0, clipX1, clipY0, clipY1;
 /* Kopf (Titel/Texte) mitzeichnen? Nur beim direkten Uebermalen einer
- * klingenden Note (DrawEventNow) aus, weil der Kopf dort schon steht.
+ * klingenden Note (DrawPlayClip) aus, weil der Kopf dort schon steht.
  * Beim normalen Zeichnen (MSG_VIS_DRAW, Druck) immer an: Die Maske
  * des GState schneidet weg, was nicht neu gezeichnet werden muss.
  * Frueher entschied eine Bedingung am Zeichenbereich, ob der Kopf
  * drankommt - sie griff daneben, und Ueberschrift und Texte ueber
  * den Noten fehlten, bis eine Voll-Neuzeichnung sie brachte. */
 static Boolean headDraw = TRUE;
+/* Grafik-Ebenen mitzeichnen? Am Bildschirm zeichnen die beiden
+ * grobj-Bodies selbst (sie sind sichtbare Kinder zwischen Blatt
+ * und Noten). Nur Druck und Abspielen-Uebermalen rufen DrawPage
+ * direkt auf; dann malt DrawPage die Ebenen hinter/vor den Noten
+ * in Dokumentpunkten dazu (GfxDrawLayer). */
+static Boolean gfxLayers;
+/* Abspiel-Uebermalen (DrawPlayClip in nfile.goh): Nur die
+ * klingenden Noten wechseln die Farbe, alles andere steht
+ * schon richtig da und wird direkt uebermalt, nichts wird
+ * weiss geloescht. Darum bleiben Liedtext, Schluessel,
+ * Ton-/Taktart, Klammern und Taktnummer weg - sie aendern
+ * sich nicht, kosteten aber bei jedem Notenwechsel in
+ * jeder Stimme einen vollen Durchlauf (Maria: 4 Zeilen,
+ * 3 Strophen, Liedtext wurde je Ausschnitt von vorn
+ * gelesen). Das holperte mehrstimmig (22.12.2026). */
+static Boolean playClip;
 static Point   pbuf[160];           /* Punkte fuer Vielecke */
 
 /* Farben (GEOS-Farbnummern) */
@@ -56,11 +72,46 @@ static word    nIt;
 
 /* ---- kleine Zeichenhilfen ---- */
 
+/* Muss Ink die Zeichenwerte erst zuruecksetzen? Die grobj-
+ * Ebenen stellen am selben GState ihre Raster, Mischart,
+ * Farbabbildung und Muster ein; danach wuerden Notenkoepfe
+ * mit fremdem Raster oder Muster gefuellt. Zurueckgesetzt
+ * wird aber nur einmal je Zeichendurchlauf bzw. nach einem
+ * grobj-Durchlauf (Abspiel-Reparatur 21.12.2026): Vorher
+ * setzte jeder Farbwechsel acht Werte zurueck, und Ink laeuft
+ * im Ausschnitt um die klingende Note viele Male je Note -
+ * mit ein Grund fuers Stocken beim Abspielen. DrawPage setzt
+ * den Merker am Anfang, DrawLayerHere nach gezeichneter
+ * Ebene; Ink loescht ihn nach dem Zuruecksetzen. */
+static Boolean inkReset = TRUE;
+/* Zuletzt gesetzte Farbe: Gleiche Farbe nicht noch einmal an
+ * den GState schicken (drei Aufrufe je Ink). -1 = keine,
+ * nach jedem Zuruecksetzen wieder -1, weil die Bibliothek
+ * die Farben veraendert haben kann. */
+static sword inkLast = -1;
 /* Farbe fuer Flaechen, Linien und Text zugleich */
 static void
 Ink(byte c)
 {
     if (!onScreen) c = INK_BLACK;
+    if (inkReset) {
+        GraphicPattern solid;
+        /* Raster ausdruecklich voll, Mischart, Farbabbildung
+         * und Muster zurueck auf die Werte der Noten. */
+        GrSetAreaMaskSys(curGs, SDM_100);
+        GrSetLineMaskSys(curGs, SDM_100);
+        GrSetMixMode(curGs, MM_COPY);
+        GrSetAreaColorMap(curGs, CMT_CLOSEST);
+        GrSetLineColorMap(curGs, CMT_CLOSEST);
+        GrSetTextColorMap(curGs, CMT_CLOSEST);
+        solid.HP_type = PT_SOLID;
+        solid.HP_data = 0;
+        GrSetAreaPattern(curGs, solid);
+        inkReset = FALSE;
+        inkLast = -1;
+    }
+    if (inkLast == c) return;       /* Farbe steht schon */
+    inkLast = c;
     GrSetAreaColor(curGs, CF_INDEX, c, 0, 0);
     GrSetLineColor(curGs, CF_INDEX, c, 0, 0);
     GrSetTextColor(curGs, CF_INDEX, c, 0, 0);
@@ -653,7 +704,14 @@ DrawStaffEvents(word si, word s)
      * gerechnet wurde alles, damit Vorzeichen und Balken stimmen) */
     for (i = 0; i < (sword) nIt; i++) {
         a = &it[i];
-        if (a->x < clipX0 - sp * 6 || a->x > clipX1 + sp * 6) {
+        /* Beim Abspielen enger: Der Ausschnitt enthaelt die
+         * geaenderten Spalten schon mit Rand (links 4, rechts
+         * 3 Linienabstaende in DrawPlayClip), Nachbarn ausser-
+         * halb aendern ihre Farbe nicht und stehen schon da.
+         * Mit dem grosszuegigen Rand wurden je Notenwechsel
+         * viele Nachbarn in allen Stimmen neu gemalt. */
+        if (playClip ? (a->x < clipX0 || a->x > clipX1)
+                     : (a->x < clipX0 - sp * 6 || a->x > clipX1 + sp * 6)) {
             /* Vorzeichen-Zustand trotzdem mitfuehren */
             t = ON(s, a->e);
             if (t >= nb) { AccReset(); nb = NextBar(t); }
@@ -996,8 +1054,8 @@ DrawSystem(word si)
     }
     y0 = q->sy[0];
     y1 = q->sy[last] + sp * 4;
-    /* Klammern und Anfangsstrich */
-    if (last && xL >= clipX0 - sp * 4 && xL <= clipX1 + sp * 4) {
+    /* Klammern und Anfangsstrich (beim Abspielen steht er schon) */
+    if (!playClip && last && xL >= clipX0 - sp * 4 && xL <= clipX1 + sp * 4) {
         LineW(sp / 8);
         Line(xL, y0, xL, y1);
         if (hdr.preset == PR_PIANO) {
@@ -1008,15 +1066,15 @@ DrawSystem(word si)
             DrawBracket(xL, y0, y1);
         }
     }
-    /* Schluessel, Tonart, Taktart */
-    for (s = 0; s <= last && xL <= clipX1 + sp * 2; s++) {
+    /* Schluessel, Tonart, Taktart (beim Abspielen stehen sie schon) */
+    for (s = 0; !playClip && s <= last && xL <= clipX1 + sp * 2; s++) {
         top = q->sy[s];
         DrawClef(hdr.clef[s], xL + sp / 2, top);
         x = DrawKey(hdr.clef[s], xL + sp * 4, top);
         if (si == 0) DrawMeter(x, top);
     }
     /* Taktnummer am Zeilenanfang (ausser in der ersten Zeile) */
-    if (si > 0) {
+    if (si > 0 && !playClip) {
         Font(FID_DTC_URW_SANS, sp * 3 / 2, TS_ITALIC);
         p = PutNum(buf, q->meas, 1);
         TextBase(xL, y0 - sp, buf, (word) (p - buf));
@@ -1037,10 +1095,13 @@ DrawSystem(word si)
             Line(x, y0, x, y1);
         }
     }
-    /* Noten und Liedtext */
+    /* Noten und Liedtext. Liedtext beim Abspielen nicht:
+     * Er steht schon da, nichts loescht ihn, und DrawLyrics
+     * liest die Strophe je Aufruf von vorn - bei Maria
+     * 3 Strophen mal 4 Zeilen je Notenwechsel. */
     for (s = 0; s <= last; s++) {
         DrawStaffEvents(si, s);
-        if (nVerse[s]) DrawLyrics(si, s);
+        if (nVerse[s] && !playClip) DrawLyrics(si, s);
     }
 }
 
@@ -1141,6 +1202,36 @@ DrawTitle(void)
  *                       die klingende Note, damit die Seite nicht bei
  *                       jeder Note neu aufgebaut wird (Flackern).
  ***********************************************************************/
+/* Eine grobj-Ebene in Dokumentpunkten zeichnen, waehrend der
+ * GState gerade in Seitenkoordinaten (1/8 Punkt, Ursprung
+ * Seitenecke) steht: Transformation umkehren, Ebene malen,
+ * danach steht der GState wieder wie vorher (Save/Restore in
+ * GfxDrawLayer plus hier). Die Maske bleibt der kleine
+ * Ausschnitt beim Abspielen, PCT_INTERSECTION in GfxDrawLayer
+ * beschraenkt zusaetzlich auf die Seite. */
+static void
+DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen)
+{
+    Boolean drawn;
+    if (!gfxLayers) return;
+    GrSaveState(gs);
+    GrApplyScale(gs, MakeWWFixed(UPP), MakeWWFixed(UPP));
+    GrApplyTranslation(gs, MakeWWFixed(-PageLeft(pg)),
+                       MakeWWFixed(-PageTop(pg)));
+    /* Ausschnitt in Dokumentpunkten mitgeben (intern durch
+     * UPP, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
+     * nur, wenn ein Objekt ihn beruehrt. Beim Abspielen ist
+     * das der kleine Ausschnitt um die Note, beim Druck die
+     * ganze Seite. Wurde gezeichnet, war die Bibliothek am
+     * GState - Ink muss danach einmal zuruecksetzen. */
+    drawn = GfxDrawLayer(gs, pg, back, !screen,
+                         PageLeft(pg) + clipX0 / UPP,
+                         PageTop(pg) + clipY0 / UPP,
+                         PageLeft(pg) + clipX1 / UPP,
+                         PageTop(pg) + clipY1 / UPP);
+    GrRestoreState(gs);
+    if (drawn) inkReset = TRUE;
+}
 static void
 DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
          sword cx0, sword cx1)
@@ -1152,6 +1243,12 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
 
     curGs = gs;
     onScreen = screen;
+    /* Neuer Zeichendurchlauf, vielleicht neuer GState oder
+     * eine grobj-Ebene war vorher dran (Bildschirm: Ebene
+     * hinter den Noten malt vor DrawPage): Ink setzt die
+     * Zeichenwerte beim ersten Farbwechsel einmal zurueck,
+     * danach nicht mehr bei jedem Wechsel. */
+    inkReset = TRUE;
     clipX0 = cx0; clipX1 = cx1; clipY0 = cy0; clipY1 = cy1;
     /* duennster Strich: am Bildschirm 1 Bildpunkt (je nach Ansicht),
      * beim Drucker 1/8 Punkt */
@@ -1159,7 +1256,7 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
     LockAll();
     KeyTabInit();
     GrSetLineEnd(curGs, LE_BUTTCAP);
-    DrawGfx(pg, TRUE);                      /* Grafik hinter den Noten */
+    DrawLayerHere(gs, pg, TRUE, screen);    /* Grafik hinter den Noten */
     /* Kopf immer zeichnen (ausser beim Uebermalen einer Note): Was
      * ausserhalb des Zeichenbereichs liegt, schneidet die Maske des
      * GState weg - eine eigene Bedingung dafuer liess den Kopf
@@ -1170,7 +1267,7 @@ DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
         if (sys[i].yBot < cy0 || sys[i].yTop > cy1) continue;
         DrawSystem(i);
     }
-    DrawGfx(pg, FALSE);                     /* Grafik vor den Noten */
+    DrawLayerHere(gs, pg, FALSE, screen);   /* Grafik vor den Noten */
     /* Cursor */
     if (screen && nSys && !playing && sMouse == MM_POINTER && !GfxSelCount()) {
         x = CursorX(&ci);

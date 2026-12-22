@@ -6,7 +6,7 @@ Maus ein, und das Programm setzt sie selbst: Taktstriche, Zeilen- und
 Seitenumbruch, Hälse, Fähnchen und Balken, Vorzeichen, Pausen, Hilfslinien,
 Haltebögen und Akkorde. Die Seiten lassen sich drucken (DIN A4 oder
 A3, hochkant oder quer), die
-Partitur als MIDI-Datei speichern und mit den Klängen des
+Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen des
 [Klaviers](https://github.com/JMGeithain/freegeos-klavier) abspielen.
 
 ![Menuett](bilder/menuett.png)
@@ -22,10 +22,13 @@ Partitur als MIDI-Datei speichern und mit den Klängen des
 
 ## Installation
 
+**Version 2.0** (Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
+`grobj.geo`, dazu MIDI-Import und lange Partituren in Seiten-Spalten).
+`grobj.geo` muss in `SYSTEM` vorhanden sein.
 `notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
-`fertig` bzw. aus dem Download *notensatz-geo* unter Actions → *Bauen* in den
-Ordner `WORLD` der FreeGEOS-Installation kopieren und im GeoManager
-**Notensatz** öffnen.
+`fertig` in den Ordner `WORLD` der FreeGEOS-Installation kopieren und im
+GeoManager **Notensatz** öffnen. Nur **eine** Sprachfassung in `WORLD`
+legen (gleicher Token).
 
 **English version:** `notensen.geo` (error-checking version `notensec.geo`)
 in the `fertig` folder is the same program with an English user interface
@@ -36,7 +39,7 @@ document format, so scores can be exchanged freely between them. If both
 versions sit in `WORLD`, a double-click on a score opens whichever one
 FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The About box shows the running language
-("Version 1.4 (English)" / "Version 1.4 (Deutsch)"). Note
+("Version 2.0 (English)" / "Version 2.0 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -168,9 +171,11 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
 - Pausen von der ganzen bis zur Zweiunddreißigstel.
 - Eine Note, die über den Taktstrich hinausreicht, wird am Bildschirm **rot**
   gezeigt („Takt überfüllt“), gedruckt aber schwarz.
-- Bis zu 4 Notenzeilen, 1500 Noten und Pausen je Notenzeile, 30 Seiten
-  (bei DIN A3 hochkant 27, weil die Seitenlage am Bildschirm eine
-  16-Bit-Zahl ist).
+- Bis zu 4 Notenzeilen, 1500 Noten und Pausen je Notenzeile, 200 Seiten.
+  Weil die Seitenlage am Bildschirm eine 16-Bit-Zahl ist, stehen lange
+  Partituren in mehreren Seiten-Spalten nebeneinander (A4 hochkant 38
+  Seiten je Spalte, A3 hochkant 27); die Statuszeile sagt dann „Seiten
+  in N Spalten nebeneinander“. Gedruckt wird Seite für Seite wie bisher.
 
 ## Drucken, MIDI, Abspielen
 
@@ -183,7 +188,20 @@ ersten Silbe die Strophennummer. Der Satz gibt langen Silben mehr Platz.
   Viertel, Spur 0 mit Tempo, Takt- und Tonart, Titel, Rechten und den
   Kopfzeilen als Text, dann eine Spur je Notenzeile mit dem GM-Programm des
   Klangs und der 1. Strophe als Liedtext (Karaoke-Silben). Gebundene Noten
-  klingen durch.
+  klingen durch. Zusätzlich schreibt der Export Notensatz-Blöcke
+  (FF 7F, Kennung `NS`/`NL`) mit Kopf und allen Strophen, damit ein
+  erneuter Import die Partitur vollständig zurückholt.
+- **MIDI-Datei importieren …** (Menü *Datei*, aus PR #5 „Notensatz 1.5:
+  MIDI-Datei importieren“, Branch `midi-import-1.5`, Stand `269542c`, auf
+  den 2.0-Teststand portiert): Spuren werden Notenzeilen (höchstens 4,
+  ohne Schlagzeug auf Kanal 10; eine Klavierspur wird am c′ geteilt),
+  Schlüssel nach Lage, Tempo/Taktart/Tonart/Titel/Rechte aus der Datei,
+  Auftakt geraten, leere Anfangstakte weg, Raster 1/16 (1/32), Akkorde,
+  Pausen, Haltebogen über den Taktstrich, Kreuz/b nach Tonart, Liedtext
+  nach Zeit (FF 05, Karaoke FF 01). Mehr als 4 Stimmen oder eine sehr
+  lange Datei meldet das Programm. Der Import ersetzt die Partitur im
+  offenen Dokument (Rückgängig holt sie zurück) und markiert sie als
+  geändert, damit Speichern sie sichert.
 - **Abspielen** (Bedienleiste, F5) mit den zwölf Klängen des Klaviers
   (Flügel bis Harfe), Hall und Lautstärke im Menü *Klang*. Die klingenden
   Noten werden grün, die Ansicht rollt mit (nur beim Wechsel in ein
@@ -245,12 +263,30 @@ ebenfalls.
 Oben im Fenster liegt die GEOS-Werkzeugleiste mit den Werkzeugen der
 Steuerungen (Datei, Bearbeiten, Drucken, Schriftart, Größe, Stil). Unter
 *Optionen → Werkzeugleisten einrichten …* wählt man wie in GeoDraw, welche
-Gruppen in der Leiste oder im schwebenden Werkzeugkasten stehen. Die
-Notenleiste (Notenwerte, Punkt, Kreuz, b, Auflösungszeichen, Haltebogen,
-Pause, Abspielen, Stopp – alles als Bildknöpfe, siehe
-[Werkzeuge](icon/werkzeuge.png)) und die Grafikleiste darunter sind Werkzeugkästen: ein Klick
-auf einen Notenwert nimmt die Tastatur nicht aus der Partitur – der Cursor
-bleibt, wo er war, und man tippt einfach weiter.
+Gruppen auf welcher Leiste oder im schwebenden Werkzeugkasten stehen.
+Auch die eigenen Werkzeuge sind dort echte Gruppen, und zwar fünf kleine
+statt einer großen: **Notensatz: Notenwerte** (Notenwerte, Punktiert),
+**Notensatz: Zeichen und Pause** (Kreuz, b, Auflösungszeichen, Haltebogen,
+Pause), **Notensatz: Basiswerkzeuge** (Zeiger, Noten, Text),
+**Notensatz: Zeichenwerkzeuge** (Linie bis Textrahmen) und
+**Notensatz: Abspielen** (Abspielen, Stopp). Jede Gruppe lässt sich einzeln
+auf eine andere Leiste oder in den schwebenden Werkzeugkasten legen
+(*Move Tool Group …*), und ihre Werkzeuge lassen sich einzeln ein- und
+ausblenden (*Show/Hide Tools in Group …*). Wird der schwebende Kasten
+schmaler gezogen, rutschen die Gruppen als Ganzes in die nächste Zeile
+(Umbruch wie in GeoDraw); schmaler als die breiteste Gruppe
+(Zeichenwerkzeuge, sieben Symbole) wird er nicht. Die Werkzeuge bleiben
+dabei aktiv, und der Kasten bleibt vor der Partitur. Die Leisten
+heißen dort Obere Werkzeugleiste, Notenleiste, Grafikleiste und
+Schwebender Werkzeugkasten. Mit *Optionen → Einstellungen speichern*
+bleibt die Einrichtung wie in GeoWrite erhalten und ist beim nächsten
+Start wieder da (Abschnitt `[Notensatz]` der GEOS.INI). Über
+*Optionen → Werkzeuge zeigen …* lassen sich die drei Leisten ganz ein-
+und ausblenden; auch das bleibt erhalten. Die Grafikleiste erscheint
+dabei nur auf der Benutzerebene Profi. Die Notenleiste und die
+Grafikleiste sind Werkzeugkästen: ein Klick auf einen Notenwert nimmt
+die Tastatur nicht aus der Partitur – der Cursor bleibt, wo er war, und
+man tippt einfach weiter.
 
 ## Dateien
 
@@ -296,7 +332,10 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 ## Technik
 
 - **Quelltext:** `notensat.goc` (Klassen, Oberfläche, Eingabe), `nlayout.goh`
-  (Satz), `ndraw.goh` (Zeichnen), `nfile.goh` (Dateien, MIDI, Abspielen),
+  (Satz), `ndraw.goh` (Zeichnen), `nfile.goh` (Dateien, MIDI-Export,
+  Abspielen), `nmidi.goh` (MIDI-Import, 1084 Zeilen aus PR #5 – ehrlich:
+  das bleibt eine `.goh`-Implementierung und wird nicht vermehrt; neue
+  Logik gehört in eigene Module, Kritik von RainerB/Jirka),
   `nsound.goh` (Klangerzeugung aus dem Klavier). Jede Funktion und Methode hat
   einen Kopfkommentar (Zweck, Aufrufer, Parameter, Rückgabe, Vorgehen).
 - **Gezeichnet wird in 1/8 Punkt** (GrApplyScale), damit auch der Drucker
@@ -350,8 +389,431 @@ den Prüfstand laufen.
 
 Zweite Stimme in einer Notenzeile, Triolen, Dynamik und
 Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
-MIDI-Dateien öffnen, Kopieren und Einfügen, Transponieren.
+Kopieren und Einfügen von Noten, Transponieren.
 
 ---
 
 2026 © Johannes Möller, Syhra · Apache-2.0
+
+
+## Version 2.0 (Teststand, 21. Dezember 2026)
+
+Stufe 2 stellt die Grafikschicht auf `grobj.geo` um (zwei Ebenen
+hinter/vor den Noten, Anfassen-überall aus Prototyp 1c). **Das ist
+noch kein Release:** Version 1.4 bleibt ausgeliefert. Attach-
+Wettlauf und Transfer-Ursprung sind korrigiert; Ebenenwechsel geht
+in Basebox ohne Absturz. Offen bleiben u. a. ausgegrautes Grafik-
+Kopieren im Edit-Menü, KR-09 nach Grafik-Undo/Scrollen und beim
+Wiederöffnen einer gespeicherten Grafik, Exit-Hänger und zeitweise
+graue NC-Ansicht. Zoom ist behoben und in Basebox bewiesen.
+Details, Beweisstand und offene Punkte stehen in `ARCHITEKTUR.md`.
+
+**Abspiel-Reparatur (21. Dezember 2026 abends):** Johannes meldete
+stockendes Abspielen. Ursache: Jeder Notenwechsel zeichnete beide
+grobj-Ebenen zweimal mit, auch leere, und `Ink()` setzte bei jedem
+Farbwechsel acht Zeichenwerte zurück. Jetzt wird eine Ebene im
+Ausschnitt um die klingende Note nur gezeichnet, wenn ein Objekt
+ihn berührt (Objekt-Grenzen werden zwischengespeichert und bei
+jeder Grafik-Änderung verworfen), und das Zurücksetzen läuft nur
+einmal je Zeichendurchlauf bzw. nach einem grobj-Durchlauf.
+Host-Test zählt: Notenwechsel ohne Grafik 0 von 4 Ebenen
+gezeichnet, 2 Zurücksetzen (eines je Übermalen), Ausschnitt
+42×84 Punkte, nichts weiß gelöscht. In Basebox (Maria-Kopie,
+DE und EN) lief das Abspielen mit grüner Note, Kopf sofort
+sichtbar, auch mit Linien hinter und vor den Noten. Ob es auf
+Johannes' langsamerer Hardware nicht mehr stockt, kann nur sein
+Retest zeigen – Basebox ist schneller. Größen: DE `notensat.geo`
+127.754, DE EC 161.466, EN `notensen.geo` 127.370, EN EC
+161.082 Byte; 0 Compiler-Warnungen (bekannte Glue-Warnungen
+`ngrobj_TEXT`/Fixed Size bleiben).
+
+Danke an Wilfried, Falk und Hubert sowie an Rainer (RainerB) und
+Jirka Kunze für Kritik an `.goh`-Implementierungen und
+Projektstruktur, die in Stufe 2 aufgenommen wurde.
+
+**MIDI-Import (22. Dezember 2026, Nacht):** Auf Johannes' Freigabe
+wurde PR #5 geholt, gebaut und in Basebox geprüft und dann auf
+diesen 2.0-Teststand portiert – **ohne Upload**, `main` unverändert,
+1.4 bleibt ausgeliefert. Johannes hatte in 1.5 einmal einen KR-09
+beim Speichern einer importierten Partitur (Datei nicht mehr
+bekannt); mit einer anderen MIDI-Datei gingen Speichern und
+Wiederöffnen. In Basebox war der KR-09 **nicht reproduzierbar**:
+1.5 importierte `MENUETT.MID` und eine aus Maria exportierte
+MIDI-Datei und speicherte danach ohne Absturz (Dokument, `*.NOT`-
+Export und MIDI speichern). Eingegrenzt und gehärtet wurde deshalb
+nach Code-Audit, als Hypothese bis zu Johannes' Retest auf seiner
+Hardware: Der Import geht jetzt an das offene Dokumentobjekt
+(`curDoc`) statt an die Vorlage, ein unmöglicher Auftakt aus der
+Datei wird in `HdrCheck` verworfen statt im Kopf stehen zu bleiben,
+ein fehlgeschlagener Arbeitsspeicher beim Import lässt keine alten
+Zeiger stehen, und der Import meldet die Partitur ausdrücklich als
+geändert (sauberer Schnappschuss samt Grafik-Ebenen). Bewiesen ist
+nur: DE/EN NC/EC bauen mit 0 Compiler-Warnungen, Host-Prüfstand
+0 Fehler (Szenario 18 aus PR #5 plus Speichern-nach-Import und
+Auftakt-Check), Basebox 2.0 importiert MENUETT, Maria-MIDI und eine
+fremde Datei mit 6 Stimmen (Warnung, 4 übernommen), speichert,
+schließt, öffnet wieder und spielt das Menuett ab. Offen: In einer
+langen Basebox-Sitzung mit mehreren Importen/Speichern kam einmal
+KR-16 (konventioneller Speicher voll) mit grauer Ansicht; frisch
+gestartet ging derselbe Import. Ob das ein Leck oder nur knapper
+Speicher ist, ist nicht geklärt – bitte im Retest darauf achten.
+Größen jetzt: DE `notensat.geo` 139.284, DE EC 178.888,
+EN `notensen.geo` 138.836, EN EC 178.440 Byte.
+
+**Fehlerfix nach Johannes' Retest (22. Dezember 2026):** Johannes
+meldete drei Fehler im 2.0-Teststand: Die Ansicht sprang beim
+Anlegen und Löschen eines Grafikobjekts ans Ende der Partitur, eine
+Markierung war kurz sichtbar und dann weg (Entf löschte nicht), und
+das Abspielen holperte mehrstimmig mehr als in 1.4/1.5. Ursachen
+und Fixes:
+
+- **Ansichtssprung:** `Changed()` rollte bei jeder Änderung zum
+  Noten-Cursor, auch bei Grafik-Meldungen; dazu meldete `Relayout()`
+  die Dokumentgrenzen bei jeder Änderung neu und `GfxSetBounds()`
+  setzte Body-Grenzen bei jedem Durchlauf. Jetzt rollt `Changed()`
+  nur noch bei normaler Notenarbeit (nicht bei Grafik-Meldung,
+  Grafik-Werkzeug oder Markierung), und Grenzen werden nur bei
+  echter Änderung gemeldet/gesetzt.
+- **Markierung/Entf:** Die Bodies zeichnen in dieser Ansicht nicht
+  selbst; das Neuzeichnen malte die Ellipse ohne Griffe neu, und
+  Entf kam bei Fokus auf Ansicht/Inhalt nie bei der Bibliothek an
+  (der alte `GfxKey()` schluckte sogar jede Taste). Jetzt malt
+  `NScore` eigene Griff-Quadrate (weiß mit schwarzem Rand, Größe
+  folgt dem Zoom) als letzte Schicht, und Entf/Rückschritt, Pfeile
+  und Esc werden auch im Inhaltspfad als Grafik-Tasten behandelt;
+  F5 und Notennamen bleiben frei. Anfassen-überall und
+  Klick-Auswahl über beide Ebenen (Prototyp 1c) bleiben erhalten.
+- **Abspiel-Holpern:** `SeqTick()` malte synchron je Stimme zweimal,
+  und jeder Ausschnitt zeichnete das ganze System mit allen Stimmen
+  und Strophen neu – bei Maria bis zu 8 System-Durchläufe je
+  Notenwechsel. Jetzt werden alle geänderten Stimmen eines Ticks in
+  einem gemeinsamen Ausschnitt je System übermalt, Liedtext,
+  Schlüssel/Tonart/Taktart und Taktnummer bleiben im
+  Abspiel-Ausschnitt weg (sie stehen schon da, nichts wird weiß
+  gelöscht), Nachbar-Ereignisse werden nur im Ausschnitt gemalt, und
+  eine große Grafik wird nur im kleinen Ausschnitt gerastert.
+  Gerollt wird nur bei Systemwechsel, die Tonzeiten kommen weiter
+  aus der absoluten Uhr.
+
+Bewiesen ist nur hier: Host-Prüfstand 0 Fehler (neuer Abschnitt 19:
+kein Cursor-Rollen bei Grafik, Griffe im Zeichnen, Entf/F5/Esc,
+4 Stimmen zugleich 8 statt 32 Zeichenbefehle, 0 weiß gelöscht,
+große Ellipse 1 von 2 Ebenen in 80×304 Punkten), DE/EN NC/EC mit
+0 Compiler-Warnungen gebaut, in Basebox mit Maria-Kopie Ellipse/
+Rechteck/Linie ohne Ansichtssprung angelegt, markiert (Griffe
+bleiben), mit Entf ohne Sprung gelöscht, hinter die Noten gelegt,
+F5 mehrstimmig mit grünen Noten, MIDI-Export/-Import, Speichern/
+Wiederöffnen, EN öffnen/Menüs/F5/Grafik, DE-EC Rauchtest und
+PC/GEOS sauber zu DOS verlassen. **Ob das Abspielen auf Johannes'
+Hardware nicht mehr holpert, zeigt nur sein Retest** – Basebox ist
+schneller. Größen jetzt: DE `notensat.geo` 141.308, DE EC 181.556,
+EN `notensen.geo` 140.860, EN EC 181.108 Byte. Nichts hochgeladen,
+`main` unverändert, 1.4 bleibt ausgeliefert.
+
+**Redraw-Fix (22. Dezember 2026, Johannes' Retest):** Ansicht, Griffe,
+Entf, Abspielen mit Grafiken dahinter und MIDI Import/Export waren
+bestätigt; einziger offener Fehler: Beim Grafik anklicken, duplizieren
+oder verschieben baute sich der Bildschirm gefühlt 2–3 mal auf.
+Ursache war kein Zeichenfehler, sondern dreifaches Invalidieren
+derselben Geste: `ngrobj.goc` invalidierte am Mausende bzw. im Befehl,
+dann zeichnete `Changed()` im Gestenende, und der Gestenende-Handler
+danach noch einmal (beim Ebenenwechsel viermal, beim Klick auf die
+andere Ebene dreimal). Jetzt gilt: genau ein Aufbau je Geste/Befehl,
+und zwar am Gestenende — bei geändertem Stand über `Changed()`, sonst
+über den Handler; der Klick auf die andere Ebene zeichnet einmal beim
+Drücken (Griffe sofort) und merkt sich das (`redrawDone`). Bei reiner
+Grafik-Änderung entfällt außerdem der Notensatz-Neubau (`Relayout`),
+weil sich keine Note geändert hat. Gemessen im Host-Prüfstand
+(Abschnitt 20, Zähler für volle Neuzeichnungen): Duplizieren und
+Löschen vorher je 2 im Hauptmodul plus 1 in `ngrobj.goc` = 3 Aufbauten,
+Anklicken/Verschieben 1 + 1 = 2, Ebenen-Klick 3; nachher je genau 1
+(Ebenen-Klick 1 beim Drücken, 0 am Ende). Dirty-Meldung und
+Undo-Schritt beim Duplizieren bleiben geprüft. Bewiesen ist nur hier:
+Host 0 Fehler, MIDI-Prüfung in Ordnung, DE/EN NC/EC 0
+Compiler-Warnungen (bekannte Glue-Warnungen bleiben), Basebox mit
+Maria-Kopie (Original unverändert): Ellipse anklicken (Griffe,
+„Grafik: 1 markiert“, Ansicht steht), duplizieren, verschieben,
+hinter die Noten, F5 grün, Entf löscht beide, Speichern/Wiederöffnen
+mit Ellipsen, Ebenen-Klick mit Status, EN öffnen/Ellipse/Duplicate/
+Delete/F5 und PC/GEOS sauber zu DOS verlassen. **Ob der Bildschirm
+auf Johannes' langsamerer Hardware jetzt nur einmal aufgebaut wird,
+zeigt nur sein Retest** – Basebox ist zu schnell, um die Aufbauten zu
+zählen; gezählt wurde im Host-Test. Größen jetzt: DE `notensat.geo`
+141.324, DE EC 181.584, EN `notensen.geo` 140.892, EN EC 181.152
+Byte. Nichts hochgeladen, `main` unverändert, 1.4 bleibt ausgeliefert.
+
+**KR-16 und Grafik-Menü (22. Dezember 2026, Johannes' Retest):**
+Redraw war bestätigt viel besser, keine sonstigen Fehler außer:
+30-seitiges Stück, KR-16 „Hauptspeicher unter 640K voll“, Grafik
+markiert, GeoWecker parallel, beim Abspielen und Grafik verschieben.
+Dazu die Frage, warum im Grafik-Menü „hinter/vor den Noten“ steht.
+Umbeschriftet: „Aktive Ebene: hinter den Noten“ / „Aktive Ebene: vor
+den Noten“ (EN „Active layer: behind the notes“ / „Active layer: in
+front of the notes“) — das ist die Zeichenebene für neue Grafiken;
+die markierte Grafik verschieben weiterhin „Hinter die Noten legen“ /
+„Vor die Noten holen“. Doppelte Hotkeys beseitigt (u. a. „Grafik
+löschen“ jetzt s statt zweimal l).
+
+KR-16 wurde in Basebox reproduziert (erzeugte 30-seitige Partitur,
+4 Stimmen × 1200 Viertel, Ellipse, GeoDraw parallel statt GeoWecker,
+verschieben, F5, File-Menü: KR-16 mit grauer Ansicht;
+`bilder/basebox-kr16-reproduziert.png`). Ursachen, alle gemessen:
+Das System-Undo der grobj-Bibliothek zeichnete jede Geste als
+Undo-Kette mit Objektkopien auf, obwohl unser eigenes
+Schnappschuss-Undo (Strg+Z) gilt und das System-Undo nie abgespielt
+wird — die Ketten blieben im Heap. Dazu: Undo-Budget 400 KB je
+Stapel, Schnappschuss-Versuch mit Transferketten auch bei Partituren
+über der 64-KB-Blockgrenze bei jedem Gestenabschluss, Abspiel-Liste
+immer 2 × 56 KB und nach Stopp liegen bleibend, Spalten-Schätzung
+zählte alle Ereignisse aller Stimmen (5104 statt 1502 Spalten).
+Behoben: System-Undo während jeder Geste ausgeklammert
+(`MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS`, Farbsteuerungen leeren die
+Kette), Undo-Budget 96 KB für beide Stapel zusammen, zu großer
+Schnappschuss wird vor jeder Belegung abgelehnt und alte
+Undo-Schritte dann hergegeben, Verschieben ohne Objektzahl-Änderung
+baut keinen Schnappschuss mehr, Abspiel-Liste exakt nach Tonzahl und
+nach Stopp frei, Spalten exakt nach verschiedenen Einsatzzeiten
+gezählt, Satz-Blöcke nach dem Satz auf Ist-Größe geschrumpft.
+Ehrlich: Bei so großer Partitur gibt es dann kein Rückgängig mehr
+(Schnappschuss passt nicht in einen 64-KB-Block), aber die Arbeit
+geht weiter statt KR-16.
+
+Bewiesen hier: Host 0 Fehler (Abschnitt 21 misst die Speicherwerte),
+DE/EN NC/EC 0 Compiler-Warnungen. Basebox: dieselbe Folge, die vorher
+KR-16 gab, lief danach auch mit Duplizieren, achtmal Verschieben,
+zweimal F5, Entf, File-Menü und Exit ohne KR-16
+(`bilder/basebox-kr16-grosse-partitur-parallel.png`); Maria DE
+Ellipse/Menü/F5/Speichern/Wiederöffnen, EN nur eine Sprachfassung in
+`WORLD`, Graphics-Menü, Ellipse/Duplicate/Delete/F5, PC/GEOS sauber
+zu DOS verlassen. **Ob KR-16 auf Johannes' System mit GeoWecker weg
+ist, zeigt nur sein Retest** — hier lief GeoDraw parallel (schwerer
+als GeoWecker), aber seine Hardware und sein Stück sind der Maßstab.
+Größen jetzt: DE `notensat.geo` 142.484, DE EC 183.192, EN
+`notensen.geo` 142.052, EN EC 182.760 Byte. Nichts hochgeladen,
+`main` unverändert, 1.4 bleibt ausgeliefert.
+
+### KR-16 zweite Runde und Abspielanzeige (22.12.2026)
+
+Johannes bestätigte den Redraw-Fix, meldete aber: 30-seitiges Stück mit
+GeoWecker parallel, ein Klick ins Stück → KR-16, Ansicht grau; ohne Wecker
+blieb die Abspielanzeige bei ca. einem Drittel stehen (Neustart ein Viertel,
+F6 weiter bei drei Vierteln), Musik spielte bis Ende.
+
+Ursachen und Fix, gemessen: Das 96-KB-Budget galt nur für Undo+Redo, der
+saubere Stand (bis 65 KB) lag zusätzlich im Heap (bis ca. 161 KB Kopien),
+und beim Auffrischen wurde erst belegt, dann getrimmt. Jetzt harte
+Gesamtgrenze `SNAP_BYTES` 96 KB für sauberer Stand + Undo + Redo, alte
+Schritte werden vor der neuen Belegung hergegeben; bei großer Partitur kann
+Rückgängig ehrlich fehlen, bei normaler bleibt es. Ein Klick ohne
+Grafiktreffer baute zweimal alle vier Schichten auf (Noten-Klick plus
+Gestenende) — jetzt merkt sich die Geste den erledigten Aufbau
+(`redrawDone`). Die Abspiel-Liste mischte die Stimmen in einen zweiten
+Block in Listengröße (bis 56 KB zusätzlich); jetzt In-place-Merge im selben
+Block, und F6 zählt exakt nur den Rest ab Cursor. Der Abspiel-Tick war ein
+Dauer-Zeitgeber alle 2 Ticks — auf langsamer Hardware stauen sich dann
+Tick-Nachrichten, die Anzeige steht, die Musik läuft über die absolute Uhr
+weiter; jetzt Einmal-Zeitgeber mit Wiederanlauf am Tick-Ende, und gerollt
+wird nur die Spalte der klingenden Note plus Rand statt voller
+Seitenbreite. Einsatzzeiten exakt je Notenzeile statt viermal längste
+(Host: 7040 statt 19472 Byte bei 1200+100+100+100 Ereignissen).
+
+Bewiesen hier: Host 0 Fehler (Abschnitt 22: Abspielen 990 Einträge in genau
+einer Belegung, geordnet aus vor an, F6 bei 90/100 nur 928 statt 7920 Byte,
+Einmal-Zeitgeber, Klick genau ein Aufbau), DE/EN NC/EC 0 Compiler-Warnungen.
+Basebox DE: RIESIG.NOT (30 Seiten) mit GeoDraw parallel (GeoWecker gab es im
+Testdrive nicht, GeoDraw ist schwerer), Klick ins Stück ohne KR-16
+(`bilder/basebox-kr16-klick-parallel.png`), Abspielanzeige folgt und rollt
+über System 5 und 13 (`bilder/basebox-abspielen-grosse-partitur.png`), Esc
+stoppt, Ellipse/Duplizieren ohne KR-16, Exit mit Verwerfen-Rückfrage,
+PC/GEOS sauber zu DOS verlassen. EN: nur `notensen.geo` in `WORLD`,
+Maria-Kopie, Graphics-Menü (`bilder/basebox-en-graphics-menu.png`), sauber
+zu DOS verlassen. Maria-Originale unverändert (Hash vorher/nachher gleich).
+**Ob KR-16 und die stehende Anzeige auf Johannes' System weg sind, zeigt
+sein Retest.** Größen jetzt: DE `notensat.geo` 143.628, DE EC 185.020, EN
+`notensen.geo` 143.180, EN EC 184.572 Byte. Nichts hochgeladen, `main`
+unverändert, 1.4 bleibt ausgeliefert.
+
+### MIDI über 30 Seiten und eigene Werkzeug-Gruppe (22.12.2026)
+
+Johannes bestätigte den KR-16-/Abspiel-Stand („keine Fehler, kein Absturz
+mehr“), meldete aber: Beim MIDI-Import hört das Liedblatt nach 30 Seiten
+auf, Noten zu schreiben, obwohl die MIDI weitergeht. Dazu der Wunsch,
+die eigenen Werkzeuge in „Werkzeugleisten einrichten“ als echte Gruppe
+zu definieren, die Einrichtung wie in GeoWrite zu speichern und die
+Leisten über „Werkzeuge zeigen“ ein-/auszublenden.
+
+Ursache, an seiner Datei gemessen (nur als Test-Kopie benutzt, nicht im
+Paket): Es gingen keine Noten verloren – 4 übernommene Stimmen mit
+513/812/1275/495 Ereignissen (Grenze 1500), 102 Takte, 1661 Satzspalten
+(Grenze 7000), 101 Systeme (Grenze 300), Abspielliste 6748 Einträge.
+Nur der Satz brach ab: `MAXPAGES` 30 und die 16-Bit-Dokumenthöhe
+(A4 hoch 38, A3 hoch 27 Seiten) schnitten bei 60 von 101 Systemen ab.
+Das Stück braucht 51 Seiten. Fix: Seiten stehen bei Bedarf in Spalten
+nebeneinander (erste Spalte wie bisher, Fortsetzung rechts daneben;
+alte Seiten und Grafikobjekte bewegen sich beim Wachsen nicht), Grenze
+jetzt ehrlich 200 Seiten mit Statuszeilen-Hinweis, Abspielliste bis
+8000 Einträge (64.000 Byte, noch ein Heap-Block). Zeichen-, Maus-,
+Cursor-, Abspiel-, Druck- und Grafikwege rechnen mit der Spaltenlage;
+gezeichnet wird nur die sichtbare Seite.
+
+Eigene Werkzeuge: eigene Steuerung `NNoteControlClass` (GenControl ohne
+eigenen Dialog, Vorbild IconEd) mit 10 Merkmalen ohne Lücke, Vorlagen in
+eigener Ressource, Notenleiste als Werkzeugkasten in der Leisten-Liste,
+*Einstellungen speichern* (`MSG_META_SAVE_OPTIONS` wie GeoWrite) und
+*Werkzeuge zeigen* für die drei Leisten. Notenwert-/Punkt-Anzeige wird
+im duplizierten Werkzeug-Block synchronisiert, ausgeblendete Werkzeuge
+werden nicht angesprochen.
+
+Bewiesen hier: Host 0 Fehler (Abschnitt 23: 44 Seiten/2 Spalten,
+Abspielliste 7800, Speichern/Wiederöffnen gleich; Abschnitt 24:
+Gruppen-Anmeldung und Leisten-Masken), `midi_check.py` in Ordnung,
+DE/EN NC/EC 0 Compiler-Warnungen. Basebox DE mit Kopie seiner
+MIDI-Datei: Import mit 4-Stimmen-Warnung, Statuszeile „Seiten in
+2 Spalten nebeneinander“, Ende-Taste zu Takt 100 in der zweiten Spalte
+(`bilder/basebox-midi-51-seiten-ende.png`), F6 ab Takt 100 bis Ende,
+Speichern (53.304 Byte)/Schließen/Wiederöffnen gleich, Grafik kurz.
+Werkzeuge: Gruppe „Notensatz-Werkzeuge“ im Einrichten-Dialog
+(`bilder/basebox-werkzeugleisten-einrichten.png`), Stopp ausgeblendet
+(`bilder/basebox-werkzeuge-ein-ausblenden.png`), Grafikleiste über
+„Werkzeuge zeigen“ aus (`bilder/basebox-werkzeuge-zeigen.png`),
+Einstellungen gespeichert (GEOS.INI: `toolLayout`, `showBars`,
+`NoteTools`), Programm neu gestartet – beides blieb ausgeblendet.
+EN: Options-Menü mit Set up toolbars/Show tools/Save options
+(`bilder/basebox-options-en.png`), Gruppe „Notensatz tools“, Stop
+wieder eingeblendet, Partitur geöffnet, PC/GEOS sauber zu DOS verlassen.
+Maria-Kopie geöffnet, Änderungen verworfen, Originale unverändert
+(Hash vorher/nachher gleich). Achtung: Ein alter Programm-Zustand
+(`PRIVDATA\STATE`) aus der Vorversion gab hier einmal KR-09 beim Start;
+nach Löschen der Zustandsdateien lief alles. **Ob MIDI-Ende und
+Werkzeug-Einrichtung auf Johannes' System stimmen, zeigt sein Retest.**
+Größen jetzt: DE `notensat.geo` 147.626, DE EC 188.578, EN
+`notensen.geo` 147.146, EN EC 188.098 Byte. Nichts hochgeladen, `main`
+unverändert, 1.4 bleibt ausgeliefert.
+
+### Werkzeug-Gruppe war inaktiv, schwebender Kasten jetzt vorn (22.12.2026)
+
+Johannes meldete zum vorigen Teststand: Die Noten-Werkzeug-Gruppe an sich
+ist inaktiv (nicht nur im schwebenden Werkzeugkasten), die Werkzeuge sind
+grau/nicht bedienbar, und der schwebende Werkzeugkasten muss immer im
+Vordergrund sein. In Basebox mit der alten Fassung reproduziert: Klick auf
+das Achtel-Werkzeug änderte nichts, die Statuszeile blieb bei „Viertel“.
+
+Ursache, in den PC/GEOS-Quellen belegt: Alle zehn Werkzeug-Vorlagen in
+`NNoteToolUI` standen mit `GI_states = @default & ~(GS_USABLE | GS_ENABLED)`.
+Die GenControl-Bibliothek setzt die sichtbaren Kopien aus dem duplizierten
+Block aber nur auf usable (`MSG_GEN_SET_USABLE` in `ProcessChildren`,
+`Library/User/Gen/genControl.asm`) und steuert die Bedienbarkeit über die
+Werkzeug-Gruppe bzw. die Steuerung. GEOS-eigene Steuerungen (z. B. Schrift
+in `Library/Text/UI/uiFont.ui`) nehmen den Vorlagen deshalb nur `-usable`.
+Nur IconEd nimmt auch `-enabled` — schaltet seine Kopien dann aber selbst
+ausdrücklich mit `MSG_GEN_SET_ENABLED` frei. Genau dieser Teil fehlte hier:
+Die Kopien behielten das gelöschte `GS_ENABLED` und blieben auf jeder
+Leiste grau. Dazu stand nur `@NToolbar` in der Enable-Liste, sodass eine
+Gruppe in schwebendem Kasten/oberer Leiste/Grafikleiste den
+Dokumentzustand nicht zuverlässig mitbekam, und der schwebende Kasten
+hatte keine Fensterpriorität.
+
+Fix in `Notensatz/notensat.goc` (gut deutsch kommentiert, keine neue Logik
+in `.goh`): Vorlagen nur noch `& ~GS_USABLE`; `@NNoteControl` zusätzlich in
+`NEnableList`, damit die Dokumentsteuerung der Steuerung direkt
+`MSG_GEN_SET_ENABLED`/`MSG_GEN_SET_NOT_ENABLED` schickt und die Bibliothek
+das an die Gruppe weitergibt, egal wo sie liegt; die Steuerung startet
+deaktiviert (kein Dokument offen) und wird mit dem Dokument freigeschaltet.
+Neue Methode `MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI`: Bei jedem
+Aufbau der Gruppe (Start, Ein-/Ausblenden, Leiste wechseln) werden nur die
+sichtbaren Kopien gezielt freigeschaltet und Notenwert/Punkt/Werkzeugwahl
+synchronisiert; ausgeblendete Werkzeuge werden nicht angesprochen, weil
+die Bibliothek sie gleich danach löscht. Schwebender Kasten jetzt
+`GIT_COMMAND` mit `ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY =
+WIN_PRIO_ON_TOP` (wie IconEds FloatingToolbox; modale Dialoge bleiben
+darüber). `MGCNLT_ACTIVE_LIST` wurde bewusst nicht blind ergänzt: GenControl
+verwaltet Active-List/Detach selbst, und die EC-Fassung lief in Basebox
+ohne Beschwerde.
+
+Bewiesen hier: Host 0 Fehler (neuer Abschnitt 25: Werkzeug-Kopien
+freischalten/Auswahl 13/3/0 Nachrichten wie erwartet), `midi_check.py` in
+Ordnung, DE/EN NC/EC 0 Compiler-Warnungen (bekannte Glue-Warnungen
+bleiben). Basebox DE: Notenleiste alle aktiv (Notenwert, Punkt, Kreuz,
+Pause, Werkzeugwahl, Abspielen/Stopp), Tastatur-Anzeige synchron; Gruppe
+in schwebenden Kasten gelegt, Stopp ausgeblendet, Einstellungen
+gespeichert, Kasten geöffnet, in Partitur und Titelzeile geklickt, zu
+World gewechselt und zurück — Kasten blieb vorn, Werkzeuge aktiv,
+Auswahl synchron (`bilder/basebox-werkzeuge-schwebend-aktiv.png`,
+`bilder/basebox-werkzeuge-schwebend-vorn.png`); Programm neu gestartet:
+Einrichtung blieb, Gruppe sofort aktiv
+(`bilder/basebox-werkzeuge-neustart-aktiv.png`); Gruppe auf oberer Leiste
+und Grafikleiste ebenfalls aktiv, danach zurück auf die Notenleiste mit
+Stopp wieder eingeblendet
+(`bilder/basebox-werkzeuge-notenleiste-aktiv.png`). Maria-Kopie geöffnet,
+geändert, abgespielt, gestoppt, gespeichert, geschlossen, wieder
+geöffnet; Original unverändert (SHA-256 vorher/nachher gleich). PC/GEOS
+sauber zu DOS verlassen. EN kurz: nur `notensen.geo` in `WORLD`, neues
+Dokument, Achtel/Noten/Abspielen/Stopp, Gruppe „Notensatz tools“ in den
+schwebenden Kasten gelegt, Kasten blieb nach Partitur-Klick vorn
+(`bilder/basebox-werkzeuge-schwebend-en.png`). DE EC kurz: Start, neues
+Dokument, Achtel/Note, Einrichten-Dialog, keine EC-Beschwerde.
+**Ob es auf Johannes' System ebenso läuft, zeigt sein Retest** (Basebox ist
+schneller und vertauscht Rot/Blau). Größen jetzt: DE `notensat.geo`
+147.854, DE EC 189.042, EN `notensen.geo` 147.358, EN EC 188.546 Byte.
+Nichts hochgeladen, kein Commit/Push/PR/Merge, `main` unverändert, 1.4
+bleibt ausgeliefert. Testliste in `ANLEITUNG.txt`.
+
+### Fünf kleine Werkzeug-Gruppen mit Umbruch (22.12.2026, Version 2.0)
+
+Johannes' Wunsch zum vorigen Stand: Die eine große Gruppe
+„Notensatz-Werkzeuge“ in kleinere Gruppen zerlegen, die im schwebenden
+Werkzeugkasten umbrechen, wenn man ihn verkleinert — aktiv und im
+Vordergrund bleiben muss alles wie bisher.
+
+Umsetzung (`notensat.goc`, deutsch kommentiert, keine neue `.goh`-Logik):
+Fünf Steuerungen derselben Klasse `NNoteControlClass` mit neuem
+Instanzfeld `NNCI_group` (0–4) für Notenwerte, Zeichen und Pause,
+Basiswerkzeuge, Zeichenwerkzeuge und Abspielen (EN: note values, signs
+and rest, basic tools, drawing tools, playback). Alle fünf hängen
+unsichtbar im Optionen-Menü, stehen auf der Self-Load-Options-Liste und
+in `NEnableList` — ohne Dokument grau, mit Dokument aktiv, egal auf
+welcher Leiste oder im schwebenden Kasten. Sie starten auf der
+Notenleiste; in `NToolGroupList` stehen die vier neuen Gruppen bewusst
+am Ende, damit gespeicherte Einrichtungen (`toolLayout` speichert
+Gruppennummern) keine falschen Gruppen verschieben. Eigene
+INI-Schlüssel je Gruppe: `NoteTools`, `SignTools`, `MouseTools`,
+`DrawTools`, `PlayTools`; Merkmal-Bits beginnen je Gruppe bei `0x001`
+ohne Lücke (Masken `0x3`, `0x1f`, `0x1`, `0x1`, `0x3`). Die frühere eine
+Werkzeugliste ist in Basiswerkzeuge (Zeiger, Noten, Text) und
+Zeichenwerkzeuge (sieben Symbole) geteilt; beide Listen sind
+`GIGBT_EXCLUSIVE_NONE` und werden über `SyncMouseTools()` auf dieselbe
+Wahl synchronisiert, erneuter Klick auf das markierte Symbol lässt die
+Markierung stehen. Der schwebende Kasten behält `GIT_COMMAND` und
+`WIN_PRIO_ON_TOP`.
+
+Erster Basebox-Versuch mit Umbruch-Hinweisen auch innen in den Gruppen
+quetschte die Notenwerte-Gruppe auf zwei Symbole Breite; die inneren
+Hinweise sind wieder entfernt, `HINT_ALLOW_CHILDREN_TO_WRAP` steht nur
+an den Leisten und am schwebenden Kasten selbst. Jetzt rutscht jede
+Gruppe als Ganzes in die nächste Zeile
+(`bilder/basebox-werkzeuge-gruppen-umbruch.png`).
+
+Bewiesen hier: Host-Prüfstand 0 Fehler (Abschnitte 24/25: fünf Gruppen
+mit 2/5/1/1/2 Werkzeugen, Masken und INI-Schlüsseln, TWEAK-Nachrichten
+4/2/5/2/2/1/0 je Gruppe), `midi_check.py` in Ordnung, DE/EN NC und EC
+je 0 Compiler-Warnungen. Basebox DE: ohne Dokument grau, mit Dokument
+alle fünf Gruppen aktiv; Achtel und Noten `c d e`, Ellipse und Zeiger
+deselektieren sich gegenseitig, erneuter Klick bleibt markiert; alle
+fünf Gruppen einzeln in den schwebenden Kasten gelegt, Kasten in drei
+Breiten verkleinert (zwei und drei Zeilen, Gruppen nie gequetscht), im
+schmalen Kasten Viertel, Ellipse, Abspielen und Stopp bedient, nach
+Partitur-Klick Kasten vorn und aktiv; Stopp ausgeblendet,
+*Einstellungen speichern* (`toolLayout` und `PlayTools` in der
+GEOS.INI), Neustart: Gruppen wieder im schwebenden Kasten, sofort
+aktiv, Stopp bleibt ausgeblendet. EN kurz: Gruppennamen im
+Einrichten-Dialog, schwebender Kasten umgebrochen, Achtel aktiv,
+Kasten vorn. DE EC kurz: Start, neues Dokument, schwebender Kasten
+umgebrochen, Achtel aktiv, keine EC-Beschwerde. **Ob es auf Johannes'
+System ebenso läuft, zeigt sein Retest** (Basebox ist schneller und
+vertauscht Rot/Blau). Hinweis zur alten Einrichtung: Eine gespeicherte
+Einrichtung aus dem vorigen Stand kann einmal geprüft werden müssen;
+ohne gespeicherte Lage starten die Gruppen auf der Notenleiste, und
+alte `NoteTools`-Bits außerhalb der Notenwerte-Gruppe maskiert die
+Bibliothek weg. Größen: DE `notensat.geo` 149.114, DE EC 190.546,
+EN `notensen.geo` 148.634, EN EC 190.066 Byte. Testliste in
+`ANLEITUNG.txt`.

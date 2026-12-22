@@ -1,6 +1,10 @@
 NOTENSATZ HELP - PROPOSAL
 =========================
 
+Note: Version 2.0 (graphics on grobj.geo in SYSTEM,
+only one language version in WORLD).
+
+
 Write in GeoWrite and convert to the FreeGEOS help "Notensatz Help"
 (USERDATA\HELP). Context of the first page: TOC.
 
@@ -264,8 +268,16 @@ You bring scores from earlier versions (*.NOT) into the open
 document with File, "Import *.NOT file"; "Export as *.NOT file"
 writes one.
 
+File, "Import MIDI file" loads a MIDI file (*.MID) into the open
+document: up to 4 staves (drums are dropped, a piano track is
+split at middle c), with tempo, time signature, key, title and
+lyrics from the file. More than 4 parts or a very long file is
+reported. The score is then marked as changed; Save stores it
+as usual.
+
 File, "Save as MIDI file" writes a MIDI file that any music
-program can read.
+program can read. The header and all verses are stored in the
+file as well, so importing it again restores the full score.
 
 File, Print prints the pages (DIN A4) - on any printer that GEOS
 knows, also to a PDF file.
@@ -304,6 +316,16 @@ which tool groups are visible and where they stand.
 
 Options menu, "Floating toolbox" opens a small window that you
 can place freely on the screen.
+
+The program's own tools are a group too, "Notensatz tools": note
+values, dotted, sharp, flat, natural, tie, rest, tool choice,
+Play and Stop can be shown or hidden one by one, or moved as a
+group to another bar. "Save options" in the Options menu keeps
+the setup as in GeoWrite, also after a restart. "Show tools"
+shows or hides the three bars as a whole (the graphics bar only
+at the Professional user level).
+Long scores (up to 200 pages) stand in page columns side by
+side; the status line says so.
 
 --------------------------------------------------------------------
 Page EBENE: User level
@@ -352,3 +374,33 @@ File and playback
   F5 / F6            Play / play from the cursor
   Esc                Stop; also ends text entry
   F1                 this help
+
+GRAPHICS (2.0, TEST BUILD)
+Two layers behind/in front of the notes, tools in the graphics bar.
+grobj.geo must be in SYSTEM. Only one language version in WORLD.
+Open: graphics copy in Edit menu, graphics undo, exit.
+Layer change works in Basebox. Red notes warn about bar overhang.
+Pickup counts eighth notes.
+Playback fix 2026-12-21: graphics layers are drawn in the
+clip around the sounding note only if an object touches it
+(against stuttering playback).
+
+FIX 2026-12-22
+Creating/deleting graphics no longer jumps to the end of the
+score. The selection stays visible with handle squares, Del
+deletes the selected graphic, arrow keys move it (Shift = 10
+points), Esc clears the selection and stops playback. F5 plays
+even with a graphic selected. Multi-voice playback draws less
+(one clip per system); Johannes' retest decides whether it
+still stutters on his hardware.
+
+TOOLS AND FLOATING TOOLBOX (2026-12-22)
+The own group "Notensatz tools" is in Options/Set up
+toolbars and can be put on the top toolbar, note bar,
+graphics bar or into the floating toolbox. Single tools
+can be shown/hidden. Without a document the tools are
+grey, with a document they are active at once - on every
+bar and in the floating toolbox. The floating toolbox
+stays in front of the score, even after clicking into the
+score or switching apps; modal dialogs stay above it.
+The setup becomes permanent only with Options/Save options.

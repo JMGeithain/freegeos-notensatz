@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.0 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -39,8 +39,11 @@
  *    nlayout.goh   Satz: Takte, Spalten, Zeilen- und Seitenumbruch,
  *                  Liedtext verteilen, Statuszeile
  *    ndraw.goh     Zeichnen einer Seite (Bildschirm und Drucker)
- *    ngfx.goh      Grafik wie in GeoDraw: Objekte, Maus, Zeichnen,
- *                  Grafikleiste und Farbsteuerungen
+ *    ngrobj.goc    Grafikschicht auf grobj.geo: eigenes Modul mit
+ *                  Klassen (Head, zwei Bodies hinter/vor den Noten,
+ *                  Blatt), Konverter fuer alte Partituren
+ *    ngrobj.goh    nur die Schnittstelle dieses Moduls
+ *    ntypes.goh    gemeinsame Konstanten und Datentypen
  *    nclip.goh     Zwischenablage (Strg+X/C/V) und die Meldungen an
  *                  die GEOS-Steuerungen (Bearbeiten, Schrift)
  *    nfile.goh     Dateien: *.NOT, MIDI, GEOS-Dokument, Abspielen
@@ -106,10 +109,13 @@
 @define K_NEXPORTTRIGGER         'x'
 @define M_NMIDITRIGGER           "Save as MIDI file"
 @define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "Import MIDI file"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "Import MIDI file"
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 1.4 (English)"
+@define M_NABOUTVERSION          "Version 2.0 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -127,6 +133,16 @@
 @define K_NUNDOTRIGGER           'U'
 @define M_NREDOTRIGGER           "Redo"
 @define K_NREDOTRIGGER           'R'
+@define M_NCUTTRIGGER            "Cut"
+@define K_NCUTTRIGGER            't'
+@define M_NCOPYTRIGGER           "Copy"
+@define K_NCOPYTRIGGER           'C'
+@define M_NPASTETRIGGER          "Paste"
+@define K_NPASTETRIGGER          'P'
+@define M_NDELETETRIGGER         "Delete"
+@define K_NDELETETRIGGER         'D'
+@define M_NSELALLTRIGGER         "Select All"
+@define K_NSELALLTRIGGER         'A'
 @define M_NMENUSHARP             "Sharp (key #)"
 @define K_NMENUSHARP             'S'
 @define M_NMENUFLAT              "Flat (key -)"
@@ -140,9 +156,9 @@
 @define M_NMENUDELETE            "Delete note (Del)"
 @define K_NMENUDELETE            'D'
 @define M_NFONTMENU              "Font"
-@define K_NFONTMENU              'F'
+@define K_NFONTMENU              'o'
 @define M_NSIZEMENU              "Size"
-@define K_NSIZEMENU              'S'
+@define K_NSIZEMENU              'z'
 @define M_NSTYLEMENU             "Style"
 @define K_NSTYLEMENU             'y'
 @define M_NSCOREMENU             "Score"
@@ -240,10 +256,37 @@
 @define M_NTOOLCTRLBOX           "Set up toolbars"
 @define K_NTOOLCTRLBOX           't'
 @define M_NGFXBARNAME            "Graphics bar"
-@define M_NTOPBARNAME            "Toolbar"
+@define M_NTOPBARNAME            "Top toolbar"
+@define M_NNOTEBARNAME           "Note bar"
 @define M_NFLOATBOXNAME          "Floating toolbox"
 @define M_NFLOATBOX              "Floating toolbox"
 @define K_NFLOATBOX              'F'
+@define M_NSHOWTOOLS             "Show tools"
+@define K_NSHOWTOOLS             'S'
+@define M_NSHOWTOP               "Top toolbar"
+@define K_NSHOWTOP               'T'
+@define M_NSHOWNOTE              "Note bar"
+@define K_NSHOWNOTE              'N'
+@define M_NSHOWGFX               "Graphics bar"
+@define K_NSHOWGFX               'G'
+@define M_NSAVEOPT               "Save options"
+@define K_NSAVEOPT               'a'
+@define M_NNOTECTRLNAME          "Notensatz: note values"
+@define M_NSIGNCTRLNAME          "Notensatz: signs and rest"
+@define M_NMOUSECTRLNAME         "Notensatz: basic tools"
+@define M_NDRAWCTRLNAME          "Notensatz: drawing tools"
+@define M_NPLAYCTRLNAME          "Notensatz: playback"
+@define M_NFEATDUR               "Note values"
+@define M_NFEATDOT               "Dotted"
+@define M_NFEATSHARP             "Sharp"
+@define M_NFEATFLAT              "Flat"
+@define M_NFEATNAT               "Natural"
+@define M_NFEATTIE               "Tie"
+@define M_NFEATREST              "Rest"
+@define M_NFEATMOUSE             "Tools (pointer, notes, text)"
+@define M_NFEATDRAW              "Drawing tools (line to text frame)"
+@define M_NFEATPLAY              "Play"
+@define M_NFEATSTOP              "Stop"
 @define M_NGFXMENU               "Graphics"
 @define K_NGFXMENU               'G'
 @define M_NGALIGNMENU            "Align"
@@ -255,9 +298,9 @@
 @define M_NGDEL                  "Delete graphic"
 @define K_NGDEL                  'e'
 @define M_NGFRONT                "Bring forward"
-@define K_NGFRONT                'f'
+@define K_NGFRONT                'w'
 @define M_NGBACK                 "Send backward"
-@define K_NGBACK                 'b'
+@define K_NGBACK                 'c'
 @define M_NGTOFRONT              "Bring to front"
 @define K_NGTOFRONT              'r'
 @define M_NGTOBACK               "Send to back"
@@ -270,6 +313,10 @@
 @define K_NGGROUP                'G'
 @define M_NGUNGROUP              "Ungroup"
 @define K_NGUNGROUP              'U'
+@define M_NGROTLEFT              "Rotate left by 15 degrees"
+@define K_NGROTLEFT              't'
+@define M_NGROTRIGHT             "Rotate right by 15 degrees"
+@define K_NGROTRIGHT             'i'
 @define M_NGALLEFT               "Left"
 @define K_NGALLEFT               'L'
 @define M_NGALHCENTER            "Center horizontally"
@@ -283,6 +330,11 @@
 @define M_NGALBOTTOM             "Bottom"
 @define K_NGALBOTTOM             'B'
 @define M_NLW0                   "none"
+@define M_NLAYER                 "Active layer:"
+@define M_NLAYERBACK             "Active layer: behind the notes"
+@define K_NLAYERBACK             'b'
+@define M_NLAYERFRONT            "Active layer: in front of the notes"
+@define K_NLAYERFRONT            'f'
 @define M_NGLINECOLMENU          "Line color"
 @define K_NGLINECOLMENU          'L'
 @define M_NGAREACOLMENU          "Fill color"
@@ -290,7 +342,7 @@
 @define M_NLINECOLNAME           "Line color"
 @define M_NAREACOLNAME           "Fill color"
 @define M_NSOUNDMENU             "Sound"
-@define K_NSOUNDMENU             'S'
+@define K_NSOUNDMENU             'u'
 @define M_NHALLMENU              "Reverb"
 @define K_NHALLMENU              'R'
 @define M_NHALL0                 "none"
@@ -330,10 +382,13 @@
 @define K_NEXPORTTRIGGER         'x'
 @define M_NMIDITRIGGER           "Als MIDI-Datei speichern"
 @define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "MIDI-Datei importieren"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "MIDI-Datei importieren"
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 1.4 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.0 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -351,6 +406,16 @@
 @define K_NUNDOTRIGGER           'R'
 @define M_NREDOTRIGGER           "Wiederholen"
 @define K_NREDOTRIGGER           'W'
+@define M_NCUTTRIGGER            "Ausschneiden"
+@define K_NCUTTRIGGER            'A'
+@define M_NCOPYTRIGGER           "Kopieren"
+@define K_NCOPYTRIGGER           'K'
+@define M_NPASTETRIGGER          "Einf\237gen"
+@define K_NPASTETRIGGER          'E'
+@define M_NDELETETRIGGER         "L\232schen"
+@define K_NDELETETRIGGER         'L'
+@define M_NSELALLTRIGGER         "Alles markieren"
+@define K_NSELALLTRIGGER         'm'
 @define M_NMENUSHARP             "Kreuz (Taste #)"
 @define K_NMENUSHARP             'K'
 @define M_NMENUFLAT              "Be (Taste -)"
@@ -464,12 +529,39 @@
 @define M_NTOOLCTRLBOX           "Werkzeugleisten einrichten"
 @define K_NTOOLCTRLBOX           'W'
 @define M_NGFXBARNAME            "Grafikleiste"
-@define M_NTOPBARNAME            "Werkzeugleiste"
+@define M_NTOPBARNAME            "Obere Werkzeugleiste"
+@define M_NNOTEBARNAME           "Notenleiste"
 @define M_NFLOATBOXNAME          "Schwebender Werkzeugkasten"
 @define M_NFLOATBOX              "Schwebender Werkzeugkasten"
 @define K_NFLOATBOX              'S'
+@define M_NSHOWTOOLS             "Werkzeuge zeigen"
+@define K_NSHOWTOOLS             'z'
+@define M_NSHOWTOP               "Obere Werkzeugleiste"
+@define K_NSHOWTOP               'O'
+@define M_NSHOWNOTE              "Notenleiste"
+@define K_NSHOWNOTE              'N'
+@define M_NSHOWGFX               "Grafikleiste"
+@define K_NSHOWGFX               'G'
+@define M_NSAVEOPT               "Einstellungen speichern"
+@define K_NSAVEOPT               'E'
+@define M_NNOTECTRLNAME          "Notensatz: Notenwerte"
+@define M_NSIGNCTRLNAME          "Notensatz: Zeichen und Pause"
+@define M_NMOUSECTRLNAME         "Notensatz: Basiswerkzeuge"
+@define M_NDRAWCTRLNAME          "Notensatz: Zeichenwerkzeuge"
+@define M_NPLAYCTRLNAME          "Notensatz: Abspielen"
+@define M_NFEATDUR               "Notenwerte"
+@define M_NFEATDOT               "Punktiert"
+@define M_NFEATSHARP             "Kreuz"
+@define M_NFEATFLAT              "b"
+@define M_NFEATNAT               "Aufl\232sungszeichen"
+@define M_NFEATTIE               "Haltebogen"
+@define M_NFEATREST              "Pause"
+@define M_NFEATMOUSE             "Werkzeuge (Zeiger, Noten, Text)"
+@define M_NFEATDRAW              "Zeichenwerkzeuge (Linie bis Textrahmen)"
+@define M_NFEATPLAY              "Abspielen"
+@define M_NFEATSTOP              "Stopp"
 @define M_NGFXMENU               "Grafik"
-@define K_NGFXMENU               'f'
+@define K_NGFXMENU               'r'
 @define M_NGALIGNMENU            "Ausrichten"
 @define K_NGALIGNMENU            'A'
 @define M_NGSELALL               "Alle Grafiken markieren"
@@ -477,11 +569,11 @@
 @define M_NGDUP                  "Duplizieren"
 @define K_NGDUP                  'D'
 @define M_NGDEL                  "Grafik l\232schen"
-@define K_NGDEL                  'l'
+@define K_NGDEL                  's'
 @define M_NGFRONT                "Nach vorn"
-@define K_NGFRONT                'v'
+@define K_NGFRONT                'c'
 @define M_NGBACK                 "Nach hinten"
-@define K_NGBACK                 'h'
+@define K_NGBACK                 't'
 @define M_NGTOFRONT              "Ganz nach vorn"
 @define K_NGTOFRONT              'G'
 @define M_NGTOBACK               "Ganz nach hinten"
@@ -494,6 +586,10 @@
 @define K_NGGROUP                'p'
 @define M_NGUNGROUP              "Gruppierung aufheben"
 @define K_NGUNGROUP              'u'
+@define M_NGROTLEFT              "Links drehen (15 Grad)"
+@define K_NGROTLEFT              'd'
+@define M_NGROTRIGHT             "Rechts drehen (15 Grad)"
+@define K_NGROTRIGHT             'R'
 @define M_NGALLEFT               "Links"
 @define K_NGALLEFT               'L'
 @define M_NGALHCENTER            "Waagrecht mittig"
@@ -507,6 +603,11 @@
 @define M_NGALBOTTOM             "Unten"
 @define K_NGALBOTTOM             'U'
 @define M_NLW0                   "keine"
+@define M_NLAYER                 "Aktive Ebene:"
+@define M_NLAYERBACK             "Aktive Ebene: hinter den Noten"
+@define K_NLAYERBACK             'h'
+@define M_NLAYERFRONT            "Aktive Ebene: vor den Noten"
+@define K_NLAYERFRONT            'v'
 @define M_NGLINECOLMENU          "Linienfarbe"
 @define K_NGLINECOLMENU          'n'
 @define M_NGAREACOLMENU          "Fl\212chenfarbe"
@@ -562,6 +663,7 @@
 @include <Objects/Text/tCtrlC.goh>
 @include <Objects/clipbrd.goh>
 @include <Objects/colorC.goh>
+@include <grobj.goh>
 #include <timer.h>
 #include <string.h>
 #include <input.h>
@@ -583,314 +685,8 @@
 #endif
 #define INI_CAT     "Notensatz"
 
-/* ---- Klang (wie im Klavier) ---- */
-#define SAMPLE_RATE 11025
-#define BLOCK       32          /* Abtastwerte je Steuerschritt */
-#define CHUNK       256         /* Abtastwerte je Uebergabe an den Stream */
-#define LOOKAHEAD   768         /* so weit rechnen wir der Zeit voraus */
-#define NVOICE      10          /* gleichzeitig klingende Toene */
-#define NR          6           /* Tonlagen mit eigener Wellentabelle */
-#define ENV_MAX     (32767L << 16)
-#define HALL_MAX    1900
-#define NFM         8           /* Stimmen auf dem FM-Synthesizer */
-#define NO_NOTE     0xff
-#define OUT_DIGITAL 0
-#define OUT_SYNTH   1
-
-/* ---- Partitur ---- */
-#define MAXSTAFF    4           /* Notenzeilen je System */
-#define MAXCH       6           /* Toene je Akkord */
-#define MAXEV       1500        /* Noten/Pausen je Notenzeile */
-#define EV_STEP     128         /* so viele Ereignisse kommen je Vergroesserung dazu */
-#define TPQ         48          /* Zeiteinheiten (Ticks) je Viertel */
-#define ST_MIN      (-35)       /* tiefste Stufe: C (2 Oktaven unter c) */
-#define ST_MAX      38          /* hoechste Stufe: h'''' */
-
-/* Notenwerte: Index in durTicks[] */
-#define DU_1        0           /* ganze */
-#define DU_2        1           /* halbe */
-#define DU_4        2           /* Viertel */
-#define DU_8        3           /* Achtel */
-#define DU_16       4           /* Sechzehntel */
-#define DU_32       5           /* Zweiunddreissigstel */
-#define NDUR        6
-
-/* Merkmale eines Ereignisses (NEvent.fl) */
-#define EF_DOT      1           /* punktiert */
-#define EF_REST     2           /* Pause */
-#define EF_TIE      4           /* Haltebogen zum naechsten Ereignis */
-
-/* Schluessel */
-#define CLEF_G      0           /* Violinschluessel */
-#define CLEF_F      1           /* Bassschluessel */
-#define CLEF_C      2           /* Altschluessel (C auf der 3. Linie) */
-#define CLEF_G8     3           /* Tenorschluessel: Violinschluessel mit 8 */
-#define NCLEF       4
-
-/* Besetzungen (Vorlagen fuer Zahl und Schluessel der Notenzeilen) */
-#define PR_TREBLE   0
-#define PR_BASS     1
-#define PR_ALTO     2
-#define PR_PIANO    3
-#define PR_DUO      4
-#define PR_CHOIR    5
-#define PR_SOLO_PNO 6
-#define NPRESET     7
-
-/* ---- Seite und Satz ----
- * Gezeichnet wird in 1/8 Punkt ("interne Einheit"), damit auch der
- * Drucker genau genug angesteuert wird. Am Anfang jeder Seite wird mit
- * GrApplyScale(1/8) auf Punkte zurueckgerechnet. */
-#define UPP         8           /* interne Einheiten je Punkt */
-/* Seitenformate (hdr.pageFmt); alte Partituren haben dort 0, also
- * DIN A4 hochkant wie bisher. Die Masse in Punkten stehen in den
- * Tabellen pgWPt/pgHPt (nlayout.goh), PgWPt()/PgHPt() liefern sie. */
-#define PF_A4P      0           /* DIN A4 hochkant (Vorgabe) */
-#define PF_A4L      1           /* DIN A4 quer */
-#define PF_A3P      2           /* DIN A3 hochkant */
-#define PF_A3L      3           /* DIN A3 quer */
-#define NPF         4
-#define PG_W        (PgWPt() * UPP) /* Seitenbreite (intern) */
-#define PG_H        (PgHPt() * UPP) /* Seitenhoehe (intern) */
-#define MG_L        (54 * UPP)  /* Seitenraender */
-#define MG_R        (40 * UPP)
-#define MG_T        (46 * UPP)
-#define MG_B        (52 * UPP)
-#define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
-#define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
-#define MAXPAGES    30          /* hoechstens; bei A3 hoch weniger (16 Bit) */
-#define MAXCOL      7000        /* Spalten (Zeitpunkte und Taktstriche) */
-#define MAXSYS      300         /* Systeme (Zeilen) */
-#define MAXITEM     160         /* Ereignisse je Zeile und Notenzeile */
-#define MAXVERSE    6           /* Strophen je Notenzeile */
-#define LYR_MAX     3000        /* Zeichen Liedtext je Notenzeile */
-
-/* Spaltenarten */
-#define COL_NOTE    0
-#define COL_BAR     1
-#define COL_END     2
-
-/* Merkmale einer Spalte (Col.fl): was braucht dort mehr Platz? */
-#define CF_ACCMASK  3           /* Zahl der Vorzeichen-Spalten 0..3 */
-#define CF_DOT      4
-#define CF_FLAG     8
-#define CF_SEC      16          /* Sekunde im Akkord: Kopf neben dem Hals */
-
-/* Vorzeichen vor einer Note */
-#define ACC_NONE    0
-#define ACC_SHARP   1
-#define ACC_FLAT    2
-#define ACC_NAT     3
-#define ACC_DSHARP  4
-#define ACC_DFLAT   5
-#define ACC_N       80          /* Stufen im Vorzeichengedaechtnis */
-#define ACC_OFS     40          /* Stufe st liegt bei a[st + ACC_OFS] */
-
-/* Abspielen */
-#define MAXPEV      7000        /* Ereignisse der Abspielliste */
-#define EV_ON       0x90
-#define EV_OFF      0x80
-
-/* Maus */
-#define MM_POINTER  0           /* Zeiger: markieren, Cursor setzen */
-#define MM_NOTE     1           /* Noten setzen */
-#define MM_TEXT     2           /* Text: Liedtext und Kopfzeilen schreiben */
-#define MM_G_LINE   3           /* Grafik-Werkzeuge wie in GeoDraw ... */
-#define MM_G_ARROW  4
-#define MM_G_RECT   5
-#define MM_G_RRECT  6
-#define MM_G_ELLIPSE 7
-#define MM_G_POLY   8
-#define MM_G_FRAME  9           /* ... Textrahmen */
-#define IS_GFX_TOOL(m)  ((m) >= MM_G_LINE)
-
-/* Grafik (ngfx.goh) */
-#define MAXGOBJ     400         /* Grafik-Objekte je Partitur */
-#define GD_MAX      32000       /* Datenblock (Text, Punkte) */
-#define GTEXT_MAX   400         /* Zeichen je Textrahmen */
-#define MAXPOLY     64          /* Punkte je Vieleck */
-#define GO_LINE     1           /* Objektarten */
-#define GO_ARROW    2
-#define GO_RECT     3
-#define GO_RRECT    4
-#define GO_ELLIPSE  5
-#define GO_POLY     6
-#define GO_TEXT     7
-#define GF_BACK     0x01        /* hinter den Noten */
-#define GF_ARR_END  0x02        /* Pfeilspitze am Ende */
-#define GF_ARR_START 0x04       /* ... am Anfang */
-#define GF_AL_CENTER 0x08       /* Text mittig */
-#define GF_AL_RIGHT 0x10        /* Text rechtsbuendig */
-#define GF_SEL      0x80        /* markiert */
-#define GD_SOLID    0           /* Strichart */
-#define GD_DASH     1
-#define GD_DOT      2
-#define FILL_NONE   0xff        /* keine Fuellung */
-#define GP_100      0           /* Fuellmuster: Raster */
-#define NPAT        5
-#define GA_LINEW    0           /* Eigenschaften (GfxSetAttr) */
-#define GA_DASH     1
-#define GA_LINECOL  2
-#define GA_FILLCOL  3
-#define GA_PAT      4
-#define GA_ARROWS   5
-#define GA_LINEMASK 6               /* Raster der Linie (Linien-Farbsteuerung) */
-
-/* Raster (SystemDrawMask der GEOS-Farbsteuerung) im GObj: fillPat 0..4
- * wie frueher (GP_...), sonst MASK_BASE + SDM_...; lineMask 0 = voll */
-#define MASK_BASE   16
-#define GC_SELALL   0           /* Menue Grafik (GfxArrange) */
-#define GC_DUP      1
-#define GC_FRONT    2
-#define GC_BACK     3
-#define GC_TOFRONT  4
-#define GC_TOBACK   5
-#define GC_BEHIND   6
-#define GC_BEFORE   7
-#define GC_GROUP    8
-#define GC_UNGROUP  9
-#define GC_AL_LEFT  10
-#define GC_AL_HCENTER 11
-#define GC_AL_RIGHT 12
-#define GC_AL_TOP   13
-#define GC_AL_VCENTER 14
-#define GC_AL_BOTTOM 15
-
-/* Textarten (Elemente), je mit eigener Schrift, Groesse und Stil */
-#define TE_TITLE    0           /* Titel */
-#define TE_SUBTITLE 1           /* Untertitel */
-#define TE_LYRICIST 2           /* Texter */
-#define TE_COMPOSER 3           /* Komponist */
-#define TE_RIGHTS   4           /* Rechte */
-#define TE_LYRICS   5           /* Liedtext (alle Notenzeilen) */
-#define NTE         6
-#define TE_GOBJ     6           /* Textrahmen der Grafik (eigene Schrift) */
-#define TE_NONE     0xff
-
-/* Dateien */
-#define NOT_MAGIC   "NOTSATZ3"  /* Kennung der *.NOT-Dateien (mit Grafik) */
-#define NOT_MAGIC2  "NOTSATZ2"  /* mit Liedtext, ohne Grafik */
-#define NOT_MAGIC1  "NOTSATZ1"  /* aeltere Dateien ohne Liedtext */
-#define FERR_OK     0
-#define FERR_OPEN   1
-#define FERR_FORMAT 2
-
-typedef struct {
-    dword att;                  /* Anstieg je Block (Q16) */
-    word  d1;                   /* Abfall nach dem Anschlag */
-    byte  lv;                   /* ... bis zu dieser Stufe (%) */
-    word  d2;                   /* langsames Verklingen beim Halten */
-    word  rel;                  /* Ausklang nach dem Loslassen */
-    word  mo;                   /* Blende hell -> Klang */
-    byte  ks;                   /* Tastenstaffel: hohe Toene klingen kuerzer */
-    byte  va;                   /* Anschlag -> Lautstaerke (%) */
-    byte  vb;                   /* Anschlag -> Helligkeit (%) */
-    byte  det;                  /* Schwebung (zweite Stimme, 1/4096) */
-    byte  tdep;                 /* Tremolo-Tiefe (%) */
-    word  tstep;                /* Tremolo-Schritt je Block (8.8) */
-    sbyte oct;                  /* Oktavlage (Halbtoene) */
-    byte  gain;                 /* Pegel */
-} InstrDef;
-
-/* Ein Ereignis einer Notenzeile: Note, Akkord oder Pause (16 Byte).
- * Die Tonhoehe steht als Stufe (st: 0 = c', 1 = d', -1 = h, 7 = c'')
- * mit Alteration (al: +1 = Kreuz, -1 = b, +-2 = doppelt). Die Toene
- * eines Akkords sind von tief nach hoch geordnet. */
-typedef struct {
-    byte  dur;                  /* Notenwert DU_... */
-    byte  fl;                   /* EF_DOT | EF_REST | EF_TIE */
-    byte  n;                    /* Zahl der Toene (Pause: 0) */
-    byte  res;                  /* frei (0) */
-    sbyte st[MAXCH];            /* Stufen */
-    sbyte al[MAXCH];            /* Alterationen */
-} NEvent;
-
-/* Kopf der Partitur; wird so in die Datei geschrieben (128 Byte) */
-typedef struct {
-    char  title[64];            /* Titel (GEOS-Zeichensatz) */
-    char  composer[40];         /* Komponist / Text */
-    word  tempo;                /* Viertel je Minute */
-    sbyte key;                  /* Tonart: + Kreuze, - Be (-7 .. 7) */
-    byte  tsNum;                /* Taktart: Zaehler */
-    byte  tsDen;                /* ... Nenner (2, 4, 8) */
-    byte  pickup;               /* Auftakt in Achteln (0 = keiner) */
-    byte  instr;                /* Klang 0 .. NINSTR-1 */
-    byte  nStaff;               /* Zahl der Notenzeilen 1 .. MAXSTAFF */
-    byte  preset;               /* Besetzung PR_... */
-    byte  size;                 /* Linienabstand in Punkten (4 .. 8) */
-    byte  clef[MAXSTAFF];       /* Schluessel je Notenzeile */
-    byte  pageFmt;              /* Seitenformat PF_... (alt: 0 = A4 hoch) */
-    byte  res[7];               /* frei (0) */
-} ScoreHdr;
-
-/* Schrift einer Textart; 0 = Vorgabe (siehe ElFmt) */
-typedef struct {
-    FontID fid;                 /* Schriftart */
-    byte   size;                /* Groesse in Punkten */
-    byte   style;               /* TS_BOLD | TS_ITALIC | TS_UNDERLINE */
-} TextFmt;
-
-/* Weitere Kopfzeilen; folgt in der Datei auf ScoreHdr (256 Byte) */
-typedef struct {
-    char    subtitle[64];       /* Untertitel (unter dem Titel) */
-    char    lyricist[64];       /* Texter (links ueber den Noten) */
-    char    rights[96];         /* Rechte (unten auf der ersten Seite) */
-    TextFmt fmt[NTE];           /* Schrift je Textart (TE_...) */
-    byte    res[8];             /* frei (0) */
-} ScoreText;
-
-/* Ein Grafik-Objekt (28 Byte, so auch in der Datei) */
-typedef struct {
-    byte    type;               /* GO_... */
-    byte    page;               /* Seite 0.. */
-    byte    flags;              /* GF_... */
-    byte    lineW;              /* Linienstaerke in 1/4 Punkt (0 = keine) */
-    byte    dash;               /* GD_... */
-    byte    lineCol;            /* Linien- und Textfarbe (GEOS-Farbe) */
-    byte    fillCol;            /* Fuellfarbe, FILL_NONE = keine */
-    byte    fillPat;            /* Raster der Flaeche: GP_... oder MASK_BASE + SDM */
-    sword   x1, y1, x2, y2;     /* Rahmen bzw. Linienenden (intern) */
-    word    group;              /* Gruppe (0 = keine) */
-    word    dOfs, dLen;         /* Text bzw. Punkte im Datenblock */
-    TextFmt tf;                 /* Schrift (Textrahmen) */
-    byte    lineMask;           /* Raster der Linie: 0 = voll, sonst MASK_BASE + SDM */
-    byte    res;
-} GObj;
-
-/* Die Datei verlangt genau 256 Byte (sonst bricht hier das Uebersetzen ab) */
-typedef char ScoreTextSize[(sizeof(ScoreText) == 256) ? 1 : -1];
-typedef char GObjSize[(sizeof(GObj) == 28) ? 1 : -1];
-
-/* Eine Spalte des Satzes: ein Zeitpunkt, an dem in mindestens einer
- * Notenzeile ein Ereignis beginnt, oder ein Taktstrich (8 Byte) */
-typedef struct {
-    dword t;                    /* Zeit in Ticks */
-    sword x;                    /* waagrechte Lage auf der Seite (intern) */
-    byte  kind;                 /* COL_NOTE, COL_BAR, COL_END */
-    byte  fl;                   /* CF_... */
-} Col;
-
-/* Ein System (eine Zeile mit allen Notenzeilen) */
-typedef struct {
-    word  page;                 /* Seite 0 .. */
-    word  c0, c1;               /* Spalten c0 .. c1 (c1 = Strich am Ende) */
-    word  meas;                 /* Nummer des ersten Takts */
-    sword sy[MAXSTAFF];         /* Oberkante (oberste Linie) je Notenzeile */
-    sword yTop, yBot;           /* belegter Bereich (fuer die Maus) */
-    sword xL;                   /* linker Rand der Notenlinien */
-    word  e0[MAXSTAFF];         /* erstes Ereignis je Notenzeile */
-    sword ly[MAXSTAFF];         /* Oberkante des Liedtexts je Notenzeile */
-    dword t0, t1;               /* Zeitspanne [t0, t1) */
-} Sys;
-
-/* Abspielliste: ein Ereignis */
-typedef struct {
-    dword t;                    /* Zeit in ms (beim Aufbau erst Ticks) */
-    byte  st;                   /* EV_ON, EV_OFF */
-    byte  d1;                   /* MIDI-Ton */
-    byte  d2;                   /* Notenzeile */
-    byte  d3;                   /* frei */
-} PEvent;
+@include "ntypes.goh"
+@include "ngrobj.goh"
 
 @include "kdata.goh"
 @include "nglyph.goh"
@@ -910,16 +706,19 @@ typedef struct {
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_VOLUME;
     @message void MSG_NP_OPEN();
     @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_OPEN_SELECTED;
+    @message void MSG_NP_MIDI_OPEN();
+    @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_MIDI_OPEN_SELECTED;
     @message void MSG_NP_SAVE_AS();
     @message void MSG_NP_SAVE_MIDI();
     @message void MSG_NP_INIT_SAVE_AS();
     @message void MSG_NP_INIT_SAVE_MIDI();
     @message void MSG_NP_NOTIFY(optr text);
-@endc;
-
-/* Inhalt der Ansicht: Partitur, Satz, Eingabe, Drucken, Abspielen */
-@class NContentClass, VisContentClass;
-    /* Bedienleiste und Menues */
+    @message void MSG_NP_DOC_SAVE(FileHandle file);
+    @message void MSG_NP_GFX_END();
+    /* Menue-/Werkzeugbefehle: Ziel der Oberflaeche ist
+     * der Prozess, weil das Dokumentobjekt erst beim
+     * Oeffnen entsteht und in Deklarationen nicht als
+     * Ziel genannt werden kann. Handler unten. */
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_DUR;
     @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_DOT;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_MOUSE;
@@ -936,22 +735,12 @@ typedef struct {
     @message void MSG_NC_PLAY();
     @message void MSG_NC_PLAY_CURSOR();
     @message void MSG_NC_STOP();
-    @message void MSG_NC_TICK();
-    @message void MSG_NC_PREVIEW_OFF();
-    /* Partitur einrichten */
     @message void MSG_NC_PROPS_LOAD();
     @message void MSG_NC_PROPS_APPLY();
-    /* Liedtext */
     @message void MSG_NC_LYR_LOAD();
     @message void MSG_NC_LYR_APPLY();
-    /* Schrift-Menues */
-    /* vom Prozess (Dateien) */
-    @message void MSG_NC_NEW();
-    @message MemHandle MSG_NC_DOC_PACK();
-    @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
-    @message word MSG_NC_IMPORT_FILE(FileHandle fh);
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
-    /* Grafik (Menue Grafik, Bedienleiste) */
+    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_SHOW_BARS;
     @message void MSG_NC_G_SELALL();
     @message void MSG_NC_G_DUP();
     @message void MSG_NC_G_DEL();
@@ -969,21 +758,48 @@ typedef struct {
     @message void MSG_NC_G_AL_TOP();
     @message void MSG_NC_G_AL_VCENTER();
     @message void MSG_NC_G_AL_BOTTOM();
+    @message void MSG_NC_G_ROT_LEFT();
+    @message void MSG_NC_G_ROT_RIGHT();
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LINEW;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_DASH;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LINECOL;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_FILLCOL;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_PAT;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_ARROWS;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LAYER;
+@endc;
+
+/* Inhalt der Ansicht: Partitur, Satz, Eingabe, Drucken, Abspielen */
+@class NContentClass, GenDocumentClass;
+    /* Bedienleiste und Menues */
+    @message void MSG_NC_TICK();
+    @message void MSG_NC_PREVIEW_OFF();
+    /* Partitur einrichten */
+    /* Liedtext */
+    /* Schrift-Menues */
+    /* vom Prozess (Dateien) */
+    @message void MSG_NC_NEW();
+    @message Boolean MSG_NC_DOC_ATTACH(FileHandle file, word bodyBlock);
+    @message void MSG_NC_DOC_DETACH();
+    @message MemHandle MSG_NC_DOC_PACK(FileHandle file);
+    @message void MSG_NC_DOC_LOAD_UI();
+    @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
+    @message word MSG_NC_IMPORT_FILE(FileHandle fh);
+    @message word MSG_NC_IMPORT_MIDI(FileHandle fh);
+    /* Grafik (Menue Grafik, Bedienleiste) */
 
     @message Boolean MSG_NC_IS_MODIFIED();
     @message Boolean MSG_NC_WRITE_FILE(FileHandle fh);
     @message word MSG_NC_READ_FILE(FileHandle fh);
     @message Boolean MSG_NC_WRITE_MIDI(FileHandle fh);
     @message void MSG_NC_SET_TITLE_BAR();
+    @message void MSG_NC_FONT_SYNC();
     /* intern */
     @message void MSG_NC_REDRAW();
+    @message void MSG_NC_GFX_REDRAW();
     @message void MSG_NC_KEY(word character, word flags);
+    /* Menue-/Werkzeugbefehle (Ziel Prozess, Weiterleitung
+     * ans Dokument unten in dieser Datei) */
 @endc;
 
 /* Die Partitur selbst: so gross wie alle Seiten untereinander; zeichnet
@@ -1011,6 +827,30 @@ typedef struct {
     @instance optr NCSI_name;
 @endc;
 
+/* Eigene Werkzeuge (Notenwerte, Zeichen, Werkzeugwahl,
+ * Abspielen ...) als kleine Werkzeug-Gruppen fuer
+ * "Werkzeugleisten einrichten": Die GEOS-Werkzeugsteuerung
+ * kann nur Gruppen mit einer Steuerung (GenControl)
+ * verwalten, also bekommt jede Gruppe eine eigene Steuerung
+ * ohne eigenen Dialog (nur Werkzeuge, wie IconEd). Klein
+ * muessen die Gruppen sein, damit sie im schwebenden
+ * Werkzeugkasten umbrechen, wenn man ihn schmaler zieht:
+ * Der Kasten bricht nur zwischen seinen Kindern um, eine
+ * einzige grosse Gruppe mit allen Werkzeugen bliebe eine
+ * lange Zeile und wuerde abgeschnitten (Johannes,
+ * 22.12.2026). Darum fuenf Gruppen mit hoechstens sieben
+ * Symbolen: Notenwerte, Zeichen und Pause, Basiswerkzeuge,
+ * Zeichenwerkzeuge und Abspielen. NNCI_name zeigt auf den
+ * Namen in derselben Ressource wie das Steuerungs-Objekt;
+ * er steht im Einrichten-Dialog in der Liste der
+ * Werkzeug-Gruppen. NNCI_group sagt der gemeinsamen Klasse,
+ * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,
+ * Tabellen bei MSG_GEN_CONTROL_GET_INFO weiter unten). */
+@class NNoteControlClass, GenControlClass;
+    @instance ChunkHandle NNCI_name = 0;
+    @instance word NNCI_group = 0;
+@endc;
+
 /* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
  * (siehe MSG_PRINT_START_PRINTING) */
 @prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
@@ -1021,6 +861,7 @@ typedef struct {
 @classdecl NTextClass;
 @classdecl NAttrProxyClass;
 @classdecl NColorSelClass;
+@classdecl NNoteControlClass;
 
 /***********************************************************************
  *              Programmsymbol, Texte
@@ -1038,12 +879,28 @@ typedef struct {
     /* Dokument- und Druck-Steuerung muessen ihre Einstellungen laden
      * und aktiv sein; die Dokument-Steuerung zeigt beim Start den
      * Dialog Neu/Oeffnen */
-    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NDocControl, @NPrintControl;
+    /* Die Bearbeiten-Steuerung gehoert auf die aktive Liste:
+     * Sie meldet sich sonst erst beim Erzeugen ihrer Oberflaeche
+     * dort an und wird beim Verlassen nicht sauber von der
+     * Zwischenablage-Benachrichtigung abgemeldet. */
+    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NDocControl, @NPrintControl,
+            @NEditControl, @NToolControl,
+            @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
+            @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
+            @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
     gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_APP_STARTUP) = @NDocControl;
-    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_STARTUP_LOAD_OPTIONS) = @NToolControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_STARTUP_LOAD_OPTIONS) = @NToolControl,
+            @NShowBarList;
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
             @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl,
-            @NLineColor, @NAreaColor;
+            @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
+            @NPlayControl,
+            @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
+            @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
+            @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
+    /* Alle Einstellungen (auch Werkzeugleisten) stehen im
+     * Abschnitt [Notensatz] der GEOS.INI. */
+    ATTR_GEN_INIT_FILE_CATEGORY = "Notensatz";
     ATTR_GEN_APPLICATION_PRINT_CONTROL = @NPrintControl;
     ATTR_GEN_HELP_FILE = HELP_FILE;
 }
@@ -1090,11 +947,18 @@ typedef struct {
 @chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
                             "damaged.";
 @chunk char StrErrSave[]  = "The file could not be saved.";
+@chunk char StrErrMidi[]  = "This is not a MIDI file Notensatz can read, "
+                            "or it contains no notes.";
+@chunk char StrMidiParts[] = "The MIDI file has more than 4 parts. "
+                            "The 4 with the most notes were taken.";
+@chunk char StrMidiLong[] = "The MIDI file is too long for one score. "
+                            "The end was left out.";
 @chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
                             "be overwritten?";
 @chunk char StrFull[]     = "This staff is full (1500 notes and "
                             "rests).";
-@chunk char StrTooLong[]  = "only the first 30 pages are shown";
+@chunk char StrTooLong[]  = "only the first 200 pages are shown|"
+                            "pages in | columns side by side";
 /* Status line for the text tool; fields 5..9 = header lines TE_TITLE.. */
 /* Status line for graphics; fields 1..7 = tools MM_G_LINE.. */
 @chunk char StrGfx[]      = "Graphics|Line|Arrow|Rectangle|Rounded rectangle|"
@@ -1122,11 +986,18 @@ typedef struct {
 @chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
                             "besch\212digt.";
 @chunk char StrErrSave[]  = "Die Datei konnte nicht gespeichert werden.";
+@chunk char StrErrMidi[]  = "Das ist keine MIDI-Datei, die Notensatz lesen "
+                            "kann, oder sie enth\212lt keine Noten.";
+@chunk char StrMidiParts[] = "Die MIDI-Datei hat mehr als 4 Stimmen. "
+                            "\232bernommen wurden die 4 mit den meisten Noten.";
+@chunk char StrMidiLong[] = "Die MIDI-Datei ist zu lang f\237r eine Partitur. "
+                            "Das Ende wurde weggelassen.";
 @chunk char StrExists[]   = "Die Datei \"\001\" gibt es schon. Soll sie "
                             "\237berschrieben werden?";
 @chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
                             "Pausen).";
-@chunk char StrTooLong[]  = "nur die ersten 30 Seiten werden gezeigt";
+@chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
+                            "Seiten in | Spalten nebeneinander";
 /* Statuszeile beim Text-Werkzeug; Felder 5..9 = Kopfzeilen TE_TITLE.. */
 /* Statuszeile bei der Grafik; Felder 1..7 = Werkzeuge MM_G_LINE.. */
 @chunk char StrGfx[]      = "Grafik|Linie|Pfeil|Rechteck|abgerundetes Rechteck|"
@@ -1155,8 +1026,8 @@ typedef struct {
 @object GenPrimaryClass NPrimary = {
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
-              @NTopBar, @NToolbar, @NGfxBar, @NView, @NStatus,
-              @NAboutDialog, @NOpenDialog, @NSaveDialog, @NMidiDialog,
+              @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
+              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
@@ -1181,14 +1052,25 @@ typedef struct {
     GDCI_enableDisableList = NEnableList;
     GDCI_userLevelGroup = NLevelDialog;
 }
-/* nur bedienbar, wenn ein Dokument offen ist */
+/* nur bedienbar, wenn ein Dokument offen ist. Die fuenf
+ * Steuerungen der eigenen Werkzeuge stehen selbst in der
+ * Liste: Die Dokumentsteuerung schickt ihnen dann direkt
+ * MSG_GEN_SET_ENABLED bzw. MSG_GEN_SET_NOT_ENABLED, und die
+ * GenControl-Bibliothek gibt das an ihre Werkzeug-Gruppe
+ * weiter - egal, auf welcher Leiste oder im schwebenden
+ * Kasten die Gruppe gerade liegt. Nur die Notenleiste
+ * (@NToolbar) zu sperren reichte nicht: Eine in den
+ * schwebenden Kasten oder auf eine andere Leiste gelegte
+ * Gruppe haette davon nichts mitbekommen. */
 @chunk optr NEnableList[] = {
     @NEditMenu, @NScoreMenu, @NFontMenu, @NSizeMenu, @NStyleMenu,
-    @NGfxMenu, @NToolbar, @NGfxBar, @NImpExGroup
+    @NGfxMenu, @NToolbar, @NGfxBar, @NImpExGroup,
+    @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
+    @NPlayControl
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {
-    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiTrigger;
+    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NImportTrigger = {
@@ -1201,6 +1083,13 @@ typedef struct {
     GI_visMoniker = @K_NEXPORTTRIGGER, @M_NEXPORTTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* MIDI-Datei als Partitur einlesen (nmidi.goh, aus PR #5) */
+@object GenTriggerClass NMidiInTrigger = {
+    GI_visMoniker = @K_NMIDIINTRIGGER, @M_NMIDIINTRIGGER;
+    GTI_destination = @NMidiInDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NMidiTrigger = {
@@ -1218,8 +1107,8 @@ typedef struct {
     GI_states = @default | GS_ENABLED;
     PCI_attrs = (@default & ~(PCA_SEE_IF_DOC_WILL_FIT | PCA_TEXT_MODE)) |
                 PCA_MARK_APP_BUSY | PCA_SHOW_PROGRESS | PCA_PROGRESS_PAGE;
-    PCI_output = @NContent;
-    PCI_docNameOutput = @NContent;
+    PCI_output = process;
+    PCI_docNameOutput = process;
     PCI_docSizeInfo = { 595, 842, PT_PAPER, { 0, 0, 0, 0 } };
     PCI_startUserPage = 1;
     PCI_endUserPage = 1;
@@ -1282,6 +1171,39 @@ typedef struct {
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 @object GenTriggerClass NOpenCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* MIDI-Datei importieren: Dateiauswahl fuer *.MID (echte
+ * PC/GEOS-Dateiauswahl wie beim *.NOT-Import) */
+@object GenInteractionClass NMidiInDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NMIDIINDIALOG;
+    GI_comp = @NMidiInSel, @NMidiInOK, @NMidiInCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NMidiInSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_destination = process;
+    GFSI_notificationMsg = MSG_NP_MIDI_OPEN_SELECTED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.MID" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
+}
+@object GenTriggerClass NMidiInOK = {
+    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_MIDI_OPEN;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NMidiInCancel = {
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
@@ -1373,31 +1295,76 @@ typedef struct {
 
 /* ---------- Bearbeiten ---------- */
 
-/* Bearbeiten: Rueckgaengig/Wiederholen (eigene, viele Schritte), dann
- * die GEOS-Bearbeiten-Steuerung (Ausschneiden, Kopieren, Einfuegen,
- * Loeschen, Alles markieren; sendet MSG_META_CLIPBOARD_... an NContent) */
+/* Bearbeiten: Rueckgaengig/Wiederholen (eigene, viele Schritte),
+ * dann eigene Punkte fuer Ausschneiden, Kopieren, Einfuegen,
+ * Loeschen und Alles markieren. Die GEOS-Bearbeiten-Steuerung
+ * (GenEditControl) steht nur noch fuer die Werkzeugleiste da:
+ * Im Menue blieben ihre Punkte trotz markierter Grafik
+ * ausgegraut, weil der grobj-Body seinen Auswahlstand an
+ * dieselbe GCN-Liste meldet und unseren Stand ueberschreibt
+ * (21.12.2026 in Basebox gemessen, GeoDraw/DupGrObj/Prototyp
+ * 1c haben nur einen Body als Ziel; hier sind es zwei Ebenen
+ * plus Partitur). Eigene Punkte schalten wir in
+ * SendSelectNotify (nclip.goh) selbst frei und senden
+ * dieselben Nachrichten an den Prozess wie bisher die
+ * Steuerung (MSG_META_CLIPBOARD_... an NProcessClass). */
 @object GenInteractionClass NEditMenu = {
-    GI_comp = @NUndoTrigger, @NRedoTrigger, @NEditControl, @NNoteGroup;
+    GI_comp = @NUndoTrigger, @NRedoTrigger, @NCutTrigger,
+              @NCopyTrigger, @NPasteTrigger, @NDeleteTrigger,
+              @NSelAllTrigger, @NNoteGroup;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_EDIT_MENU);
 }
 @object GenEditControlClass NEditControl = {
-    GCI_output = @NContent;
+    GCI_output = process;
     ATTR_GEN_CONTROL_PROHIBIT_UI = (GECF_UNDO | GECF_CLIP_ART | GECF_CHAR_MAP);
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (GECTF_UNDO);
+}
+@object GenTriggerClass NCutTrigger = {
+    GI_visMoniker = @K_NCUTTRIGGER, @M_NCUTTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'x';
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_CUT;
+}
+@object GenTriggerClass NCopyTrigger = {
+    GI_visMoniker = @K_NCOPYTRIGGER, @M_NCOPYTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'c';
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_COPY;
+}
+@object GenTriggerClass NPasteTrigger = {
+    GI_visMoniker = @K_NPASTETRIGGER, @M_NPASTETRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'v';
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_PASTE;
+}
+@object GenTriggerClass NDeleteTrigger = {
+    GI_visMoniker = @K_NDELETETRIGGER, @M_NDELETETRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_DELETE;
+}
+@object GenTriggerClass NSelAllTrigger = {
+    GI_visMoniker = @K_NSELALLTRIGGER, @M_NSELALLTRIGGER;
+    GI_kbdAccelerator = control 'a';
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_SELECT_ALL;
 }
 @object GenTriggerClass NUndoTrigger = {
     GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_UNDO;
 }
 @object GenTriggerClass NRedoTrigger = {
     GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'y';
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_REDO;
 }
 @object GenInteractionClass NNoteGroup = {
@@ -1407,32 +1374,32 @@ typedef struct {
 }
 @object GenTriggerClass NMenuSharp = {
     GI_visMoniker = @K_NMENUSHARP, @M_NMENUSHARP;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_SHARP;
 }
 @object GenTriggerClass NMenuFlat = {
     GI_visMoniker = @K_NMENUFLAT, @M_NMENUFLAT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_FLAT;
 }
 @object GenTriggerClass NMenuNat = {
     GI_visMoniker = @K_NMENUNAT, @M_NMENUNAT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_NATURAL;
 }
 @object GenTriggerClass NMenuTie = {
     GI_visMoniker = @K_NMENUTIE, @M_NMENUTIE;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_TIE;
 }
 @object GenTriggerClass NMenuRest = {
     GI_visMoniker = @K_NMENUREST, @M_NMENUREST;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_REST;
 }
 @object GenTriggerClass NMenuDelete = {
     GI_visMoniker = @K_NMENUDELETE, @M_NMENUDELETE;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_DELETE;
 }
 
@@ -1448,7 +1415,7 @@ typedef struct {
 }
 @object FontControlClass NFontControl = {
     GII_visibility = GIV_SUB_GROUP;
-    GCI_output = @NContent;
+    GCI_output = process;
 }
 @object GenInteractionClass NSizeMenu = {
     GI_visMoniker = @K_NSIZEMENU, @M_NSIZEMENU;
@@ -1457,7 +1424,7 @@ typedef struct {
 }
 @object PointSizeControlClass NSizeControl = {
     GII_visibility = GIV_SUB_GROUP;
-    GCI_output = @NContent;
+    GCI_output = process;
 }
 @object GenInteractionClass NStyleMenu = {
     GI_visMoniker = @K_NSTYLEMENU, @M_NSTYLEMENU;
@@ -1466,7 +1433,7 @@ typedef struct {
 }
 @object TextStyleControlClass NStyleControl = {
     GII_visibility = GIV_SUB_GROUP;
-    GCI_output = @NContent;
+    GCI_output = process;
     ATTR_GEN_CONTROL_PROHIBIT_UI = (TSCF_STRIKE_THRU | TSCF_SUBSCRIPT | TSCF_SUPERSCRIPT |
                                     TSCF_BOXED | TSCF_BUTTON | TSCF_INDEX | TSCF_ALL_CAP |
                                     TSCF_SMALL_CAP);
@@ -1484,13 +1451,13 @@ typedef struct {
 }
 @object GenTriggerClass NPropsTrigger = {
     GI_visMoniker = @K_NPROPSTRIGGER, @M_NPROPSTRIGGER;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_PROPS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NLyrTrigger = {
     GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
@@ -1500,17 +1467,17 @@ typedef struct {
 }
 @object GenTriggerClass NMenuPlay = {
     GI_visMoniker = @K_NMENUPLAY, @M_NMENUPLAY;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_PLAY;
 }
 @object GenTriggerClass NMenuPlayCur = {
     GI_visMoniker = @K_NMENUPLAYCUR, @M_NMENUPLAYCUR;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_PLAY_CURSOR;
 }
 @object GenTriggerClass NMenuStop = {
     GI_visMoniker = @K_NMENUSTOP, @M_NMENUSTOP;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_STOP;
 }
 
@@ -1712,7 +1679,7 @@ typedef struct {
 @object GenTriggerClass NPOK = {
     GI_visMoniker = "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_PROPS_APPLY;
     HINT_SEEK_REPLY_BAR;
     HINT_DEFAULT_DEFAULT_ACTION;
@@ -1755,7 +1722,7 @@ typedef struct {
 @object GenTriggerClass NLyrOK = {
     GI_visMoniker = "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_LYR_APPLY;
     HINT_SEEK_REPLY_BAR;
     HINT_DEFAULT_DEFAULT_ACTION;
@@ -1784,7 +1751,7 @@ typedef struct {
 @object GenItemGroupClass NLevelList = {
     GI_comp = @NLv0, @NLv1, @NLv2;
     GIGI_selection = 2;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_LEVEL;
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
@@ -1809,7 +1776,14 @@ typedef struct {
 
 /* Optionen: Werkzeugleisten einrichten, Benutzerebene */
 @object GenInteractionClass NOptMenu = {
-    GI_comp = @NToolCtrlBox, @NLevelDialog, @NFloatBox;
+    GI_comp = @NToolCtrlBox, @NShowToolsBox, @NLevelDialog, @NFloatBox,
+              @NSaveOptTrigger,
+              /* unsichtbare Steuerungen der eigenen Werkzeuge:
+               * Sie muessen im Oberflaechen-Baum haengen, sonst
+               * werden ihre Werkzeug-Gruppen nie aufgebaut
+               * (Vorbild IconEd: Steuerungen im Grafikmenue) */
+              @NNoteControl, @NSignControl, @NMouseControl,
+              @NDrawControl, @NPlayControl;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
 }
@@ -1828,17 +1802,118 @@ typedef struct {
 }
 @chunk ToolboxInfo NToolboxList[] = {
     { @NTopBar, @NTopBarName },
+    { @NToolbar, @NNoteBarName },
     { @NFloatBox, @NFloatBoxName },
     { @NGfxBar, @NGfxBarName }
 };
 @chunk char NGfxBarName[] = @M_NGFXBARNAME;
 @chunk char NTopBarName[] = @M_NTOPBARNAME;
+@chunk char NNoteBarName[] = @M_NNOTEBARNAME;
 @chunk char NFloatBoxName[] = @M_NFLOATBOXNAME;
+/* Die Reihenfolge dieser Liste ist zugleich die Nummer,
+ * unter der die Werkzeugsteuerung die Einrichtung in der
+ * GEOS.INI speichert (toolLayout, Nummern statt Namen).
+ * Die vier neuen Notensatz-Gruppen stehen darum am Ende:
+ * So behalten alle bisherigen Gruppen ihre Nummer und eine
+ * gespeicherte Einrichtung legt nicht ploetzlich eine
+ * andere Gruppe auf eine Leiste. Die neuen Gruppen starten
+ * auf der Notenleiste (siehe @NToolbar) und lassen sich von
+ * dort wie gewohnt verschieben. */
 @chunk ToolGroupInfo NToolGroupList[] = {
     { @NDocTools }, { @NEditTools }, { @NPrintTools },
     { @NFontTools }, { @NSizeTools }, { @NStyleTools },
-    { @NLineColTools }, { @NAreaTools }
+    { @NNoteTools },
+    { @NGToolTools }, { @NGAreaTools }, { @NGLineTools },
+    { @NSignTools }, { @NMouseTools }, { @NDrawTools },
+    { @NPlayTools }
 };
+/* Steuerungen der eigenen Werkzeuge: kein eigener Dialog,
+ * nur je eine kleine Werkzeug-Gruppe (siehe MSG_GEN_CONTROL_
+ * GET_INFO unten). Der Name muss in derselben Ressource
+ * stehen wie das Objekt. Beim Start ist noch kein Dokument
+ * offen, also sind die Werkzeuge erst einmal gesperrt. Die
+ * Dokumentsteuerung schaltet die Steuerungen ueber die
+ * NEnableList frei, sobald ein Dokument offen ist (und
+ * sperrt sie beim Schliessen wieder). Die Bibliothek
+ * uebernimmt diesen Stand beim Aufbau der Werkzeuge auf die
+ * Werkzeug-Gruppe und haelt ihn danach bei jedem Wechsel
+ * aktuell - auch im schwebenden Kasten, der immer vorn
+ * bleibt (siehe @NFloatBox). */
+@object NNoteControlClass NNoteControl = {
+    NNCI_name = @NNoteCtrlName;
+    NNCI_group = 0;                     /* Notenwerte + Punktiert */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NNoteCtrlName[] = @M_NNOTECTRLNAME;
+@object NNoteControlClass NSignControl = {
+    NNCI_name = @NSignCtrlName;
+    NNCI_group = 1;                     /* Kreuz, b, Aufloesung, Bogen, Pause */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NSignCtrlName[] = @M_NSIGNCTRLNAME;
+@object NNoteControlClass NMouseControl = {
+    NNCI_name = @NMouseCtrlName;
+    NNCI_group = 2;                     /* Zeiger, Noten, Text */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NMouseCtrlName[] = @M_NMOUSECTRLNAME;
+@object NNoteControlClass NDrawControl = {
+    NNCI_name = @NDrawCtrlName;
+    NNCI_group = 3;                     /* Linie bis Textrahmen */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NDrawCtrlName[] = @M_NDRAWCTRLNAME;
+@object NNoteControlClass NPlayControl = {
+    NNCI_name = @NPlayCtrlName;
+    NNCI_group = 4;                     /* Abspielen + Stopp */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NPlayCtrlName[] = @M_NPLAYCTRLNAME;
+/* "Werkzeuge zeigen" wie in GeoWrite: welche Leisten sichtbar
+ * sind. Die Auswahl steht in der GEOS.INI (showBars) und wird
+ * beim Start wieder angewendet; zusaetzlich schreibt sie
+ * WriteSettings beim Beenden wie die uebrigen Einstellungen. */
+@object GenInteractionClass NShowToolsBox = {
+    GI_visMoniker = @K_NSHOWTOOLS, @M_NSHOWTOOLS;
+    GI_comp = @NShowBarList;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenBooleanGroupClass NShowBarList = {
+    GI_comp = @NShowTop, @NShowNote, @NShowGfx;
+    GBGI_selectedBooleans = 7;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_SHOW_BARS;
+    ATTR_GEN_INIT_FILE_KEY = "showBars";
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenBooleanClass NShowTop = {
+    GI_visMoniker = @K_NSHOWTOP, @M_NSHOWTOP;
+    GBI_identifier = 1;
+}
+@object GenBooleanClass NShowNote = {
+    GI_visMoniker = @K_NSHOWNOTE, @M_NSHOWNOTE;
+    GBI_identifier = 2;
+}
+@object GenBooleanClass NShowGfx = {
+    GI_visMoniker = @K_NSHOWGFX, @M_NSHOWGFX;
+    GBI_identifier = 4;
+}
+/* "Einstellungen speichern" wie in GeoWrite: schreibt die
+ * Werkzeugleisten-Einrichtung (welche Werkzeuge auf welcher
+ * Leiste liegen) und alle Steuerungs-Einstellungen in die
+ * GEOS.INI; beim naechsten Start ist alles wieder so. */
+@object GenTriggerClass NSaveOptTrigger = {
+    GI_visMoniker = @K_NSAVEOPT, @M_NSAVEOPT;
+    GTI_destination = @NApp;
+    GTI_actionMsg = MSG_META_SAVE_OPTIONS;
+}
 /* obere Leiste: die Werkzeuge der GEOS-Steuerungen */
 @object GenInteractionClass NTopBar = {
     GI_comp = @NDocTools, @NEditTools, @NPrintTools, @NFontTools, @NSizeTools, @NStyleTools;
@@ -1877,11 +1952,21 @@ typedef struct {
     HINT_MINIMIZE_CHILD_SPACING;
     HINT_SAME_ORIENTATION_AS_PARENT;
 }
-/* schwebender Werkzeugkasten (die Steuerung kann Werkzeuge hierher legen) */
+/* Schwebender Werkzeugkasten (die Steuerung kann Werkzeuge
+ * hierher legen). Er muss immer vor dem Hauptfenster bleiben:
+ * Als GIT_ORGANIZATIONAL bekam er dieselbe Fensterprioritaet
+ * wie das Hauptfenster, und ein Klick in die Partitur legte
+ * das Hauptfenster darueber. Wie der schwebende Kasten in
+ * IconEd ist er darum ein Befehlsfenster (GIT_COMMAND) und
+ * bekommt zusaetzlich ausdruecklich die Prioritaet
+ * WIN_PRIO_ON_TOP ("vor dem Rest des Programms", win.def).
+ * Modale Dialoge (WIN_PRIO_MODAL) bleiben trotzdem darueber,
+ * wie es sich gehoert. */
 @object GenInteractionClass NFloatBox = {
     GI_visMoniker = @K_NFLOATBOX, @M_NFLOATBOX;
     GII_visibility = GIV_DIALOG;
-    GII_type = GIT_ORGANIZATIONAL;
+    GII_type = GIT_COMMAND;
+    ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY = WIN_PRIO_ON_TOP;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_WINDOW;
@@ -1898,9 +1983,38 @@ typedef struct {
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
     GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
-    GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu, @NGGroupGroup,
-              @NGAttrGroup;
+    /* Eigene deutsche Punkte fuer alle Bibliotheks-Befehle:
+     * Die grobj-Steuerungen bringen englische Eintraege mit und
+     * bleiben ohne Target ausgraut, darum rufen die Punkte hier
+     * dieselben Bibliotheks-Nachrichten auf (GfxArrange).
+     * Attribute (Farben/Linie) kommen aus der Bibliothek. */
+    GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu,
+              @NGGroupGroup, @NGLayerGroup, @NGAttrGroup;
     GII_visibility = GIV_POPUP;
+}
+@object GrObjGroupControlClass NGGroupControl = {}
+@object GrObjDuplicateControlClass NGDuplicateControl = {}
+@object GrObjDepthControlClass NGDepthControl = {}
+@object GrObjRotateControlClass NGRotateControl = {}
+@object GrObjFlipControlClass NGFlipControl = {}
+@object GrObjAlignDistributeControlClass NGAlignDistControl = {}
+/* Aktive Ebene: neue Objekte landen dort, Klicks waehlen aber
+ * immer das oberste Objekt beider Ebenen. */
+@object GenItemGroupClass NGLayerGroup = {
+    GI_visMoniker = @M_NLAYER;
+    GI_comp = @NGLayerBack, @NGLayerFront;
+    GIGI_selection = 1;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_LAYER;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NGLayerBack = {
+    GI_visMoniker = @K_NLAYERBACK, @M_NLAYERBACK;
+    GII_identifier = 0;
+}
+@object GenItemClass NGLayerFront = {
+    GI_visMoniker = @K_NLAYERFRONT, @M_NLAYERFRONT;
+    GII_identifier = 1;
 }
 @object GenInteractionClass NGEditGroup = {
     GI_comp = @NGSelall, @NGDup, @NGDel;
@@ -1916,98 +2030,149 @@ typedef struct {
     GII_visibility = GIV_POPUP;
 }
 @object GenInteractionClass NGAttrGroup = {
-    GI_comp = @NGLineColMenu, @NGAreaColMenu;
+    GI_comp = @NGAreaColor, @NGLineColor, @NGLineAttr;
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenInteractionClass NGGroupGroup = {
-    GI_comp = @NGGroup, @NGUngroup;
+    GI_comp = @NGGroup, @NGUngroup, @NGRotLeft, @NGRotRight;
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NGSelall = {
     GI_visMoniker = @K_NGSELALL, @M_NGSELALL;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_SELALL;
 }
 @object GenTriggerClass NGDup = {
     GI_visMoniker = @K_NGDUP, @M_NGDUP;
     GI_kbdAccelerator = control 'd';
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DUP;
 }
 @object GenTriggerClass NGDel = {
     GI_visMoniker = @K_NGDEL, @M_NGDEL;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DEL;
 }
 @object GenTriggerClass NGFront = {
     GI_visMoniker = @K_NGFRONT, @M_NGFRONT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_FRONT;
 }
 @object GenTriggerClass NGBack = {
     GI_visMoniker = @K_NGBACK, @M_NGBACK;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BACK;
 }
 @object GenTriggerClass NGTofront = {
     GI_visMoniker = @K_NGTOFRONT, @M_NGTOFRONT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_TOFRONT;
 }
 @object GenTriggerClass NGToback = {
     GI_visMoniker = @K_NGTOBACK, @M_NGTOBACK;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_TOBACK;
 }
 @object GenTriggerClass NGBehind = {
     GI_visMoniker = @K_NGBEHIND, @M_NGBEHIND;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BEHIND;
 }
 @object GenTriggerClass NGBefore = {
     GI_visMoniker = @K_NGBEFORE, @M_NGBEFORE;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BEFORE;
 }
 @object GenTriggerClass NGGroup = {
     GI_visMoniker = @K_NGGROUP, @M_NGGROUP;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_GROUP;
 }
 @object GenTriggerClass NGUngroup = {
     GI_visMoniker = @K_NGUNGROUP, @M_NGUNGROUP;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_UNGROUP;
+}
+@object GenTriggerClass NGRotLeft = {
+    GI_visMoniker = @K_NGROTLEFT, @M_NGROTLEFT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_ROT_LEFT;
+}
+@object GenTriggerClass NGRotRight = {
+    GI_visMoniker = @K_NGROTRIGHT, @M_NGROTRIGHT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_ROT_RIGHT;
 }
 @object GenTriggerClass NGAlLeft = {
     GI_visMoniker = @K_NGALLEFT, @M_NGALLEFT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_LEFT;
 }
 @object GenTriggerClass NGAlHcenter = {
     GI_visMoniker = @K_NGALHCENTER, @M_NGALHCENTER;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_HCENTER;
 }
 @object GenTriggerClass NGAlRight = {
     GI_visMoniker = @K_NGALRIGHT, @M_NGALRIGHT;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_RIGHT;
 }
 @object GenTriggerClass NGAlTop = {
     GI_visMoniker = @K_NGALTOP, @M_NGALTOP;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_TOP;
 }
 @object GenTriggerClass NGAlVcenter = {
     GI_visMoniker = @K_NGALVCENTER, @M_NGALVCENTER;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_VCENTER;
 }
 @object GenTriggerClass NGAlBottom = {
     GI_visMoniker = @K_NGALBOTTOM, @M_NGALBOTTOM;
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_BOTTOM;
+}
+
+/* grobj-Werkzeuge und Farbsteuerungen der Bibliothek */
+@object GenToolGroupClass NGToolTools = {
+    GTGI_controller = @NGToolControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GrObjToolControlClass NGToolControl = {
+    ATTR_GEN_CONTROL_REQUIRE_TOOLBOX_UI =
+        GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
+        GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
+        GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE;
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI =
+        ~(GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
+          GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
+          GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE);
+}
+@object GenToolGroupClass NGAreaTools = {
+    GTGI_controller = @NGAreaColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NGLineTools = {
+    GTGI_controller = @NGLineColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GrObjAreaColorSelectorClass NGAreaColor = {
+    GI_visMoniker = @K_NGAREACOLMENU, @M_NGAREACOLMENU;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+}
+@object GrObjLineColorSelectorClass NGLineColor = {
+    GI_visMoniker = @K_NGLINECOLMENU, @M_NGLINECOLMENU;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+}
+@object GrObjLineAttrControlClass NGLineAttr = {
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
 }
 
 /* Bedienleiste Grafik wie in GeoDraw: Linienstaerke und Linienart als
@@ -2015,7 +2180,7 @@ typedef struct {
  * dazu die GEOS-Farbsteuerungen fuer Linie und Flaeche (Farbe, Raster,
  * keine Flaeche). Gilt fuer die markierten Objekte und alle neuen. */
 @object GenInteractionClass NGfxBar = {
-    GI_comp = @NLineWList, @NDashList, @NArrowList, @NLineColTools, @NAreaTools;
+    GI_comp = @NGToolTools, @NGAreaTools, @NGLineTools;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -2027,7 +2192,7 @@ typedef struct {
     GI_visMoniker = list { @NLineWidthMoniker };
     GI_comp = @NLw0, @NLw1, @NLw4, @NLw8, @NLw12, @NLw16, @NLw24;
     GIGI_selection = 4;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_LINEW;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
@@ -2117,7 +2282,7 @@ typedef struct {
     GI_visMoniker = list { @NLineStyleMoniker };
     GI_comp = @NDs0, @NDs1, @NDs2;
     GIGI_selection = GD_SOLID;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_DASH;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
@@ -2167,7 +2332,7 @@ typedef struct {
     GI_visMoniker = list { @NArrowMoniker };
     GI_comp = @NAr0, @NAr2, @NAr4, @NAr6;
     GIGI_selection = GF_ARR_END;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_ARROWS;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
@@ -2225,59 +2390,6 @@ typedef struct {
     };
     GII_identifier = GF_ARR_END | GF_ARR_START;
 }
-/* Werkzeuge der Farbsteuerungen in der Leiste */
-@object GenToolGroupClass NLineColTools = {
-    GTGI_controller = @NLineColor;
-    HINT_MINIMIZE_CHILD_SPACING;
-    HINT_SAME_ORIENTATION_AS_PARENT;
-}
-@object GenToolGroupClass NAreaTools = {
-    GTGI_controller = @NAreaColor;
-    HINT_MINIMIZE_CHILD_SPACING;
-    HINT_SAME_ORIENTATION_AS_PARENT;
-}
-/* Menue Grafik: Linien- und Flaechenfarbe (die GEOS-Farbsteuerungen) */
-@object GenInteractionClass NGLineColMenu = {
-    GI_visMoniker = @K_NGLINECOLMENU, @M_NGLINECOLMENU;
-    GI_comp = @NLineColor;
-    GII_visibility = GIV_POPUP;
-}
-@object GenInteractionClass NGAreaColMenu = {
-    GI_visMoniker = @K_NGAREACOLMENU, @M_NGAREACOLMENU;
-    GI_comp = @NAreaColor;
-    GII_visibility = GIV_POPUP;
-}
-/* GEOS-Farbsteuerung fuer Linien: Farbe (16 GEOS-Farben) und Raster;
- * Raster 0 % = keine Linie. Befehle gehen an NLineProxy. */
-@object NColorSelClass NLineColor = {
-    NCSI_name = @NLineColName;
-    GII_visibility = GIV_SUB_GROUP;
-    GCI_output = @NLineProxy;
-    GI_states = @default | GS_ENABLED;
-    CSI_toolboxPrefs = @default | (COO_LINE_ORIENTED << CTP_INDEX_ORIENTATION_OFFSET) |
-                       (COO_LINE_ORIENTED << CTP_DRAW_MASK_ORIENTATION_OFFSET);
-    ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_FILLED_LIST | CSF_RGB | CSF_PATTERN | CSF_OTHER);
-    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
-}
-/* GEOS-Farbsteuerung fuer Flaechen: gefuellt/leer, Farbe, Raster */
-@object NColorSelClass NAreaColor = {
-    NCSI_name = @NAreaColName;
-    GII_visibility = GIV_SUB_GROUP;
-    GCI_output = @NAreaProxy;
-    GI_states = @default | GS_ENABLED;
-    ATTR_GEN_CONTROL_PROHIBIT_UI = (CSF_RGB | CSF_PATTERN | CSF_OTHER);
-    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (CSTF_PATTERN);
-}
-@chunk char NLineColName[] = @M_NLINECOLNAME;
-@chunk char NAreaColName[] = @M_NAREACOLNAME;
-/* Empfaenger der Farbsteuerungen: leiten an die Grafik weiter */
-@object NAttrProxyClass NLineProxy = {
-    NAPI_line = TRUE;
-}
-@object NAttrProxyClass NAreaProxy = {
-    NAPI_line = FALSE;
-}
-
 @end GfxUI;
 
 /* Die Dokumentgruppe laeuft im Prozess-Thread und meldet ihm Neu,
@@ -2285,10 +2397,25 @@ typedef struct {
 @start DocGroupUI;
 
 @object GenDocumentGroupClass NDocGroup = {
+    /* VM-Datei mit Objekten: die beiden grobj-Bodies leben als
+     * Objekte in der Dokumentdatei (wie in GeoDraw); grosse
+     * Inhalte wegen der 32-Bit-Koordinaten der Grafik. */
+    GDGI_attrs = (GDGA_VM_FILE | GDGA_NATIVE |
+                  GDGA_SUPPORTS_AUTO_SAVE |
+                  GDGA_AUTOMATIC_CHANGE_NOTIFICATION |
+                  GDGA_AUTOMATIC_DIRTY_NOTIFICATION |
+                  GDGA_APPLICATION_THREAD |
+                  GDGA_AUTOMATIC_UNDO_INTERACTION |
+                  GDGA_CONTENT_DOES_NOT_MANAGE_CHILDREN |
+                  GDGA_VM_FILE_CONTAINS_OBJECTS |
+                  GDGA_LARGE_CONTENT);
     GDGI_untitledName = @M_UNTITLEDDOC;
+    GDGI_documentClass = (ClassStruct*)&NContentClass;
+    GDGI_genDisplayGroup = @NDisplayGroup;
+    GDGI_genDisplay = @NDisplay;
+    GDGI_genView = @NView;
     GDGI_protocolMajor = 1;
     GDGI_protocolMinor = 0;
-    GDGI_output = process;
     GDGI_documentControl = NDocControl;
 }
 
@@ -2360,7 +2487,7 @@ typedef struct {
 @object GenBooleanGroupClass NOptList = {
     GI_comp = @NOptPreview;
     GBGI_selectedBooleans = 1;
-    GBGI_destination = @NContent;
+    GBGI_destination = process;
     GBGI_applyMsg = MSG_NC_SET_OPTIONS;
 }
 @object GenBooleanClass NOptPreview = {
@@ -2378,7 +2505,7 @@ typedef struct {
 @object GenItemGroupClass NZoomList = {
     GI_comp = @NZ50, @NZ75, @NZ100, @NZ125, @NZ150, @NZ200;
     GIGI_selection = 100;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_ZOOM;
 }
 @object GenItemClass NZ50  = { GI_visMoniker = '5', "50 %";  GII_identifier = 50; }
@@ -2390,27 +2517,110 @@ typedef struct {
 
 /* ---------- Bedienleiste ---------- */
 
-/* eigene Werkzeugleiste: Noten und Werkzeuge (als Werkzeugkasten, damit
- * ein Klick darauf den Tasten-Fokus nicht aus der Partitur nimmt) */
+/* Notenleiste: Werkzeugkasten mit den fuenf kleinen eigenen
+ * Werkzeug-Gruppen. Ueber "Werkzeugleisten einrichten"
+ * lassen sich die Werkzeuge einzeln ein-/ausblenden oder
+ * jede Gruppe auf eine andere Leiste (oben, Grafikleiste,
+ * schwebender Kasten) legen; "Einstellungen speichern"
+ * behaelt die Einrichtung. Als Werkzeugkasten nimmt ein
+ * Klick darauf den Tasten-Fokus nicht aus der Partitur.
+ * Die Gruppen selbst brechen innen nicht um: Zieht man den
+ * schwebenden Kasten schmaler, rutscht jede Gruppe als
+ * Ganzes in die naechste Zeile (in Basebox geprueft; mit
+ * Umbruch-Hinweis in den Gruppen wurde stattdessen die
+ * erste Gruppe auf zwei Symbole gequetscht). Schmaler als
+ * die breiteste Gruppe (sieben Symbole) sollte der Kasten
+ * darum nicht werden. */
 @object GenInteractionClass NToolbar = {
-    GI_comp = @NDurList, @NDotGroup, @NAccGroup, @NTieTrigger,
-              @NRestTrigger, @NMouseList, @NPlayTrigger, @NStopTrigger;
+    GI_comp = @NNoteTools, @NSignTools, @NMouseTools,
+              @NDrawTools, @NPlayTools;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
     HINT_ALLOW_CHILDREN_TO_WRAP;
 }
+@object GenToolGroupClass NNoteTools = {
+    GTGI_controller = @NNoteControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NSignTools = {
+    GTGI_controller = @NSignControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NMouseTools = {
+    GTGI_controller = @NMouseControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NDrawTools = {
+    GTGI_controller = @NDrawControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NPlayTools = {
+    GTGI_controller = @NPlayControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
 /* Menuepunkte, die ein Fenster oeffnen, bekommen die drei Punkte von
  * GEOS selbst (HINT_TRIGGER_BRINGS_UP_WINDOW, Dialoge im Menue). */
 
+/* ---------- Partiturseiten ---------- */
+
+@object GenDisplayGroupClass NDisplayGroup = {
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+}
+
+@end Interface;
+
+/* Vorlagen der eigenen Werkzeuge. Jede der fuenf
+ * Steuerungen kopiert diesen Block auf die Leisten und die
+ * Bibliothek behaelt nur die Werkzeuge ihrer Gruppe; darum
+ * stehen alle
+ * Werkzeuge in einer eigenen, nicht abloesbaren Ressource und
+ * sind als Vorlage nicht benutzbar (nur GS_USABLE fehlt).
+ * GS_ENABLED darf dagegen NICHT fehlen: Die Bibliothek setzt
+ * beim Aufbau nur die sichtbaren Kopien auf "benutzbar" und
+ * steuert "bedienbar" ueber die Werkzeug-Gruppe (deren Stand
+ * von der Steuerung kommt, siehe NEnableList). So machen es
+ * auch die GEOS-eigenen Steuerungen (z. B. Schrift, uiFont.ui:
+ * nur "-usable"). Stand hier zusaetzlich "~GS_ENABLED" wie in
+ * IconEd, blieben alle Kopien grau und unbedienbar, weil
+ * IconEd seine Knoepfe je nach Zwischenablage/Rueckgaengig
+ * selbst einzeln freischaltet - das tat hier niemand, und die
+ * ganze Gruppe war inaktiv (Johannes, 22.12.2026, in Basebox
+ * nachgestellt: Klick auf Achtel liess den Status auf
+ * "Viertel"). Die Namen fuer den Einrichten-Dialog stehen
+ * gleich mit hier. */
+@start NNoteToolUI, notDetachable;
+
+@chunk char NFeatDurName[]   = @M_NFEATDUR;
+@chunk char NFeatDotName[]   = @M_NFEATDOT;
+@chunk char NFeatSharpName[] = @M_NFEATSHARP;
+@chunk char NFeatFlatName[]  = @M_NFEATFLAT;
+@chunk char NFeatNatName[]   = @M_NFEATNAT;
+@chunk char NFeatTieName[]   = @M_NFEATTIE;
+@chunk char NFeatRestName[]  = @M_NFEATREST;
+@chunk char NFeatMouseName[] = @M_NFEATMOUSE;
+@chunk char NFeatDrawName[]  = @M_NFEATDRAW;
+@chunk char NFeatPlayName[]  = @M_NFEATPLAY;
+@chunk char NFeatStopName[]  = @M_NFEATSTOP;
+
 /* Notenwert: gilt fuer die markierte Note und fuer alle neuen */
 @object GenItemGroupClass NDurList = {
+    GI_states = @default & ~GS_USABLE;
     GI_comp = @NDu1, @NDu2, @NDu4, @NDu8, @NDu16, @NDu32;
     GIGI_selection = DU_4;
-    GIGI_destination = @NContent;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_DUR;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_MINIMIZE_CHILD_SPACING;
 }
 @object GenItemClass NDu1 = { GI_visMoniker = list { @NToolDu1Moniker }; GII_identifier = DU_1; }
 @object GenItemClass NDu2 = { GI_visMoniker = list { @NToolDu2Moniker }; GII_identifier = DU_2; }
@@ -2420,51 +2630,75 @@ typedef struct {
 @object GenItemClass NDu32 = { GI_visMoniker = list { @NToolDu32Moniker }; GII_identifier = DU_32; }
 
 @object GenBooleanGroupClass NDotGroup = {
+    GI_states = @default & ~GS_USABLE;
     GI_comp = @NDotBool;
-    GBGI_destination = @NContent;
+    GBGI_destination = process;
     GBGI_applyMsg = MSG_NC_SET_DOT;
 }
 @object GenBooleanClass NDotBool = {
     GI_visMoniker = list { @NToolDotMoniker };     /* punktiert */
     GBI_identifier = 1;
 }
-@object GenInteractionClass NAccGroup = {
-    GI_comp = @NSharpTrigger, @NFlatTrigger, @NNatTrigger;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
-    HINT_MINIMIZE_CHILD_SPACING;
-}
 @object GenTriggerClass NSharpTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolSharpMoniker };  /* Kreuz */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_SHARP;
 }
 @object GenTriggerClass NFlatTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolFlatMoniker };   /* b */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_FLAT;
 }
 @object GenTriggerClass NNatTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolNatMoniker };    /* Aufloesungszeichen */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_NATURAL;
 }
 @object GenTriggerClass NTieTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolTieMoniker };    /* Haltebogen */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_TIE;
 }
 @object GenTriggerClass NRestTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolRestMoniker };   /* Pause */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_REST;
 }
-/* Werkzeuge wie in GeoDraw: Zeiger, Noten setzen, Text (Bild-Knoepfe
- * aus ntool.goh) */
+/* Werkzeuge wie in GeoDraw, in zwei Listen geteilt, damit
+ * jede Gruppe klein bleibt und im schwebenden Kasten
+ * umbricht: Basiswerkzeuge (Zeiger, Noten setzen, Text) und
+ * Zeichenwerkzeuge (Linie bis Textrahmen), Bild-Knoepfe aus
+ * ntool.goh. Beide Listen melden dieselbe Nachricht
+ * MSG_NC_SET_MOUSE; der Handler haelt die Auswahl beider
+ * Listen gleich (SyncMouseTools), sodass immer nur ein
+ * Symbol von allen zehn markiert ist. Darum
+ * GIGBT_EXCLUSIVE_NONE: In der Liste ohne das gewaehlte
+ * Werkzeug ist nichts markiert. Ein Klick auf das schon
+ * markierte Symbol wuerde es abwaehlen (Auswahl -1); der
+ * Handler erkennt das und markiert es wieder, statt ein
+ * ungueltiges Werkzeug zu uebernehmen. */
 @object GenItemGroupClass NMouseList = {
-    GI_comp = @NMousePtr, @NMouseNote, @NMouseText, @NMouseLine, @NMouseArrow,
-              @NMouseRect, @NMouseRRect, @NMouseEllipse, @NMousePoly, @NMouseFrame;
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NMousePtr, @NMouseNote, @NMouseText;
     GIGI_selection = MM_POINTER;
-    GIGI_destination = @NContent;
+    GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_SET_MOUSE;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_MINIMIZE_CHILD_SPACING;
+}
+@object GenItemGroupClass NDrawList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NMouseLine, @NMouseArrow, @NMouseRect, @NMouseRRect,
+              @NMouseEllipse, @NMousePoly, @NMouseFrame;
+    GIGI_selection = GIGS_NONE;
+    GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
+    GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_MOUSE;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_MINIMIZE_CHILD_SPACING;
@@ -2489,23 +2723,46 @@ typedef struct {
 @object GenItemClass NMousePoly = { GI_visMoniker = list { @NToolPolyMoniker }; GII_identifier = MM_G_POLY; }
 @object GenItemClass NMouseFrame = { GI_visMoniker = list { @NToolFrameMoniker }; GII_identifier = MM_G_FRAME; }
 @object GenTriggerClass NPlayTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolPlayMoniker };   /* Abspielen (F5) */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_PLAY;
 }
 @object GenTriggerClass NStopTrigger = {
+    GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolStopMoniker };   /* Stopp (Esc) */
-    GTI_destination = @NContent;
+    GTI_destination = process;
     GTI_actionMsg = MSG_NC_STOP;
 }
 
-/* ---------- Partiturseiten ---------- */
+@end NNoteToolUI;
+
+@start DisplayUI;
+
+@object GenDisplayClass NDisplay = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NView;
+    ATTR_GEN_DISPLAY_NOT_MINIMIZABLE;
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+}
 
 @object GenViewClass NView = {
-    GVI_content = @NContent;
-    GVI_attrs = @default | GVA_FOCUSABLE | GVA_SEND_ALL_KBD_CHARS;
+    /* Ziehen rollt mit, Maus in Fensterkoordinaten (die Bodies
+     * rechnen selbst um). NICHT GVA_CONTROLLED: Eine gesteuerte
+     * Ansicht setzt ihre Skalierung bei jedem Geometrie-Durchlauf
+     * auf den Wert ihrer Steuerung (100 %) zurueck, unser
+     * Ansicht-Menue (50..200 %) blieb dadurch wirkungslos.
+     * Der grobj-Prototyp 1c kam ohne GVA_CONTROLLED aus.
+     * docBounds ist die Vorgabe (A4, eine Seite); Relayout
+     * meldet die echte Groesse. */
+    GVI_attrs = @default | GVA_FOCUSABLE | GVA_SEND_ALL_KBD_CHARS |
+                GVA_DRAG_SCROLLING |
+                GVA_WINDOW_COORDINATE_MOUSE_EVENTS |
+                GVA_DONT_SEND_KBD_RELEASES;
+    GVI_docBounds = {0, 0, 627, 874};
     GVI_horizAttrs = @default | GVDA_SCROLLABLE | GVDA_NO_LARGER_THAN_CONTENT;
-    GVI_vertAttrs = @default | GVDA_SCROLLABLE;
+    GVI_vertAttrs = @default | GVDA_SCROLLABLE | GVDA_NO_LARGER_THAN_CONTENT;
     GVI_increment = { 40, 40 };
     GVI_color = { C_LIGHT_GRAY, 0, 0, 0 };
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
@@ -2515,6 +2772,10 @@ typedef struct {
     HINT_DEFAULT_FOCUS;
     HINT_DEFAULT_TARGET;
 }
+
+@end DisplayUI;
+
+@start Interface;
 
 /* Statuszeile: Takt, Notenzeile, Notenwert */
 @object GenGlyphClass NStatus = {
@@ -2526,14 +2787,14 @@ typedef struct {
 
 @start Content;
 
-@object NContentClass NContent = {
-    VCI_comp = @NScore;
-    VCNI_view = NView;
-}
-
+/* Das Dokumentobjekt (NContentClass) erzeugt die Dokument-
+ * steuerung je Dokument; es ist selbst der Inhalt der Ansicht.
+ * Blatt und Noten sind feste UI-Objekte, die beim Anhaengen
+ * des Dokuments in Zeichenreihenfolge eingehängt werden:
+ * Blatt, Ebene hinten, Noten, Ebene vorn. */
 @object NScoreClass NScore = {
+    VI_attrs = @default | VA_VISIBLE;
 }
-
 @end Content;
 
 /***********************************************************************
@@ -2546,11 +2807,12 @@ static byte    sOut = OUT_DIGITAL;
 static byte    sHall = 1;
 static byte    sVol = 75;
 static word    sZoom = 100;         /* Ansicht in % */
+static void ApplyZoom(void);        /* sZoom an die echte Ansicht */
 static byte    sPreview = 1;        /* Noten bei der Eingabe anspielen */
-static byte    sMouse = MM_POINTER;
+byte    sMouse = MM_POINTER;
 
 /* Die Partitur (nur der UI-Thread fasst sie an) */
-static ScoreHdr hdr;
+ScoreHdr hdr;
 static ScoreText htx;               /* Untertitel, Texter, Rechte */
 static MemHandle lyrH[MAXSTAFF];    /* Liedtext je Notenzeile: alle Strophen,
                                      * je Strophe eine Zeile (C_CR), mit 0 am
@@ -2579,15 +2841,38 @@ static word    lyK;                 /* ... Silbe (k-te Note mit Silbe) */
 static word    hdCaret;             /* Kopfzeile: Schreibmarke (Zeichen davor) */
 static Boolean txUndoSaved;         /* Stand vor dieser Eingabe schon gesichert */
 static Boolean printing;            /* beim Drucken: keine Platzhalter */
-static optr    curDoc;              /* offenes GEOS-Dokument (0: keins) */
+optr           curDoc;              /* offenes GEOS-Dokument (0: keins) */
+optr           curView;             /* echte Ansicht des Dokuments: NDisplay/
+                                     * NView sind nur Vorlagen, die die
+                                     * Dokumentsteuerung je Dokument
+                                     * dupliziert - Nachrichten an @NView
+                                     * gingen an die Vorlage und blieben
+                                     * wirkungslos (Zoom/Rollen). Die echte
+                                     * Ansicht meldet der Inhalt beim
+                                     * Anhaengen (VCNI_view). */
 static byte    sLevel = 2;          /* Benutzerebene 0..2 */
+static word    sShowBars = 7;       /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik */
 static Boolean txBatch;             /* Einfuegen: erst am Ende neu setzen */
 
 /* Rueckgaengig/Wiederholen: Schnappschuesse der ganzen Partitur (wie in
- * der Datei) vor jeder Aenderung; hoechstens UNDO_MAX Schritte bzw.
- * UNDO_BYTES zusammen, die aeltesten fallen weg */
+ * der Datei) vor jeder Aenderung; hoechstens UNDO_MAX Schritte.
+ * SNAP_BYTES ist die harte Grenze fuer ALLE Schnappschuesse
+ * zusammen: sauberer Stand plus Rueckgaengig- plus
+ * Wiederholen-Stapel. Frueher galten 96 KB nur fuer die beiden
+ * Stapel, der saubere Stand (bis 65 KB) kam noch dazu - bei
+ * mittlerer Partitur also bis rund 160 KB reine Kopien im
+ * Heap, und ein einziger Klick ins 30-seitige Stueck mit
+ * GeoWecker parallel endete in KR-16 (Johannes, 22.12.2026,
+ * nach der ersten KR-16-Runde). Jetzt geben die aeltesten
+ * Schritte schon vor dem Belegen eines neuen Schnappschusses
+ * ihren Platz her (CleanSnapRefresh), die Summe bleibt immer
+ * unter der Grenze. Bei Maria (kleiner Schnappschuss) bleiben
+ * viele Schritte, bei grosser Partitur ehrlich wenige oder
+ * keiner - aber die Arbeit geht weiter statt KR-16. Die
+ * Transferketten der Grafik zaehlen hier nicht mit, sie
+ * liegen in der Zwischenablage-Datei. */
 #define UNDO_MAX    50
-#define UNDO_BYTES  400000UL
+#define SNAP_BYTES  96000UL
 static MemHandle undoSt[UNDO_MAX];  /* zurueck: juengster zuletzt */
 static word    undoN;
 static MemHandle redoSt[UNDO_MAX];  /* wieder vor */
@@ -2595,6 +2880,7 @@ static word    redoN;
 
 /* Abspielen (UI-Thread) */
 static MemHandle hPlay;             /* PEvent[] nach Zeit geordnet */
+static word    playCap;             /* Eintraege, die in hPlay passen */
 static word    nPlay;
 static word    playPos;
 static Boolean playing;
@@ -2622,33 +2908,35 @@ static const sbyte clefBottom[NCLEF] = { 2, -10, -4, -5 };
 
 /* Vorwaerts-Erklaerungen: in dieser Datei definiert, schon in den
  * eingebundenen Teilen benutzt */
-static void    Changed(Boolean dirty);
-static word    PgWPt(void);         /* Seitenbreite in Punkten (Format) */
-static word    PgHPt(void);         /* Seitenhoehe in Punkten (Format) */
+void    Changed(Boolean dirty);
+word    PgWPt(void);         /* Seitenbreite in Punkten (Format) */
+word    PgHPt(void);         /* Seitenhoehe in Punkten (Format) */
 static void    ScoreInit(void);
 static Boolean StaffEnsure(word s, word need);
 static Boolean LyrSet(word s, const char *text, word len);
 static void    ShowTextCaret(void);
 static Boolean TextKey(word character, word flags);
 static void    UpdateTextMenus(void);
-static void    UndoPush(void);
+void    UndoPush(void);
 static void    UndoClear(void);
 static void    DoUndo(void);
 static void    UndoFree(MemHandle *st, word *n);
 static void    UndoUpdateUI(void);
 static void    ApplyLevel(void);
+static word    ApplyBars(void);
 static void    TxUndoSave(void);
-static void    DrawGfx(word pg, Boolean back);
-static void    GfxFmtGet(FontID *fid, sword *pt, TextStyle *st);
-static void    GfxClear(void);
+static void    CleanSnapRefresh(void);
+static Boolean deferCleanSnap;      /* Laden: Stand erst spaeter */
+static void    CleanSnapClear(void);
+static void    SnapFree(MemHandle h);
+static Boolean HandleKey(word character, word flags);
 static void    SendSelectNotify(Boolean force);
 static void    DocTokenInstall(void);
 
 #define NUI_STACK   6000            /* Stapel des UI-Threads (Byte) */
 
 /* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
-#define ViewFocus()     @send NView::MSG_META_GRAB_FOCUS_EXCL()
-static word    GfxSelCount(void);
+#define ViewFocus()     do { if (OptrToHandle(curView)) @send curView::MSG_META_GRAB_FOCUS_EXCL(); } while (0)
 static sbyte   KeyAlt(word deg);
 static word    StepDeg(sword st);
 static byte    StepMidi(sword st, sword al);
@@ -2658,7 +2946,6 @@ static word    MeasureTicks(void);
 @include "nsound.goh"
 @include "nlayout.goh"
 @include "ndraw.goh"
-@include "ngfx.goh"
 @include "nfile.goh"
 
 /***********************************************************************
@@ -2740,7 +3027,7 @@ ScoreInit(void)
 
     memset(&hdr, 0, sizeof(hdr));
     memset(&htx, 0, sizeof(htx));
-    GfxClear();
+    GfxClearAll();
     for (s = 0; s < MAXSTAFF; s++) LyrSet(s, "", 0);
     hdr.tempo = 100;
     hdr.tsNum = 4;
@@ -2855,29 +3142,149 @@ MeasureTicks(void)
     return (word) hdr.tsNum * (4 * TPQ / hdr.tsDen);
 }
 
-/* Stapel leeren (Block fuer Block freigeben) */
+/* Sauberer Stand: Schnappschuss nach der letzten abgeschlossenen
+ * Aenderung. Noten-Aenderungen sichern ihn vorher (UndoPush),
+ * Grafik-Aenderungen meldet grobj hinterher (GfxChangedNotify) -
+ * dann ist der saubere Stand der Stand davor. So braucht die
+ * Grafik kein Vorher-Sichern an jeder Stelle. */
+static MemHandle cleanSnap;
+static Boolean   inGfxNotify;       /* Changed ohne Stand-Auffrischen */
+/* Redraw-Fix (22.12.2026): TRUE nur waehrend Changed() nach
+ * einer reinen Grafik-Aenderung (Objekt dupliziert, geloescht,
+ * verschoben). Die Noten haben sich nicht geaendert, also
+ * braucht es keinen neuen Notensatz (Relayout) - der kostete
+ * bei Maria spuerbar Zeit und liess die mehreren Aufbauten
+ * erst richtig auffaellig werden. Rueckgaengig setzt den
+ * Merker nicht: Dort koennen auch Noten zurueckkommen. */
+static Boolean   gfxOnlyChange;     /* nur Grafik, kein Relayout */
+static Boolean   gfxDirtyPending;   /* Grafik geaendert, Stand offen */
+
+/* Summe aller Schnappschuesse im Heap: sauberer Stand plus
+ * beide Stapel (siehe SNAP_BYTES oben). */
+static dword
+SnapTotal(void)
+{
+    dword sum = cleanSnap ? SnapSize(cleanSnap) : 0;
+    word  i;
+
+    for (i = 0; i < undoN; i++) sum += SnapSize(undoSt[i]);
+    for (i = 0; i < redoN; i++) sum += SnapSize(redoSt[i]);
+    return sum;
+}
+
+/* Aeltesten Schritt eines Stapels hergeben (Platz fuer den
+ * sauberen Stand bzw. einen juengeren Schritt). */
+static void
+SnapDropOldest(MemHandle *st, word *n)
+{
+    word i;
+
+    if (!*n) return;
+    SnapFree(st[0]);
+    for (i = 1; i < *n; i++) st[i - 1] = st[i];
+    (*n)--;
+}
+
+/* Stapel so weit leeren, dass die Gesamtsumme unter
+ * SNAP_BYTES bleibt. Weg faellt zuerst der aelteste
+ * Rueckgaengig-Schritt, dann der aelteste Wiederholen-
+ * Schritt; der saubere Stand bleibt immer. */
+static void
+SnapTrimStacks(void)
+{
+    while (SnapTotal() > SNAP_BYTES && (undoN || redoN)) {
+        if (undoN) SnapDropOldest(undoSt, &undoN);
+        else SnapDropOldest(redoSt, &redoN);
+    }
+}
+
+static void
+CleanSnapClear(void)
+{
+    if (cleanSnap) SnapFree(cleanSnap);
+    cleanSnap = NullHandle;
+}
+static void
+CleanSnapRefresh(void)
+{
+    /* Waehrend des Dokument-Ladens keinen Schnappschuss mit
+     * Transferketten erzeugen: Attach ist noch nicht fertig,
+     * die Bodies sind nicht geoeffnet, das Wiedereroeffnen
+     * einer gespeicherten Maria mit Linie blieb grau stehen
+     * (21.12.2026). Der Font-Sync-Timer holt den Stand nach. */
+    if (deferCleanSnap) { gfxDirtyPending = TRUE; return; }
+    CleanSnapClear();
+    /* Alte Schritte schon VOR dem Belegen hergeben, wenn
+     * sauberer Stand plus Stapel ueber SNAP_BYTES kaemen:
+     * Sonst laege der Heap kurzzeitig bei Stapel plus neuem
+     * Block, und genau diese Spitze traf der Klick bei
+     * Johannes (KR-16 mit GeoWecker parallel). SnapNeed
+     * rechnet die Groesse ohne Belegung aus; zu grosse
+     * Partitur (ueber IO_MAX) braucht gar keinen Platz. */
+    {
+        dword need = SnapNeed();
+        if (need <= IO_MAX) {
+            while ((undoN || redoN) &&
+                   SnapTotal() + need > SNAP_BYTES) {
+                if (undoN) SnapDropOldest(undoSt, &undoN);
+                else SnapDropOldest(redoSt, &redoN);
+            }
+        }
+    }
+    cleanSnap = SnapTake();
+    gfxDirtyPending = FALSE;
+    SnapTrimStacks();                   /* Grenze sicher halten */
+    UndoUpdateUI();
+    if (!cleanSnap && (undoN || redoN)) {
+        /* Kein sauberer Stand moeglich: Partitur groesser als
+         * der 64-KB-Block oder Heap voll. Dann die alten
+         * Rueckgaengig-Schritte hergeben, statt sie im
+         * knappen Heap liegen zu lassen, bis die naechste
+         * Belegung einer Bibliothek mit KR-16 endet
+         * (30 Seiten plus zweites Programm, 22.12.2026).
+         * Rueckgaengig gibt es bei so grosser Partitur dann
+         * ehrlich nicht, aber die Arbeit geht weiter. */
+        while (undoN) SnapFree(undoSt[--undoN]);
+        while (redoN) SnapFree(redoSt[--redoN]);
+        UndoUpdateUI();
+    }
+}
+
+/* Stapel leeren (Schnappschuss samt Transferketten freigeben) */
 static void
 UndoFree(MemHandle *st, word *n)
 {
-    while (*n) MemFree(st[--*n]);
+    while (*n) SnapFree(st[--*n]);
 }
 
-/* auf einen Stapel legen; ist er voll, faellt der aelteste weg */
+/* auf einen Stapel legen; ist er voll, faellt der aelteste weg.
+ * Gezaehlt wird alles zusammen (SNAP_BYTES, siehe oben):
+ * sauberer Stand plus beide Stapel duerfen den Heap nicht
+ * mit Kopien fuellen. Der neue Schritt bleibt immer, weg
+ * fallen aeltere Schritte dieses Stapels (der andere Stapel
+ * wird bei einer neuen Aenderung ohnehin geleert). */
 static void
 UndoPut(MemHandle *st, word *n, MemHandle h)
 {
-    dword sum = 0;
-    word  i;
-
-    for (i = 0; i < *n; i++) sum += SnapSize(st[i]);
-    sum += SnapSize(h);
-    while (*n && (*n >= UNDO_MAX || sum > UNDO_BYTES)) {
-        sum -= SnapSize(st[0]);
-        MemFree(st[0]);
-        for (i = 1; i < *n; i++) st[i - 1] = st[i];
-        (*n)--;
-    }
+    while (*n >= UNDO_MAX) SnapDropOldest(st, n);
     st[(*n)++] = h;
+    /* Grenze halten, aber den eben gelegten Schritt nicht
+     * gleich wieder hergeben: Er ist der juengste, weg
+     * fallen aeltere Schritte beider Stapel. Bleibt nur er
+     * plus sauberer Stand ueber der Grenze, entscheidet
+     * CleanSnapRefresh beim naechsten sauberen Stand. */
+    while (SnapTotal() > SNAP_BYTES &&
+           (undoN + redoN > 1)) {
+        if (st == undoSt && undoN > 1)
+            SnapDropOldest(undoSt, &undoN);
+        else if (st == redoSt && redoN > 1)
+            SnapDropOldest(redoSt, &redoN);
+        else if (undoN && st != undoSt)
+            SnapDropOldest(undoSt, &undoN);
+        else if (redoN && st != redoSt)
+            SnapDropOldest(redoSt, &redoN);
+        else break;
+    }
 }
 
 /* Menue Bearbeiten: Rueckgaengig/Wiederholen nur, wenn es etwas gibt */
@@ -2897,14 +3304,17 @@ UndoUpdateUI(void)
  *              sichern; Wiederholen verfaellt.
  * AUFGERUFEN:  vor jeder Aenderung an Noten, Text, Einstellungen, Grafik
  ***********************************************************************/
-static void
+void
 UndoPush(void)
 {
-    MemHandle h = SnapTake();
+    MemHandle h = cleanSnap;
 
+    cleanSnap = NullHandle;
+    if (!h) h = SnapTake();
     if (!h) return;
     UndoPut(undoSt, &undoN, h);
     UndoFree(redoSt, &redoN);
+    gfxDirtyPending = FALSE;
     UndoUpdateUI();
 }
 
@@ -2914,6 +3324,8 @@ UndoClear(void)
 {
     UndoFree(undoSt, &undoN);
     UndoFree(redoSt, &redoN);
+    CleanSnapClear();
+    gfxDirtyPending = FALSE;
     UndoUpdateUI();
 }
 
@@ -2933,15 +3345,18 @@ DoUndo(void)
     MemHandle cur, h;
 
     if (!undoN) return;
-    cur = SnapTake();
+    cur = cleanSnap;
+    cleanSnap = NullHandle;
+    if (!cur) cur = SnapTake();
     h = undoSt[--undoN];
     if (SnapRestore(h)) {
-        MemFree(h);
+        SnapFree(h);
         if (cur) UndoPut(redoSt, &redoN, cur);
     } else {
         undoSt[undoN++] = h;
-        if (cur) MemFree(cur);
+        if (cur) SnapFree(cur);
     }
+    gfxDirtyPending = FALSE;
     txUndoSaved = FALSE;
     txEdit = FALSE;
     scoreDirty = TRUE;
@@ -2956,19 +3371,31 @@ DoRedo(void)
     MemHandle cur, h;
 
     if (!redoN) return;
-    cur = SnapTake();
+    cur = cleanSnap;
+    cleanSnap = NullHandle;
+    if (!cur) cur = SnapTake();
     h = redoSt[--redoN];
     if (SnapRestore(h)) {
-        MemFree(h);
+        SnapFree(h);
         if (cur) UndoPut(undoSt, &undoN, cur);
     } else {
         redoSt[redoN++] = h;
-        if (cur) MemFree(cur);
+        if (cur) SnapFree(cur);
     }
+    gfxDirtyPending = FALSE;
     txUndoSaved = FALSE;
     txEdit = FALSE;
     scoreDirty = TRUE;
     UndoUpdateUI();
+}
+
+/* Aktive Ebene aus dem Menue Grafik */
+@method NProcessClass, MSG_NC_G_LAYER
+{
+    StopPlay();
+    GfxSetLayer(selection);
+    @send curDoc::MSG_NC_REDRAW();
+    UpdateStatus();
 }
 
 #pragma code_seg()
@@ -3004,6 +3431,7 @@ ReadSettings(void)
         sZoom != 200) sZoom = 100;
     sPreview = (byte) ReadInt("Anspielen", 1, 1);
     sLevel = (byte) ReadInt("Benutzerebene", 2, 2);
+    sShowBars = ReadInt("showBars", 7, 7);
 }
 
 /* Einstellungen des Benutzers (Klang, Hall, Lautstaerke, Ausgabe,
@@ -3019,6 +3447,7 @@ WriteSettings(void)
     InitFileWriteInteger(INI_CAT, "Ansicht", sZoom);
     InitFileWriteInteger(INI_CAT, "Anspielen", sPreview);
     InitFileWriteInteger(INI_CAT, "Benutzerebene", sLevel);
+    InitFileWriteInteger(INI_CAT, "showBars", sShowBars);
     InitFileCommit();
 }
 
@@ -3072,7 +3501,6 @@ DocTokenInstall(void)
         lyrH[s] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
     }
     LayoutAlloc();
-    GfxAlloc();
     ScoreInit();
     Layout();                               /* leere Notenzeile gleich zeigen */
     DocTokenInstall();                      /* Symbol der Dokumente */
@@ -3090,12 +3518,18 @@ DocTokenInstall(void)
         /* keine Soundkarte mit Sample-Wiedergabe */
         @call NOutDigital::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     }
-    ClipboardAddToNotificationList(@NContent);
+    /* Zwischenablage-Benachrichtigung meldet das Dokument
+     * selbst an/ab (Attach/Detach in nfile.goh); hier ist
+     * curDoc noch leer. */
     @call NLevelList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sLevel, FALSE);
+    @call NShowBarList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(sShowBars, 0);
     ApplyLevel();
-    @send NContent::MSG_NC_SET_ZOOM(sZoom, 1, 0);
-    @send NContent::MSG_NC_SET_TITLE_BAR();
-    @send NContent::MSG_NC_REDRAW();
+    ApplyBars();
+    /* Zoom wird beim Anhaengen des Dokuments angewendet
+     * (ApplyZoom in MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT),
+     * weil es die echte Ansicht erst dann gibt. */
+    @send curDoc::MSG_NC_SET_TITLE_BAR();
+    @send curDoc::MSG_NC_REDRAW();
 }
 
 /***********************************************************************
@@ -3115,8 +3549,14 @@ DocTokenInstall(void)
      * eine solche spaete Nachricht auf ein ungueltiges Handle zu
      * und der Kern meldete KR-09 (ILLEGAL_HANDLE). Den Speicher
      * des Prozesses raeumt PC/GEOS beim Programmende selbst ab. */
-    @call NContent::MSG_NC_STOP();
-    @call NContent::MSG_NC_PREVIEW_OFF();
+    /* Nur senden, nicht synchron aufrufen: Der UI-Faden kann
+     * beim Verlassen seinerseits auf den Prozess warten
+     * (Dokument sichern), ein @call verklemmte dann beide
+     * und PC/GEOS blieb bei "One moment please" stehen. */
+    if (OptrToHandle(curDoc)) {
+        @send curDoc::MSG_NC_STOP();
+        @send curDoc::MSG_NC_PREVIEW_OFF();
+    }
     SoundExit();
     WriteSettings();
     return @callsuper();
@@ -3195,7 +3635,7 @@ DocTokenInstall(void)
  * PARAMETER:   dirty   TRUE, wenn sich die Partitur geaendert hat
  *                      (FALSE: nur Cursor/Markierung bewegt)
  ***********************************************************************/
-static void
+void
 Changed(Boolean dirty)
 {
     if (dirty) {
@@ -3205,14 +3645,279 @@ Changed(Boolean dirty)
              * gibt "Speichern" frei */
             if (curDoc) @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
         }
-        Relayout();
+        /* Neu setzen nur, wenn sich Noten geaendert haben.
+         * Bei reiner Grafik-Aenderung (gfxOnlyChange) stehen
+         * Satz, Seitenzahl und Dokumentgroesse schon richtig;
+         * Relayout wuerde nur dieselbe Partitur noch einmal
+         * setzen und der Druck-Steuerung melden. */
+        if (!gfxOnlyChange) Relayout();
     }
     if (curStaff >= hdr.nStaff) curStaff = 0;
     if (curPos > stN[curStaff]) curPos = stN[curStaff];
     if (selEv != 0xffff && selEv >= stN[curStaff]) selEv = 0xffff;
-    @send NContent::MSG_NC_REDRAW();
-    ShowCursor();
+    @send curDoc::MSG_NC_REDRAW();
+    /* Cursor nur bei Noten-/Textarbeit sichtbar machen.
+     * Nach einer Grafik-Aenderung (Objekt angelegt, geloescht,
+     * verschoben: inGfxNotify), mit markierter Grafik oder
+     * mit Grafik-Werkzeug muss die Ansicht stehen bleiben -
+     * sonst rollte sie zum Noten-Cursor ans Partiturende,
+     * und Johannes musste nach jedem Grafikobjekt erst
+     * wieder hochscrollen (22.12.2026). */
+    if (!inGfxNotify && !IS_GFX_TOOL(sMouse) && !GfxSelCount())
+        ShowCursor();
     UpdateStatus();
+    /* Neuer sauberer Stand fuer Rueckgaengig (ausser bei Grafik-
+     * Meldungen: dort frischt erst das Gestenende / die naechste
+     * Sicherung auf, sonst gaebe es viele kleine Schritte). */
+    if (dirty && !inGfxNotify) CleanSnapRefresh();
+}
+
+/* ---- Schnittstelle zur Grafikschicht (ngrobj.goc) ---- */
+optr ContentOptr(void) { return curDoc; }
+optr ViewOptr(void)    { return curView; }
+optr ScoreOptr(void)   { return @NScore; }
+optr SheetOptr(void)   { return GfxSheetOptr(); }
+
+/* Werkzeug der Grafik gewechselt (Zeiger oder Zeichenwerkzeug):
+ * Maus entsprechend verteilen, Status zeigen. */
+void
+GfxToolChanged(Boolean pointerTool)
+{
+    (void)pointerTool;
+    if (sMouse == MM_POINTER) {
+        GfxActivateForMode();
+        UpdateStatus();
+    }
+}
+
+/* Grafik wurde geaendert (Meldung der Bibliothek hinterher):
+ * sauberer Stand wandert als Vorher-Stand auf den Rueckgaengig-
+ * Stapel, Partitur gilt als geaendert. Viele Meldungen einer
+ * Geste geben nur einen Schritt. */
+/* Zustand der Grafikschicht (siehe GfxState in ngrobj.goh):
+ * hier im Hauptmodul, damit Methoden und direkte Aufrufe
+ * denselben Stand sehen. Anfang: Ebene vor den Noten aktiv,
+ * Zeiger-Werkzeug. */
+static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
+                             1, FALSE, {0, 0}, 0, TRUE, FALSE,
+                             FALSE, 0, 0, FALSE, FALSE };
+static word gfxUndoDepth;               /* System-Undo ausgeklammert? */
+GfxState *
+GfxStatePtr(void)
+{
+    return &gfxState;
+}
+void
+GfxChangedNotify(void)
+{
+    /* Farb-/Liniensteuerungen der Bibliothek aendern die
+     * Auswahl ohne unsere Geste und zeichnen dabei System-
+     * Undo auf, das wir nie abspielen (siehe
+     * GfxGestureBegin). Ausserhalb einer Geste die Kette
+     * gleich leeren: IGNORE(TRUE) leert, ACCEPT gibt frei.
+     * Innerhalb einer Geste ist das Undo schon ausgeklammert. */
+    if (!gfxUndoDepth) {
+        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    }
+    if (cleanSnap) {
+        UndoPut(undoSt, &undoN, cleanSnap);
+        cleanSnap = NullHandle;
+        UndoFree(redoSt, &redoN);
+        UndoUpdateUI();
+    }
+    gfxDirtyPending = TRUE;
+    inGfxNotify = TRUE;
+    gfxOnlyChange = TRUE;   /* nur Grafik: kein Relayout */
+    Changed(TRUE);          /* zeichnet einmal neu (mit Status) */
+    gfxOnlyChange = FALSE;
+    inGfxNotify = FALSE;
+    gfxState.redrawDone = FALSE;
+}
+
+/* Grafik-Aenderung abschliessen: neuen Stand mit dem sauberen
+ * vergleichen. Hat sich etwas geaendert, wandert der saubere
+ * Stand als Vorher-Stand auf den Rueckgaengig-Stapel und die
+ * Partitur gilt als geaendert. Das traegt auch ohne
+ * Aenderungsmeldung der grobj-Bibliothek (die hier nicht
+ * ankommt); GfxChangedNotify bleibt als zweiter Weg.
+ *
+ * Redraw-Fix (22.12.2026, Johannes: Bildschirm wird beim
+ * Anklicken/Duplizieren/Verschieben gefuehlt 2-3 mal
+ * aufgebaut): Rueckgabe TRUE heisst "Changed() hat schon
+ * einmal neu gezeichnet und die Statuszeile aufgefrischt".
+ * Der Gestenende-Handler darf dann nicht noch einmal
+ * invalidieren. Frueher zeichnete Changed() hier, der
+ * Handler danach noch einmal, und ngrobj.goc hatte am
+ * Mausende bzw. im Befehl schon ein drittes Mal
+ * invalidiert - drei volle Aufbauten hintereinander.
+ * Jetzt gilt: genau ein Aufbau je Geste/Befehl, und zwar
+ * hier am Gestenende (Changed bei Aenderung, sonst der
+ * Handler). Die Zwischenstationen in ngrobj.goc
+ * invalidieren nicht mehr selbst. */
+static Boolean gfxEndQueued = FALSE;
+static Boolean
+GfxGestureEndNow(void)
+{
+    MemHandle now;
+    if (!cleanSnap) {
+        if (gfxDirtyPending) CleanSnapRefresh();
+        return FALSE;       /* noch nicht gezeichnet */
+    }
+    /* Anklicken/Verschieben (Objektzahl je Ebene gleich):
+     * kein neuer Schnappschuss noetig, der Stand ist derselbe
+     * wie der saubere (SnapSameGfx). Frueher baute jeder
+     * Klick bei grosser Partitur einen vollen Schnappschuss
+     * samt Transferketten und warf ihn gleich wieder weg -
+     * Heap-Zerklueftung bis KR-16 (22.12.2026). Gezeichnet
+     * wird einmal vom Handler (Griffe, neue Lage), wie
+     * bisher beim gleichen Stand. */
+    if (SnapSameGfx(cleanSnap)) return FALSE;
+    now = SnapTake();
+    if (!now) return FALSE;
+    if (SnapEqual(cleanSnap, now)) {
+        /* Nur angeklickt oder verschoben (Objektzahl gleich):
+         * kein Undo-Schritt, keine Dirty-Meldung. Gezeichnet
+         * wird einmal vom Handler, damit Griffe und neue
+         * Lage sichtbar werden. */
+        SnapFree(now);
+        return FALSE;
+    }
+    UndoPut(undoSt, &undoN, cleanSnap);
+    cleanSnap = now;
+    UndoFree(redoSt, &redoN);
+    /* Neuer sauberer Stand plus Vorher-Stand koennen zusammen
+     * ueber SNAP_BYTES liegen (mittlere Partitur): aelteste
+     * Schritte hergeben, statt beide Kopien im knappen Heap
+     * liegen zu lassen (KR-16 beim naechsten Klick). */
+    SnapTrimStacks();
+    UndoUpdateUI();
+    gfxDirtyPending = FALSE;
+    inGfxNotify = TRUE;
+    gfxOnlyChange = TRUE;   /* nur Grafik: kein Relayout */
+    Changed(TRUE);          /* der eine Aufbau dieser Geste */
+    gfxOnlyChange = FALSE;
+    inGfxNotify = FALSE;
+    return TRUE;            /* schon gezeichnet, nicht noch einmal */
+}
+
+/* Gestenende erst nach der laufenden Maus-/Tastenmeldung
+ * abschliessen: Der Schnappschuss mit Transferkette mitten
+ * in der Body-Mausmeldung stuerzte mit KR-09 ab, waehrend
+ * dieselbe Transfer-Erzeugung ueber Kopieren (Taste, Prozess)
+ * ging (21.12.2026). Darum ueber die Prozess-Warteschlange. */
+void
+GfxGestureEnd(void)
+{
+    if (gfxEndQueued) return;
+    gfxEndQueued = TRUE;
+    @send process::MSG_NP_GFX_END();
+}
+@method NProcessClass, MSG_NP_GFX_END
+{
+    Boolean drawn;
+    gfxEndQueued = FALSE;
+    drawn = GfxGestureEndNow();
+    /* System-Undo wieder freigeben (siehe GfxGestureBegin).
+     * Alle offenen Ebenen auf einmal, weil sich mehrere
+     * Gestenenden in dieser einen Nachricht sammeln koennen. */
+    while (gfxUndoDepth) {
+        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+        gfxUndoDepth--;
+    }
+    /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
+     * Hat Changed() im Abschluss schon gezeichnet (Stand
+     * geaendert: Duplizieren, Loeschen, neues Objekt), wird
+     * hier nicht noch einmal gezeichnet.
+     * Hat sich nichts geaendert (Anklicken, Verschieben),
+     * zeichnet dieser Handler einmal, damit Griffe und neue
+     * Lage stehen. Ausnahme Ebenen-Klick: Dort hat der
+     * Klick auf die andere Ebene schon beim Druecken
+     * gezeichnet (redrawDone, Griffe sofort sichtbar), also
+     * auch hier kein zweiter Aufbau. Erst am Gestenende zu
+     * zeichnen bleibt wichtig: Das Invalidieren am Mausende
+     * lief vor dem Abschluss, die neue Linie blieb unsichtbar,
+     * bis Einfuegen/Rueckgaengig sie neu malten (21.12.2026). */
+    if (!drawn && !gfxState.redrawDone) GfxInvalidateAll();
+    /* Statuszeile immer auffrischen (kein voller Aufbau,
+     * nur die Zeile): Beim Klick auf die andere Ebene stand
+     * dort in Basebox noch der Takt statt "Grafik: 1
+     * markiert", obwohl die Griffe sichtbar waren - die
+     * Auswahl war beim Status in Changed() wohl noch nicht
+     * bei den Bodies angekommen. Hier am Ende stimmt sie. */
+    UpdateStatus();
+    gfxState.redrawDone = FALSE;
+}
+
+/* Vor einer Grafik-Geste oder einem Grafik-Menuebefehl: Gibt es
+ * noch keinen sauberen Stand (z. B. erste Aenderung nach dem
+ * Laden), jetzt einen sichern - sonst haette die Aenderung
+ * keinen Vorher-Stand und Rueckgaengig bliebe grau. */
+void
+GfxGestureBegin(void)
+{
+    /* Nur den Vorher-Stand sichern, wenn es noch keinen gibt.
+     * Ein voller Vergleich (GfxGestureEnd mit Schnappschuss,
+     * Alles-markieren und Transfer) mitten im Maus-Start
+     * stoerte die beginnende Geste der Bibliothek. */
+    gfxState.redrawDone = FALSE;    /* neue Geste, noch nichts gezeichnet */
+    /* Das Rueckgaengig der Bibliothek ausklammern: Wir haben
+     * unser eigenes Schnappschuss-Rueckgaengig (Strg+Z), das
+     * System-Undo wird nie abgespielt. Die Bibliothek zeichnet
+     * aber jede Geste (Ziehen, Duplizieren, Loeschen, Drehen)
+     * als Undo-Kette mit Objektkopien auf, und die Ketten
+     * blieben im Heap liegen, bis bei grosser Partitur plus
+     * zweitem Programm der Speicher unter 640 K voll war
+     * (KR-16, 22.12.2026, auch nach den anderen
+     * Speicher-Senkungen noch reproduziert). IGNORE(TRUE)
+     * leert zugleich eine alte Kette; das Gestenende gibt
+     * mit ACCEPT wieder frei. Verschachtelte Gesten zaehlt
+     * gfxUndoDepth. */
+    if (!gfxUndoDepth)
+        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+    gfxUndoDepth++;
+    if (!cleanSnap && !gfxDirtyPending) CleanSnapRefresh();
+}
+
+/* Strg+Z/Y bei Grafik-Auswahl: unser Schnappschuss-Undo, nicht
+ * das System-Undo der grobj-Bibliothek (das kennt die Noten
+ * nicht und endete hier mit KR-09). */
+void
+GfxUndoKey(Boolean redo)
+{
+    StopPlay();
+    if (redo) DoRedo(); else DoUndo();
+    /* Wie Grafik-Aenderung: Ansicht stehen lassen. */
+    inGfxNotify = TRUE;
+    Changed(TRUE);
+    inGfxNotify = FALSE;
+    UpdateTextMenus();
+}
+
+/* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
+ * vor dem Menue-Kuerzel und die Bibliothek schluckte sie ohne
+ * Wirkung (21.12.2026 gemessen: Strg+C kopierte nichts,
+ * Einfuegen blieb grau). Darum hier dieselben Wege wie die
+ * Menuepunkte Bearbeiten (nclip.goh). */
+static void ClipCopy(Boolean cut);
+static void ClipPaste(void);
+void
+GfxClipKey(word cmd)
+{
+    StopPlay();
+    if (cmd == 0) ClipCopy(TRUE);        /* Ausschneiden */
+    else if (cmd == 1) ClipCopy(FALSE);  /* Kopieren */
+    else if (cmd == 2) ClipPaste();      /* Einfuegen */
+    else {                               /* Alles markieren */
+        GfxArrange(GC_SELALL);
+        SendSelectNotify(TRUE);
+    }
+    UpdateStatus();
+}
+void
+NoteKey(word character, word flags)
+{
+    HandleKey(character, flags);
 }
 
 /***********************************************************************
@@ -3246,7 +3951,7 @@ Preview(word s, word e)
     word    i;
 
     if (!sPreview || playing || e >= stN[s]) return;
-    @call NContent::MSG_NC_PREVIEW_OFF();
+    @call curDoc::MSG_NC_PREVIEW_OFF();
     ev = (NEvent *) MemLock(stH[s]) + e;
     prevCnt = 0;
     if (!(ev->fl & EF_REST)) {
@@ -3258,7 +3963,7 @@ Preview(word s, word e)
     }
     MemUnlock(stH[s]);
     if (prevCnt) {
-        prevTimer = TimerStart(TIMER_EVENT_ONE_SHOT, @NContent, 24,
+        prevTimer = TimerStart(TIMER_EVENT_ONE_SHOT, curDoc, 24,
                                MSG_NC_PREVIEW_OFF, 0, &prevTimerId);
     }
 }
@@ -3507,6 +4212,296 @@ DeleteEvent(word e)
 }
 
 /***********************************************************************
+ *              Eigene Werkzeug-Gruppen (NNoteControlClass)
+ ***********************************************************************
+ * ZWECK:       Die eigenen Werkzeuge als fuenf kleine Gruppen
+ *              fuer "Werkzeugleisten einrichten" anmelden:
+ *              0 Notenwerte (Notenwert, Punktiert)
+ *              1 Zeichen und Pause (Kreuz, b,
+ *                Aufloesungszeichen, Haltebogen, Pause)
+ *              2 Basiswerkzeuge (Zeiger, Noten, Text)
+ *              3 Zeichenwerkzeuge (Linie bis Textrahmen)
+ *              4 Abspielen (Abspielen, Stopp)
+ *              Klein muessen sie sein, damit sie im
+ *              schwebenden Werkzeugkasten umbrechen, wenn man
+ *              ihn schmaler zieht - der Kasten bricht nur
+ *              zwischen Gruppen um, also rutscht jede Gruppe
+ *              als Ganzes in die naechste Zeile. Jedes
+ *              Werkzeug ist
+ *              ein Merkmal (Bit) ohne Luecke in seiner Gruppe
+ *              - eine Luecke wuerde die Steuerung lahmlegen
+ *              (IconEd). Die Reihenfolge der beiden Tabellen
+ *              einer Gruppe muss gleich sein. Die Einrichtung
+ *              steht in der GEOS.INI unter [Notensatz] mit je
+ *              einem Schluessel je Gruppe (NoteTools,
+ *              SignTools, MouseTools, DrawTools, PlayTools)
+ *              und wird mit "Einstellungen speichern"
+ *              geschrieben, beim Start wieder gelesen. Der
+ *              alte Schluessel NoteTools gehoert jetzt zur
+ *              Notenwerte-Gruppe; Bits der frueheren grossen
+ *              Gruppe, die es dort nicht mehr gibt, wirft die
+ *              Bibliothek weg (GenControlGetFeatures maskiert
+ *              auf die unterstuetzten Merkmale).
+ ***********************************************************************/
+/* Gruppe 0: Notenwerte */
+#define NFEAT_DUR    0x001
+#define NFEAT_DOT    0x002
+/* Gruppe 1: Zeichen und Pause */
+#define NFEAT_SHARP  0x001
+#define NFEAT_FLAT   0x002
+#define NFEAT_NAT    0x004
+#define NFEAT_TIE    0x008
+#define NFEAT_REST   0x010
+/* Gruppe 2: Basiswerkzeuge, Gruppe 3: Zeichenwerkzeuge */
+#define NFEAT_MOUSE  0x001
+#define NFEAT_DRAW   0x001
+/* Gruppe 4: Abspielen */
+#define NFEAT_PLAY   0x001
+#define NFEAT_STOP   0x002
+
+static const GenControlChildInfo noteToolList[] = {
+    { OptrToChunk(@NDurList),  NFEAT_DUR, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NDotGroup), NFEAT_DOT, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo noteToolFeatures[] = {
+    { (ChunkHandle) @NDurList,  @NFeatDurName, 0 },
+    { (ChunkHandle) @NDotGroup, @NFeatDotName, 0 }
+};
+static const GenControlChildInfo signToolList[] = {
+    { OptrToChunk(@NSharpTrigger), NFEAT_SHARP, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NFlatTrigger),  NFEAT_FLAT,  GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NNatTrigger),   NFEAT_NAT,   GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NTieTrigger),   NFEAT_TIE,   GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NRestTrigger),  NFEAT_REST,  GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo signToolFeatures[] = {
+    { (ChunkHandle) @NSharpTrigger, @NFeatSharpName, 0 },
+    { (ChunkHandle) @NFlatTrigger,  @NFeatFlatName,  0 },
+    { (ChunkHandle) @NNatTrigger,   @NFeatNatName,   0 },
+    { (ChunkHandle) @NTieTrigger,   @NFeatTieName,   0 },
+    { (ChunkHandle) @NRestTrigger,  @NFeatRestName,  0 }
+};
+static const GenControlChildInfo mouseToolList[] = {
+    { OptrToChunk(@NMouseList), NFEAT_MOUSE, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo mouseToolFeatures[] = {
+    { (ChunkHandle) @NMouseList, @NFeatMouseName, 0 }
+};
+static const GenControlChildInfo drawToolList[] = {
+    { OptrToChunk(@NDrawList), NFEAT_DRAW, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo drawToolFeatures[] = {
+    { (ChunkHandle) @NDrawList, @NFeatDrawName, 0 }
+};
+static const GenControlChildInfo playToolList[] = {
+    { OptrToChunk(@NPlayTrigger), NFEAT_PLAY, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NStopTrigger), NFEAT_STOP, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo playToolFeatures[] = {
+    { (ChunkHandle) @NPlayTrigger, @NFeatPlayName, 0 },
+    { (ChunkHandle) @NStopTrigger, @NFeatStopName, 0 }
+};
+
+/***********************************************************************
+ *              NoteToolTables
+ ***********************************************************************
+ * ZWECK:       Zu einer Gruppennummer (NNCI_group) die beiden
+ *              Tabellen und den INI-Schluessel liefern. Eine
+ *              Tabelle mit Zeigern auf die Tabellen gaebe es
+ *              kuerzer, aber Zeiger in einer gemeinsam
+ *              benutzten Code-Ressource brauchen Relokationen;
+ *              die Fallunterscheidung ist ehrlich und sicher.
+ * PARAMETER:   group   Gruppennummer 0 bis 4
+ *              tools   Rueckgabe: Werkzeug-Tabelle
+ *              feats   Rueckgabe: Namens-Tabelle
+ *              key     Rueckgabe: INI-Schluessel (0 = keiner)
+ * RUECKGABE:   Zahl der Werkzeuge in der Gruppe
+ ***********************************************************************/
+static word
+NoteToolTables(word group, const GenControlChildInfo **tools,
+               const GenControlFeaturesInfo **feats, const char **key)
+{
+    switch (group) {
+    case 1:
+        *tools = signToolList;
+        *feats = signToolFeatures;
+        *key = "SignTools";
+        return sizeof(signToolList) / sizeof(signToolList[0]);
+    case 2:
+        *tools = mouseToolList;
+        *feats = mouseToolFeatures;
+        *key = "MouseTools";
+        return sizeof(mouseToolList) / sizeof(mouseToolList[0]);
+    case 3:
+        *tools = drawToolList;
+        *feats = drawToolFeatures;
+        *key = "DrawTools";
+        return sizeof(drawToolList) / sizeof(drawToolList[0]);
+    case 4:
+        *tools = playToolList;
+        *feats = playToolFeatures;
+        *key = "PlayTools";
+        return sizeof(playToolList) / sizeof(playToolList[0]);
+    default:                            /* Gruppe 0: Notenwerte */
+        *tools = noteToolList;
+        *feats = noteToolFeatures;
+        *key = "NoteTools";
+        return sizeof(noteToolList) / sizeof(noteToolList[0]);
+    }
+}
+
+/* Kein eigener Dialog (alles null), nur Werkzeuge. Welche
+ * Gruppe dieses Objekt ist, steht in NNCI_group. */
+@method NNoteControlClass, MSG_GEN_CONTROL_GET_INFO
+{
+    const GenControlChildInfo *tools;
+    const GenControlFeaturesInfo *feats;
+    const char *key;
+    word n;
+
+    memset(info, 0, sizeof(GenControlBuildInfo));
+    @callsuper();
+    n = NoteToolTables(pself->NNCI_group, &tools, &feats, &key);
+    info->GCBI_controllerName =
+        ConstructOptr(OptrToHandle(oself), pself->NNCI_name);
+    info->GCBI_initFileKey = key;
+    info->GCBI_toolBlock = OptrToHandle(@NDurList);
+    info->GCBI_toolList = tools;
+    info->GCBI_toolCount = n;
+    info->GCBI_toolFeaturesList = feats;
+    info->GCBI_toolFeaturesCount = n;
+    /* Vorgabe: alle Werkzeuge der Gruppe zeigen (Bits ohne
+     * Luecke, also 2^n - 1) */
+    info->GCBI_toolFeatures = (word) ((1 << n) - 1);
+}
+
+/***********************************************************************
+ *              MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI
+ ***********************************************************************
+ * ZWECK:       Die gerade kopierten Werkzeuge in Ordnung bringen,
+ *              bevor die Bibliothek sie auf eine Leiste haengt.
+ *              Die Bibliothek ruft diese Methode bei jedem Aufbau
+ *              einer Werkzeug-Gruppe: beim Start, wenn der Benutzer
+ *              in "Werkzeugleisten einrichten" ein Werkzeug ein-
+ *              oder ausblendet und wenn die Gruppe auf eine andere
+ *              Leiste (oben, Notenleiste, Grafikleiste, schwebender
+ *              Kasten) gelegt wird.
+ * PARAMETER:   toolBlock       der kopierte Werkzeug-Block
+ *              toolboxFeatures Bitmaske der sichtbaren Werkzeuge
+ * VORGEHEN:    1. Jedes sichtbare Werkzeug ausdruecklich
+ *                 freischalten. Ob die Gruppe als Ganzes bedienbar
+ *                 ist, entscheidet weiter die Steuerung ueber die
+ *                 Werkzeug-Gruppe (ohne Dokument gesperrt, siehe
+ *                 NEnableList) - das Freischalten hier sorgt nur
+ *                 dafuer, dass keine einzelne Kopie mit geloeschtem
+ *                 GS_ENABLED zurueckbleibt und grau haengt.
+ *              2. Die Auswahl der frischen Kopien auf den
+ *                 wirklichen Stand bringen: Notenwert, Punkt und
+ *                 gewaehltes Werkzeug stehen sonst wieder auf den
+ *                 Vorlagen-Werten (Viertel, kein Punkt, Zeiger),
+ *                 obwohl intern z. B. Achtel und Noten-Werkzeug
+ *                 gelten. Bei den beiden Werkzeug-Listen bekommt
+ *                 jede die wirkliche Auswahl; die Liste, in der
+ *                 das Werkzeug nicht steht, zeigt dann nichts
+ *                 markiert (Kennung nicht vorhanden).
+ *              Ausgeblendete Werkzeuge werden nicht angesprochen:
+ *              Die Bibliothek loescht sie gleich nach dieser
+ *              Methode aus dem kopierten Block, eine Nachricht an
+ *              sie ginge an ein geloeschtes Objekt (IconEd warnt
+ *              ausdruecklich davor). Darum wird jedes Werkzeug
+ *              gegen die Bitmaske geprueft. Die Nachrichten werden
+ *              geschickt (@send), nicht gerufen: Sie werden erst
+ *              abgearbeitet, wenn die Kopien auf der Leiste
+ *              haengen und benutzbar sind.
+ ***********************************************************************/
+@method NNoteControlClass, MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI
+{
+    const GenControlChildInfo *tools;
+    const GenControlFeaturesInfo *feats;
+    const char *key;
+    word i, n;
+
+    if (!toolBlock) return;
+    n = NoteToolTables(pself->NNCI_group, &tools, &feats, &key);
+    for (i = 0; i < n; i++) {
+        optr o;
+
+        if (!(toolboxFeatures & tools[i].GCCI_featureMask)) continue;
+        o = ConstructOptr(toolBlock, tools[i].GCCI_object);
+        @send o::MSG_GEN_SET_ENABLED(VUM_MANUAL);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DUR)) {
+        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDurList));
+        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(inDur, FALSE);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DOT)) {
+        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDotGroup));
+        @send o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inDot ? 1 : 0, 0);
+    }
+    if (pself->NNCI_group == 2 && (toolboxFeatures & NFEAT_MOUSE)) {
+        optr o = ConstructOptr(toolBlock, OptrToChunk(@NMouseList));
+        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sMouse, FALSE);
+    }
+    if (pself->NNCI_group == 3 && (toolboxFeatures & NFEAT_DRAW)) {
+        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDrawList));
+        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sMouse, FALSE);
+    }
+}
+
+/***********************************************************************
+ *              NoteToolObj
+ ***********************************************************************
+ * ZWECK:       Das sichtbare Werkzeug-Objekt zu einer Vorlage
+ *              finden. Auf den Leisten liegen Kopien aus dem
+ *              duplizierten Werkzeug-Block der Steuerung, nicht
+ *              die Vorlagen selbst - wer die Vorlage anspricht,
+ *              aendert nichts Sichtbares. Jede Gruppe hat ihre
+ *              eigene Steuerung und damit ihren eigenen Block,
+ *              darum gehoert die Steuerung als Parameter dazu.
+ *              Ist das Werkzeug ausgeblendet (oder gar keins
+ *              sichtbar), kommt 0 zurueck und der Aufrufer
+ *              laesst es bleiben.
+ * PARAMETER:   ctrl    Steuerung der Gruppe (z. B. @NNoteControl)
+ *              tmpl    Vorlage des Werkzeugs (z. B. @NDurList)
+ *              feat    Merkmal-Bit des Werkzeugs in seiner Gruppe
+ ***********************************************************************/
+static optr
+NoteToolObj(optr ctrl, optr tmpl, word feat)
+{
+    TempGenControlInstance *t =
+        (TempGenControlInstance *) ObjVarDerefData(ctrl,
+                                                   TEMP_GEN_CONTROL_INSTANCE);
+
+    if (!t || !t->TGCI_toolBlock) return 0;
+    if (!(t->TGCI_toolboxFeatures & feat)) return 0;
+    return ConstructOptr(t->TGCI_toolBlock, OptrToChunk(tmpl));
+}
+
+/***********************************************************************
+ *              SyncMouseTools
+ ***********************************************************************
+ * ZWECK:       Die Auswahl der beiden Werkzeug-Listen
+ *              (Basiswerkzeuge und Zeichenwerkzeuge) auf das
+ *              wirkliche Werkzeug sMouse bringen, sodass von
+ *              allen zehn Symbolen genau eines markiert ist.
+ *              Jede Liste bekommt dieselbe Kennung geschickt;
+ *              in der Liste, die sie nicht enthaelt, ist dann
+ *              nichts markiert (GenItemGroup-Verhalten).
+ *              Ausgeblendete Listen werden nicht angesprochen
+ *              (NoteToolObj gibt dann 0 zurueck).
+ ***********************************************************************/
+static void
+SyncMouseTools(void)
+{
+    optr o;
+
+    o = NoteToolObj(@NMouseControl, @NMouseList, NFEAT_MOUSE);
+    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sMouse, FALSE);
+    o = NoteToolObj(@NDrawControl, @NDrawList, NFEAT_DRAW);
+    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(sMouse, FALSE);
+}
+
+/***********************************************************************
  *              SetInputDur
  ***********************************************************************
  * ZWECK:       Notenwert fuer neue Noten setzen; ist eine Note markiert,
@@ -3518,7 +4513,10 @@ SetInputDur(byte d)
 {
     if (d >= NDUR) return;
     inDur = d;
-    @call NDurList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(d, FALSE);
+    {
+        optr o = NoteToolObj(@NNoteControl, @NDurList, NFEAT_DUR);
+        if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(d, FALSE);
+    }
     if (selEv != 0xffff) SetEventFlags(selEv, d, 0, 0, 0);
     else UpdateStatus();
 }
@@ -3542,7 +4540,10 @@ ToggleDot(void)
         return;
     }
     inDot = !inDot;
-    @call NDotGroup::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inDot ? 1 : 0, 0);
+    {
+        optr o = NoteToolObj(@NNoteControl, @NDotGroup, NFEAT_DOT);
+        if (o) @call o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inDot ? 1 : 0, 0);
+    }
     UpdateStatus();
 }
 
@@ -3598,7 +4599,7 @@ HandleKey(word character, word flags)
     static const char names[] = "cdefgah";
 
     /* Grafik: Textrahmen in Bearbeitung, Vieleck, markierte Objekte */
-    if ((gEdit != 0xffff || gDrag == GDR_POLY || GfxSelCount()) && GfxKey(character, flags)) {
+    if (GfxSelCount() && GfxKey(character, flags)) {
         return TRUE;
     }
     /* Text-Werkzeug mit Schreibmarke: Tasten gehen in den Text */
@@ -3934,7 +4935,7 @@ static void
 ShowTextCaret(void)
 {
     word  e, i;
-    sword x = PG_W / 2, y, top, yT, yS, yN, yM;
+    sword x = PG_W / 2, y, top, left, yT, yS, yN, yM;
 
     LockAll();
     if (txEl == TE_LYRICS) {
@@ -3947,6 +4948,7 @@ ShowTextCaret(void)
         x = ColX(i, ON(lyS, e));
         y = sys[i].ly[lyS] + lyV * LyrLineH();
         top = PageTop(sys[i].page);
+        left = PageLeft(sys[i].page);
     } else {
         TitleRows(&yT, &yS, &yN, &yM);
         y = (txEl == TE_TITLE) ? yT : (txEl == TE_SUBTITLE) ? yS :
@@ -3955,10 +4957,11 @@ ShowTextCaret(void)
         if (txEl == TE_LYRICIST) x = MG_L;
         if (txEl == TE_COMPOSER) x = PG_W - MG_R;
         top = PageTop(0);
+        left = PageLeft(0);
     }
     UnlockAll();
-    x = DOC_M + x / UPP;
-    @send NView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+    x = left + x / UPP;
+    @send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                                                 0, MRVM_50_PERCENT,
                                                 top + y / UPP + 40, x + 40,
                                                 top + y / UPP - 10, x - 40);
@@ -3973,7 +4976,7 @@ TxChanged(Boolean dirty)
         Changed(TRUE);
     } else {
         Relayout();
-        @send NContent::MSG_NC_REDRAW();
+        @send curDoc::MSG_NC_REDRAW();
         ShowCursor();
         UpdateStatus();
     }
@@ -4225,10 +5228,8 @@ TextClick(sword x, sword y)
     word   align = 1;
     Sys   *q;
 
-    if (y < DOC_M || x < DOC_M) return FALSE;
-    p = (word) ((y - DOC_M) / (PgHPt() + PAGE_GAP));
-    px = (x - DOC_M) * UPP;
-    py = (y - PageTop(p)) * UPP;
+    p = PageAt(x, y, &px, &py);
+    if (p == 0xffff) return FALSE;
     if (p == 0) {
         TitleRows(&yT, &yS, &yN, &yM);
 #define HIT(yy, el_)  ((yy) && py >= (yy) - ElPt(el_) * UPP * 11 / 10 && py <= (yy) + ElPt(el_) * UPP * 4 / 10)
@@ -4303,6 +5304,7 @@ TextClick(sword x, sword y)
 #pragma code_seg("TextCode")
 
 #pragma code_seg()
+@include "nmidi.goh"
 @include "nclip.goh"
 #pragma code_seg("TextCode")
 
@@ -4361,9 +5363,9 @@ static void
 TxSetFont(FontID fid)
 {
     StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(0, fid);
-    } else {
+    if (txEl == TE_GOBJ && GfxActiveBody()) {
+        @call GfxActiveBody()::MSG_VIS_TEXT_SET_FONT_ID(fid, TEXT_ADDRESS_PAST_END, 0);
+    } else if (txEl != TE_GOBJ) {
         txUndoSaved = FALSE;
         TxUndoSave();
         FmtFor()->fid = fid;
@@ -4379,9 +5381,11 @@ TxSetSize(word pt)
     if (pt < 4) pt = 4;
     if (pt > 127) pt = 127;
     StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(1, pt);
-    } else {
+    if (txEl == TE_GOBJ && GfxActiveBody()) {
+        { WWFixed ps; ps.WWF_int = pt; ps.WWF_frac = 0;
+          @call GfxActiveBody()::MSG_VIS_TEXT_SET_POINT_SIZE(
+              ps, TEXT_ADDRESS_PAST_END, 0); }
+    } else if (txEl != TE_GOBJ) {
         txUndoSaved = FALSE;
         TxUndoSave();
         FmtFor()->size = (byte) pt;
@@ -4396,9 +5400,9 @@ TxSetStyle(TextStyle st)
 {
     st &= (TS_BOLD | TS_ITALIC | TS_UNDERLINE);
     StopPlay();
-    if (txEl == TE_GOBJ) {
-        GfxSetFmt(2, st);
-    } else {
+    if (txEl == TE_GOBJ && GfxActiveBody()) {
+        @call GfxActiveBody()::MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, (TextStyle)~st, st, TEXT_ADDRESS_PAST_END, 0);
+    } else if (txEl != TE_GOBJ) {
         txUndoSaved = FALSE;
         TxUndoSave();
         FmtFor()->style = (byte) st;
@@ -4410,19 +5414,19 @@ TxSetStyle(TextStyle st)
 #pragma code_seg()
 
 /* Schriftart-Steuerung */
-@method NContentClass, MSG_VIS_TEXT_SET_FONT_ID
+@method NProcessClass, MSG_VIS_TEXT_SET_FONT_ID
 {
     TxSetFont(fid);
 }
 
 /* Groessen-Steuerung (auch kleiner/groesser) */
-@method NContentClass, MSG_VIS_TEXT_SET_POINT_SIZE
+@method NProcessClass, MSG_VIS_TEXT_SET_POINT_SIZE
 {
     TxSetSize((word) pointSize.WWF_int);
 }
 
 /* Stil-Steuerung: Bits setzen bzw. loeschen */
-@method NContentClass, MSG_VIS_TEXT_SET_TEXT_STYLE
+@method NProcessClass, MSG_VIS_TEXT_SET_TEXT_STYLE
 {
     FontID    fid;
     sword     pt;
@@ -4434,34 +5438,34 @@ TxSetStyle(TextStyle st)
 
 /* ---- Bearbeiten-Steuerung (nclip.goh) ---- */
 
-@method NContentClass, MSG_META_CLIPBOARD_CUT
+@method NProcessClass, MSG_META_CLIPBOARD_CUT
 {
     StopPlay();
     ClipCopy(TRUE);
 }
 
 /* Bearbeiten, Kopieren (Strg+C): siehe ClipCopy in nclip.goh. */
-@method NContentClass, MSG_META_CLIPBOARD_COPY
+@method NProcessClass, MSG_META_CLIPBOARD_COPY
 {
     ClipCopy(FALSE);
 }
 
 /* Bearbeiten, Einfuegen (Strg+V): siehe ClipPaste in nclip.goh. */
-@method NContentClass, MSG_META_CLIPBOARD_PASTE
+@method NProcessClass, MSG_META_CLIPBOARD_PASTE
 {
     StopPlay();
     ClipPaste();
 }
 
 /* Loeschen: im Text wie Entf, sonst die markierte Grafik */
-@method NContentClass, MSG_META_DELETE
+@method NProcessClass, MSG_META_DELETE
 {
     StopPlay();
     ClipDelete();
 }
 
 /* Alles markieren: die ganze Grafik */
-@method NContentClass, MSG_META_SELECT_ALL
+@method NProcessClass, MSG_META_SELECT_ALL
 {
     GfxArrange(GC_SELALL);
     SendSelectNotify(TRUE);
@@ -4485,7 +5489,7 @@ TxSetStyle(TextStyle st)
  * ZWECK:       Fuellt den Dialog "Partitur einrichten" mit den Werten
  *              der Partitur und oeffnet ihn.
  ***********************************************************************/
-@method NContentClass, MSG_NC_PROPS_LOAD
+@method NProcessClass, MSG_NC_PROPS_LOAD
 {
     @call NPTitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(hdr.title, 0);
     @call NPComposer::MSG_VIS_TEXT_REPLACE_ALL_PTR(hdr.composer, 0);
@@ -4510,7 +5514,7 @@ TxSetStyle(TextStyle st)
  ***********************************************************************
  * ZWECK:       "OK" im Dialog: Werte uebernehmen, neu setzen.
  ***********************************************************************/
-@method NContentClass, MSG_NC_PROPS_APPLY
+@method NProcessClass, MSG_NC_PROPS_APPLY
 {
     word v;
 
@@ -4558,7 +5562,7 @@ TxSetStyle(TextStyle st)
  *              dem Cursor: Ueberschrift "Notenzeile 2 (Bassschluessel)",
  *              bisheriger Text.
  ***********************************************************************/
-@method NContentClass, MSG_NC_LYR_LOAD
+@method NProcessClass, MSG_NC_LYR_LOAD
 {
     char  buf[64], *p;
 
@@ -4584,7 +5588,7 @@ TxSetStyle(TextStyle st)
  * VORGEHEN:    Text als eigenen Block holen (kann lang sein), in den
  *              Liedtext-Block der Notenzeile kopieren.
  ***********************************************************************/
-@method NContentClass, MSG_NC_LYR_APPLY
+@method NProcessClass, MSG_NC_LYR_APPLY
 {
     MemHandle h;
     dword     n;
@@ -4604,7 +5608,7 @@ TxSetStyle(TextStyle st)
  *              Bedienleiste und Menues (UI-Thread)
  ***********************************************************************/
 
-@method NContentClass, MSG_NC_SET_DUR
+@method NProcessClass, MSG_NC_SET_DUR
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     SetInputDur((byte) selection);
@@ -4612,7 +5616,7 @@ TxSetStyle(TextStyle st)
 
 /* Knopf "punktiert" in der Notenleiste: gilt fuer die markierte Note
  * und fuer alle, die danach getippt werden. */
-@method NContentClass, MSG_NC_SET_DOT
+@method NProcessClass, MSG_NC_SET_DOT
 {
     Boolean on = (selectedBooleans & 1) != 0;
 
@@ -4625,22 +5629,30 @@ TxSetStyle(TextStyle st)
 }
 
 /* Werkzeug gewaehlt; beim Wechsel zum bzw. vom Text-Werkzeug erscheinen
- * bzw. verschwinden die Platzhalter der Kopfzeilen */
-@method NContentClass, MSG_NC_SET_MOUSE
+ * bzw. verschwinden die Platzhalter der Kopfzeilen. Die Auswahl
+ * kommt aus einer der beiden Werkzeug-Listen (Basis- oder
+ * Zeichenwerkzeuge). Klickt man das schon markierte Symbol noch
+ * einmal, meldet seine Liste "nichts gewaehlt" (-1), weil beide
+ * Listen GIGBT_EXCLUSIVE_NONE sind; das ist kein Werkzeug, also
+ * bleibt das alte gelten und die Markierung wird wieder gesetzt. */
+@method NProcessClass, MSG_NC_SET_MOUSE
 {
     Boolean wasText = (sMouse == MM_TEXT);
 
-    ViewFocus();                        /* Tasten wieder in die Partitur */
-    sMouse = (byte) selection;
-    if (sMouse != MM_TEXT) txEdit = FALSE;
-    /* Grafik: Vieleck verwerfen, Textrahmen fertig, Markierung bleibt
-     * nur beim Zeiger */
-    if (gDrag == GDR_POLY) {
-        gDrag = GDR_NONE;
-        gPolyN = 0;
+    if (selection > MM_G_FRAME) {
+        SyncMouseTools();
+        return;
     }
-    GfxEndEdit();
-    if (sMouse != MM_POINTER) GfxSelNone();
+    sMouse = (byte) selection;
+    SyncMouseTools();                   /* andere Liste abwaehlen */
+    if (sMouse != MM_TEXT) txEdit = FALSE;
+    /* Zeiger und Zeichenwerkzeuge: Grafik-Ebenen nehmen die
+     * Maus, grobj bekommt das passende Werkzeug. Note/Text:
+     * die Partitur nimmt sie, Grafik-Auswahl wird geloest. */
+    if (sMouse == MM_NOTE || sMouse == MM_TEXT) GfxSelNone();
+    GfxSetTool(sMouse);
+    GfxActivateForMode();
+    if (sMouse == MM_NOTE || sMouse == MM_TEXT) ViewFocus();
     @send self::MSG_NC_REDRAW();
     if (wasText != (sMouse == MM_TEXT)) {
         Relayout();
@@ -4660,8 +5672,7 @@ static void
 ApplyLevel(void)
 {
     static const optr gfxObj[] = {
-        @NGfxMenu, @NGfxBar, @NMouseLine, @NMouseArrow, @NMouseRect, @NMouseRRect,
-        @NMouseEllipse, @NMousePoly, @NMouseFrame
+        @NGfxMenu
     };
     word i;
 
@@ -4680,15 +5691,58 @@ ApplyLevel(void)
     }
 }
 
+/***********************************************************************
+ *              ApplyBars
+ ***********************************************************************
+ * ZWECK:       Leisten nach "Werkzeuge zeigen" ein-/ausblenden.
+ *              Die Grafikleiste kommt nur dazu, wenn auch die
+ *              Benutzerebene sie erlaubt (Profi). Rueckgabe ist
+ *              die Maske der sichtbaren Leisten (fuer den
+ *              Host-Pruefstand).
+ ***********************************************************************/
+static word
+ApplyBars(void)
+{
+    word vis = 0;
+
+    if (sShowBars & 1) {
+        @send NTopBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 1;
+    } else {
+        @send NTopBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (sShowBars & 2) {
+        @send NToolbar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 2;
+    } else {
+        @send NToolbar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if ((sShowBars & 4) && sLevel >= 2) {
+        @send NGfxBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 4;
+    } else {
+        @send NGfxBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    return vis;
+}
+
+/* "Werkzeuge zeigen" geaendert (Optionen-Menue) */
+@method NProcessClass, MSG_NC_SET_SHOW_BARS
+{
+    sShowBars = selectedBooleans & 7;
+    ApplyBars();
+}
+
 /* Benutzerebene gewaehlt (Dialog "Benutzerebene") */
-@method NContentClass, MSG_NC_SET_LEVEL
+@method NProcessClass, MSG_NC_SET_LEVEL
 {
     sLevel = (byte) ((selection <= 2) ? selection : 2);
     ApplyLevel();
+    ApplyBars();
 }
 
 /* Menue Klang, "Noten anspielen": beim Eingeben jede Note kurz hoeren. */
-@method NContentClass, MSG_NC_SET_OPTIONS
+@method NProcessClass, MSG_NC_SET_OPTIONS
 {
     sPreview = (selectedBooleans & 1) ? 1 : 0;
 }
@@ -4698,39 +5752,49 @@ ApplyLevel(void)
  ***********************************************************************
  * ZWECK:       Ansicht vergroessern/verkleinern (50 .. 200 %).
  ***********************************************************************/
-@method NContentClass, MSG_NC_SET_ZOOM
+@method NProcessClass, MSG_NC_SET_ZOOM
 {
-    WWFixedAsDWord f;
-
     if (selection < 50 || selection > 200) return;
     sZoom = selection;
-    f = ((dword) selection << 16) / 100;
-    @send NView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, f, f);
+    ApplyZoom();
+}
+
+/* Eingestellte Ansicht (sZoom) an die echte, je Dokument
+ * duplizierte Ansicht schicken. Auch beim Anhaengen eines
+ * Dokuments, damit der Wert aus der GEOS.INI gleich gilt
+ * (beim Programmstart gibt es die Ansicht noch nicht). */
+static void
+ApplyZoom(void)
+{
+    WWFixedAsDWord f = ((dword) sZoom << 16) / 100;
+
+    if (OptrToHandle(curView))
+        @send curView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, f, f);
 }
 
 /* Knopf Pause: eine Pause mit dem eingestellten Notenwert einfuegen. */
-@method NContentClass, MSG_NC_REST
+@method NProcessClass, MSG_NC_REST
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     InsertEvent(TRUE, 0, 0);
 }
 
 /* Knopf Kreuz: die Note einen Halbton hoeher. */
-@method NContentClass, MSG_NC_SHARP
+@method NProcessClass, MSG_NC_SHARP
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 1, FALSE);
 }
 
 /* Knopf b: die Note einen Halbton tiefer. */
-@method NContentClass, MSG_NC_FLAT
+@method NProcessClass, MSG_NC_FLAT
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, -1, FALSE);
 }
 
 /* Knopf Aufloesungszeichen: Vorzeichen der Note wegnehmen. */
-@method NContentClass, MSG_NC_NATURAL
+@method NProcessClass, MSG_NC_NATURAL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
     ModifyTone(0, 0, TRUE);
@@ -4738,7 +5802,7 @@ ApplyLevel(void)
 
 /* Knopf Haltebogen: die Note an die naechste binden (oder den Bogen
  * wieder loesen). */
-@method NContentClass, MSG_NC_TIE
+@method NProcessClass, MSG_NC_TIE
 {
     word t = Target();
 
@@ -4747,14 +5811,14 @@ ApplyLevel(void)
 }
 
 /* Menue Noten, Loeschen: markierte Note bzw. die Note rechts vom Cursor. */
-@method NContentClass, MSG_NC_DELETE
+@method NProcessClass, MSG_NC_DELETE
 {
     if (selEv != 0xffff) DeleteEvent(selEv);
     else DeleteEvent(curPos);
 }
 
 /* Bearbeiten, Rueckgaengig (Strg+Z). */
-@method NContentClass, MSG_NC_UNDO
+@method NProcessClass, MSG_NC_UNDO
 {
     StopPlay();
     DoUndo();
@@ -4763,7 +5827,7 @@ ApplyLevel(void)
 }
 
 /* Bearbeiten, Wiederholen (Strg+Y). */
-@method NContentClass, MSG_NC_REDO
+@method NProcessClass, MSG_NC_REDO
 {
     StopPlay();
     DoRedo();
@@ -4772,19 +5836,19 @@ ApplyLevel(void)
 }
 
 /* Abspielen (F5): die ganze Partitur. */
-@method NContentClass, MSG_NC_PLAY
+@method NProcessClass, MSG_NC_PLAY
 {
     StartPlay(FALSE);
 }
 
 /* Ab Cursor abspielen (F6): ab dem Takt, in dem der Cursor steht. */
-@method NContentClass, MSG_NC_PLAY_CURSOR
+@method NProcessClass, MSG_NC_PLAY_CURSOR
 {
     StartPlay(TRUE);
 }
 
 /* Stopp (Esc): Wiedergabe anhalten. */
-@method NContentClass, MSG_NC_STOP
+@method NProcessClass, MSG_NC_STOP
 {
     StopPlay();
 }
@@ -4816,7 +5880,39 @@ ApplyLevel(void)
  ***********************************************************************/
 @method NContentClass, MSG_NC_SET_TITLE_BAR
 {
-    /* den Namen im Fenstertitel setzt jetzt die Dokumentsteuerung */
+    /* Fenstertitel wie bis 1.4: "Notensatz - <Dokumentname>".
+     * Die Dokumentsteuerung setzt ihn bei der grossen Ansicht
+     * nicht selbst, darum steht hier der Name aus der Datei
+     * (docName), sonst der Titel der Partitur, sonst "Unbenannt". */
+    char buf[FILE_LONGNAME_BUFFER_SIZE + 16];
+    const char *name = docName[0] ? docName :
+                       (hdr.title[0] ? hdr.title : STR(@StrUntitled));
+    strcpy(buf, "Notensatz - ");
+    strncat(buf, name, sizeof(buf) - 13);
+    buf[sizeof(buf) - 1] = 0;
+    @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(
+        buf, VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* Schriftmenues verzoegert stellen (Timer nach dem Laden):
+ * Die grobj-Steuerungen melden ihre Vorgabe 12 Punkt erst,
+ * wenn der Body Ziel/Fokus bekommen hat; diese Meldung hier
+ * laeuft danach und stellt die Liedtext-Schrift wieder her. */
+@method NContentClass, MSG_NC_FONT_SYNC
+{
+    deferCleanSnap = FALSE;
+    if (gfxDirtyPending) CleanSnapRefresh();
+    txEl = TE_LYRICS;
+    UpdateTextMenus();
+    GfxInvalidateAll();
+    /* Inhalt als Ganzes neu zeichnen lassen: Nach dem
+     * Wiedereroeffnen mit Grafik blieben die Linien sonst
+     * unsichtbar, bis man scrollte (21.12.2026 in Basebox);
+     * das Invalidieren der einzelnen Schichten genuegte
+     * nicht, weil die Ansicht da noch nicht offen war. */
+    { word tid;
+      TimerStart(TIMER_EVENT_ONE_SHOT, oself, 30, MSG_NC_GFX_REDRAW,
+                 30, &tid); }
 }
 
 /***********************************************************************
@@ -4824,18 +5920,81 @@ ApplyLevel(void)
  ***********************************************************************/
 
 /* ganze Partitur neu zeichnen lassen */
+/* Grosse Mausereignisse gehen an die aktive Grafikebene
+ * (Standard: erstes Kind = Blatt, das keine Maus nimmt).
+ * Der Body entscheidet selbst: Grafiktreffer oder Noten. */
+@method NContentClass, MSG_META_LARGE_START_SELECT
+{
+    MouseReturnParams mrp;
+    if ((sMouse == MM_POINTER || IS_GFX_TOOL(sMouse)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_START_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+@method NContentClass, MSG_META_LARGE_DRAG_SELECT
+{
+    MouseReturnParams mrp;
+    if ((sMouse == MM_POINTER || IS_GFX_TOOL(sMouse)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_DRAG_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+@method NContentClass, MSG_META_LARGE_END_SELECT
+{
+    MouseReturnParams mrp;
+    if ((sMouse == MM_POINTER || IS_GFX_TOOL(sMouse)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_END_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+@method NContentClass, MSG_VIS_POSITION_BRANCH
+{
+    /* Alle Schichten (Blatt, Ebenen, Noten) decken die ganze
+     * Dokumentflaeche ab und beginnen bei 0,0. Die Standard-
+     * Geometrie wuerde sie nebeneinander legen. */
+    @call GfxSheetOptr()::MSG_VIS_POSITION_BRANCH(0, 0);
+    @call NScore::MSG_VIS_POSITION_BRANCH(0, 0);
+    GfxPositionBodies();
+}
+@method NContentClass, MSG_VIS_RECALC_SIZE
+{
+    return MAKE_SIZE_DWORD(DocW(), DocH());
+}
 @method NContentClass, MSG_NC_REDRAW
 {
-    GStateHandle gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-
-    if (!gs) return;
-    GrInvalRect(gs, 0, 0, DocW(), DocH());
-    GrDestroyState(gs);
+    /* Alle Schichten neu zeichnen: Blatt, Ebene hinten, Noten,
+     * Ebene vorn. Invalidieren loescht nichts von Hand weiss;
+     * die Oberflaeche baut den Bereich in Reihenfolge neu auf. */
+    GfxInvalidateAll();
+    /* Die andere Ebene ueber den Head erreichen ist umstaendlich;
+     * die Grafikschicht invalidiert bei eigenen Aenderungen alle
+     * Schichten selbst. Hier genuegt: Blatt+Noten+aktive Ebene,
+     * die ruhende Ebene steht schon richtig. */
 }
 
 /* Tasten in der Partitur: Notennamen, Ziffern, Pfeile usw. erledigt
  * HandleKey. Tasten mit Strg oder Alt gehen weiter an GEOS (Menues,
  * Strg+X/C/V ueber die Bearbeiten-Steuerung). */
+@method NContentClass, MSG_NC_GFX_REDRAW
+{
+    /* Partitur-Zeichnen malt Blatt, Ebenen und Noten in der
+     * richtigen Reihenfolge; als Bild ungueltig markieren,
+     * einfaches Invalidieren der Schichten genuegte nach dem
+     * Wiedereroeffnen nicht (Linien erst nach Scrollen da). */
+    @call ScoreOptr()::MSG_VIS_MARK_INVALID(VOF_IMAGE_INVALID, VUM_NOW);
+    GfxInvalidateBodies();
+
+}
+
 @method NContentClass, MSG_META_KBD_CHAR
 {
     if (!(flags & CF_STATE_KEY) &&
@@ -4864,32 +6023,6 @@ ApplyLevel(void)
  * ZWECK:       Befehle der GEOS-Farbsteuerungen fuer die Grafik: Farbe
  *              (nur GEOS-Farbnummern) und Raster der Linie bzw. Flaeche.
  ***********************************************************************/
-/* Bauangaben der Farbsteuerung: wie die Vorlage, dazu der Name */
-@method NColorSelClass, MSG_GEN_CONTROL_GET_INFO
-{
-    @callsuper();
-    info->GCBI_controllerName = pself->NCSI_name;
-}
-
-/* Farbe aus der GEOS-Farbsteuerung (nur Farbnummern der Farbtafel). */
-@method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_COLOR
-{
-    if (colorQuad.CQ_info != CF_INDEX) return;
-    if (pself->NAPI_line) GfxLineColor(colorQuad.CQ_redOrIndex);
-    else GfxAreaColor(colorQuad.CQ_redOrIndex);
-    GfxShowColors();
-    ViewFocus();
-}
-
-/* Raster aus der GEOS-Farbsteuerung; Raster 0 % = unsichtbar. */
-@method NAttrProxyClass, MSG_META_COLORED_OBJECT_SET_DRAW_MASK
-{
-    if (pself->NAPI_line) GfxLineMask((byte) drawMask);
-    else GfxAreaMask((byte) drawMask);
-    GfxShowColors();
-    ViewFocus();
-}
-
 @method NTextClass, MSG_META_KBD_CHAR
 {
     byte ss = (byte) (flags >> 8);
@@ -4938,6 +6071,48 @@ ClipY(sword d)
  *              beruehrt: weisses Blatt mit Schatten, dann DrawPage in
  *              internen Einheiten (GrApplyScale 1/8).
  ***********************************************************************/
+/* Grauer Grund und weisse Blaetter mit Schatten, im
+ * Zeichenbereich r (Fensterkoordinaten), Ursprung ox/oy.
+ * Liegt hier statt in NSheet, weil das Blatt-Objekt in der
+ * Ansicht nicht geoeffnet wird (siehe ARCHITEKTUR.md). */
+static void DrawSheetHere(GStateHandle gs, Rectangle *r,
+                          sword ox, sword oy)
+{
+    Rectangle m = *r;
+    word p;
+    GrSaveState(gs);
+    GrApplyTranslation(gs, MakeWWFixed(ox), MakeWWFixed(oy));
+    m.R_left -= ox; m.R_right -= ox;
+    m.R_top -= oy;  m.R_bottom -= oy;
+    GrSetAreaColor(gs, CF_INDEX, C_LIGHT_GRAY, 0, 0);
+    GrFillRect(gs, m.R_left, m.R_top, m.R_right, m.R_bottom);
+    for (p = 0; p < nPages; p++) {
+        sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
+        if (!PageInRect(p, m.R_left, m.R_top, m.R_right, m.R_bottom))
+            continue;
+        fx0 = left + 3; fy0 = top + 3;
+        fx1 = left + PgWPt() + 3; fy1 = top + PgHPt() + 3;
+        if (fx0 < m.R_left) fx0 = m.R_left;
+        if (fy0 < m.R_top) fy0 = m.R_top;
+        if (fx1 > m.R_right) fx1 = m.R_right;
+        if (fy1 > m.R_bottom) fy1 = m.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gs, CF_INDEX, C_DARK_GRAY, 0, 0);
+            GrFillRect(gs, fx0, fy0, fx1, fy1);
+        }
+        fx0 = left; fy0 = top;
+        fx1 = left + PgWPt(); fy1 = top + PgHPt();
+        if (fx0 < m.R_left) fx0 = m.R_left;
+        if (fy0 < m.R_top) fy0 = m.R_top;
+        if (fx1 > m.R_right) fx1 = m.R_right;
+        if (fy1 > m.R_bottom) fy1 = m.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
+            GrFillRect(gs, fx0, fy0, fx1, fy1);
+        }
+    }
+    GrRestoreState(gs);
+}
 @method NScoreClass, MSG_VIS_DRAW
 {
     Rectangle r;
@@ -4945,6 +6120,27 @@ ClipY(sword d)
     sword     top, ox = pself->VI_bounds.R_left, oy = pself->VI_bounds.R_top;
 
     GrGetMaskBounds(gstate, &r);
+    DrawSheetHere(gstate, &r, ox, oy);
+    /* Ebenen in Dokumentpunkten malen, nicht aus der
+     * Seiten-Transformation heraus: Die Umkehrung in
+     * DrawLayerHere legte die Objekte ausserhalb der Maske,
+     * neue Linien blieben unsichtbar (21.12.2026). Hinten
+     * vor den Noten, vorn danach, je Seite beschnitten. */
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
+    /* Zeichenbereich (Maske) in Dokumentpunkten mitgeben:
+     * Ebenen ohne Objekt darin werden gar nicht gezeichnet
+     * (Abspiel-Reparatur, siehe GfxDrawLayer). */
+    for (p = 0; p < nPages; p++) {
+        if (!PageInRect(p, r.R_left - ox, r.R_top - oy,
+                        r.R_right - ox, r.R_bottom - oy))
+            continue;                   /* Seite nicht sichtbar */
+        GfxDrawLayer(gstate, p, TRUE, FALSE,
+                     r.R_left - ox, r.R_top - oy,
+                     r.R_right - ox, r.R_bottom - oy);
+    }
+    GrRestoreState(gstate);
+    gfxLayers = FALSE;
     GrSaveState(gstate);
     GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
     r.R_top -= oy;
@@ -4955,41 +6151,36 @@ ClipY(sword d)
     r.R_left -= ox;
     r.R_right -= ox;
     for (p = 0; p < nPages; p++) {
-        sword fx0, fy0, fx1, fy1;
+        sword left = PageLeft(p);
         top = PageTop(p);
-        if (top > r.R_bottom || top + PgHPt() + 4 < r.R_top) continue;
-        /* Blatt und Schatten nur im Zeichenbereich fuellen: Beim
-         * Abspielen ist das der kleine Ausschnitt um die klingende
-         * Note - die ganze Seite weiss zu loeschen und neu aufzubauen
-         * war das Flackern bei jedem Notenwechsel. */
-        fx0 = DOC_M + 3; fy0 = top + 3;
-        fx1 = DOC_M + PgWPt() + 3; fy1 = top + PgHPt() + 3;
-        if (fx0 < r.R_left) fx0 = r.R_left;
-        if (fy0 < r.R_top) fy0 = r.R_top;
-        if (fx1 > r.R_right) fx1 = r.R_right;
-        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
-        if (fx1 > fx0 && fy1 > fy0) {
-            GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
-            GrFillRect(gstate, fx0, fy0, fx1, fy1);
-        }
-        fx0 = DOC_M; fy0 = top;
-        fx1 = DOC_M + PgWPt(); fy1 = top + PgHPt();
-        if (fx0 < r.R_left) fx0 = r.R_left;
-        if (fy0 < r.R_top) fy0 = r.R_top;
-        if (fx1 > r.R_right) fx1 = r.R_right;
-        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
-        if (fx1 > fx0 && fy1 > fy0) {
-            GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
-            GrFillRect(gstate, fx0, fy0, fx1, fy1);
-        }
+        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+            continue;
+        /* Kein Blatt fuellen: Das macht NSheet unter den Ebenen.
+         * NScore malt nur Noten/Kopf/Cursor transparent darueber,
+         * sonst wuerde die Ebene hinter den Noten zugedeckt. */
         GrSaveState(gstate);
-        GrApplyTranslation(gstate, MakeWWFixed(DOC_M), MakeWWFixed(top));
+        GrApplyTranslation(gstate, MakeWWFixed(left), MakeWWFixed(top));
         GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
         DrawPage(gstate, p, TRUE, ClipY(r.R_top - top),
                  ClipY(r.R_bottom - top + 1),
-                 ClipY(r.R_left - DOC_M), ClipY(r.R_right - DOC_M + 1));
+                 ClipY(r.R_left - left), ClipY(r.R_right - left + 1));
         GrRestoreState(gstate);
     }
+    GrRestoreState(gstate);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
+    /* r steht hier schon in Dokumentkoordinaten (oben
+     * umgerechnet), also unveraendert als Ausschnitt geben. */
+    for (p = 0; p < nPages; p++) {
+        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+            continue;                   /* Seite nicht sichtbar */
+        GfxDrawLayer(gstate, p, FALSE, FALSE,
+                     r.R_left, r.R_top, r.R_right, r.R_bottom);
+    }
+    /* Griffe der Markierung als letzte Schicht: Sonst malt
+     * dieses Neuzeichnen die markierte Ellipse ohne Griffe
+     * und die Auswahl ist unsichtbar (22.12.2026). */
+    GfxDrawHandles(gstate, sZoom);
     GrRestoreState(gstate);
 }
 
@@ -5003,38 +6194,26 @@ ClipY(sword d)
  *                             Hoehe an die Stelle (bzw. einen Ton in
  *                             den angeklickten Akkord).
  ***********************************************************************/
-@method NScoreClass, MSG_META_START_SELECT
+/* Zeiger-Klick ohne Grafiktreffer (aus der Grafikschicht) und
+ * Klicks im Noten-/Text-Werkzeug: Cursor setzen, Note markieren
+ * oder setzen, Schreibmarke in Text. Koordinaten Dokumentpunkte. */
+Boolean
+NoteMouseDown(sword x, sword y, word inputState)
 {
-    sword   x = (sword) xPosition - pself->VI_bounds.R_left;
-    sword   y = (sword) yPosition - pself->VI_bounds.R_top;
     HitInfo h;
-
-    retVal->flags = MRF_PROCESSED;
-    @send NView::MSG_META_GRAB_FOCUS_EXCL();
-    /* Grafik-Werkzeug oder Grafik mit dem Zeiger angeklickt */
-    if (IS_GFX_TOOL(sMouse) || sMouse == MM_POINTER) {
-        StopPlay();
-        if (GfxMouseDown(x, y, inputState)) {
-            if (gDrag == GDR_CREATE || gDrag == GDR_MOVE || gDrag == GDR_SIZE) {
-                @call self::MSG_VIS_GRAB_MOUSE();
-            }
-            UpdateStatus();
-            return;
-        }
-        if (IS_GFX_TOOL(sMouse)) return;
-    }
+    (void)inputState;
+    ViewFocus();
     if (sMouse == MM_TEXT) {
-        /* Text-Werkzeug: Schreibmarke unter eine Note oder in eine Kopfzeile */
         StopPlay();
         selEv = 0xffff;
         if (!TextClick(x, y)) txEdit = FALSE;
         Relayout();
-        @send NContent::MSG_NC_REDRAW();
+        @send curDoc::MSG_NC_REDRAW();
         if (txEdit) ShowCursor();
         UpdateStatus();
-        return;
+        return TRUE;
     }
-    if (!HitTest(x, y, &h)) return;
+    if (!HitTest(x, y, &h)) return FALSE;
     StopPlay();
     curStaff = h.staff;
     if (sMouse == MM_NOTE) {
@@ -5043,12 +6222,12 @@ ClipY(sword d)
             curPos = h.ev + 1;
             AddChordTone(h.step, KeyAlt(StepDeg(h.step)));
             selEv = 0xffff;
-            return;
+            return TRUE;
         }
         curPos = h.pos;
         selEv = 0xffff;
         InsertEvent(FALSE, h.step, KeyAlt(StepDeg(h.step)));
-        return;
+        return TRUE;
     }
     if (h.ev != 0xffff) {
         selEv = h.ev;
@@ -5059,28 +6238,26 @@ ClipY(sword d)
         curPos = h.pos;
     }
     Changed(FALSE);
+    return TRUE;
 }
 
-/* Maus bewegt: beim Ziehen einer Grafik den Umriss nachfuehren */
+@method NScoreClass, MSG_META_START_SELECT
+{
+    sword x = (sword) xPosition - pself->VI_bounds.R_left;
+    sword y = (sword) yPosition - pself->VI_bounds.R_top;
+    retVal->flags = MRF_PROCESSED;
+    /* Im Zeiger-Werkzeug nimmt die aktive grobj-Ebene die Maus
+     * und reicht Klicks ohne Grafiktreffer an NoteMouseDown
+     * weiter. Hier landen nur Noten-/Text-Werkzeug. */
+    NoteMouseDown(x, y, inputState);
+}
 @method NScoreClass, MSG_META_PTR
 {
     retVal->flags = MRF_PROCESSED;
-    if (gDrag == GDR_CREATE || gDrag == GDR_MOVE || gDrag == GDR_SIZE) {
-        GfxMouseMove((sword) xPosition - pself->VI_bounds.R_left,
-                     (sword) yPosition - pself->VI_bounds.R_top);
-    }
 }
-
-/* Maustaste los: Grafik uebernehmen, Maus freigeben */
 @method NScoreClass, MSG_META_END_SELECT
 {
     retVal->flags = MRF_PROCESSED;
-    if (gDrag == GDR_CREATE || gDrag == GDR_MOVE || gDrag == GDR_SIZE) {
-        GfxMouseUp((sword) xPosition - pself->VI_bounds.R_left,
-                   (sword) yPosition - pself->VI_bounds.R_top);
-        @call self::MSG_VIS_RELEASE_MOUSE();
-        UpdateStatus();
-    }
 }
 
 /***********************************************************************
@@ -5095,7 +6272,7 @@ ClipY(sword d)
  * VORGEHEN:    Wie am Bildschirm, nur ohne Cursor/Markierung und ohne
  *              Farben; nach jeder Seite GrNewPage.
  ***********************************************************************/
-@method NContentClass, MSG_PRINT_START_PRINTING
+@method NProcessClass, MSG_PRINT_START_PRINTING
 {
     PCPageRange pr;
     dword       rng;
@@ -5142,8 +6319,18 @@ ClipY(sword d)
         go = @call printCtrlOD::MSG_PRINT_CONTROL_REPORT_PROGRESS(PCPT_PAGE, p);
         if (!go) break;
         GrSaveState(gstate);
+        /* Druck-Ursprung ist die Seitenecke: erst um die
+         * Bildschirm-Lage der Seite (PageLeft/PageTop, bei
+         * langen Partituren auch in der zweiten Spalte)
+         * verschieben, damit die Grafik-Ebenen in
+         * Dokumentpunkten auf der Seite landen
+         * (DrawLayerHere rechnet umgekehrt). */
+        GrApplyTranslation(gstate, MakeWWFixed(PageLeft(p - 1)),
+                           MakeWWFixed(PageTop(p - 1)));
         GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+        gfxLayers = TRUE;
         DrawPage(gstate, p - 1, FALSE, 0, PG_H, 0, PG_W);
+        gfxLayers = FALSE;
         GrRestoreState(gstate);
         GrNewPage(gstate, PEC_FORM_FEED);
     }
@@ -5154,7 +6341,7 @@ ClipY(sword d)
 }
 
 /* Name des Druckauftrags */
-@method NContentClass, MSG_PRINT_GET_DOC_NAME
+@method NProcessClass, MSG_PRINT_GET_DOC_NAME
 {
     @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_NAME(
         hdr.title[0] ? hdr.title : (docName[0] ? docName : STR(@StrUntitled)));
@@ -5162,165 +6349,174 @@ ClipY(sword d)
 
 /* ---- Menue Grafik und Bedienleiste Grafik ---- */
 
-@method NContentClass, MSG_NC_G_SELALL
+@method NProcessClass, MSG_NC_G_SELALL
 {
     StopPlay();
     GfxArrange(GC_SELALL);
 }
 
 /* Menue Grafik, Duplizieren (Strg+D): Kopie der Markierung, etwas versetzt. */
-@method NContentClass, MSG_NC_G_DUP
+@method NProcessClass, MSG_NC_G_DUP
 {
     StopPlay();
     GfxArrange(GC_DUP);
 }
 
 /* Menue Grafik, Grafik loeschen. */
-@method NContentClass, MSG_NC_G_DEL
+@method NProcessClass, MSG_NC_G_DEL
 {
     StopPlay();
     GfxDeleteSel();
 }
 
 /* Menue Grafik: eine Ebene nach vorn. */
-@method NContentClass, MSG_NC_G_FRONT
+@method NProcessClass, MSG_NC_G_FRONT
 {
     StopPlay();
     GfxArrange(GC_FRONT);
 }
 
 /* Menue Grafik: eine Ebene nach hinten. */
-@method NContentClass, MSG_NC_G_BACK
+@method NProcessClass, MSG_NC_G_BACK
 {
     StopPlay();
     GfxArrange(GC_BACK);
 }
 
 /* Menue Grafik: ganz nach vorn. */
-@method NContentClass, MSG_NC_G_TOFRONT
+@method NProcessClass, MSG_NC_G_TOFRONT
 {
     StopPlay();
     GfxArrange(GC_TOFRONT);
 }
 
 /* Menue Grafik: ganz nach hinten. */
-@method NContentClass, MSG_NC_G_TOBACK
+@method NProcessClass, MSG_NC_G_TOBACK
 {
     StopPlay();
     GfxArrange(GC_TOBACK);
 }
 
 /* Menue Grafik: hinter die Noten legen (z. B. farbige Flaechen). */
-@method NContentClass, MSG_NC_G_BEHIND
+@method NProcessClass, MSG_NC_G_BEHIND
 {
     StopPlay();
     GfxArrange(GC_BEHIND);
 }
 
 /* Menue Grafik: wieder vor die Noten holen. */
-@method NContentClass, MSG_NC_G_BEFORE
+@method NProcessClass, MSG_NC_G_BEFORE
 {
     StopPlay();
     GfxArrange(GC_BEFORE);
 }
 
 /* Menue Grafik: Markierte zu einer Gruppe verbinden. */
-@method NContentClass, MSG_NC_G_GROUP
+@method NProcessClass, MSG_NC_G_GROUP
 {
     StopPlay();
     GfxArrange(GC_GROUP);
 }
 
 /* Menue Grafik: Gruppe wieder aufloesen. */
-@method NContentClass, MSG_NC_G_UNGROUP
+@method NProcessClass, MSG_NC_G_UNGROUP
 {
     StopPlay();
     GfxArrange(GC_UNGROUP);
 }
 
 /* Menue Grafik, Ausrichten: linke Kanten buendig. */
-@method NContentClass, MSG_NC_G_AL_LEFT
+@method NProcessClass, MSG_NC_G_AL_LEFT
 {
     StopPlay();
     GfxArrange(GC_AL_LEFT);
 }
 
 /* Menue Grafik, Ausrichten: waagrecht auf eine Mitte. */
-@method NContentClass, MSG_NC_G_AL_HCENTER
+@method NProcessClass, MSG_NC_G_AL_HCENTER
 {
     StopPlay();
     GfxArrange(GC_AL_HCENTER);
 }
 
 /* Menue Grafik, Ausrichten: rechte Kanten buendig. */
-@method NContentClass, MSG_NC_G_AL_RIGHT
+@method NProcessClass, MSG_NC_G_AL_RIGHT
 {
     StopPlay();
     GfxArrange(GC_AL_RIGHT);
 }
 
 /* Menue Grafik, Ausrichten: Oberkanten buendig. */
-@method NContentClass, MSG_NC_G_AL_TOP
+@method NProcessClass, MSG_NC_G_AL_TOP
 {
     StopPlay();
     GfxArrange(GC_AL_TOP);
 }
 
 /* Menue Grafik, Ausrichten: senkrecht auf eine Mitte. */
-@method NContentClass, MSG_NC_G_AL_VCENTER
+@method NProcessClass, MSG_NC_G_AL_VCENTER
 {
     StopPlay();
     GfxArrange(GC_AL_VCENTER);
 }
 
 /* Menue Grafik, Ausrichten: Unterkanten buendig. */
-@method NContentClass, MSG_NC_G_AL_BOTTOM
+@method NProcessClass, MSG_NC_G_AL_BOTTOM
 {
     StopPlay();
     GfxArrange(GC_AL_BOTTOM);
 }
+@method NProcessClass, MSG_NC_G_ROT_LEFT
+{
+    GfxArrange(GC_ROT_LEFT);
+}
+@method NProcessClass, MSG_NC_G_ROT_RIGHT
+{
+    GfxArrange(GC_ROT_RIGHT);
+}
 
 /* Grafikleiste: Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie). */
-@method NContentClass, MSG_NC_G_LINEW
+@method NProcessClass, MSG_NC_G_LINEW
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_LINEW, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 /* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
-@method NContentClass, MSG_NC_G_DASH
+@method NProcessClass, MSG_NC_G_DASH
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_DASH, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 /* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
  * bleibt fuer den Pruefstand und aeltere Aufrufe). */
-@method NContentClass, MSG_NC_G_LINECOL
+@method NProcessClass, MSG_NC_G_LINECOL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_LINECOL, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 /* Flaechenfarbe als Farbnummer, FILL_NONE = keine Flaeche (wie oben). */
-@method NContentClass, MSG_NC_G_FILLCOL
+@method NProcessClass, MSG_NC_G_FILLCOL
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_FILLCOL, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 /* Raster der Flaeche als GP_-Wert (wie oben). */
-@method NContentClass, MSG_NC_G_PAT
+@method NProcessClass, MSG_NC_G_PAT
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_PAT, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 /* Grafikleiste: Pfeilspitzen (keine, am Ende, am Anfang, beide). */
-@method NContentClass, MSG_NC_G_ARROWS
+@method NProcessClass, MSG_NC_G_ARROWS
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    GfxSetAttr(GA_ARROWS, (byte) selection);
+    (void)selection;  /* Attribute: grobj-Steuerungen */
 }
 
 #pragma code_seg()
+
