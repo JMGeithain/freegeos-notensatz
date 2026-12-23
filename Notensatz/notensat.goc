@@ -1050,6 +1050,10 @@
 @object GenDocumentControlClass NDocControl = {
     GDCI_documentToken = { "NOTD", 16506 };
     GDCI_noNameText = @M_NODOC;
+    /* Namen setzt MSG_NC_SET_TITLE_BAR selbst; sonst haengte die
+     * Dokumentsteuerung nach dem ersten Schliessen dauerhaft
+     * "Keine Partitur" an den Titel an (23.12.2026). */
+    GDCI_features = @default & ~GDCF_NAME_ON_PRIMARY;
     GDCI_documentGroup = NDocGroup;
     GDCI_enableDisableList = NEnableList;
     GDCI_userLevelGroup = NLevelDialog;
@@ -2823,6 +2827,10 @@ static word    lyrLen[MAXSTAFF];    /* ... Laenge ohne die 0 */static MemHandle 
 static word    stN[MAXSTAFF];       /* ... Anzahl */
 static word    stCap[MAXSTAFF];     /* ... Platz im Block */
 static Boolean scoreDirty;          /* seit dem Speichern geaendert */
+static Boolean docTouched;          /* Benutzer hat etwas geaendert - nur dann
+                                     * darf das Dokument als geaendert gelten,
+                                     * siehe MSG_GEN_DOCUMENT_MARK_DIRTY */
+static Boolean gfxTextChanged;      /* in einem Textrahmen wurde getippt */
 
 /* Name der Partiturdatei (Prozess setzt ihn, beide lesen ihn) */
 static char    docName[FILE_LONGNAME_BUFFER_SIZE];
@@ -3641,6 +3649,7 @@ void
 Changed(Boolean dirty)
 {
     if (dirty) {
+        docTouched = TRUE;
         if (!scoreDirty) {
             scoreDirty = TRUE;
             /* die Dokumentsteuerung fragt dann beim Schliessen nach und
@@ -3703,7 +3712,6 @@ GfxToolChanged(Boolean pointerTool)
 static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
                              1, FALSE, {0, 0}, 0, TRUE, FALSE,
                              FALSE, 0, 0, FALSE, FALSE };
-static word gfxUndoDepth;               /* System-Undo ausgeklammert? */
 GfxState *
 GfxStatePtr(void)
 {
@@ -3712,16 +3720,6 @@ GfxStatePtr(void)
 void
 GfxChangedNotify(void)
 {
-    /* Farb-/Liniensteuerungen der Bibliothek aendern die
-     * Auswahl ohne unsere Geste und zeichnen dabei System-
-     * Undo auf, das wir nie abspielen (siehe
-     * GfxGestureBegin). Ausserhalb einer Geste die Kette
-     * gleich leeren: IGNORE(TRUE) leert, ACCEPT gibt frei.
-     * Innerhalb einer Geste ist das Undo schon ausgeklammert. */
-    if (!gfxUndoDepth) {
-        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-    }
     if (cleanSnap) {
         UndoPut(undoSt, &undoN, cleanSnap);
         cleanSnap = NullHandle;
@@ -3762,6 +3760,14 @@ static Boolean
 GfxGestureEndNow(void)
 {
     MemHandle now;
+    Boolean text = gfxTextChanged;
+    /* Solange in einem Textrahmen geschrieben wird, keinen
+     * Schnappschuss: Er markiert alle Objekte, das beendet das
+     * Schreiben, und ein noch leerer Rahmen loescht sich dabei
+     * selbst (23.12.2026: Text landete als Noten in der Partitur).
+     * Nachgeholt wird er, wenn das Schreiben zu Ende ist. */
+    if (GfxEditing()) return FALSE;
+    gfxTextChanged = FALSE;
     if (!cleanSnap) {
         if (gfxDirtyPending) CleanSnapRefresh();
         return FALSE;       /* noch nicht gezeichnet */
@@ -3774,10 +3780,10 @@ GfxGestureEndNow(void)
      * Heap-Zerklueftung bis KR-16 (22.12.2026). Gezeichnet
      * wird einmal vom Handler (Griffe, neue Lage), wie
      * bisher beim gleichen Stand. */
-    if (SnapSameGfx(cleanSnap)) return FALSE;
+    if (!text && SnapSameGfx(cleanSnap)) return FALSE;
     now = SnapTake();
     if (!now) return FALSE;
-    if (SnapEqual(cleanSnap, now)) {
+    if (!text && SnapEqual(cleanSnap, now)) {
         /* Nur angeklickt oder verschoben (Objektzahl gleich):
          * kein Undo-Schritt, keine Dirty-Meldung. Gezeichnet
          * wird einmal vom Handler, damit Griffe und neue
@@ -3820,17 +3826,6 @@ GfxGestureEnd(void)
     Boolean drawn;
     gfxEndQueued = FALSE;
     drawn = GfxGestureEndNow();
-    /* System-Undo wieder freigeben (siehe GfxGestureBegin).
-     * Alle offenen Ebenen auf einmal, weil sich mehrere
-     * Gestenenden in dieser einen Nachricht sammeln koennen. */
-    /* Nur ein ACCEPT, egal wie tief verschachtelt: GfxGestureBegin
-     * sperrt auch nur einmal (bei Tiefe 0). Frueher kam ein ACCEPT je
-     * Ebene, "Hinter die Noten legen" gab einmal zu viel frei und der
-     * naechste Grafikbefehl brach mit KR-06 ab (22.12.2026). */
-    if (gfxUndoDepth) {
-        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-        gfxUndoDepth = 0;
-    }
     /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
      * Hat Changed() im Abschluss schon gezeichnet (Stand
      * geaendert: Duplizieren, Loeschen, neues Objekt), wird
@@ -3867,21 +3862,13 @@ GfxGestureBegin(void)
      * Alles-markieren und Transfer) mitten im Maus-Start
      * stoerte die beginnende Geste der Bibliothek. */
     gfxState.redrawDone = FALSE;    /* neue Geste, noch nichts gezeichnet */
-    /* Das Rueckgaengig der Bibliothek ausklammern: Wir haben
-     * unser eigenes Schnappschuss-Rueckgaengig (Strg+Z), das
-     * System-Undo wird nie abgespielt. Die Bibliothek zeichnet
-     * aber jede Geste (Ziehen, Duplizieren, Loeschen, Drehen)
-     * als Undo-Kette mit Objektkopien auf, und die Ketten
-     * blieben im Heap liegen, bis bei grosser Partitur plus
-     * zweitem Programm der Speicher unter 640 K voll war
-     * (KR-16, 22.12.2026, auch nach den anderen
-     * Speicher-Senkungen noch reproduziert). IGNORE(TRUE)
-     * leert zugleich eine alte Kette; das Gestenende gibt
-     * mit ACCEPT wieder frei. Verschachtelte Gesten zaehlt
-     * gfxUndoDepth. */
-    if (!gfxUndoDepth)
-        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-    gfxUndoDepth++;
+    /* Das Rueckgaengig der Bibliothek ist gesperrt, solange das
+     * Dokument offen ist (GfxDocAttach): Wir haben unser eigenes
+     * (Strg+Z). Sonst sammelten sich Undo-Ketten mit Objektkopien
+     * im Heap (KR-16, 22.12.2026). Frueher sperrte hier jede Geste
+     * einzeln; nach einem Klick neben alle Objekte kommt aber nicht
+     * immer ein Gestenende, die Sperre blieb haengen und beim
+     * Beenden gab es KR-06 (23.12.2026). */
     if (!cleanSnap && !gfxDirtyPending) CleanSnapRefresh();
 }
 
@@ -3898,6 +3885,39 @@ GfxUndoKey(Boolean redo)
     Changed(TRUE);
     inGfxNotify = FALSE;
     UpdateTextMenus();
+}
+
+/* Benutzer aendert (moeglicherweise) Grafik: Dokument als geaendert
+ * melden. Verschieben, Farbe usw. aendern die Objektzahl nicht und
+ * laufen darum nicht ueber Changed(TRUE). */
+void
+GfxTouch(void)
+{
+    if (docTouched) return;
+    docTouched = TRUE;
+    if (curDoc) @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
+}
+/* Strg+Z/Y beim Schreiben im Textrahmen: erst nach der Tastenmeldung,
+ * weil das Rueckgaengig den Rahmen selbst loeschen kann. */
+void
+GfxQueueUndo(Boolean redo)
+{
+    if (redo) @send, forceQueue process::MSG_NC_REDO();
+    else @send, forceQueue process::MSG_NC_UNDO();
+}
+/* Schreiben beenden und den Text als Rueckgaengig-Schritt festhalten */
+static void
+FinishTextEdit(void)
+{
+    if (!GfxEditing()) return;
+    GfxEndEdit();
+    GfxGestureEndNow();
+}
+void
+GfxTextTyped(void)
+{
+    gfxTextChanged = TRUE;
+    GfxTouch();
 }
 
 /* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
@@ -5661,6 +5681,10 @@ TxSetStyle(TextStyle st)
         SyncMouseTools();
         return;
     }
+    if (GfxEditing()) {                 /* Textrahmen erst abschliessen */
+        GfxEndEdit();
+        GfxGestureEnd();
+    }
     sMouse = (byte) selection;
     SyncMouseTools();                   /* andere Liste abwaehlen */
     if (sMouse != MM_TEXT) txEdit = FALSE;
@@ -5839,6 +5863,7 @@ ApplyZoom(void)
 @method NProcessClass, MSG_NC_UNDO
 {
     StopPlay();
+    FinishTextEdit();
     DoUndo();
     Changed(TRUE);
     UpdateTextMenus();
@@ -5848,6 +5873,7 @@ ApplyZoom(void)
 @method NProcessClass, MSG_NC_REDO
 {
     StopPlay();
+    FinishTextEdit();
     DoRedo();
     Changed(TRUE);
     UpdateTextMenus();
@@ -6015,6 +6041,10 @@ ApplyZoom(void)
 
 @method NContentClass, MSG_META_KBD_CHAR
 {
+    if (GfxEditing()) {                 /* Schreibmarke in Textrahmen */
+        GfxTextKey(character, flags, state);
+        return;
+    }
     if (!(flags & CF_STATE_KEY) &&
         !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
         if (HandleKey(character, flags)) return;

@@ -38,6 +38,7 @@
     @message void MSG_NB_PREPARE();
     @message optr MSG_NB_SEL_GET(word index);
     @message optr MSG_NB_CHILD_GET(word index);
+    @message optr MSG_NB_EDIT_GET();    /* Objekt in Bearbeitung */
     @message word MSG_NB_CREATE_TRANSFER(word vmFile, sdword cx,
                                          sdword cy);
 @endc;
@@ -152,6 +153,12 @@ void GfxClearAll(void);             /* alle Objekte loeschen (Neu) */
 word GfxSelCount(void);             /* markierte Objekte (beide Ebenen) */
 void GfxSelNone(void);              /* Markierung aufheben */
 Boolean GfxIsPointerTool(void);
+Boolean GfxEditing(void);           /* wird ein Textrahmen beschrieben? */
+void GfxEndEdit(void);              /* Schreiben im Textrahmen beenden */
+void GfxTextKey(word character, word flags, word state);
+void GfxTouch(void);                /* Grafik wird geaendert (Dirty) */
+void GfxQueueUndo(Boolean redo);    /* Rueckgaengig ueber die Warteschlange */
+void GfxTextTyped(void);            /* im Textrahmen wurde getippt */
 void GfxSetPointerTool(void);       /* Zeiger-Werkzeug einschalten */
 void GfxSetTool(word mouse);        /* MM_G_*: grobj-Werkzeug setzen */
 void GfxActivateForMode(void);      /* Maus je nach sMouse verteilen */

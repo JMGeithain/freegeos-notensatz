@@ -137,6 +137,8 @@ for a, b in rep.items():
     s = s.replace(a, b)
 s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
 s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
+s = s.replace('@send, forceQueue ', '@send ')      # Warteschlange: hier sofort
+s = re.sub(r'@(?:send|call) process::(MSG_NC_(?:UNDO|REDO))\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
@@ -160,7 +162,7 @@ left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in
 assert not left, left[:5]
 
 head = ['#include "mock.h"', 'static optr oself;', '#define ObjDerefGen(o) (&mockSelf)',
-        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; ChunkHandle NNCI_name; word NNCI_group; } mockSelf, *pself = &mockSelf;']
+        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; word GDI_attrs; ChunkHandle NNCI_name; word NNCI_group; } mockSelf, *pself = &mockSelf;']
 for n, v in chunks:
     head.append('static const char S_%s[] = %s;' % (n, v))
 head += protos
@@ -181,6 +183,9 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
 void GfxClearAll(void) { mockGfxChild[0] = mockGfxChild[1] = 0; }
 word GfxSelCount(void) { return mockGfxSel; }
 void GfxSelNone(void) { mockGfxSel = 0; }
+Boolean GfxEditing(void) { return FALSE; }
+void GfxEndEdit(void) {}
+void GfxTextKey(word c, word f, word st) { (void)c; (void)f; (void)st; }
 Boolean GfxIsPointerTool(void) { return TRUE; }
 void GfxSetPointerTool(void) {}
 void GfxSetTool(word m) { (void)m; }

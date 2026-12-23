@@ -1605,7 +1605,7 @@ SeqTick(void)
     scoreOnly = TRUE;
     h = SnapTake();
     scoreOnly = FALSE;
-    if (h) scoreDirty = FALSE;
+    if (h) scoreDirty = docTouched = FALSE;
     return h;
 }
 
@@ -1680,6 +1680,7 @@ SeqTick(void)
         }
     }
     CleanSnapRefresh();                 /* Stand nach dem Laden */
+    docTouched = docLoadRepaired;       /* sonst: frisch geladen */
     if (docLoadRepaired && OptrToHandle(curDoc))
         @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
     GfxDocLoaded();
@@ -2292,7 +2293,15 @@ DocLoad(FileHandle file, Boolean restoreGfx)
     docName[0] = 0;
     curMapValid = FALSE;
     @callsuper();
-    if (curDoc == oself) { curDoc = NullOptr; curView = NullOptr; }
+    if (curDoc == oself) {
+        curDoc = NullOptr;
+        curView = NullOptr;
+        scoreDirty = docTouched = FALSE;
+        /* kein Dokument offen: nur der Programmname im Titel */
+        @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(
+            "Notensatz", VUM_DELAYED_VIA_UI_QUEUE);
+        UpdateStatus();
+    }
 }
 
 /* Speichern, automatisch Sichern */
@@ -2300,6 +2309,7 @@ DocLoad(FileHandle file, Boolean restoreGfx)
 {
     pself = ObjDerefGen(oself);
     DocSave(pself->GDI_fileHandle);
+    UpdateStatus();                     /* "geaendert" ist weg */
 }
 
 /* UI ist mit dem neuen Dokument fertig: jetzt schreiben */
@@ -2313,6 +2323,29 @@ DocLoad(FileHandle file, Boolean restoreGfx)
 {
     pself = ObjDerefGen(oself);
     DocLoad(pself->GDI_fileHandle, TRUE);
+}
+
+/* Schon das Laden legt die Grafik-Ebenen in der Datei an. GEOS sieht
+ * die Datei dadurch als geaendert an, und beim Schliessen kam die
+ * Frage nach dem Speichern, obwohl der Benutzer nichts getan hatte
+ * (23.12.2026). Darum zaehlt die Meldung nur nach einer echten
+ * Aenderung; Changed und GfxTouch schicken sie dann selbst. */
+@method NContentClass, MSG_GEN_DOCUMENT_MARK_DIRTY
+{
+    if (docTouched) @callsuper();
+}
+
+/* Unveraendertes Dokument: die beim Laden angelegten Bloecke vor dem
+ * Schliessen verwerfen, sonst wuechse die Datei bei jedem Ansehen. */
+@method NContentClass, MSG_GEN_DOCUMENT_PHYSICAL_CLOSE
+{
+    word err;
+
+    pself = ObjDerefGen(oself);
+    if (pself->GDI_fileHandle && !(pself->GDI_attrs &
+            (GDA_DIRTY | GDA_UNTITLED | GDA_READ_ONLY | GDA_SAVE_FAILED)))
+        @call self::MSG_GEN_DOCUMENT_PHYSICAL_REVERT(&err);
+    @callsuper();
 }
 
 /* "Speichern unter": neuer Name */

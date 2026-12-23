@@ -836,3 +836,19 @@ dort nur nicht gemeldet wurden:
 Der Host-Prüfstand in `test/` ließ sich mit neuerem gcc nicht mehr
 übersetzen, und `render.py` stolperte über ein Protokoll ohne Kopfzeile;
 beides ist behoben.
+
+### Textrahmen, Fenstertitel, Speichern-Frage (23.12.2026, Version 2.0)
+
+- **Textrahmen:** Nach dem Aufziehen kann man sofort schreiben. Früher nahm
+  das Gestenende gleich einen Rückgängig-Schnappschuss auf, beendete damit
+  das Schreiben, der leere Rahmen löschte sich, und die Tasten wurden zu
+  Noten. Der Schnappschuss kommt jetzt erst nach dem Schreiben. Esc, ein
+  Klick daneben oder ein anderes Werkzeug beenden es; Strg+Z nimmt den Text
+  zurück. Speichern und automatisches Sichern unterbrechen das Schreiben nicht.
+- **Fenstertitel:** kein angehängtes „Keine Partitur“ mehr
+  (`GDCF_NAME_ON_PRIMARY` aus); ohne Dokument steht dort nur „Notensatz“.
+- **Speichern-Frage:** kommt nur noch nach einer Änderung (`docTouched`).
+  Ein unverändertes Dokument wird vor dem Schließen auf den gespeicherten
+  Stand zurückgesetzt, die Datei wächst beim Ansehen nicht.
+- **KR-06 beim Beenden** (nur EC gemeldet): Die Undo-Sperre je Mausgeste ist
+  entfallen; sie blieb nach einem Klick ins Leere manchmal hängen.

@@ -1446,9 +1446,6 @@ int main(void)
         /* Satz-Bloecke auf Ist-Groesse geschrumpft */
         printf("   Satz: %d Spalten (Block %d), %d Systeme (Block %d)\n",
                nCol, colCap, nSys, sysCap);
-        CHECK(gfxUndoDepth == 0,
-              "KR-16: System-Undo nach Geste nicht freigegeben (%d)",
-              gfxUndoDepth);
         CHECK(colCap <= nCol + 16 && sysCap <= nSys + 8,
               "KR-16: Satz-Bloecke nicht geschrumpft (%d/%d)",
               colCap, sysCap);

@@ -423,7 +423,7 @@ Boolean GfxDocAttach(FileHandle file)
      * Bibliothek beginnt schon beim Leeren der Bodies (Neu) eine
      * Undo-Kette. Dann hat der Prozess noch keinen Undo-Kontext, und
      * die Fehlerpruef-Version bricht mit KR-06 ab (22.12.2026). Wir
-     * haben unser eigenes Rueckgaengig, siehe GfxGestureBegin.
+     * haben unser eigenes Rueckgaengig (Strg+Z).
      * GfxDocDetach gibt es wieder frei. */
     @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
     gDocFile = file;
@@ -613,6 +613,71 @@ void GfxSuspendNotify(Boolean on)
         word_offsetof(GrObjBodyInstance, GBI_drawComp),
         word_offsetof(GrObjInstance, GOI_drawLink));
 }
+/* Objekt, das gerade bearbeitet wird (Ziel innerhalb des Body). */
+@method NBodyClass, MSG_NB_EDIT_GET
+{
+    return pself->GBI_targetExcl.HG_OD;
+}
+/* Textrahmen dieser Ebene, in dem die Schreibmarke steht, sonst 0.
+ * Vielecke in Bearbeitung zaehlen nicht. */
+static optr TextEditOf(word layer)
+{
+    optr body = BodyOf(layer), obj;
+    if (!gOpen) return NullOptr;
+    obj = @call body::MSG_NB_EDIT_GET();
+    if (!OptrToHandle(obj)) return NullOptr;
+    if (!@call obj::MSG_META_IS_OBJECT_IN_CLASS(
+            (ClassStruct *)&TextGuardianClass)) return NullOptr;
+    return obj;
+}
+Boolean GfxEditing(void)
+{
+    return (Boolean)(OptrToHandle(TextEditOf(gLayer)) != NullHandle);
+}
+/* Schreibmodus verlassen. Ein leerer Rahmen loescht sich dabei
+ * selbst (Bibliothek, TextGuardian), wie in GeoDraw. */
+void GfxEndEdit(void)
+{
+    word layer;
+    for (layer = 0; layer < 2; layer++) {
+        optr obj = TextEditOf(layer);
+        if (OptrToHandle(obj))
+            @call obj::MSG_GO_BECOME_UNEDITABLE(DONT_SELECT_AFTER_EDIT);
+    }
+}
+/* Taste fuer den Textrahmen in Bearbeitung. Der Inhalt bekommt die
+ * Tasten zuerst und hielt sie frueher fuer Notennamen. Esc beendet
+ * das Schreiben; Strg+X/C/V/A gehen an den Text selbst. */
+void GfxTextKey(word character, word flags, word state)
+{
+    optr body = BodyOf(gLayer), obj = TextEditOf(gLayer), ward;
+    byte ss = (byte)(flags >> 8), c = (byte)character | 0x20;
+
+    if (!OptrToHandle(obj)) return;
+    if (character == ((CS_CONTROL << 8) | VC_ESCAPE)) {
+        if (flags & CF_FIRST_PRESS) {
+            GfxEndEdit();
+            GfxGestureEnd();
+        }
+        return;
+    }
+    if ((ss & (SS_LCTRL | SS_RCTRL)) && !(ss & (SS_LALT | SS_RALT)) &&
+        (character >> 8) == CS_BSW &&
+        (c == 'x' || c == 'c' || c == 'v' || c == 'a')) {
+        if (!(flags & CF_FIRST_PRESS)) return;
+        ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
+        if (c == 'x') @call ward::MSG_META_CLIPBOARD_CUT();
+        else if (c == 'c') @call ward::MSG_META_CLIPBOARD_COPY();
+        else if (c == 'v') @call ward::MSG_META_CLIPBOARD_PASTE();
+        else @call ward::MSG_META_SELECT_ALL();
+        if (c == 'x' || c == 'v') GfxTextTyped();
+        return;
+    }
+    if (!(flags & CF_RELEASE) &&
+        !(ss & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)))
+        GfxTextTyped();
+    @call body::MSG_META_KBD_CHAR(character, flags, state);
+}
 /* Transferkette der aktuellen Auswahl erzeugen. Laeuft im
  * Body-Faden, damit der Ursprung als ss:bp-Zeiger auf einen
  * Stapel zeigt, den die Bibliothek auch liest; aus einem
@@ -645,8 +710,10 @@ void GfxSuspendNotify(Boolean on)
      * kein Objekt am falschen Ort uebersprungen wird. Nur
      * ein Merker, kein Rueckruf (siehe unten). */
     if (type != GOANT_SELECTED && type != GOANT_UNSELECTED &&
-        type != GOANT_NULL)
+        type != GOANT_NULL) {
         BoundsForget(pself->NBI_layer);
+        if (gLoaded && !gSuspend) GfxTouch();
+    }
     /* Keine Rueckrufe in die Partitur mitten in der Bibliotheks-
      * Geste: Changed/UpdateStatus zeichnen neu und fragen die
      * Bodies ab, waehrend die Bibliothek noch im Maus-Handler
@@ -852,6 +919,7 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
                  * Gestenende dreimal hintereinander auf. */
                 InvalidateAll();
                 gRedrawDone = TRUE;
+                GfxTouch();     /* markiert: Farbe usw. aenderbar */
                 retVal->flags = MRF_PROCESSED;
                 return;
             }
@@ -872,6 +940,10 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
              * der Klick neben allen Systemen lag
              * (NoteMouseDown FALSE, kein Changed), zeichnet
              * das Gestenende wie bisher einmal. */
+            if (GfxEditing()) {         /* Klick daneben: Text fertig */
+                GfxEndEdit();
+                GfxGestureEnd();        /* Rueckgaengig-Schritt */
+            }
             ClearOtherSelection(myLayer);
             @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
             if (NoteMouseDown((sword)x, (sword)y,
@@ -881,6 +953,7 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
             return;
         }
     }
+    GfxTouch();                 /* ab hier kann die Geste Grafik aendern */
     if (gOpen && pointer &&
         !(largeMouseDataStruct->LMD_uiFunctionsActive &
           (UIFA_EXTEND | UIFA_ADJUST))) {
@@ -955,7 +1028,16 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
         !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW &&
         (((byte) character | 0x20) == 'z' ||
          ((byte) character | 0x20) == 'y')) {
+        if (GfxEditing()) {             /* nicht mitten in der Taste */
+            GfxQueueUndo(((byte) character | 0x20) == 'y');
+            return;
+        }
         GfxUndoKey(((byte) character | 0x20) == 'y');
+        return;
+    }
+    /* Schreiben im Textrahmen: Taste geht an den Text */
+    if (GfxEditing()) {
+        @callsuper();
         return;
     }
     /* Strg+X/C/V/A ebenfalls selbst: Die Bibliothek schluckt
@@ -990,6 +1072,7 @@ void GfxArrange(word cmd)
     optr body;
     if (!gOpen) return;
     StopPlay();
+    GfxTouch();
     if (cmd != GC_SELALL) GfxGestureBegin();
     body = BodyOf(gLayer);
     switch (cmd) {
@@ -1425,10 +1508,19 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
     word chain = 0;
     optr sel[64];
     word i, nSel;
+    optr edit, ward = NullOptr;
+    VisTextRange range;             /* Schreibmarke/Markierung im Text */
 
     *cx = *cy = 0;
     if (!gOpen) return 0;
     body = BodyOf(layer);
+    /* Alles-Markieren beendet das Schreiben in einem Textrahmen;
+     * unten geht es dort weiter (z. B. beim automatischen Sichern). */
+    edit = TextEditOf(layer);
+    if (OptrToHandle(edit)) {
+        ward = @call edit::MSG_GOVG_GET_VIS_WARD_OD();
+        @call ward::MSG_VIS_TEXT_GET_SELECTION_RANGE(&range);
+    }
     /* bisherige Auswahl merken (hoechstens 64 Eintraege) */
     nSel = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
     if (nSel > 64) nSel = 64;
@@ -1456,6 +1548,10 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
     for (i = 0; i < nSel; i++)
         if (OptrToHandle(sel[i]))
             @call sel[i]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+    if (OptrToHandle(edit)) {
+        @call edit::MSG_GO_BECOME_EDITABLE();
+        @call ward::MSG_VIS_TEXT_SELECT_RANGE(range.VTR_end, range.VTR_start);
+    }
     gSuspend = FALSE;
     return chain;
 }

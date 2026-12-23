@@ -338,6 +338,11 @@ typedef word TokenFlags;
 static inline Boolean TokenGetTokenInfo(dword t, word m, TokenFlags *f) { return TRUE; }
 static inline void TokenDefineToken(dword t, word m, optr o, word f) {}
 #define NullOptr 0
+/* Dokument-Merkmale (gDocC.goh) */
+#define GDA_READ_ONLY 0x8000
+#define GDA_UNTITLED 0x0400
+#define GDA_DIRTY 0x0200
+#define GDA_SAVE_FAILED 0x0040
 extern int mockDirty;
 
 /* Grafik */
