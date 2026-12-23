@@ -601,3 +601,19 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   Kasten, Vordergrund, Stopp ausblenden, Einstellungen speichern,
   Neustart-Persistenz), EN und DE EC kurz. Größen: DE NC 149.114,
   DE EC 190.546, EN NC 148.634, EN EC 190.066 Byte.
+
+## Triolen und Transponieren (2.1, 23.12.2026)
+
+- **Modul `nops.goc`/`nops.goh`** (Ressource `NoteOpsCode`):
+  `TriGroupLen`, `TransPlan`, `TransEvents`. Keine Oberfläche, kein Zugriff
+  auf die Partitur; der Aufrufer sperrt den Block.
+- **Datenmodell:** Merkmal `EF_TRI` (8) in `NEvent.fl`, `EvTicks` liefert
+  2/3. TPQ 48 geht bei allen Werten auf. Dateikennung bleibt `NOTSATZ4`.
+- **Gruppen** werden nicht gespeichert, sondern je Takt aus den Dauern
+  gebildet: voll bei Viertel, Halbe, Ganze; kürzer nur bei drei gleichen
+  Noten.
+- **Zeichnen:** `DrawTriplets` nach den Balken; `StaffExtent` hält zwei
+  Linienabstände frei. Beim Abspielen übersprungen, außer wenn der Cursor
+  gelöscht wird (`cursorClip`), weil sein weißer Strich die Klammer trifft.
+- **MIDI-Import:** `MiTriScan` zählt je Viertel und Notenzeile die Abstände
+  der Tonanfänge zum geraden und zum Triolenraster, `MiGridAt` entscheidet.

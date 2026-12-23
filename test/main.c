@@ -163,6 +163,7 @@ DumpScore(char *b, size_t max)
         for (e = 0; e < stN[s] && n < max - 100; e++, p++) {
             n += snprintf(b + n, max - n, "%d%s%s%s", p->dur, (p->fl & EF_DOT) ? "." : "",
                           (p->fl & EF_REST) ? "r" : "", (p->fl & EF_TIE) ? "~" : "");
+            if (p->fl & EF_TRI) n += snprintf(b + n, max - n, "t");
             for (j = 0; j < p->n; j++) n += snprintf(b + n, max - n, ",%d%+d", p->st[j], p->al[j]);
             n += snprintf(b + n, max - n, " ");
         }
@@ -1774,7 +1775,7 @@ int main(void)
      * Werkzeuge in kleinere Gruppen zerlegen, die im
      * schwebenden Werkzeugkasten umbrechen, wenn man ihn
      * schmaler zieht.) Im Host pruefbar: die Anmeldung der
-     * fuenf Steuerungen (2/5/1/1/2 Werkzeuge, Bits je Gruppe
+     * fuenf Steuerungen (3/5/1/1/2 Werkzeuge, Bits je Gruppe
      * ohne Luecke, Vorgabe alle, je ein INI-Schluessel) und
      * die Leisten-Maske aus Benutzerebene + "zeigen". Das
      * echte Einrichten/Speichern/Umbrechen prueft Basebox. */
@@ -1784,7 +1785,7 @@ int main(void)
             word all;           /* Vorgabe-Maske: alle zeigen */
             const char *key;    /* INI-Schluessel der Gruppe */
         } grp[5] = {
-            { 2, 0x03, "NoteTools"  },  /* Notenwerte */
+            { 3, 0x07, "NoteTools"  },  /* Notenwerte */
             { 5, 0x1f, "SignTools"  },  /* Zeichen und Pause */
             { 1, 0x01, "MouseTools" },  /* Basiswerkzeuge */
             { 1, 0x01, "DrawTools"  },  /* Zeichenwerkzeuge */
@@ -1825,9 +1826,9 @@ int main(void)
                   g, mask, grp[g].all);
             total += info.GCBI_toolCount;
         }
-        CHECK(total == 11,
-              "Werkzeuge: %d statt 11 (10 alte + geteilte "
-              "Werkzeugwahl)", total);
+        CHECK(total == 12,
+              "Werkzeuge: %d statt 12 (10 alte, geteilte "
+              "Werkzeugwahl, Triole)", total);
         /* Ausgeblendetes Werkzeug ansprechen darf nichts tun
          * (im Host gibt es keinen duplizierten Block) */
         CHECK(NoteToolObj(0, 0, NFEAT_DUR) == 0,
@@ -1880,9 +1881,9 @@ int main(void)
         mockSelf.NNCI_group = 0;
         mockNoopCount = 0;
         NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
-            1, 0x3);
-        CHECK(mockNoopCount == 4,
-              "Werkzeuge: Aufbau Notenwerte alle = %d statt 4",
+            1, 0x7);
+        CHECK(mockNoopCount == 6,
+              "Werkzeuge: Aufbau Notenwerte alle = %d statt 6",
               mockNoopCount);
         mockNoopCount = 0;
         NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
@@ -1928,8 +1929,165 @@ int main(void)
               mockNoopCount);
         mockSelf.NNCI_group = 0;
         printf("   Werkzeuge: Kopien freischalten/Auswahl je "
-               "Gruppe 4/2/5/2/2/1/0 Nachrichten wie erwartet\n");
+               "Gruppe 6/2/5/2/2/1/0 Nachrichten wie erwartet\n");
     }
+
+    /* ---- 26. Triolen (2.1) ---- */
+    {
+        char a[4000], b[4000];
+        Boolean full;
+        word n, r;
+
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Triolen", "");
+        type("8rcde|efg|r4a8gf|r4gab|6cdefgar4c");
+        /* r mitten drin schaltet um: 6 Achteltriolen, dann gerade */
+        CHECK(stN[0] == 19, "Triolen: %d Ereignisse statt 19", stN[0]);
+        CHECK(E(0, 0)->fl == EF_TRI && E(0, 5)->fl == EF_TRI && E(0, 6)->fl == 0, "Triolen: Merkmale falsch");
+        CHECK(EvOnset(0, 1) == 16 && EvOnset(0, 3) == 48 && EvOnset(0, 6) == 96 && EvOnset(0, 9) == 192,
+              "Triolen: Einsatzzeiten %ld %ld %ld %ld", (long) EvOnset(0, 1), (long) EvOnset(0, 3),
+              (long) EvOnset(0, 6), (long) EvOnset(0, 9));
+        /* r4gab: Vierteltriole = Halbe */
+        CHECK(EvOnset(0, 12) == 192 + 96, "Vierteltriole endet bei %ld", (long) EvOnset(0, 12));
+        n = TriGroupLen(E(0, 9), 3, FALSE, &full);
+        CHECK(n == 3 && full, "Vierteltriole: Gruppe %d, voll %d", n, full);
+        type("r8dr");                       /* unvollstaendig: rote 3 */
+        inTri = 0;
+        snap("26-triolen", 0, 2.0, TRUE);
+
+        /* Achtel + zwei Sechzehntel + Achtel ist EINE Triole */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("r8c6de8f");
+        n = TriGroupLen(E(0, 0), 4, FALSE, &full);
+        CHECK(n == 4 && full, "Gemischte Triole: Gruppe %d, voll %d", n, full);
+        inTri = 0;
+
+        /* markieren und R: drei Achtel werden zur Triole und zurueck */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("8cdefg");
+        ctl(VC_HOME, 0); ctl(VC_RIGHT, 0); ctl(VC_RIGHT, 1);
+        CHECK(selEv == 1, "Triole: markiert %d", selEv);
+        n = undoN;
+        key('r');
+        CHECK(!inTri && !(E(0, 0)->fl & EF_TRI) && (E(0, 1)->fl & EF_TRI) && (E(0, 3)->fl & EF_TRI) &&
+              !(E(0, 4)->fl & EF_TRI), "Triole auf Markierung falsch");
+        CHECK(undoN == n + 1, "Triole: %d Undo-Schritte", undoN - n);
+        key('r');
+        CHECK(!(E(0, 1)->fl & EF_TRI) && !(E(0, 3)->fl & EF_TRI), "Triole zuruecknehmen falsch");
+        NProcessClass_MSG_NC_UNDO();
+        CHECK(E(0, 2)->fl & EF_TRI, "Triole: Rueckgaengig falsch");
+        /* letzte Note allein ergibt keine Triole: nichts aendert sich */
+        selEv = 4;
+        key('r');
+        CHECK(!(E(0, 4)->fl & EF_TRI), "Triole aus einer Note");
+        selEv = 0xffff;
+
+        /* Datei und MIDI: Klavier, Triolen gegen Achtel, Pausen, Bogen,
+         * Vierteltriolen; einmal mit Viertel-, einmal mit Achtel-Auftakt */
+        for (r = 0; r < 3; r++) {
+            newScore(PR_PIANO, 1, 4, 4, (byte) r, "Triolen und MIDI", "Test");
+            if (r == 1) type("8d"); else if (r == 2) type("4d");
+            type("r8gahgfer4g8ga|r4gahr2c|r8c d6cdefgar8dcr4g8ar|1g");
+            inTri = 0;
+            type(">"); ctl(VC_HOME, 0);
+            if (r == 1) type("8 "); else if (r == 2) type("4 ");
+            type("8c_dcdcdcd|2g.r8dedr|4cdr8dcdr4c|r8cdetr4e2g");
+            inTri = 0;
+            DumpScore(a, sizeof a);
+            if (r == 2) snap("26-triolen-klavier", 0, 2.0, TRUE);
+            fh = FileCreate("TRIOLE.MID", 0, 0);
+            NContentClass_MSG_NC_WRITE_MIDI(fh);
+            FileClose(fh, 0);
+            fh = FileCreate("TRIOLE.NOT", 0, 0);
+            NContentClass_MSG_NC_WRITE_FILE(fh);
+            FileClose(fh, 0);
+            newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+            fh = FileOpen("TRIOLE.NOT", 0);
+            NContentClass_MSG_NC_READ_FILE(fh);
+            FileClose(fh, 0);
+            DumpScore(b, sizeof b);
+            CHECK(!strcmp(a, b), "Triolen: Speichern/Laden ungleich\n%s\n%s", a, b);
+            CHECK(ImportMid("TRIOLE.MID") == 0, "Triolen: MIDI-Import");
+            DumpScore(b, sizeof b);
+            CHECK(!strcmp(a, b), "MIDI ungleich");
+            if (strcmp(a, b)) printf("   Auftakt %d, MIDI hin und zurueck:\n  vor:%s\n  nach:%s\n", r, a, b);
+            snap(r == 2 ? "26-triolen-midi" : "26-x", 0, 2.0, TRUE);
+        }
+
+        /* gerade Noten bleiben beim Import gerade (alle Beispiele) */
+        for (r = 0; r < 2; r++) {
+            word tri = 0;
+            CHECK(!(ImportMid(r ? "MENUETT.MID" : "MENUALT.MID") & 0xff), "Import Menuett");
+            for (e = 0; e < hdr.nStaff; e++) for (n = 0; n < stN[e]; n++) if (E(e, n)->fl & EF_TRI) tri++;
+            CHECK(!tri, "Menuett: %d falsche Triolen", tri);
+        }
+
+        /* mit Liedtext: Zahl immer oben */
+        newScore(PR_TREBLE, -1, 3, 4, 0, "", "");
+        type("r8agfr4ag|r8cdcr4ha|r4e8dr4ch");
+        inTri = 0;
+        LyrSet(0, "Al-le mei-ne Ent-chen schwim-men auf dem See", 44);
+        Changed(TRUE);
+        snap("26-triolen-text", 0, 2.0, TRUE);
+    }
+
+    /* ---- 27. Transponieren (2.1) ---- */
+    {
+        char a[4000], b[4000];
+        sword st, se;
+        sbyte k;
+        int iv, dn, key0, bad = 0;
+        word i;
+
+        /* alle Intervalle, beide Richtungen, alle Tonarten: jeder Ton muss
+         * genau um die Halbtoene wandern, leitereigene Toene leitereigen
+         * bleiben, und die neue Tonart hat hoechstens 6 Vorzeichen */
+        for (key0 = -7; key0 <= 7; key0++) for (iv = 0; iv < NTI; iv++) for (dn = 0; dn < 2; dn++) {
+            newScore(PR_TREBLE, (sbyte) key0, 4, 4, 0, "", "");
+            type("4cdefgahc#d-e#");
+            for (i = 0; i < stN[0]; i++) a[i] = StepMidi(E(0, i)->st[0], E(0, i)->al[0]);
+            if (!Transpose((byte) iv, (Boolean) dn, TW_SCORE)) { bad++; continue; }
+            TransPlan((byte) iv, (Boolean) dn, (sbyte) key0, TRUE, &st, &se);
+            if (hdr.key > 6 || hdr.key < -6) if (iv != TI_OCT) bad++;
+            for (i = 0; i < stN[0]; i++) {
+                if (StepMidi(E(0, i)->st[0], E(0, i)->al[0]) != a[i] + se) bad++;
+                if (i < 7 && E(0, i)->al[0] != KeyAlt(StepDeg(E(0, i)->st[0]))) bad++;
+            }
+        }
+        CHECK(!bad, "Transponieren: %d Fehler in 360 Faellen", bad);
+
+        /* F-Dur eine grosse Sekunde hoeher = G-Dur, zurueck gleich */
+        newScore(PR_PIANO, -1, 4, 4, 0, "Transponieren", "");
+        type("4fagb|2cC^F>4f_AC2b|1f");
+        DumpScore(a, sizeof a);
+        snap("27-vorher", 0, 2.0, TRUE);
+        i = undoN;
+        CHECK(Transpose(TI_MAJ2, FALSE, TW_SCORE) && hdr.key == 1, "F nach G: Tonart %d", hdr.key);
+        CHECK(undoN == i + 1, "Transponieren: %d Undo-Schritte", undoN - i);
+        snap("27-nachher", 0, 2.0, TRUE);
+        CHECK(Transpose(TI_MAJ2, TRUE, TW_SCORE), "G nach F");
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b), "Transponieren hin und zurueck ungleich\n%s\n%s", a, b);
+        /* nur eine Zeile: Tonart und andere Zeile bleiben */
+        k = E(0, 0)->st[0];
+        curStaff = 1; curPos = 0;
+        i = (word) (E(1, 0)->st[0] + 7);
+        CHECK(Transpose(TI_OCT, FALSE, TW_STAFF) && hdr.key == -1 && E(0, 0)->st[0] == k &&
+              E(1, 0)->st[0] == (sbyte) i, "nur eine Notenzeile falsch");
+        /* Tonumfang: nichts aendern, kein Undo-Schritt */
+        for (i = 0; i < 12 && Transpose(TI_OCT, FALSE, TW_SCORE); i++) ;
+        CHECK(i < 12, "Tonumfang nicht geprueft");
+        DumpScore(a, sizeof a);
+        k = (sbyte) undoN;
+        CHECK(!Transpose(TI_OCT, FALSE, TW_SCORE), "zu hoch nicht gemeldet");
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b) && k == (sbyte) undoN, "zu hoch: Partitur doch geaendert");
+        printf("   Transponieren: 360 Faelle geprueft, %d falsch\n", bad);
+    }
+
+    /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */
+    newScore(PR_TREBLE, 0, 4, 4, 2, "", "");
+    type("4gcdef");
+    CHECK(PickupTicks() == 48 && NextBar(0) == 48 && MeasNum(48) == 1, "Viertel-Auftakt falsch");
 
     NProcessClass_MSG_GEN_PROCESS_CLOSE_APPLICATION();
     printf("%s (%d Fehler)\n", fails ? "FEHLER" : "alles gut", fails);

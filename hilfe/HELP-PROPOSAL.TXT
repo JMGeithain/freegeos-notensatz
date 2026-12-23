@@ -66,6 +66,8 @@ Directly after a note:
   -        lowers it by a semitone (flat)
   =        natural sign
   t        tie to the next note
+  r        turn triplets on or off; with a note selected, this note and
+           the following ones become a triplet (or normal again)
   Up / Down arrow       one step higher / lower
   Shift + arrow         one octave higher / lower
 
@@ -352,6 +354,7 @@ Notes
   # or +  /  -       sharp / flat
   =                  natural sign
   t                  tie
+  r                  triplet
   Space bar or p     rest
   Shift + name       add a tone to the chord
   Up/Down arrow      one step higher/lower (with Shift: octave)

@@ -587,12 +587,120 @@ MiGrid(dword t, word grid)
     return (t + grid / 2) / grid * grid;
 }
 
+/* Raster je Viertel und Notenzeile (Triolen-Erkennung): dazu sammelt
+ * MiTriScan, wie weit die Tonanfaenge von jedem Raster entfernt sind. */
+typedef struct {
+    byte dS, d16, d8;           /* Summe der Abstaende: gerade, 16er, 8er Raster */
+    byte h16, h8;               /* Treffer nur im Triolenraster (16/32, 8/40) */
+} MBeat;
+#define MI_MAXBEAT  3000        /* Viertel je Notenzeile (Block < 64 KB) */
+static MemHandle mbH;           /* MBeat[MAXSTAFF][mbN] */
+static MBeat *mb;
+static word   mbN;              /* 0: keine Erkennung (kein Speicher) */
+static word   mbPhase;          /* Lage der Viertel (Auftakt), 0..47 Ticks */
+
+/* Abstand von t zum Raster, auf einen Bytewert addiert (gesaettigt) */
+static void
+MiDist(byte *sum, word t, word grid)
+{
+    word d = t % grid;
+    if (d > grid - d) d = grid - d;
+    d += *sum;
+    *sum = (byte) ((d > 255) ? 255 : d);
+}
+
+/***********************************************************************
+ *              MiTriScan
+ ***********************************************************************
+ * ZWECK:       Vor dem Runden: in welchen Vierteln stehen Triolen?
+ * PARAMETER:   grid   gerades Raster (12 oder 6 Ticks)
+ * VORGEHEN:    Je Notenzeile und Viertel die Abstaende der Tonanfaenge
+ *              zu allen Rastern zusammenzaehlen; MiGridAt entscheidet.
+ ***********************************************************************/
+static void
+MiTriScan(word grid)
+{
+    word   i, off;
+    dword  t, last = 0, k;
+    MBeat *b;
+
+    mbN = 0;
+    for (i = 0; i < mnN; i++) {
+        if (mn[i].grp >= MAXSTAFF) continue;
+        t = MiTicks(mn[i].s);
+        if (t > last) last = t;
+    }
+    k = last / TPQ + 2;
+    if (k > MI_MAXBEAT) k = MI_MAXBEAT;
+    mbH = MemAlloc((word) (k * MAXSTAFF * sizeof(MBeat)), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!mbH) return;
+    mbN = (word) k;
+    mb = (MBeat *) MemLock(mbH);
+    for (i = 0; i < mnN; i++) {
+        if (mn[i].grp >= MAXSTAFF) continue;
+        t = MiTicks(mn[i].s) + TPQ - mbPhase;
+        k = (t + 2) / TPQ;              /* knapp davor zaehlt zum naechsten */
+        if (k >= mbN) continue;
+        off = (word) (t % TPQ);
+        b = &mb[mn[i].grp * mbN + (word) k];
+        MiDist(&b->dS, off, grid);
+        MiDist(&b->d16, off, 16);
+        MiDist(&b->d8, off, 8);
+        if ((off >= 15 && off <= 17) || (off >= 31 && off <= 33)) {
+            if (b->h16 < 255) b->h16++;
+        } else if ((off >= 7 && off <= 9) || (off >= 39 && off <= 41)) {
+            if (b->h8 < 255) b->h8++;
+        }
+    }
+}
+
+/***********************************************************************
+ *              MiGridAt
+ ***********************************************************************
+ * ZWECK:       Raster, das in Notenzeile s zur Zeit t gilt.
+ * PARAMETER:   t      Zeit in TPQ (ungerundet)
+ *              end    TRUE: t ist ein Tonende und gehoert zu dem
+ *                     Viertel davor
+ *              grid   gerades Raster
+ * RUECKGABE:   16 (Achteltriolen), 8 (Sechzehnteltriolen) oder grid
+ * VORGEHEN:    Triolen nur, wenn Toene fast genau auf Triolenplaetzen
+ *              stehen und dieses Raster deutlich besser passt - von Hand
+ *              eingespielte gerade Noten sollen gerade bleiben.
+ ***********************************************************************/
+static word
+MiGridAt(word s, dword t, Boolean end, word grid)
+{
+    MBeat *b;
+    dword  k;
+
+    if (!mbN || s >= MAXSTAFF) return grid;
+    t += TPQ - mbPhase;
+    k = end ? (t - 3) / TPQ : (t + 2) / TPQ;
+    if (k >= mbN) return grid;
+    b = &mb[s * mbN + (word) k];
+    if (b->h16 && !b->h8 && b->dS > 2 * (word) b->d16 + 1) return 16;
+    if (b->h8 && b->h8 + b->h16 >= 2 && b->dS > 2 * (word) b->d8 + 1) return 8;
+    return grid;
+}
+
+/* Zeit t auf das Raster runden, das dort gilt. Achteltriolen (16) werden
+ * vom Viertel aus gezaehlt: Nach einem Achtel-Auftakt liegen die Viertel
+ * auf 24, 72 ..., und das sind keine Vielfachen von 16. */
+static dword
+MiSnap(word s, dword t, Boolean end, word grid)
+{
+    word g = MiGridAt(s, t, end, grid);
+    if (g != 16) return MiGrid(t, g);
+    return MiGrid(t + TPQ - mbPhase, 16) - (TPQ - mbPhase);
+}
+
 /***********************************************************************
  *              MiQuantize
  ***********************************************************************
  * ZWECK:       Alle Zeiten auf TPQ umrechnen und auf Sechzehntel (oder
  *              Zweiunddreissigstel) runden. Leere Takte am Anfang fallen
- *              weg. RUECKGABE: das Raster in Ticks; *shift: um so viel
+ *              weg. In Vierteln mit Triolen gilt deren Raster (MiGridAt).
+ *              RUECKGABE: das Raster in Ticks; *shift: um so viel
  *              wurde alles nach vorn geschoben (fuer die Silben).
  ***********************************************************************/
 static word
@@ -608,10 +716,16 @@ MiQuantize(dword meas, dword *shift)
         else if (s % 6 < 2 || s % 6 > 4) on6++;
     }
     grid = (on6 * 8 > on12 + on6) ? 6 : 12;
+    MiTriScan(grid);
     for (i = 0; i < mnN; i++) {
-        mn[i].s = MiGrid(MiTicks(mn[i].s), grid);
-        mn[i].e = MiGrid(MiTicks(mn[i].e), grid);
-        if (mn[i].e <= mn[i].s) mn[i].e = mn[i].s + grid;
+        word gs;
+        dword en = MiTicks(mn[i].e);
+
+        s = MiTicks(mn[i].s);
+        gs = MiGridAt(mn[i].grp, s, FALSE, grid);
+        mn[i].s = MiSnap(mn[i].grp, s, FALSE, grid);
+        mn[i].e = (en > 2) ? MiSnap(mn[i].grp, en, TRUE, grid) : 0;
+        if (mn[i].e <= mn[i].s) mn[i].e = mn[i].s + gs;
         if (mn[i].grp != 0xff && mn[i].s < first) first = mn[i].s;
     }
     *shift = (first == 0xffffffffUL) ? 0 : first / meas * meas;
@@ -728,6 +842,42 @@ MiPut(word s, byte du, byte fl, const byte *pitch, word np)
 }
 
 /***********************************************************************
+ *              MiTriPiece
+ ***********************************************************************
+ * ZWECK:       Ein Stueck x .. end schreiben, das auf einem Triolenplatz
+ *              beginnt oder endet (kein Vielfaches von 6 Ticks).
+ * PARAMETER:   pos    Lage von x im Viertel (0..47)
+ *              one    len ist genau eine Triolennote
+ *              more   die Note geht hinter end weiter (Haltebogen)
+ * RUECKGABE:   geschriebene Ticks, 0: Notenzeile voll
+ * VORGEHEN:    Passt ein Triolenwert genau, eine Note. Sonst nur ein
+ *              Teil, den Rest holt der naechste Aufruf: beginnt das
+ *              Stueck gerade, erst der gerade Teil bis zum letzten
+ *              Viertel davor; beginnt es auf einem Triolenplatz, bis
+ *              zum naechsten Viertel.
+ ***********************************************************************/
+static word
+MiTriPiece(word s, dword len, word pos, Boolean one, const byte *pitch, word np, Boolean more)
+{
+    static const struct { word t; byte du; } tv[] = {
+        { 128, DU_1 }, { 64, DU_2 }, { 32, DU_4 }, { 16, DU_8 }, { 8, DU_16 }
+    };
+    word  k;
+    byte  fl = EF_TRI;
+    dword want = len;
+
+    if (one) {
+        for (k = 0; k < 4 && tv[k].t != len; k++) ;
+    } else {
+        if (pos + want > TPQ) want = TPQ - pos;     /* hoechstens bis zum Viertel */
+        for (k = 0; k < 4 && tv[k].t > want; k++) ;
+    }
+    if (!np) fl |= EF_REST;
+    if (np && (more || tv[k].t < len)) fl |= EF_TIE;
+    return MiPut(s, tv[k].du, fl, pitch, np) ? tv[k].t : 0;
+}
+
+/***********************************************************************
  *              MiSegment
  ***********************************************************************
  * ZWECK:       Eine Note (oder Pause) von a bis b schreiben: an den
@@ -747,7 +897,31 @@ MiSegment(word s, dword a, dword b, const byte *pitch, word np, dword p, dword m
         barEnd = (p && x < p) ? p : p + ((x - p) / meas + 1) * meas;
         len = ((b < barEnd) ? b : barEnd) - x;
         while (len >= 6) {
-            for (k = 0; k < sizeof(miVal) / sizeof(miVal[0]) - 1 && miVal[k].t > len; k++) ;
+            /* Lage im Viertel, vom Taktanfang (Auftakt: vom Taktende) her */
+            word pos = (word) ((x + TPQ * 8 - ((x < p) ? p : barEnd - meas) % TPQ) % TPQ);
+            /* Triole? Beginn oder Ende liegt nicht im geraden Raster.
+             * Ein gerader Anfang ueber mehrere Viertel wird erst gerade
+             * geschrieben (unten), nur das letzte Viertel als Triole. */
+            dword cut = len;
+            if (x % 6 || (x + len) % 6) {
+                word done;
+                /* eine einzige Triolennote? Halbe und Ganze nur auf den
+                 * Plaetzen einer Halbentriole - sonst ist es eine
+                 * Achteltriole mit Bogen an einem Viertel */
+                Boolean one = (len == 32 || len == 16 || len == 8 ||
+                               ((len == 128 || len == 64) && x >= p &&
+                                (x - (barEnd - meas)) % 64 == 0));
+                if (one || x % 6 || pos + len <= TPQ) {
+                    if (len < 8) break;     /* kuerzer als jede Triolennote */
+                    done = MiTriPiece(s, len, pos, one, pitch, np, (Boolean) (x + len < b));
+                    if (!done) return FALSE;
+                    x += done;
+                    len -= done;
+                    continue;
+                }
+                cut = len - (pos + len) % TPQ;      /* gerader Teil */
+            }
+            for (k = 0; k < sizeof(miVal) / sizeof(miVal[0]) - 1 && miVal[k].t > cut; k++) ;
             fl = (byte) (miVal[k].dot ? EF_DOT : 0);
             if (!np) fl |= EF_REST;
             x += miVal[k].t;
@@ -826,6 +1000,7 @@ MiBuildStaff(word s, dword p, dword meas)
 static void
 MiLyrics(word s, byte trk, word grid, dword shift)
 {
+#define SylT(k) MiSnap(s, MiTicks(ms[k].t), FALSE, grid)
     MemHandle h;
     char     *out, *t;
     word      n = 0, e, k, len, slot = 0;
@@ -844,10 +1019,10 @@ MiLyrics(word s, byte trk, word grid, dword shift)
         if (!(ev0[e].fl & EF_REST) && ev0[e].n && !tiedPrev) {
             /* naechste Silbe dieser Spur suchen, die hierher gehoert */
             while (k < msN && (ms[k].trk != trk ||
-                   MiGrid(MiTicks(ms[k].t), grid) < shift)) k++;
+                   SylT(k) < shift)) k++;
             if (k < msN) {
-                st = MiGrid(MiTicks(ms[k].t), grid) - shift;
-                if (st <= on + grid / 2) {
+                st = SylT(k) - shift;
+                if (st <= on + 3) {    /* beide gerundet: gleiche Zeit */
                     t = mw->syl + ms[k].ofs;
                     len = ms[k].len;
                     /* Karaoke-Zeichen: "/" und "\" = neue Zeile, vorn weg */
@@ -986,6 +1161,7 @@ ImportMidi(void)
 
     /* Stimmen verteilen, Zeiten runden, Auftakt */
     nSt = AssignStaves(&split);
+    mbPhase = mw->haveNS ? hdr.pickup * (TPQ / 2) % TPQ : 0;
     grid = MiQuantize(meas, &shift);
     SortNotes();                        /* nach dem Runden: Akkordtoene geordnet */
     if (mw->haveNS) {
@@ -1046,6 +1222,12 @@ ImportMidi(void)
     }
 
 unlock:
+    if (mbH) {                          /* Triolen-Erkennung: fertig */
+        MemUnlock(mbH);
+        MemFree(mbH);
+        mbH = NullHandle;
+        mbN = 0;
+    }
     MemUnlock(mnH);
     MemUnlock(msH);
     MemUnlock(mwH);

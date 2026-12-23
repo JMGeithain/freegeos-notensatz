@@ -1,106 +1,48 @@
-NOTENSATZ 2.0 FöR FREEGEOS (22.12.2026)
+NOTENSATZ 2.1 FöR FREEGEOS (23.12.2026)
 ============================================================
-Version 2.0: Grafikschicht auf grobj.geo, MIDI-Datei
-importieren, lange Partituren in Seiten-Spalten und
-fÅnf kleine Werkzeug-Gruppen, die im schwebenden
-Werkzeugkasten umbrechen, wenn man ihn verkleinert.
+Neu: Triolen und Transponieren.
 
 INSTALLATION
 ------------------------------------------------------------
-- Nur EINE Sprachfassung nach WORLD kopieren:
-  deutsch fertig/notensat.geo ODER englisch
-  fertig/notensen.geo (gleicher Token, Dokumente sind
-  austauschbar). EC-Dateien nur zum Fehlersuchen.
+- Nur EINE Sprachfassung nach WORLD kopieren: deutsch
+  fertig/notensat.geo ODER englisch fertig/notensen.geo.
+  EC-Dateien nur zum Fehlersuchen.
 - grobj.geo muss in SYSTEM vorhanden sein.
-- Beispiele aus beispiele/ nach DOCUMENT kopieren.
-- Achtung alter Zustand: StÅrzt Notensatz beim ersten
-  Start mit KR-09 ab, die Zustandsdateien in
-  PRIVDATA\STATE lîschen und neu starten.
+- StÅrzt Notensatz beim ersten Start mit KR-09 ab, die
+  Zustandsdateien in PRIVDATA\STATE lîschen.
+- Vorher eine Kopie eigener Partituren anlegen.
 
 DATEIEN (Byte und SHA-256)
 ------------------------------------------------------------
-fertig/notensat.geo    149.114
-  6494785ee8edd8c63556d1b115cdfe6ee8f0328e62d7573271fe63076fa15423
-fertig/notensatec.geo  190.546
-  14b37c4064dd23462c5d41adb922805554976a036f51eed89d2620bdf7f1fc5e
-fertig/notensen.geo    148.634
-  7fb2441dfbdd70b344eff6d7d78cd4ebbdb436655ac1951c28f018ed681a9f5e
-fertig/notensec.geo    190.066
-  8582d7d747305a6d08380c9b2aa148f8deda1af64306976ecfa540315222ad24
+fertig/notensat.geo    157.848
+  88f023d75b63b5318ca8d657694a1d85b48a1ac6b6433e47c0e9ebe769ad09ef
+fertig/notensatec.geo  202.468
+  a9f1009407a6155123822f3dcc6bcb4a6ab4586ea337bcb2a9ade66f91e4032e
+fertig/notensen.geo    157.320
+  6ec5acdfa22ec44b3fe0b76d26a612081c8162d01995bc0ce28a161600a047ff
+fertig/notensec.geo    201.940
+  33812e9d3bdd13e042e0a3e4717e9ff425d25c1b2a58ecc32681cd90a7e1ef20
 
-FöNF WERKZEUG-GRUPPEN
+TESTLISTE FöR JOHANNES
 ------------------------------------------------------------
-Statt einer gro·en Gruppe gibt es jetzt fÅnf kleine,
-in Optionen/Werkzeugleisten einrichten einzeln zu
-verschieben (Move Tool Group) und mit Werkzeugen
-einzeln ein-/auszublenden (Show/Hide Tools in Group):
-- Notensatz: Notenwerte (Notenwerte, Punktiert)
-- Notensatz: Zeichen und Pause (Kreuz, b,
-  Auflîsungszeichen, Haltebogen, Pause)
-- Notensatz: Basiswerkzeuge (Zeiger, Noten, Text)
-- Notensatz: Zeichenwerkzeuge (Linie bis Textrahmen)
-- Notensatz: Abspielen (Abspielen, Stopp)
-Alle starten auf der Notenleiste. Im schwebenden
-Werkzeugkasten rutschen die Gruppen beim Verkleinern
-als Ganzes in die nÑchste Zeile; schmaler als die
-Zeichenwerkzeuge (sieben Symbole) wird der Kasten
-nicht. Werkzeuge bleiben aktiv (ohne Dokument grau),
-der Kasten bleibt vor der Partitur. Eine gespeicherte
-Einrichtung aus dem vorigen Stand bitte einmal
-prÅfen; Optionen/Einstellungen speichern behÑlt die
-neue Einrichtung wie in GeoWrite.
+1. Neue Partitur, tippen: 8 r c d e f g a r 4 g a
+   Zwei Triolen mit 3 am Balken, dann zwei Viertel.
+2. Den Knopf mit der 3 in der Notenleiste benutzen. Fehlt
+   er: Optionen/Werkzeugleisten einrichten, Notenwerte.
+3. Drei gewîhnliche Achtel, die erste anklicken, r:
+   Triole. Noch einmal r: wieder gewîhnlich. Strg+Z.
+4. F5: Triolen gleichmÑ·ig, Anzeige lÑuft mit.
+5. Partitur/Transponieren: gro·e Sekunde nach oben, dann
+   nach unten - alles wie vorher. Strg+Z.
+6. Nur eine Notenzeile um eine Oktave versetzen.
+7. Speichern, schlie·en, îffnen: Triolen noch da.
+8. Als MIDI speichern und wieder importieren.
+9. Eine Seite mit Triolen drucken.
+10. Partitur einrichten, Auftakt 2 = ein Viertel.
 
-HIER GEPRöFT
+GRENZEN
 ------------------------------------------------------------
-Host-PrÅfstand 0 Fehler (fÅnf Gruppen, Masken,
-INI-SchlÅssel, Kopien freischalten je Gruppe),
-MIDI-Check in Ordnung, DE/EN NC und EC je
-0 Compiler-Warnungen. Basebox DE: alle fÅnf Gruppen
-in den schwebenden Kasten, drei Breiten umgebrochen,
-im schmalen Kasten Viertel/Ellipse/Abspielen/Stopp,
-Kasten nach Partitur-Klick vorn, Stopp ausgeblendet,
-Einstellungen speichern und Neustart (Gruppen wieder
-im Kasten, sofort aktiv). EN und DE EC kurz ebenso.
-Nicht bewiesen: Deine Hardware (Basebox ist
-schneller und vertauscht Rot/Blau), echter Drucker.
-
-TESTLISTE FöR JOHANNES (hÑrtester Fall zuerst)
-------------------------------------------------------------
-1. Dokument îffnen. Optionen/Werkzeugleisten
-   einrichten: alle fÅnf Gruppen nacheinander in den
-   schwebenden Werkzeugkasten legen, Apply, Dialog
-   schlie·en. Optionen/Schwebender Werkzeugkasten
-   îffnen und den Kasten schmaler ziehen: Die Gruppen
-   mÅssen als Ganzes in die nÑchste Zeile rutschen,
-   nichts darf gequetscht oder grau sein. Achtel
-   wÑhlen, Note setzen, Ellipse wÑhlen, Zeiger
-   wÑhlen, Abspielen, Stopp. In die Partitur klicken:
-   Kasten bleibt vorn. STOPP beim ersten Fehler:
-   Screenshot und sagen, bei welchem Schritt.
-2. Eine Gruppe auf die obere Leiste, dann auf die
-   Grafikleiste, dann zurÅck auf die Notenleiste
-   legen: Åberall sofort aktiv, Auswahl darf nicht
-   zurÅckfallen. Ein Werkzeug (z. B. Stopp)
-   ausblenden und wieder einblenden.
-3. Optionen/Einstellungen speichern, Notensatz
-   beenden, neu starten, Dokument îffnen:
-   Einrichtung bleibt, Gruppen sofort aktiv.
-4. Dokument schlie·en: Werkzeuge grau. Wieder
-   îffnen: sofort aktiv. Tastatur 8/4/2 und Punkt:
-   Anzeige in der Leiste muss mitgehen.
-5. Eigene Partitur îffnen, kurz Ñndern, F5, Esc,
-   speichern, schlie·en, wieder îffnen.
-6. Eigene MIDI-Datei importieren und bis zum
-   Schluss blÑttern.
-7. Wenn mîglich englische Fassung kurz: nur
-   notensen.geo in WORLD, Gruppen in Set up
-   toolbars, schwebender Kasten umbrechen.
-8. PC/GEOS sauber verlassen.
-
-EHRLICHE GRENZEN
-------------------------------------------------------------
-- Hîchstens 200 Seiten, 4 Notenzeilen, 1.500 Noten
-  und Pausen je Zeile, Abspielliste 8.000 EintrÑge.
-- Werkzeug-Einrichtung wird erst mit
-  "Einstellungen speichern" dauerhaft, wie in
-  GeoWrite.
+- Version 2.0 und Ñlter behandelt Triolen als gewîhnliche
+  Noten (Takte sind dort ÅberfÅllt).
+- Nur Triolen, keine Quintolen oder andere Teilungen.
+- Nicht geprÅft: Klang, Drucker, echte Hardware.

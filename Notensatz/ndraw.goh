@@ -46,6 +46,10 @@ static Boolean gfxLayers;
  * 3 Strophen, Liedtext wurde je Ausschnitt von vorn
  * gelesen). Das holperte mehrstimmig (22.12.2026). */
 static Boolean playClip;
+/* Zusaetzlich beim Loeschen des Cursors (DrawCursorNow): Dort wird ein
+ * Strich weiss uebermalt, der durch eine Triolenklammer gehen kann -
+ * also muessen auch die Triolen neu gemalt werden. */
+static Boolean cursorClip;
 static Point   pbuf[160];           /* Punkte fuer Vielecke */
 
 /* Farben (GEOS-Farbnummern) */
@@ -570,6 +574,79 @@ StemDir(const NEvent *p, sword bot)
 }
 
 /***********************************************************************
+ *              DrawTriplets
+ ***********************************************************************
+ * ZWECK:       "3" zu jeder Triole der Zeile, wenn noetig mit Klammer.
+ * AUFGERUFEN:  DrawStaffEvents, nachdem it[] gefuellt ist (Haelse und
+ *              Balken stehen schon fest)
+ * VORGEHEN:    Gruppen je Takt mit TriGroupLen bilden. Die Zahl steht
+ *              auf der Halsseite, bei Zeilen mit Liedtext immer oben.
+ *              Verbindet ein Balken auf dieser Seite alle Noten, genuegt
+ *              die Zahl; sonst zeigt eine Klammer, was dazugehoert. Eine
+ *              unvollstaendige Triole ist am Bildschirm rot.
+ ***********************************************************************/
+static void
+DrawTriplets(word s, sword top, sword bot)
+{
+    word    i, n, len, j;
+    sword   sum, x1, x2, xm, y, yy, w, hw = sp * 3 / 5, d;
+    dword   nb;
+    Boolean full, up, beam;
+    const NEvent *p;
+
+    for (i = 0; i < nIt; i += len) {
+        len = 1;
+        if (!(ev[s][it[i].e].fl & EF_TRI)) continue;
+        /* hoechstens bis zum Taktstrich */
+        nb = NextBar(ON(s, it[i].e));
+        for (n = 1; i + n < nIt && ON(s, it[i + n].e) < nb; n++) ;
+        len = TriGroupLen(&ev[s][it[i].e], n, FALSE, &full);
+        if (!len) len = 1;
+        x1 = it[i].x - hw;
+        x2 = it[i + len - 1].x + hw;
+        if (x2 < clipX0 - sp * 2 || x1 > clipX1 + sp * 2) continue;
+        sum = 0;
+        beam = (it[i].grp != 0xff);
+        for (j = i; j < i + len; j++) {
+            sum += it[j].dir;
+            if (it[j].grp != it[i].grp) beam = FALSE;
+        }
+        up = (nVerse[s] || sum >= 0);
+        if (beam && (it[i].dir > 0) != up) beam = FALSE;
+        /* aeusserste Hoehe der Gruppe, mindestens der Rand der Zeile */
+        y = up ? top : top + sp * 4;
+        for (j = i; j < i + len; j++) {
+            p = &ev[s][it[j].e];
+            if (!it[j].dir && !p->n) continue;          /* Pause */
+            if (up) {
+                yy = (it[j].dir > 0) ? it[j].yEnd : StepY(top, bot, p->st[p->n - 1]) - sp / 2;
+                if (yy < y) y = yy;
+            } else {
+                yy = (it[j].dir < 0) ? it[j].yEnd : StepY(top, bot, p->st[0]) + sp / 2;
+                if (yy > y) y = yy;
+            }
+        }
+        d = up ? -1 : 1;
+        y += d * sp * 11 / 10;                          /* Mitte der Zahl */
+        xm = (x1 + x2) / 2;
+        if (beam) {
+            xm = (it[i].xStem + it[i + len - 1].xStem) / 2;
+        }
+        Ink(full ? INK_BLACK : INK_WARN);
+        Font(FID_DTC_URW_ROMAN, sp * 7 / 4, TS_BOLD | TS_ITALIC);
+        w = (sword) TextW("3", 1);
+        TextBase(xm - w / 2, y + sp * 3 / 5, "3", 1);
+        if (beam) continue;
+        /* Klammer: links und rechts der Zahl, Haken zu den Noten hin */
+        LineW(sp / 8);
+        Line(x1, y - d * sp * 3 / 5, x1, y);
+        Line(x2, y - d * sp * 3 / 5, x2, y);
+        if (xm - w > x1) Line(x1, y, xm - w, y);
+        if (xm + w < x2) Line(xm + w, y, x2, y);
+    }
+}
+
+/***********************************************************************
  *              DrawStaffEvents
  ***********************************************************************
  * ZWECK:       Alle Noten und Pausen von Notenzeile s in System si.
@@ -583,6 +660,7 @@ StemDir(const NEvent *p, sword bot)
  *                 dem Hals), Vorzeichen (gestaffelt), Punkte, Hals,
  *                 Faehnchen, Haltebogen. Pausen.
  *              4. Balken.
+ *              5. Triolen (DrawTriplets).
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
 static void
@@ -866,6 +944,9 @@ DrawStaffEvents(word si, word s)
             }
         }
     }
+
+    /* 5. Triolen; beim Abspielen aendert sich daran nichts */
+    if (!playClip || cursorClip) DrawTriplets(s, top, bot);
 }
 
 #pragma code_seg()

@@ -882,11 +882,15 @@ static void
 StaffExtent(word s, const Sys *y, sword *above, sword *below)
 {
     word  e;
-    sword bot = clefBottom[hdr.clef[s]], hi, lo, top, low, a = 0, b = 0;
+    sword bot = clefBottom[hdr.clef[s]], hi, lo, top, low, a = 0, b = 0, tri;
     const NEvent *p;
 
     for (e = y->e0[s]; e < stN[s] && ON(s, e) < y->t1; e++) {
         p = &ev[s][e];
+        /* Triole: Platz fuer "3" und Klammer (2 Linienabstaende), bei
+         * Liedtext immer oben (siehe DrawTriplets) */
+        tri = (p->fl & EF_TRI) ? 4 : 0;
+        if (tri > a) a = tri;
         if ((p->fl & EF_REST) || !p->n) continue;
         hi = p->st[p->n - 1] - bot;
         lo = p->st[0] - bot;
@@ -896,6 +900,8 @@ StaffExtent(word s, const Sys *y, sword *above, sword *below)
             if (hi + lo < 8) top = (lo + 7 > hi) ? lo + 7 : hi;     /* Hals hoch */
             else low = (hi - 7 < lo) ? hi - 7 : lo;                 /* Hals runter */
         }
+        top += tri;
+        if (!nVerse[s]) low -= tri;
         if (top - 8 > a) a = top - 8;
         if (-low > b) b = -low;
     }
@@ -1617,6 +1623,11 @@ UpdateStatus(void)
     if (inDot) {
         *p++ = ' ';
         p = PutField(p, @StrStatus, 2);
+    }
+    if (inTri) {
+        strcpy(p, ", ");
+        p += 2;
+        p = PutField(p, @StrStatus, 6);
     }
     if (selEv != 0xffff) {
         strcpy(p, "  |  ");

@@ -13,8 +13,11 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('ntypes.goh', 'ngrobj.goh', 'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh', 'nmidi.goh', 'nclip.goh'):
+for part in ('ntypes.goh', 'ngrobj.goh', 'nops.goh', 'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh', 'nmidi.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
+
+# eigenes Modul nops.goc (Triolen, Transponieren) hinten anhaengen
+s += re.sub(r'^@include .*\n', '', load('nops.goc'), flags=re.M)
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als
 # @define-Makros in zwei @ifdef-Zweigen. Der Host-Pruefstand kann
@@ -51,6 +54,7 @@ sig = {
     'MSG_NP_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_NP_NOTIFY': 'void %s(optr text)',
     'MSG_NC_SET_DOT': 'void %s(word selectedBooleans)',
+    'MSG_NC_SET_TRI': 'void %s(word selectedBooleans)',
     'MSG_NC_SET_OPTIONS': 'void %s(word selectedBooleans)',
     'MSG_NC_SET_SHOW_BARS': 'void %s(word selectedBooleans)',
     'MSG_NC_IS_MODIFIED': 'Boolean %s(void)',

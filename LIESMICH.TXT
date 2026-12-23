@@ -1,4 +1,4 @@
-NOTENSATZ 2.0 FöR FREEGEOS
+NOTENSATZ 2.1 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,7 +8,7 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.0 (Grafik auf grobj.geo). grobj.geo muss in
+  Version 2.1 (Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
   notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
@@ -31,6 +31,8 @@ EINGABE
   .                 Punkt an der eben eingegebenen Note
   # + / - / =       Kreuz / Be / Auflîsungszeichen
   t                 Haltebogen
+  r                 Triole an/aus; bei markierter Note: sie und die
+                    folgenden zur Triole machen (oder auflîsen)
   Leertaste, p      Pause
   Pfeil hoch/runter Note eine Stufe (mit Umschalt: Oktave) verschieben
   Pfeil li/re       Cursor (mit Umschalt: markieren)
@@ -55,6 +57,10 @@ GRAFIK (wie GeoDraw, Benutzerebene Profi)
   Zeiger: markieren, verschieben, Grî·e an den Griffen, Entf lîscht.
   MenÅ Grafik: vorn/hinten, hinter die Noten, ausrichten, gruppieren,
   duplizieren (Strg+D).
+
+TRANSPONIEREN (Partitur/Transponieren)
+  Intervall, Richtung, Umfang: ganze Partitur mit Tonart oder nur die
+  Notenzeile mit dem Cursor. Strg+Z nimmt es zurÅck.
 
 BEARBEITEN
   Ausschneiden Strg+X, Kopieren Strg+C, EinfÅgen Strg+V (GEOS-

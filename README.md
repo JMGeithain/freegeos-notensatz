@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.0** (Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
+**Version 2.1** (neu: Triolen und Transponieren; seit 2.0: Grafikschicht auf der PC/GEOS-Bibliothek
 `grobj.geo`, dazu MIDI-Import und lange Partituren in Seiten-Spalten).
 `grobj.geo` muss in `SYSTEM` vorhanden sein.
 `notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
@@ -62,6 +62,7 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | `.` | Punkt an der eben eingegebenen Note an/aus |
 | `#` oder `+` / `-` / `=` | Halbton höher (Kreuz) / tiefer (Be) / Auflösungszeichen |
 | `t` | Haltebogen zur nächsten Note |
+| `r` | Triole an/aus (siehe unten) |
 | Leertaste oder `p` | Pause |
 | Pfeil ↑ / ↓ | Note eine Stufe höher/tiefer, mit Umschalt eine Oktave |
 | Pfeil ← / → | Cursor; mit Umschalt Noten markieren |
@@ -84,6 +85,35 @@ dem Akkord hinzu. *Text* – Liedtext und Kopfzeilen direkt auf der Seite
 schreiben (siehe unten).
 
 ![Werkzeuge](icon/werkzeuge.png)
+
+## Triolen
+
+`r`, der Knopf mit der 3 in der Notenleiste oder *Bearbeiten → Triole*
+schaltet die Triole ein; alle folgenden Noten und Pausen sind Triolennoten,
+bis Sie wieder `r` drücken: `8 r c d e r 4 g`. Die Statuszeile zeigt
+„Triole“. Es geht mit allen Notenwerten, auch gemischt (Viertel und Achtel,
+Achtel und zwei Sechzehntel und Achtel).
+
+Ist eine Note **markiert**, macht `r` sie und die folgenden zur Triole; bei
+einer Triolennote wird die ganze Triole wieder aufgelöst. Die 3 steht am
+Balken, sonst mit Klammer, bei Zeilen mit Liedtext immer oben. Eine rote 3
+heißt: Die Triole ist noch nicht vollständig (gedruckt wird sie schwarz).
+
+![Triolen](bilder/triolen.png)
+
+Abspielen, MIDI-Export und MIDI-Import kennen Triolen. **Achtung:** Ältere
+Versionen (bis 2.0) öffnen solche Partituren, behandeln die Triolen aber als
+gewöhnliche Noten.
+
+## Transponieren
+
+*Partitur → Transponieren …*: Intervall (kleine Sekunde bis Oktave),
+Richtung und Umfang wählen. *Ganze Partitur* versetzt alle Notenzeilen und
+die Tonart; kämen mehr als sechs Vorzeichen heraus, wird enharmonisch
+verwechselt (Des- statt Cis-Dur). *Nur Notenzeile mit dem Cursor* lässt die
+Tonart stehen und setzt Vorzeichen vor die Noten – praktisch, um eine Stimme
+zu oktavieren. Würde ein Ton zu hoch oder zu tief, bleibt alles unverändert.
+Strg+Z nimmt es in einem Schritt zurück.
 
 ## Partitur einrichten
 
@@ -349,6 +379,9 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 - **Threads:** Die Partitur gehört dem UI-Thread (Satz, Zeichnen, Eingabe,
   Drucken, Abspielen); der Prozess-Thread mischt den Klang und zeigt die
   Datei-Dialoge.
+- **nops.goc** rechnet mit Noten (Triolen-Gruppen, Transponieren) – eigenes
+  Modul ohne Oberfläche. In der Datei steht je Note nur das Merkmal
+  `EF_TRI` (8); die Gruppen ergeben sich aus den Dauern.
 - **Kennung** NOTS mit Hersteller-ID 16506.
 - **Prüfstand** (`test/`): macht aus dem GEOS-Quelltext reines C und prüft mit
   gcc Eingabe, Oktavwahl, Takte, Maus, Rückgängig, Speichern/Laden, MIDI
@@ -387,9 +420,9 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Zweite Stimme in einer Notenzeile, Triolen, Dynamik und
+Zweite Stimme in einer Notenzeile, Dynamik und
 Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
-Kopieren und Einfügen von Noten, Transponieren.
+Kopieren und Einfügen von Noten.
 
 ---
 
@@ -852,3 +885,15 @@ beides ist behoben.
   Stand zurückgesetzt, die Datei wächst beim Ansehen nicht.
 - **KR-06 beim Beenden** (nur EC gemeldet): Die Undo-Sperre je Mausgeste ist
   entfallen; sie blieb nach einem Klick ins Leere manchmal hängen.
+
+### Version 2.1: Triolen und Transponieren (23.12.2026)
+
+Prüfstand: Abschnitte 26 und 27 (Triolen eingeben, markieren, auflösen,
+speichern/laden, MIDI hin und zurück ohne und mit Achtel- und
+Viertel-Auftakt; Transponieren in allen 15 Tonarten, 12 Intervallen und
+beiden Richtungen). In Basebox geprüft: Triolen mit Taste, Knopf und
+Markierung, Transponieren-Dialog, Rückgängig, Abspielen, Auftakt 2 = ein
+Viertel; auch mit der Fehlerprüf-Version. Nicht geprüft: Klang, Drucker und
+echte Hardware. Hinweis: Wer unter 2.0 *Einstellungen speichern* benutzt hat,
+muss den Triolen-Knopf eventuell einmal unter *Optionen → Werkzeugleisten
+einrichten* einblenden.

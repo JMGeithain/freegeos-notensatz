@@ -1,0 +1,38 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.1 fuer FreeGEOS
+ *  DATEI:     nops.goh - Schnittstelle des Moduls nops.goc
+ *
+ *  Nur Deklarationen: Triolen-Gruppen und Transponieren. Das Modul
+ *  kennt keine Oberflaeche und keine Partitur, es rechnet nur mit
+ *  Ereignissen (NEvent), die der Aufrufer gesperrt hat.
+ ***********************************************************************/
+
+/* Dauer eines Ereignisses in Ticks (steht in notensat.goc) */
+extern word    EvTicks(const NEvent *e);
+
+/* Triolen: Zahl der Ereignisse der Gruppe, die bei e[0] beginnt */
+extern word    TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full);
+
+/* Intervalle des Dialogs "Transponieren" (Kennungen der Liste) */
+#define TI_MIN2     0           /* kleine Sekunde */
+#define TI_MAJ2     1
+#define TI_MIN3     2
+#define TI_MAJ3     3
+#define TI_P4       4           /* reine Quarte */
+#define TI_A4       5           /* uebermaessige Quarte (Tritonus) */
+#define TI_P5       6
+#define TI_MIN6     7
+#define TI_MAJ6     8
+#define TI_MIN7     9
+#define TI_MAJ7     10
+#define TI_OCT      11          /* Oktave */
+#define NTI         12
+
+/* Worauf es wirkt (Kennungen im Dialog) */
+#define TW_SCORE    0           /* ganze Partitur mit Tonart */
+#define TW_STAFF    1           /* nur Notenzeile mit dem Cursor */
+
+extern sbyte   TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
+                         sword *steps, sword *semis);
+extern Boolean TransEvents(NEvent *e, word n, sword steps, sword semis,
+                           Boolean write);

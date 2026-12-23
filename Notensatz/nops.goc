@@ -1,0 +1,176 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.1 fuer FreeGEOS
+ *  DATEI:     nops.goc - Rechnen mit Noten: Triolen, Transponieren
+ *
+ *  Eigenes Modul (RainerB/Jirka Kunze: neue Logik gehoert in Module,
+ *  nicht in .goh-Dateien). Es fasst weder Oberflaeche noch Partitur
+ *  an: Der Aufrufer sperrt den Block der Notenzeile und reicht einen
+ *  Zeiger auf die Ereignisse herein.
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include <stdapp.goh>
+
+@include "ntypes.goh"
+@include "nops.goh"
+
+#pragma code_seg("NoteOpsCode")
+
+/* Halbtoene der Stammtoene c d e f g a h */
+static const byte opsSemi[7] = { 0, 2, 4, 5, 7, 9, 11 };
+
+/***********************************************************************
+ *              TriGroupLen
+ ***********************************************************************
+ * ZWECK:       Wie viele Ereignisse gehoeren zu der Triole, die mit
+ *              e[0] beginnt? In der Datei steht nur je Note das Merkmal
+ *              EF_TRI; die Gruppen (eine "3" je Gruppe) ergeben sich
+ *              aus den Dauern. So stimmen sie nach jedem Einfuegen
+ *              und Loeschen von selbst.
+ * AUFGERUFEN:  Zeichnen (DrawTriplets), Taste R bei markierter Note
+ * PARAMETER:   e, n   Ereignisse ab dem Gruppenanfang (hoechstens n)
+ *              any    FALSE: nur Noten mit EF_TRI zaehlen
+ *                     TRUE:  nur Noten ohne EF_TRI - "was waere, wenn"
+ *              full   Rueckgabe: TRUE = die Triole ist vollstaendig
+ * RUECKGABE:   Zahl der Ereignisse (0, wenn e[0] nicht passt)
+ * VORGEHEN:    Dauern (als Triole) zusammenzaehlen, bis ein gerader
+ *              Notenwert voll ist: Viertel, Halbe, Ganze. Kuerzere
+ *              Gruppen (Achtel, Sechzehntel) gelten nur bei drei
+ *              gleichen Noten - sonst waere bei Achtel + zwei
+ *              Sechzehnteln + Achtel schon nach der zweiten Note
+ *              Schluss.
+ ***********************************************************************/
+word
+TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
+{
+    word    i, sum = 0;
+    Boolean same = TRUE;
+    NEvent  x;
+
+    *full = FALSE;
+    for (i = 0; i < n; i++) {
+        if (any ? (e[i].fl & EF_TRI) != 0 : !(e[i].fl & EF_TRI)) break;
+        x = e[i];
+        x.fl |= EF_TRI;
+        if (x.dur != e[0].dur || ((x.fl ^ e[0].fl) & EF_DOT)) same = FALSE;
+        sum += EvTicks(&x);
+        if (i && (sum == TPQ || sum == 2 * TPQ || sum == 4 * TPQ || sum == 8 * TPQ ||
+                  (same && i == 2 && (sum == TPQ / 2 || sum == TPQ / 4)))) {
+            *full = TRUE;
+            return i + 1;
+        }
+        if (sum > 8 * TPQ) return i + 1;        /* wird keine Triole mehr */
+    }
+    return i;
+}
+
+/***********************************************************************
+ *              TransPlan
+ ***********************************************************************
+ * ZWECK:       Aus Intervall und Richtung ausrechnen, um wie viele
+ *              Stufen und Halbtoene die Noten wandern und welche
+ *              Tonart danach gilt.
+ * PARAMETER:   iv       Intervall TI_...
+ *              down     TRUE: nach unten
+ *              key      Tonart jetzt (+ Kreuze, - Be)
+ *              withKey  TRUE: Tonart wandert mit
+ *              steps, semis  Rueckgabe: Stufen und Halbtoene
+ * RUECKGABE:   neue Tonart
+ * VORGEHEN:    Jedes Intervall verschiebt die Tonart im Quintenzirkel
+ *              um eine feste Zahl. Kaemen mehr als 6 Vorzeichen
+ *              heraus, wird enharmonisch verwechselt (Cis-Dur ->
+ *              Des-Dur): 12 Quinten zurueck, Notennamen eine Stufe
+ *              weiter, die Halbtoene bleiben.
+ ***********************************************************************/
+sbyte
+TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
+          sword *steps, sword *semis)
+{
+    static const sbyte st[NTI] = { 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7 };
+    static const sbyte se[NTI] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+    static const sbyte qu[NTI] = { -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5, 0 };
+    sword k;
+
+    if (iv >= NTI) iv = TI_OCT;
+    *steps = down ? -st[iv] : st[iv];
+    *semis = down ? -se[iv] : se[iv];
+    if (!withKey || !qu[iv]) return key;
+    k = key + (down ? -qu[iv] : qu[iv]);
+    if (k > 6) {
+        k -= 12;
+        (*steps)++;
+    } else if (k < -6) {
+        k += 12;
+        (*steps)--;
+    }
+    return (sbyte) k;
+}
+
+/***********************************************************************
+ *              TransTone
+ ***********************************************************************
+ * ZWECK:       Einen Ton um steps Stufen und semis Halbtoene versetzen.
+ * RUECKGABE:   FALSE, wenn er den Tonumfang (ST_MIN .. ST_MAX) verlaesst
+ * VORGEHEN:    Die Stufe wandert mit; die Alteration gleicht aus, was
+ *              an Halbtoenen noch fehlt. Mehr als ein Doppelkreuz oder
+ *              Doppel-Be gibt es nicht: dann die Nachbarstufe nehmen.
+ ***********************************************************************/
+static Boolean
+TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
+{
+    sword s = *st, d, want, a;
+
+    /* +70: Rest auch bei negativen Stufen richtig (wie StepDeg) */
+    want = (s + 70) / 7 * 12 + opsSemi[(s + 70) % 7] + *al + semis;
+    d = s + steps;
+    for (;;) {
+        a = want - ((d + 70) / 7 * 12 + opsSemi[(d + 70) % 7]);
+        if (a > 2) d++;
+        else if (a < -2) d--;
+        else break;
+    }
+    if (d < ST_MIN || d > ST_MAX) return FALSE;
+    *st = (sbyte) d;
+    *al = (sbyte) a;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              TransEvents
+ ***********************************************************************
+ * ZWECK:       Alle Toene von n Ereignissen versetzen.
+ * PARAMETER:   steps, semis  aus TransPlan
+ *              write  FALSE: nur pruefen, ob alles in den Tonumfang
+ *                     passt (vor dem Rueckgaengig-Schnappschuss)
+ * RUECKGABE:   FALSE, wenn ein Ton zu hoch oder zu tief wuerde
+ * VORGEHEN:    Danach die Toene im Akkord wieder von tief nach hoch
+ *              ordnen - das ist nur noetig, wenn TransTone bei einem
+ *              Ton auf die Nachbarstufe ausweichen musste.
+ ***********************************************************************/
+Boolean
+TransEvents(NEvent *e, word n, sword steps, sword semis, Boolean write)
+{
+    word  i, j, k;
+    sbyte st, al;
+
+    for (i = 0; i < n; i++, e++) {
+        if (e->fl & EF_REST) continue;
+        for (j = 0; j < e->n; j++) {
+            st = e->st[j];
+            al = e->al[j];
+            if (!TransTone(&st, &al, steps, semis)) return FALSE;
+            if (!write) continue;
+            for (k = j; k > 0 && e->st[k - 1] > st; k--) {
+                e->st[k] = e->st[k - 1];
+                e->al[k] = e->al[k - 1];
+            }
+            e->st[k] = st;
+            e->al[k] = al;
+        }
+    }
+    return TRUE;
+}
+
+#pragma code_seg()

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.0 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -43,6 +43,8 @@
 #define EF_DOT      1           /* punktiert */
 #define EF_REST     2           /* Pause */
 #define EF_TIE      4           /* Haltebogen zum naechsten Ereignis */
+#define EF_TRI      8           /* Triole: klingt nur 2/3 so lang (ab 2.1;
+                                 * aeltere Versionen spielen den vollen Wert) */
 
 /* Schluessel */
 #define CLEF_G      0           /* Violinschluessel */
@@ -251,7 +253,7 @@ typedef struct {
  * eines Akkords sind von tief nach hoch geordnet. */
 typedef struct {
     byte  dur;                  /* Notenwert DU_... */
-    byte  fl;                   /* EF_DOT | EF_REST | EF_TIE */
+    byte  fl;                   /* EF_DOT | EF_REST | EF_TIE | EF_TRI */
     byte  n;                    /* Zahl der Toene (Pause: 0) */
     byte  res;                  /* frei (0) */
     sbyte st[MAXCH];            /* Stufen */
