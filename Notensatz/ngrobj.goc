@@ -1051,6 +1051,16 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
             return;
         }
     }
+    /* Alle uebrigen Tasten mit Strg oder Alt sind Menuekuerzel
+     * (Strg+D, Strg+S, Alt+B ...). Sie gehen als "nicht
+     * gebraucht" an den Inhalt, der reicht sie zum Fenster
+     * hoch. Ohne diese Weiche landeten sie in NoteKey und
+     * setzten Noten: Strg+D ein D, Strg+P eine Pause. */
+    if (ss & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)) {
+        @send ContentOptr()::MSG_VIS_CONTENT_UNWANTED_KBD_EVENT(
+            character, flags, state);
+        return;
+    }
     /* Entf/Pfeile loescht/schiebt die Bibliothek selbst,
      * wenn die Taste den Body erreicht (bodyKeyboard.asm:
      * erst der Edit-Grab eines Textrahmens, dann Entf).

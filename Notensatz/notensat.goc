@@ -1025,7 +1025,10 @@
 
 @start Interface;
 
+/* GA_KBD_SEARCH_PATH: GEOS sucht Tastenkuerzel (GI_kbdAccelerator) nur in
+ * Zweigen, die so gekennzeichnet sind - vom Fenster bis zum Menuepunkt. */
 @object GenPrimaryClass NPrimary = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
@@ -1040,6 +1043,7 @@
 /* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
 
 @object GenInteractionClass NFileMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NDocControl, @NImpExGroup, @NPrintControl, @NInfoTrigger;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
@@ -1315,6 +1319,7 @@
  * dieselben Nachrichten an den Prozess wie bisher die
  * Steuerung (MSG_META_CLIPBOARD_... an NProcessClass). */
 @object GenInteractionClass NEditMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NUndoTrigger, @NRedoTrigger, @NCutTrigger,
               @NCopyTrigger, @NPasteTrigger, @NDeleteTrigger,
               @NSelAllTrigger, @NNoteGroup;
@@ -1330,6 +1335,7 @@
     GI_visMoniker = @K_NCUTTRIGGER, @M_NCUTTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'x';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_CUT;
 }
@@ -1337,6 +1343,7 @@
     GI_visMoniker = @K_NCOPYTRIGGER, @M_NCOPYTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'c';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_COPY;
 }
@@ -1344,6 +1351,7 @@
     GI_visMoniker = @K_NPASTETRIGGER, @M_NPASTETRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'v';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_PASTE;
 }
@@ -1356,6 +1364,7 @@
 @object GenTriggerClass NSelAllTrigger = {
     GI_visMoniker = @K_NSELALLTRIGGER, @M_NSELALLTRIGGER;
     GI_kbdAccelerator = control 'a';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_SELECT_ALL;
 }
@@ -1363,6 +1372,7 @@
     GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_UNDO;
 }
@@ -1370,6 +1380,7 @@
     GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'y';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REDO;
 }
@@ -1988,6 +1999,7 @@
 
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
     /* Eigene deutsche Punkte fuer alle Bibliotheks-Befehle:
      * Die grobj-Steuerungen bringen englische Eintraege mit und
@@ -2023,6 +2035,7 @@
     GII_identifier = 1;
 }
 @object GenInteractionClass NGEditGroup = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NGSelall, @NGDup, @NGDel;
     GII_visibility = GIV_SUB_GROUP;
 }
@@ -2051,6 +2064,7 @@
 @object GenTriggerClass NGDup = {
     GI_visMoniker = @K_NGDUP, @M_NGDUP;
     GI_kbdAccelerator = control 'd';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DUP;
 }
