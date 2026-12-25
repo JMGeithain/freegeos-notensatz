@@ -1,4 +1,4 @@
-NOTENSATZ 2.0 FöR FREEGEOS
+NOTENSATZ 2.0.1 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,7 +8,8 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.0 (Grafik auf grobj.geo). grobj.geo muss in
+  Version 2.0.1 (Musterumbau ohne VerhaltensÑnderung,
+  Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
   notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
@@ -18,6 +19,12 @@ INSTALLATION
   gleiche Bedienung und gleiches Dateiformat; nur eine Fassung in
   WORLD legen. English version: copy notensen.geo into WORLD instead
   of notensat.geo; scores can be exchanged between both versions.
+  Hilfe: NSHILFE.000 (deutsch) und NSHELP.000 (englisch) aus
+  dem Ordner fertig in den Ordner USERDATA\HELP kopieren.
+  Beide dÅrfen dort nebeneinander liegen; nur eine
+  Sprachfassung des Programms darf in WORLD liegen. Hilfe
+  mit dem Fragezeichen oben im Fenster oder F1 îffnen, in
+  Dialogen mit dem Knopf "?".
   Beispiele (MENUETT.NOT, ENTCHEN.NOT)
   in den Ordner DOCUMENT kopieren und mit Datei/ôffnen laden.
   FÅr den vollen Klang: Soundkarte mit Sample-Wiedergabe (DOSBox: Sound
