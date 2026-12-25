@@ -1,0 +1,423 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     nclip.goc  -  Zwischenablage (Ausschneiden, Kopieren,
+ *                           Einfuegen) und Meldungen an die GEOS-
+ *                           Steuerungen (UI-Thread)
+ *
+ *  Die GEOS-Steuerungen (Bearbeiten, Schriftart, Groesse, Stil) senden
+ *  ihre Befehle an den Inhalt NContent und zeigen an, was die Meldungen
+ *  (GCN-Listen der Anwendung) ihnen sagen: was markiert ist, ob etwas
+ *  eingefuegt werden kann, welche Schrift gilt.
+ *
+ *  Zwischenablage:
+ *    Text    im GEOS-Textformat (CIF_TEXT) - geht also auch von und zu
+ *            GeoWrite. Kopiert wird der ganze Text, in dem die Schreib-
+ *            marke steht: Kopfzeile, Textrahmen oder Strophe.
+ *    Grafik  im grobj-Transferformat der Bibliothek (CIF_GROBJ,
+ *            dazu Graphics-String) - also austauschbar mit GeoDraw.
+ *            Das alte eigene Format (Hersteller 16506, Art 1) wird
+ *            beim Einfuegen noch gelesen und konvertiert.
+ *  Einfuegen: Text in die Kopfzeile, den Textrahmen oder den Liedtext
+ *  (dort verteilen sich die Silben wie beim Tippen); sonst Grafik, und
+ *  Text ohne Schreibmarke wird ein neuer Textrahmen.
+ *
+ ***********************************************************************/
+
+/* Sprache auch fuer den C-Uebersetzer (wie im Hauptmodul) */
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@endif
+
+@include <stdapp.goh>
+@include <Objects/helpCC.goh>
+@include <spool.goh>
+@include <Objects/Text/tCtrlC.goh>
+@include <Objects/clipbrd.goh>
+@include <Objects/colorC.goh>
+@include <grobj.goh>
+#include <timer.h>
+#include <string.h>
+#include <input.h>
+#include <initfile.h>
+#include <sound.h>
+#include <geode.h>
+#include <file.h>
+#include <token.h>
+#include <uDialog.h>
+
+@include "ntypes.goh"
+@include "nclasses.goh"
+@include "ngrobj.goh"
+@include "nstate.goh"
+@include "nsound.goh"
+@include "nlayout.goh"
+@include "ndraw.goh"
+@include "nfile.goh"
+@include "nmidi.goh"
+@include "nclip.goh"
+@extern object NApp;
+@extern object NCopyTrigger;
+@extern object NCutTrigger;
+@extern object NDeleteTrigger;
+@extern object NPasteTrigger;
+
+
+#pragma code_seg("ClipCode")
+
+#define TEXT_FORMAT FormatIDFromManufacturerAndType(MANUFACTURER_ID_GEOWORKS, CIF_TEXT)
+#define NGFX_FORMAT FormatIDFromManufacturerAndType(16506, 1)
+
+/* Wo steht die Schreibmarke? */
+#define CT_NONE     0
+#define CT_LYR      1               /* Liedtext */
+#define CT_HDR      2               /* Kopfzeile */
+#define CT_FRAME    3               /* Textrahmen */
+
+static byte
+TxContext(void)
+{
+    /* Textobjekte der Grafik bearbeitet grobj selbst; hier nur
+     * Kopfzeile und Liedtext der Partitur. */
+    if (textEditingActive && mouseMode == MM_TEXT) return (activeTextElement == TE_LYRICS) ? CT_LYR : CT_HDR;
+    return CT_NONE;
+}
+
+/***********************************************************************
+ *              SendNotify
+ ***********************************************************************
+ * ZWECK:       Meldung (Datenblock) an eine GCN-Liste der Anwendung, so
+ *              wie ein Textobjekt es tut; die Steuerungen auf der Liste
+ *              stellen sich danach ein.
+ * PARAMETER:   type  GWNT_...; list  GAGCNLT_...; data, size  Inhalt
+ ***********************************************************************/
+static void
+SendNotify(word type, word list, const void *data, word size)
+{
+    MemHandle   h;
+    EventHandle notifyEvent;
+
+    h = MemAlloc(size, HF_DYNAMIC | HF_SHARABLE, HAF_STANDARD_NO_ERR);
+    if (!h) return;
+    memcpy(MemLock(h), data, size);
+    MemUnlock(h);
+    MemInitRefCount(h, 1);
+    notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);
+    @call application::MSG_META_GCN_LIST_SEND(GCNLSF_SET_STATUS, notifyEvent, h, list,
+                                              MANUFACTURER_ID_GEOWORKS);
+}
+
+/* Ist in der Zwischenablage etwas, das Notensatz einfuegen kann? */
+static Boolean
+ClipPasteable(void)
+{
+    ClipboardQueryArgs q;
+    Boolean ok = FALSE;
+
+    ClipboardQueryItem(TIF_NORMAL, &q);
+    if (q.CQA_numFormats) {
+        ok = ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT) ||
+             ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT) ||
+             ClipboardTestItemFormat(q.CQA_header,
+                 FormatIDFromManufacturerAndType(
+                     MANUFACTURER_ID_GEOWORKS, CIF_GROBJ));
+    }
+    ClipboardDoneWithItem(q.CQA_header);
+    return ok;
+}
+
+/***********************************************************************
+ *              SendSelectNotify
+ ***********************************************************************
+ * ZWECK:       Der Bearbeiten-Steuerung sagen, was Ausschneiden,
+ *              Kopieren, Einfuegen, Loeschen und Alles markieren gerade
+ *              koennen (nur wenn sich etwas geaendert hat, ausser force).
+ ***********************************************************************/
+static byte lastSelectionState = 0xff;
+
+ void
+SendSelectNotify(Boolean force)
+{
+    NotifySelectStateChange n;
+    byte ct = TxContext(), st;
+    word sel = GfxSelCount();
+
+    n.NSSC_selectionType = ct ? SDT_TEXT : SDT_GRAPHICS;
+    n.NSSC_clipboardableSelection = (ct != CT_NONE) || sel;
+    n.NSSC_deleteableSelection = (ct != CT_NONE) || sel;
+    n.NSSC_selectAllAvailable = TRUE;
+    n.NSSC_pasteable = ClipPasteable();
+    st = (byte) ((n.NSSC_clipboardableSelection ? 1 : 0) | (n.NSSC_selectAllAvailable ? 2 : 0) |
+                 (n.NSSC_pasteable ? 4 : 0) | (ct ? 8 : 0));
+    if (!force && st == lastSelectionState) return;
+    lastSelectionState = st;
+    /* Eigene Menuepunkte selbst freischalten (siehe NEditMenu):
+     * Ausschneiden/Kopieren/Loeschen nur mit Markierung oder
+     * Schreibmarke, Einfuegen nur mit passendem Inhalt. */
+    if (n.NSSC_clipboardableSelection) {
+        @send NCutTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NCopyTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NDeleteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    } else {
+        @send NCutTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NCopyTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NDeleteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (n.NSSC_pasteable)
+        @send NPasteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else
+        @send NPasteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    SendNotify(GWNT_SELECT_STATE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_SELECT_STATE_CHANGE,
+               &n, sizeof(n));
+}
+
+/***********************************************************************
+ *              SendFontNotify
+ ***********************************************************************
+ * ZWECK:       Schriftart-, Groessen- und Stil-Steuerung zeigen die
+ *              Schrift der aktiven Textart (Haken im Menue, Werkzeuge).
+ ***********************************************************************/
+ void
+SendFontNotify(FontID fid, sword pt, TextStyle st)
+{
+    NotifyFontChange      nf;
+    NotifyPointSizeChange np;
+    NotifyTextStyleChange ns;
+
+    nf.NFC_fontID = fid;
+    nf.NFC_diffs = 0;
+    SendNotify(GWNT_FONT_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_FONT_CHANGE, &nf, sizeof(nf));
+    np.NPSC_pointSize = MakeWWFixed(pt);
+    np.NPSC_diffs = 0;
+    SendNotify(GWNT_POINT_SIZE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_POINT_SIZE_CHANGE, &np, sizeof(np));
+    ns.NTSC_styles = st;
+    ns.NTSC_indeterminates = 0;
+    SendNotify(GWNT_TEXT_STYLE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_TEXT_STYLE_CHANGE, &ns, sizeof(ns));
+}
+
+/* ---- Text ---- */
+
+/* Text in die Zwischenablage (GEOS-Textformat) */
+static void
+ClipCopyText(const char *t, word len)
+{
+    optr o = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
+
+    if (!o) return;
+    @call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len);
+    TextFinishWithClipboardObject(o, TCO_COPY, @NApp, T("Notensatz-Text", "Notensatz text"));
+}
+
+/* Text aus der Zwischenablage; Block (mit 0 am Ende) gibt der Aufrufer
+ * frei, NullHandle: kein Text da */
+static MemHandle
+ClipGetText(word *len)
+{
+    ClipboardQueryArgs   q;
+    ClipboardRequestArgs r;
+    optr                 o;
+    MemHandle            h = NullHandle;
+
+    *len = 0;
+    ClipboardQueryItem(TIF_NORMAL, &q);
+    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT)) {
+        ClipboardRequestItemFormat(TEXT_FORMAT, q.CQA_header, &r);
+        o = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
+        if (o) {
+            @call o::MSG_VIS_TEXT_REPLACE_WITH_TEXT_TRANSFER_FORMAT(
+                      VMCHAIN_GET_VM_BLOCK(r.CRA_data), r.CRA_file, 0,
+                      TEXT_ADDRESS_PAST_END, 0);
+            *len = (word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE();
+            h = @call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+            TextFinishWithClipboardObject(o, TCO_RETURN_NOTHING, 0, 0);
+        }
+    }
+    ClipboardDoneWithItem(q.CQA_header);
+    return h;
+}
+
+/* Text der Strophe v von Notenzeile s nach buf (hoechstens max - 1) */
+static word
+VerseText(word s, word v, char *buf, word max)
+{
+    const char *p;
+    word        n = 0;
+
+    LockAll();
+    p = VerseStart(s, v);
+    while (p && *p && *p != '\r' && n + 1 < max) buf[n++] = *p++;
+    UnlockAll();
+    buf[n] = 0;
+    return n;
+}
+
+/***********************************************************************
+ *              ClipCopy
+ ***********************************************************************
+ * ZWECK:       Kopieren (cut: Ausschneiden) - je nach Schreibmarke die
+ *              Kopfzeile, der Textrahmen, die Strophe; sonst die
+ *              markierte Grafik.
+ ***********************************************************************/
+static void ClipCopyGfx(void);
+
+ void
+ClipCopy(Boolean cut)
+{
+    char   buf[GTEXT_MAX + 2], *t;
+    word   n = 0, max, i;
+    byte   ct = TxContext();
+
+    switch (ct) {
+    case CT_HDR:
+        t = TextElementText(activeTextElement, &max);
+        if (!t) return;
+        ClipCopyText(t, strlen(t));
+        if (cut && t[0]) {
+            TextUndoSave();
+            t[0] = 0;
+            headerCaret = 0;
+            Changed(TRUE);
+        }
+        break;
+    case CT_LYR:
+        n = VerseText(lyricStaff, lyricVerse, buf, sizeof(buf));
+        ClipCopyText(buf, n);
+        if (cut && n) {
+            /* Strophe leeren: Silbe fuer Silbe heraus */
+            TextUndoSave();
+            for (i = 0; i < 2000 && VerseText(lyricStaff, lyricVerse, buf, 4); i++) {
+                LyricsEdit(lyricStaff, lyricVerse, 0, LE_DEL, 0);
+            }
+            lyricSyllableIndex = 0;
+            Changed(TRUE);
+        }
+        break;
+    default:
+        if (!GfxSelCount()) return;
+        GfxClipboardCopy(cut);
+        break;
+    }
+    SendSelectNotify(TRUE);
+}
+
+/* Loeschen (Bearbeiten-Steuerung): im Text wie Entf, sonst die Grafik */
+ void
+ClipDelete(void)
+{
+    byte ct = TxContext();
+
+    if (ct != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
+    else GfxDeleteSel();
+    SendSelectNotify(TRUE);
+}
+
+/* ---- Grafik ---- */
+
+/* Altes eigenes Grafikformat (1.4) einfuegen: Objekte lesen und
+ * ueber den Konverter als grobj-Objekte anlegen. */
+static Boolean
+ClipPasteGfx(void)
+{
+    ClipboardQueryArgs   q;
+    ClipboardRequestArgs r;
+    MemHandle            mh;
+    byte                *d;
+    word                 n, dl, i, k;
+    static GObj          objs[MAXGOBJ];
+    Boolean              done = FALSE;
+
+    ClipboardQueryItem(TIF_NORMAL, &q);
+    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT)) {
+        ClipboardRequestItemFormat(NGFX_FORMAT, q.CQA_header, &r);
+        d = (byte *) VMLock(r.CRA_file, VMCHAIN_GET_VM_BLOCK(r.CRA_data), &mh);
+        n = *(word *) d;
+        if (n > MAXGOBJ) n = MAXGOBJ;
+        dl = *(word *) (d + 2 + n * sizeof(GObj));
+        for (i = 0, k = 0; i < n; i++) {
+            GObj o = ((GObj *) (d + 2))[i];
+            if (o.type < GO_LINE || o.type > GO_TEXT) continue;
+            if ((dword)o.dOfs + o.dLen > dl) continue;
+            if (o.page >= nPages) o.page = 0;
+            o.flags |= GF_SEL;
+            objs[k++] = o;
+        }
+        UndoPush();
+        GfxSelNone();
+        done = GfxConvertOld(objs, k, d + 4 + n * sizeof(GObj), dl);
+        VMUnlock(mh);
+    }
+    ClipboardDoneWithItem(q.CQA_header);
+    if (done) Changed(TRUE);
+    return done;
+}
+
+/***********************************************************************
+ *              ClipPaste
+ ***********************************************************************
+ * ZWECK:       Einfuegen: Text an die Schreibmarke (Kopfzeile: Zeilen-
+ *              enden werden Leerzeichen; Liedtext: Zeichen fuer Zeichen
+ *              wie getippt, also mit Silbenverteilung); ohne Schreib-
+ *              marke Grafik, und Text als neuer Textrahmen ueber der
+ *              Notenzeile mit dem Cursor.
+ ***********************************************************************/
+ void
+ClipPaste(void)
+{
+    MemHandle h;
+    char     *t, *ht;
+    word      len, i, n, max;
+    byte      ct = TxContext(), c;
+
+    if (ct == CT_NONE && GfxClipboardPaste()) {
+        SendSelectNotify(TRUE);
+        return;
+    }
+    if (ct == CT_NONE && ClipPasteGfx()) {
+        SendSelectNotify(TRUE);
+        return;
+    }
+    h = ClipGetText(&len);
+    if (!h) return;
+    t = (char *) MemLock(h);
+    switch (ct) {
+    case CT_HDR:
+        ht = TextElementText(activeTextElement, &max);
+        n = strlen(ht);
+        if (headerCaret > n) headerCaret = n;
+        TextUndoSave();
+        for (i = 0; i < len && n + 1 < max; i++) {
+            c = (byte) t[i];
+            if (c < ' ') c = ' ';
+            memmove(ht + headerCaret + 1, ht + headerCaret, n - headerCaret + 1);
+            ht[headerCaret++] = (char) c;
+            n++;
+        }
+        Changed(TRUE);
+        break;
+    case CT_LYR:
+        /* wie getippt; neu setzen erst am Ende */
+        TextUndoSave();
+        textBatchInsert = TRUE;
+        for (i = 0; i < len; i++) {
+            c = (byte) t[i];
+            if (c < ' ') c = ' ';
+            TextKey(c, 0);
+        }
+        textBatchInsert = FALSE;
+        Changed(TRUE);
+        break;
+    default:
+        /* neuer Textrahmen (grobj-Textobjekt) */
+        UndoPush();
+        for (i = 0; i < len; i++) if (t[i] == '\n') t[i] = ' ';
+        GfxSelNone();
+        GfxAddTextFrame(t, len);
+        Changed(TRUE);
+        break;
+    }
+    MemUnlock(h);
+    MemFree(h);
+    SendSelectNotify(TRUE);
+}
+
+#pragma code_seg()

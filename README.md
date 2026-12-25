@@ -22,13 +22,26 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.0** (Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
+**Version 2.0.1** (Musterumbau ohne Verhaltensänderung:
+Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
+sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
 `grobj.geo`, dazu MIDI-Import und lange Partituren in Seiten-Spalten).
 `grobj.geo` muss in `SYSTEM` vorhanden sein.
 `notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
 `fertig` in den Ordner `WORLD` der FreeGEOS-Installation kopieren und im
 GeoManager **Notensatz** öffnen. Nur **eine** Sprachfassung in `WORLD`
 legen (gleicher Token).
+
+**Hilfe:** `fertig/NSHILFE.000` (deutsch, „Notensatz Hilfe“) und
+`fertig/NSHELP.000` (englisch, „Notensatz Help“) in den Ordner
+`USERDATA\HELP` kopieren. Beide Hilfedateien dürfen nebeneinander
+dort liegen (verschiedene Langnamen); nur beim Programm selbst
+darf nur eine Sprachfassung in `WORLD` liegen. Geöffnet wird die
+Hilfe mit dem Fragezeichen oben im Fenster oder mit F1, in den
+Dialogen mit dem Knopf „?“ (Partitur einrichten, Liedtext,
+Benutzerebene, Werkzeugleisten, Importieren/Exportieren/MIDI).
+Die Themenliste auf der ersten Hilfeseite ist verlinkt.
+![Hilfe](bilder/hilfe-de-toc.png)
 
 **English version:** `notensen.geo` (error-checking version `notensec.geo`)
 in the `fertig` folder is the same program with an English user interface
@@ -38,8 +51,10 @@ of the two versions into `WORLD` – both use the same token and the same
 document format, so scores can be exchanged freely between them. If both
 versions sit in `WORLD`, a double-click on a score opens whichever one
 FreeGEOS finds first, which may be the other language; remove the version
-you do not want. The About box shows the running language
-("Version 2.0 (English)" / "Version 2.0 (Deutsch)"). Note
+you do not want. The help files `fertig/NSHELP.000` (English,
+"Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
+`USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
+("Version 2.0.1 (English)" / "Version 2.0.1 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -817,38 +832,3 @@ alte `NoteTools`-Bits außerhalb der Notenwerte-Gruppe maskiert die
 Bibliothek weg. Größen: DE `notensat.geo` 149.114, DE EC 190.546,
 EN `notensen.geo` 148.634, EN EC 190.066 Byte. Testliste in
 `ANLEITUNG.txt`.
-
-### Fehlerprüf-Version läuft, Prüfstand wieder grün (22.12.2026, Version 2.0)
-
-Die EC-Fassung brach schon bei „Neues Dokument“ mit KR-06 ab. Dahinter
-steckten mehrere Fehler, die auch in der normalen Version steckten und
-dort nur nicht gemeldet wurden:
-
-- `VA_VISIBLE` an Blatt, Noten und Grafikebenen – das dürfen nur
-  Fensterobjekte haben. Bei älteren Dateien löscht es `MSG_NB_PREPARE`.
-- Das System-Undo ist jetzt ausgeklammert, solange ein Dokument offen ist
-  (die Bibliothek benutzte es, bevor es einen Undo-Kontext gab).
-- Verschachtelte Grafikbefehle gaben das System-Undo einmal zu oft frei.
-- Drei Zugriffe auf nicht verriegelte Speicherblöcke: Werkzeug-Steuerungen
-  (jetzt `MSG_NNC_FIND_TOOL`), Auswahlliste und Kinderliste der Ebenen
-  (`MSG_NB_SEL_GET`, `MSG_NB_CHILD_GET`).
-
-Der Host-Prüfstand in `test/` ließ sich mit neuerem gcc nicht mehr
-übersetzen, und `render.py` stolperte über ein Protokoll ohne Kopfzeile;
-beides ist behoben.
-
-### Textrahmen, Fenstertitel, Speichern-Frage (23.12.2026, Version 2.0)
-
-- **Textrahmen:** Nach dem Aufziehen kann man sofort schreiben. Früher nahm
-  das Gestenende gleich einen Rückgängig-Schnappschuss auf, beendete damit
-  das Schreiben, der leere Rahmen löschte sich, und die Tasten wurden zu
-  Noten. Der Schnappschuss kommt jetzt erst nach dem Schreiben. Esc, ein
-  Klick daneben oder ein anderes Werkzeug beenden es; Strg+Z nimmt den Text
-  zurück. Speichern und automatisches Sichern unterbrechen das Schreiben nicht.
-- **Fenstertitel:** kein angehängtes „Keine Partitur“ mehr
-  (`GDCF_NAME_ON_PRIMARY` aus); ohne Dokument steht dort nur „Notensatz“.
-- **Speichern-Frage:** kommt nur noch nach einer Änderung (`docTouched`).
-  Ein unverändertes Dokument wird vor dem Schließen auf den gespeicherten
-  Stand zurückgesetzt, die Datei wächst beim Ansehen nicht.
-- **KR-06 beim Beenden** (nur EC gemeldet): Die Undo-Sperre je Mausgeste ist
-  entfallen; sie blieb nach einem Klick ins Leere manchmal hängen.

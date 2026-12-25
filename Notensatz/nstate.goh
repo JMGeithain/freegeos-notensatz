@@ -1,0 +1,109 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.0.1 fuer FreeGEOS
+ *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Der gemeinsame Zustand wird im Hauptmodul (notensat.goc)
+ *  definiert - eine einzige Kopie fuer Methoden (Kernel-
+ *  Dispatch) und direkte Aufrufe, wie schon bei GfxState.
+ *  Statische Variablen eines eigenen Moduls gab es sonst in
+ *  zwei Kopien und Aenderungen liefen ins Leere.
+ *  Die Module (nsound/nlayout/ndraw/nfile/nmidi/nclip .goc)
+ *  sehen den Zustand ueber diese extern-Deklarationen.
+ ***********************************************************************/
+
+#ifndef NSTATE_GOH
+#define NSTATE_GOH
+
+/* C-Texte: T(deutsch, english) waehlt zur Uebersetzungszeit. */
+#ifdef NS_LANG_EN
+#define T(de, en) en
+#else
+#define T(de, en) de
+#endif
+
+#define STR(o)  ((char *) LMemDeref(o))
+#define UNDO_MAX    50
+
+/* Liedtext-Bearbeitung (LyricsEdit im Hauptmodul) */
+#define LE_CHAR     0           /* Zeichen ch an die Silbe haengen */
+#define LE_BACK     1           /* letztes Zeichen bzw. Bindestrich weg */
+#define LE_HYPH     2           /* Bindestrich setzen (ch = 1) / weg (0) */
+#define LE_SKIP     3           /* Silbe leeren ("_") */
+#define LE_DEL      4           /* Silbe entfernen, folgende ruecken vor */
+#define LE_INS      5           /* leere Silbe einfuegen, folgende ruecken nach */
+
+/* Einstellungen und Partitur (Definition in notensat.goc) */
+extern byte    settingInstrument;
+extern byte    settingOutput;
+extern byte    settingHall;
+extern byte    settingVolume;
+extern word    settingZoom;
+extern byte    settingPreview;
+extern byte    mouseMode;
+extern ScoreHdr hdr;
+extern ScoreText scoreText;
+extern MemHandle lyricsHandle[MAXSTAFF];
+extern word    lyricsLength[MAXSTAFF];
+extern MemHandle staffEventsHandle[MAXSTAFF];
+extern word    staffEventCount[MAXSTAFF];
+extern word    staffEventCapacity[MAXSTAFF];
+extern Boolean scoreDirty;
+extern char    docName[FILE_LONGNAME_BUFFER_SIZE];
+extern byte    curStaff;
+extern word    curPos;
+extern word    selectedEvent;
+extern byte    inputDuration;
+extern byte    inputDotted;
+extern byte    activeTextElement;
+extern Boolean textEditingActive;
+extern byte    lyricStaff;
+extern byte    lyricVerse;
+extern word    lyricSyllableIndex;
+extern word    headerCaret;
+extern Boolean printing;
+extern optr    curDoc;
+extern optr    curView;
+extern Boolean textBatchInsert;
+extern MemHandle undoStack[UNDO_MAX];
+extern word    undoCount;
+extern MemHandle redoStack[UNDO_MAX];
+extern word    redoCount;
+extern MemHandle playListHandle;
+extern word    playListCapacity;
+extern word    playEventCount;
+extern word    playPosition;
+extern Boolean playing;
+extern dword   playStartTimerCount;
+extern dword   playStartScoreTick;
+extern TimerHandle sequenceTimer;
+extern word    sequenceTimerId;
+extern word    playingEventPerStaff[MAXSTAFF];
+extern word    playingSystem;
+extern const sbyte clefBottomStep[NCLEF];
+extern Boolean deferCleanSnapshot;
+
+/* Dienste des Hauptmoduls, die die Module aufrufen */
+Boolean StaffEnsure(word s, word need);
+Boolean LyricsSet(word s, const char *text, word len);
+void ScoreInit(void);
+sbyte KeyAlt(word deg);
+byte StepMidi(sword st, sword al);
+word EventTicks(const NEvent *e);
+word MeasureTicks(void);
+void CleanSnapshotRefresh(void);
+void UndoFree(MemHandle *st, word *n);
+void UndoUpdateUI(void);
+void UndoPush(void);
+void UndoClear(void);
+void DoUndo(void);
+void DocTokenInstall(void);
+void Changed(Boolean dirty);
+Boolean LyricsEdit(word s, word v, word k, word op, char ch);
+void TextUndoSave(void);
+void ShowTextCaret(void);
+Boolean TextKey(word character, word flags);
+void UpdateTextMenus(void);
+void ApplyZoom(void);
+
+#endif

@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.0 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.0.1 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -56,29 +56,29 @@ resource BodyGOAM     object read-only shared
 resource ToolUI       ui-object
 resource NNoteToolUI  ui-object
 resource StringsUI    lmem read-only shared
-resource EditCode     code read-only shared
-resource ScoreCode    code read-only shared
-resource LyricCode    code read-only shared
-resource TextCode     code read-only shared
-resource DocCode      code read-only shared
-resource UICode       code read-only shared
+resource EditCode code read-only shared
+resource ScoreCode code read-only shared
+resource LyricCode code read-only shared
+resource TextCode code read-only shared
+resource DocCode code read-only shared
+resource UICode code read-only shared
 # GfxCode nicht shared/read-only: Die Grafikschicht haelt ihren
 # Zustand in statischen Variablen, die Methoden (Kernel-Dispatch)
 # und direkte Aufrufe gemeinsam sehen muessen. Als shared
 # Ressource gab es zwei Datenkopien - Aenderungsmeldungen und
 # Undo liefen ins Leere.
-resource ClipCode     code read-only shared
-resource PlayCode     code read-only shared
-resource LayoutCode   code read-only shared
-resource QueryCode    code read-only shared
-resource GlyphCode    code read-only shared
-resource DrawCode     code read-only shared
-resource PageCode     code read-only shared
-resource FileCode     code read-only shared
-resource MidiInCode   code read-only shared
+resource ClipCode code read-only shared
+resource PlayCode code read-only shared
+resource LayoutCode code read-only shared
+resource QueryCode code read-only shared
+resource GlyphCode code read-only shared
+resource DrawCode code read-only shared
+resource PageCode code read-only shared
+resource FileCode code read-only shared
+resource MidiInCode code read-only shared
 resource MidiBuildCode code read-only shared
 resource MidiTextCode code read-only shared
-resource SynthCode    code read-only shared
+resource SynthCode code read-only shared
 
 export NContentClass
 export curDoc

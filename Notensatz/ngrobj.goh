@@ -37,8 +37,6 @@
     @message word MSG_NB_CHILD_COUNT();
     @message void MSG_NB_PREPARE();
     @message optr MSG_NB_SEL_GET(word index);
-    @message optr MSG_NB_CHILD_GET(word index);
-    @message optr MSG_NB_EDIT_GET();    /* Objekt in Bearbeitung */
     @message word MSG_NB_CREATE_TRANSFER(word vmFile, sdword cx,
                                          sdword cy);
 @endc;
@@ -55,20 +53,20 @@
 
 /* ---- Was die Grafikschicht von der Partitur braucht ---- */
 extern ScoreHdr hdr;                /* Seitenformat steht im Kopf */
-extern byte     sMouse;             /* MM_POINTER/MM_NOTE/MM_TEXT */
+extern byte     mouseMode;             /* MM_POINTER/MM_NOTE/MM_TEXT */
 extern word     nPages;             /* Seitenzahl aus dem Satz */
-word PgWPt(void);                   /* Seitenbreite in Punkten */
-word PgHPt(void);                   /* Seitenhoehe in Punkten */
+word PageWidthPt(void);                   /* Seitenbreite in Punkten */
+word PageHeightPt(void);                   /* Seitenhoehe in Punkten */
 sword PageLeft(word p);             /* linke Kante Seite p (Punkte);
                                      * lange Partituren stehen in
                                      * mehreren Seitenspalten */
 sword PageTop(word p);              /* Oberkante Seite p (Punkte) */
-word PageCols(void);                /* Seitenspalten am Bildschirm */
+word PageColumns(void);                /* Seitenspalten am Bildschirm */
 Boolean PageInRect(word p, sword l, sword t, sword r, sword b);
                                     /* beruehrt Seite p das Rechteck
                                      * (Dokumentpunkte)? */
-sword DocW(void);                   /* Dokumentbreite (Punkte) */
-sword DocH(void);                   /* Dokumenthoehe (Punkte) */
+sword DocumentWidth(void);                   /* Dokumentbreite (Punkte) */
+sword DocumentHeight(void);                   /* Dokumenthoehe (Punkte) */
 void Changed(Boolean dirty);        /* nach Aenderung: Satz+Zeichnen */
 void UndoPush(void);                /* Stand vor Aenderung sichern */
 void StopPlay(void);                /* Wiedergabe anhalten */
@@ -153,15 +151,9 @@ void GfxClearAll(void);             /* alle Objekte loeschen (Neu) */
 word GfxSelCount(void);             /* markierte Objekte (beide Ebenen) */
 void GfxSelNone(void);              /* Markierung aufheben */
 Boolean GfxIsPointerTool(void);
-Boolean GfxEditing(void);           /* wird ein Textrahmen beschrieben? */
-void GfxEndEdit(void);              /* Schreiben im Textrahmen beenden */
-void GfxTextKey(word character, word flags, word state);
-void GfxTouch(void);                /* Grafik wird geaendert (Dirty) */
-void GfxQueueUndo(Boolean redo);    /* Rueckgaengig ueber die Warteschlange */
-void GfxTextTyped(void);            /* im Textrahmen wurde getippt */
 void GfxSetPointerTool(void);       /* Zeiger-Werkzeug einschalten */
 void GfxSetTool(word mouse);        /* MM_G_*: grobj-Werkzeug setzen */
-void GfxActivateForMode(void);      /* Maus je nach sMouse verteilen */
+void GfxActivateForMode(void);      /* Maus je nach mouseMode verteilen */
 void GfxLayoutChanged(word oldW, word oldH);
                                     /* Seitenformat gewechselt (alte
                                      * Blattgroesse in Punkten, 0/0 =

@@ -16,6 +16,7 @@ typedef int Boolean;
 typedef const char *optr;
 typedef word MemHandle; typedef word GStateHandle; typedef word TimerHandle;
 typedef word FileHandle; typedef word DiskHandle;
+typedef word GenFileSelectorEntryFlags;
 typedef dword WWFixedAsDWord;
 typedef word FontID;
 typedef byte TextStyle;
@@ -176,7 +177,7 @@ static inline dword TimerGetCount(void) { return mockTime; }
  * statt Dauer-Zeitgeber, der die Warteschlange fuellt. */
 static int mockTickTimers;      /* gestellte Abspiel-Ticks */
 static int mockTickTimerType;   /* zuletzt: ONE_SHOT/CONTINUAL */
-static inline TimerHandle TimerStart(int t, optr o, word ticks, int m, word iv, word *id)
+static inline TimerHandle TimerStart(int t, int o, word ticks, int m, word iv, word *id)
 { if (m == MSG_NC_TICK) { mockTickTimers++; mockTickTimerType = t; } return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
 static inline void *LMemDeref(optr o) { return (void *) o; }
@@ -338,11 +339,6 @@ typedef word TokenFlags;
 static inline Boolean TokenGetTokenInfo(dword t, word m, TokenFlags *f) { return TRUE; }
 static inline void TokenDefineToken(dword t, word m, optr o, word f) {}
 #define NullOptr 0
-/* Dokument-Merkmale (gDocC.goh) */
-#define GDA_READ_ONLY 0x8000
-#define GDA_UNTITLED 0x0400
-#define GDA_DIRTY 0x0200
-#define GDA_SAVE_FAILED 0x0040
 extern int mockDirty;
 
 /* Grafik */
@@ -519,7 +515,7 @@ typedef struct {
     MemHandle TGCI_toolBlock;
     word TGCI_toolboxFeatures;
 } TempGenControlInstance;
-static inline void *ObjVarFindData(optr o, word t)
+static inline void *ObjVarDerefData(optr o, word t)
 { (void)o; (void)t; return 0; }
 
 /* ---- 2.0: grobj-Stubs fuer den Host-Pruefstand ---- */

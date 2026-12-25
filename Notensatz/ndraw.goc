@@ -1,0 +1,1328 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz 1.0 fuer FreeGEOS
+ *  DATEI:     ndraw.goc  -  Zeichnen einer Partiturseite (UI-Thread)
+ *
+ *  DrawPage zeichnet eine Seite in internen Einheiten (1/8 Punkt) in
+ *  einen GState - am Bildschirm (mit Cursor, Markierung und Farben)
+ *  wie in die Druckdatei. Alle Zeichen sind Vielecke, Linien und
+ *  Rechtecke; es wird keine Notenschrift gebraucht.
+ *
+ *  Reihenfolge je System: Notenlinien, Klammern, Schluessel, Tonart,
+ *  Taktart, Taktstriche, dann je Notenzeile die Noten (DrawStaffEvents).
+ *
+ ***********************************************************************/
+
+/* Sprache auch fuer den C-Uebersetzer (wie im Hauptmodul) */
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@endif
+
+@include <stdapp.goh>
+@include <Objects/helpCC.goh>
+@include <spool.goh>
+@include <Objects/Text/tCtrlC.goh>
+@include <Objects/clipbrd.goh>
+@include <Objects/colorC.goh>
+@include <grobj.goh>
+#include <timer.h>
+#include <string.h>
+#include <input.h>
+#include <initfile.h>
+#include <sound.h>
+#include <geode.h>
+#include <file.h>
+#include <token.h>
+#include <uDialog.h>
+
+@include "ntypes.goh"
+@include "nclasses.goh"
+@include "ngrobj.goh"
+@include "nstate.goh"
+@include "nsound.goh"
+@include "nlayout.goh"
+@include "ndraw.goh"
+@include "nfile.goh"
+@include "nmidi.goh"
+@include "nclip.goh"
+#define KDATA_CLEF_ONLY 1
+@include "kdata.goh"   /* erzeugte Klang-/Schluesseltabellen */
+@include "nglyph.goh"  /* erzeugte Glyphen-Tabellen */
+
+
+#pragma code_seg("GlyphCode")
+
+static GStateHandle currentGState;
+static Boolean onScreen;            /* TRUE: Bildschirm, FALSE: Drucker */
+/* Zeichenbereich in Seitenkoordinaten (intern): Nur was ihn beruehrt,
+ * wird wirklich gezeichnet. Beim Abspielen ist das nur der kleine
+ * Ausschnitt um die klingende Note - der Rest der Seite bleibt stehen
+ * und wird nicht erst weiss geloescht und neu aufgebaut (Flackern). */
+static sword   clipX0, clipX1, clipY0, clipY1;
+/* Kopf (Titel/Texte) mitzeichnen? Nur beim direkten Uebermalen einer
+ * klingenden Note (DrawPlayClip) aus, weil der Kopf dort schon steht.
+ * Beim normalen Zeichnen (MSG_VIS_DRAW, Druck) immer an: Die Maske
+ * des GState schneidet weg, was nicht neu gezeichnet werden muss.
+ * Frueher entschied eine Bedingung am Zeichenbereich, ob der Kopf
+ * drankommt - sie griff daneben, und Ueberschrift und Texte ueber
+ * den Noten fehlten, bis eine Voll-Neuzeichnung sie brachte. */
+/* Grafik-Ebenen mitzeichnen? Am Bildschirm zeichnen die beiden
+ * grobj-Bodies selbst (sie sind sichtbare Kinder zwischen Blatt
+ * und Noten). Nur Druck und Abspielen-Uebermalen rufen DrawPage
+ * direkt auf; dann malt DrawPage die Ebenen hinter/vor den Noten
+ * in Dokumentpunkten dazu (GfxDrawLayer). */
+/* Abspiel-Uebermalen (DrawPlayClip in nfile.goh): Nur die
+ * klingenden Noten wechseln die Farbe, alles andere steht
+ * schon richtig da und wird direkt uebermalt, nichts wird
+ * weiss geloescht. Darum bleiben Liedtext, Schluessel,
+ * Ton-/Taktart, Klammern und Taktnummer weg - sie aendern
+ * sich nicht, kosteten aber bei jedem Notenwechsel in
+ * jeder Stimme einen vollen Durchlauf (Maria: 4 Zeilen,
+ * 3 Strophen, Liedtext wurde je Ausschnitt von vorn
+ * gelesen). Das holperte mehrstimmig (22.12.2026). */
+static Point   glyphPointBuffer[160];           /* Punkte fuer Vielecke */
+
+/* Farben (GEOS-Farbnummern) */
+#define INK_BLACK   C_BLACK
+#define INK_SEL     C_BLUE          /* markierte Note */
+#define INK_PLAY    C_GREEN         /* klingt gerade (Wiedergabe) */
+#define INK_WARN    C_RED           /* Note reicht ueber den Taktstrich */
+#define INK_CURSOR  C_LIGHT_BLUE
+
+/* Ein Ereignis einer Zeile, wie es gezeichnet wird */
+typedef struct {
+    word  e;                        /* Index in der Notenzeile */
+    sword x;                        /* Kopfmitte */
+    sbyte dir;                      /* Hals: +1 hoch, -1 runter, 0 keiner */
+    byte  grp;                      /* Balkengruppe, 0xff = keine */
+    sword yEnd;                     /* Halsende */
+    sword xStem;                    /* Lage des Halses */
+    byte  ink;                      /* Farbe */
+    byte  lev;                      /* Balken/Faehnchen: 1 = Achtel .. 3 */
+} Item;
+
+static Item    it[MAXITEM];
+static word    nIt;
+
+/* ---- kleine Zeichenhilfen ---- */
+
+/* Muss Ink die Zeichenwerte erst zuruecksetzen? Die grobj-
+ * Ebenen stellen am selben GState ihre Raster, Mischart,
+ * Farbabbildung und Muster ein; danach wuerden Notenkoepfe
+ * mit fremdem Raster oder Muster gefuellt. Zurueckgesetzt
+ * wird aber nur einmal je Zeichendurchlauf bzw. nach einem
+ * grobj-Durchlauf (Abspiel-Reparatur 21.12.2026): Vorher
+ * setzte jeder Farbwechsel acht Werte zurueck, und Ink laeuft
+ * im Ausschnitt um die klingende Note viele Male je Note -
+ * mit ein Grund fuers Stocken beim Abspielen. DrawPage setzt
+ * den Merker am Anfang, DrawLayerHere nach gezeichneter
+ * Ebene; Ink loescht ihn nach dem Zuruecksetzen. */
+static Boolean inkReset = TRUE;
+/* Zuletzt gesetzte Farbe: Gleiche Farbe nicht noch einmal an
+ * den GState schicken (drei Aufrufe je Ink). -1 = keine,
+ * nach jedem Zuruecksetzen wieder -1, weil die Bibliothek
+ * die Farben veraendert haben kann. */
+static sword inkLast = -1;
+/* Farbe fuer Flaechen, Linien und Text zugleich */
+static void
+Ink(byte c)
+{
+    if (!onScreen) c = INK_BLACK;
+    if (inkReset) {
+        GraphicPattern solid;
+        /* Raster ausdruecklich voll, Mischart, Farbabbildung
+         * und Muster zurueck auf die Werte der Noten. */
+        GrSetAreaMaskSys(currentGState, SDM_100);
+        GrSetLineMaskSys(currentGState, SDM_100);
+        GrSetMixMode(currentGState, MM_COPY);
+        GrSetAreaColorMap(currentGState, CMT_CLOSEST);
+        GrSetLineColorMap(currentGState, CMT_CLOSEST);
+        GrSetTextColorMap(currentGState, CMT_CLOSEST);
+        solid.HP_type = PT_SOLID;
+        solid.HP_data = 0;
+        GrSetAreaPattern(currentGState, solid);
+        inkReset = FALSE;
+        inkLast = -1;
+    }
+    if (inkLast == c) return;       /* Farbe steht schon */
+    inkLast = c;
+    GrSetAreaColor(currentGState, CF_INDEX, c, 0, 0);
+    GrSetLineColor(currentGState, CF_INDEX, c, 0, 0);
+    GrSetTextColor(currentGState, CF_INDEX, c, 0, 0);
+}
+
+static sword   currentLineWidth = 1;           /* Strichstaerke (intern) */
+static sword   minimumLineWidth = 1;           /* duennster Strich: 1 Bildpunkt */
+static FontID  currentFontId;
+static sword   currentFontSize;            /* Schriftgroesse (intern) */
+static TextStyle currentFontStyle;
+
+/* Strichstaerke fuer Line() setzen (intern, mindestens ein Bildpunkt) */
+static void
+LineW(sword w)
+{
+    currentLineWidth = (w < minimumLineWidth) ? minimumLineWidth : w;
+}
+
+/* Ganzzahlige Wurzel (fuer die Laenge schraeger Striche) */
+static word
+ISqrt(dword v)
+{
+    dword r = 0, b = 0x40000000UL;
+
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return (word) r;
+}
+
+/***********************************************************************
+ *              Line
+ ***********************************************************************
+ * ZWECK:       Strich der Staerke currentLineWidth von (x1,y1) nach (x2,y2).
+ * AUFGERUFEN:  alle Zeichenroutinen (Notenlinien, Haelse, Taktstriche,
+ *              Hilfslinien, Vorzeichen, Pausen, Klammern)
+ * PARAMETER:   x1, y1, x2, y2  Endpunkte (intern)
+ * RUECKGABE:   -
+ * VORGEHEN:    Am Bildschirm sind Striche von einem Bildpunkt
+ *              Haarlinien (GrDrawLine mit Staerke 0). Alles Dickere
+ *              (und beim Drucken alles) ist ein gefuelltes Rechteck
+ *              bzw. Viereck: FreeGEOS rechnet die Linienstaerke nicht
+ *              mit GrApplyScale um (die Striche wurden achtmal zu dick).
+ *              Waagrechte und senkrechte Striche: GrFillRect; schraege:
+ *              Viereck, quer zur Richtung um die halbe Staerke versetzt.
+ ***********************************************************************/
+static void
+Line(sword x1, sword y1, sword x2, sword y2)
+{
+    sword  h = currentLineWidth / 2, nx, ny;
+    sdword dx = (sdword) x2 - x1, dy = (sdword) y2 - y1;
+    word   len;
+
+    if (onScreen && currentLineWidth <= minimumLineWidth) {
+        /* nur ein Bildpunkt dick: als Haarlinie (Staerke 0 = immer genau
+         * ein Bildpunkt). Ein 1 Bildpunkt schmales Rechteck kann beim
+         * Runden ganz verschwinden - so fehlten die Notenhaelse. */
+        GrSetLineWidth(currentGState, MakeWWFixed(0));
+        GrDrawLine(currentGState, x1, y1, x2, y2);
+        return;
+    }
+    if (dx == 0) {
+        GrFillRect(currentGState, x1 - h, (y1 < y2) ? y1 : y2, x1 - h + currentLineWidth, (y1 < y2) ? y2 : y1);
+        return;
+    }
+    if (dy == 0) {
+        GrFillRect(currentGState, (x1 < x2) ? x1 : x2, y1 - h, (x1 < x2) ? x2 : x1, y1 - h + currentLineWidth);
+        return;
+    }
+    len = ISqrt((dword) (dx * dx + dy * dy));
+    if (!len) return;
+    nx = (sword) ((-dy * currentLineWidth) / (2 * (sdword) len));
+    ny = (sword) ((dx * currentLineWidth) / (2 * (sdword) len));
+    glyphPointBuffer[0].P_x = x1 + nx; glyphPointBuffer[0].P_y = y1 + ny;
+    glyphPointBuffer[1].P_x = x2 + nx; glyphPointBuffer[1].P_y = y2 + ny;
+    glyphPointBuffer[2].P_x = x2 - nx; glyphPointBuffer[2].P_y = y2 - ny;
+    glyphPointBuffer[3].P_x = x1 - nx; glyphPointBuffer[3].P_y = y1 - ny;
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 4);
+}
+
+/***********************************************************************
+ *              Glyph
+ ***********************************************************************
+ * ZWECK:       Zeichnet ein Notenzeichen aus nglyph.goh.
+ * PARAMETER:   tab, n  Punkte in 1/32 Linienabstand
+ *              x, y    Bezugspunkt (intern)
+ *              flip    TRUE: an der Waagrechten gespiegelt (Faehnchen
+ *                      fuer Haelse nach unten)
+ * VORGEHEN:    Punkte umrechnen, GrFillPolygon mit ODD_EVEN - so bleibt
+ *              das Loch in halben und ganzen Noten frei.
+ ***********************************************************************/
+static void
+Glyph(const sbyte (*tab)[2], word n, sword x, sword y, Boolean flip)
+{
+    word i;
+
+    if (n > 160) n = 160;
+    for (i = 0; i < n; i++) {
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) tab[i][0] * staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y + (sword) ((((sdword) (flip ? -tab[i][1] : tab[i][1])) * staffLineSpacing) / 32);
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
+}
+
+/* Schluessel aus kdata.goh (Einheit 1/16 Linienabstand) */
+static void
+ClefGlyph(const sbyte (*tab)[2], word n, sword x, sword y)
+{
+    word i;
+
+    if (n > 160) n = 160;
+    for (i = 0; i < n; i++) {
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) tab[i][0] * staffLineSpacing) / 16);
+        glyphPointBuffer[i].P_y = y + (sword) (((sdword) tab[i][1] * staffLineSpacing) / 16);
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
+}
+
+/* Viereck aus vier Punkten (schraeger Balken) */
+static void
+Quad(sword x1, sword y1, sword x2, sword y2, sword th)
+{
+    glyphPointBuffer[0].P_x = x1; glyphPointBuffer[0].P_y = y1;
+    glyphPointBuffer[1].P_x = x2; glyphPointBuffer[1].P_y = y2;
+    glyphPointBuffer[2].P_x = x2; glyphPointBuffer[2].P_y = y2 + th;
+    glyphPointBuffer[3].P_x = x1; glyphPointBuffer[3].P_y = y1 + th;
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 4);
+}
+
+/* Schrift fuer TextBase/TextW merken (Groesse intern) */
+static void
+Font(FontID id, sword size, TextStyle st)
+{
+    currentFontId = id;
+    currentFontSize = size;
+    currentFontStyle = st;
+}
+
+/* Schrift einer Textart fuer TextBase/TextW setzen */
+static void
+ElFont(byte el)
+{
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
+
+    TextElementFormat(el, &fid, &pt, &st);
+    Font(fid, pt * UPP, st);
+}
+
+/***********************************************************************
+ *              TextSetup
+ ***********************************************************************
+ * ZWECK:       Fuer Text die Verkleinerung 1/8 aufheben: Schrift in
+ *              normaler Punktgroesse, Grundlinie als Bezug.
+ * AUFGERUFEN:  TextBase, TextW (zwischen GrSaveState/GrRestoreState)
+ * PARAMETER:   x, y  Bezugspunkt (intern)
+ * RUECKGABE:   -
+ * VORGEHEN:    Wie bei den Linien rechnet FreeGEOS die Schriftgroesse
+ *              nicht mit GrApplyScale um. Darum: zum Bezugspunkt
+ *              verschieben, mit 8 vergroessern (= Punkte) und die
+ *              Schrift in Punkten setzen.
+ ***********************************************************************/
+static void
+TextSetup(sword x, sword y)
+{
+    GrApplyTranslation(currentGState, MakeWWFixed(x), MakeWWFixed(y));
+    GrApplyScale(currentGState, MakeWWFixed(UPP), MakeWWFixed(UPP));
+    GrSetFont(currentGState, currentFontId, ((WWFixedAsDWord) currentFontSize << 16) / UPP);
+    GrSetTextStyle(currentGState, currentFontStyle,
+                   (TextStyle) (~currentFontStyle & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
+    GrSetTextMode(currentGState, TM_DRAW_BASE, TM_DRAW_BOTTOM | TM_DRAW_ACCENT);
+}
+
+/* Text mit Grundlinie bei (x, y) in der gemerkten Schrift */
+static void
+TextBase(sword x, sword y, const char *s, word len)
+{
+    GrSaveState(currentGState);
+    TextSetup(x, y);
+    GrDrawText(currentGState, 0, 0, s, len);
+    GrRestoreState(currentGState);
+}
+
+/* Breite eines Texts in der gemerkten Schrift (intern) */
+static sword
+TextW(const char *s, word len)
+{
+    word w;
+
+    GrSaveState(currentGState);
+    TextSetup(0, 0);
+    w = GrTextWidth(currentGState, s, len);
+    GrRestoreState(currentGState);
+    return (sword) w * UPP;
+}
+
+/* Hoehe von Stufe st in einer Notenzeile mit Oberkante top */
+static sword
+StepY(sword top, sword bot, sword st)
+{
+    return top + staffLineSpacing * 4 - (st - bot) * (staffLineSpacing / 2);
+}
+
+/* ---- Vorzeichen ---- */
+
+/***********************************************************************
+ *              DrawAcc
+ ***********************************************************************
+ * ZWECK:       Zeichnet ein Vorzeichen mit der Mitte bei (x, y).
+ ***********************************************************************/
+static void
+DrawAcc(byte acc, sword x, sword y)
+{
+    sword th = staffLineSpacing / 3, lw = staffLineSpacing / 9;
+
+    switch (acc) {
+    case ACC_SHARP:
+        LineW(lw);
+        Line(x - staffLineSpacing * 2 / 9, y - staffLineSpacing * 5 / 4, x - staffLineSpacing * 2 / 9, y + staffLineSpacing * 4 / 3);
+        Line(x + staffLineSpacing * 2 / 9, y - staffLineSpacing * 4 / 3, x + staffLineSpacing * 2 / 9, y + staffLineSpacing * 5 / 4);
+        Quad(x - staffLineSpacing / 2, y - staffLineSpacing * 3 / 8, x + staffLineSpacing / 2, y - staffLineSpacing * 5 / 8 - th / 2, th);
+        Quad(x - staffLineSpacing / 2, y + staffLineSpacing * 5 / 8 - th / 2, x + staffLineSpacing / 2, y + staffLineSpacing * 3 / 8 - th / 2, th);
+        break;
+    case ACC_NAT:
+        LineW(lw);
+        Line(x - staffLineSpacing / 4, y - staffLineSpacing * 4 / 3, x - staffLineSpacing / 4, y + staffLineSpacing / 2);
+        Line(x + staffLineSpacing / 4, y - staffLineSpacing / 2, x + staffLineSpacing / 4, y + staffLineSpacing * 4 / 3);
+        Quad(x - staffLineSpacing / 4, y - staffLineSpacing / 4 - th / 2, x + staffLineSpacing / 4, y - staffLineSpacing / 2 - th / 2, th);
+        Quad(x - staffLineSpacing / 4, y + staffLineSpacing / 2 - th / 2, x + staffLineSpacing / 4, y + staffLineSpacing / 4 - th / 2, th);
+        break;
+    case ACC_FLAT:
+        Glyph(g_flat, N_FLAT, x - staffLineSpacing * 3 / 8, y, FALSE);
+        break;
+    case ACC_DFLAT:
+        Glyph(g_flat, N_FLAT, x - staffLineSpacing * 7 / 8, y, FALSE);
+        Glyph(g_flat, N_FLAT, x, y, FALSE);
+        break;
+    case ACC_DSHARP:
+        LineW(staffLineSpacing / 5);
+        Line(x - staffLineSpacing * 2 / 5, y - staffLineSpacing * 2 / 5, x + staffLineSpacing * 2 / 5, y + staffLineSpacing * 2 / 5);
+        Line(x - staffLineSpacing * 2 / 5, y + staffLineSpacing * 2 / 5, x + staffLineSpacing * 2 / 5, y - staffLineSpacing * 2 / 5);
+        break;
+    }
+}
+
+/* halbe Breite eines Vorzeichens */
+static sword
+AccHalf(byte acc)
+{
+    switch (acc) {
+    case ACC_FLAT:  return staffLineSpacing * 2 / 5;
+    case ACC_NAT:   return staffLineSpacing / 3;
+    case ACC_DFLAT: return staffLineSpacing * 4 / 5;
+    }
+    return staffLineSpacing / 2;
+}
+
+/* ---- Zeilenanfang ---- */
+
+/***********************************************************************
+ *              DrawClef
+ ***********************************************************************
+ * ZWECK:       Schluessel einer Notenzeile (Oberkante top) bei x.
+ ***********************************************************************/
+static void
+DrawClef(byte clef, sword x, sword top)
+{
+    char eight[] = "8";
+
+    switch (clef) {
+    case CLEF_F:
+        ClefGlyph(clefF, NCLEFF, x + staffLineSpacing / 2, top + staffLineSpacing * 4);
+        break;
+    case CLEF_C:
+        Glyph(g_cBar, N_CBAR, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        GrFillRect(currentGState, x + staffLineSpacing * 15 / 16, top, x + staffLineSpacing * 21 / 16, top + staffLineSpacing * 4);
+        Glyph(g_cUp, N_CUP, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        Glyph(g_cDown, N_CDOWN, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        break;
+    default:
+        ClefGlyph(clefG, NCLEFG, x + staffLineSpacing / 2, top + staffLineSpacing * 4);
+        if (clef == CLEF_G8) {
+            Font(FID_DTC_URW_ROMAN, staffLineSpacing * 3 / 2, TS_BOLD);
+            TextBase(x + staffLineSpacing * 6 / 5, top + staffLineSpacing * 7, eight, 1);
+        }
+        break;
+    }
+}
+
+/***********************************************************************
+ *              DrawKey
+ ***********************************************************************
+ * ZWECK:       Vorzeichen der Tonart am Zeilenanfang.
+ * RUECKGABE:   x hinter den Vorzeichen
+ * VORGEHEN:    Lage der Kreuze (f c g d a e h) und Be (h e a d g c f)
+ *              im Violinschluessel als Stufen ueber der untersten
+ *              Linie; Bass zwei, Alt eine Stufe tiefer.
+ ***********************************************************************/
+static sword
+DrawKey(byte clef, sword x, sword top)
+{
+    static const sbyte shOff[7] = { 8, 5, 9, 6, 3, 7, 4 };
+    static const sbyte flOff[7] = { 4, 7, 3, 6, 2, 5, 1 };
+    static const sbyte clefDelta[NCLEF] = { 0, -2, -1, 0 };
+    sword i, n = hdr.key < 0 ? -hdr.key : hdr.key, o;
+
+    for (i = 0; i < n; i++) {
+        o = (hdr.key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
+        DrawAcc(hdr.key > 0 ? ACC_SHARP : ACC_FLAT, x + staffLineSpacing / 2 + i * staffLineSpacing,
+                top + staffLineSpacing * 4 - o * (staffLineSpacing / 2));
+    }
+    return x + (n ? n * staffLineSpacing + staffLineSpacing / 2 : 0);
+}
+
+/* Taktart: Zaehler und Nenner uebereinander */
+static void
+DrawMeter(sword x, sword top)
+{
+    char  buf[4], *p;
+    word  w;
+
+    Font(FID_DTC_URW_ROMAN, staffLineSpacing * 11 / 4, TS_BOLD);
+    p = AppendNumber(buf, hdr.tsNum, 1);
+    w = TextW(buf, (word) (p - buf));
+    TextBase(x + staffLineSpacing * 5 / 4 - (sword) w / 2, top + staffLineSpacing * 2, buf, (word) (p - buf));
+    p = AppendNumber(buf, hdr.tsDen, 1);
+    w = TextW(buf, (word) (p - buf));
+    TextBase(x + staffLineSpacing * 5 / 4 - (sword) w / 2, top + staffLineSpacing * 4, buf, (word) (p - buf));
+}
+
+/***********************************************************************
+ *              DrawBrace
+ ***********************************************************************
+ * ZWECK:       Geschweifte Klammer (Klavier) von y0 bis y1 links von x.
+ ***********************************************************************/
+static void
+DrawBrace(sword x, sword y0, sword y1)
+{
+    word  i;
+    sword h = y1 - y0;
+
+    for (i = 0; i < N_BRACE; i++) {
+        glyphPointBuffer[i].P_x = x - staffLineSpacing * 5 / 4 + (sword) (((sdword) g_brace[i][0] * staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) g_brace[i][1] * h) / 127);
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, N_BRACE);
+}
+
+/* Eckige Klammer (Chor, Duett) */
+static void
+DrawBracket(sword x, sword y0, sword y1)
+{
+    GrFillRect(currentGState, x - staffLineSpacing * 5 / 4, y0 - staffLineSpacing / 2, x - staffLineSpacing * 3 / 4, y1 + staffLineSpacing / 2);
+    LineW(staffLineSpacing / 6);
+    Line(x - staffLineSpacing, y0 - staffLineSpacing / 2, x, y0 - staffLineSpacing);
+    Line(x - staffLineSpacing, y1 + staffLineSpacing / 2, x, y1 + staffLineSpacing);
+}
+
+/* ---- Noten einer Notenzeile ---- */
+
+/***********************************************************************
+ *              DrawRest
+ ***********************************************************************
+ * ZWECK:       Pause mit Notenwert dur bei x in der Notenzeile top.
+ ***********************************************************************/
+static void
+DrawRest(byte dur, Boolean dot, sword x, sword top)
+{
+    sword mid = top + staffLineSpacing * 2, k, y0, xr, j;
+
+    switch (dur) {
+    case DU_1:
+        GrFillRect(currentGState, x - staffLineSpacing * 3 / 5, top + staffLineSpacing, x + staffLineSpacing * 3 / 5, top + staffLineSpacing * 3 / 2);
+        break;
+    case DU_2:
+        GrFillRect(currentGState, x - staffLineSpacing * 3 / 5, mid - staffLineSpacing / 2, x + staffLineSpacing * 3 / 5, mid);
+        break;
+    case DU_4:
+        Glyph(g_restQ, N_RESTQ, x, mid, FALSE);
+        break;
+    default:
+        /* Achtel und kuerzer: Haken an einem schraegen Strich */
+        k = dur - DU_8 + 1;
+        y0 = mid - staffLineSpacing / 2 - (k - 1) * staffLineSpacing / 2;
+        xr = x + staffLineSpacing / 3;
+        LineW(staffLineSpacing / 8);
+        Line(xr, y0, xr - (k * staffLineSpacing) / 4 - staffLineSpacing / 4, y0 + k * staffLineSpacing + staffLineSpacing / 2);
+        for (j = 0; j < k; j++) {
+            Glyph(g_restHook, N_RESTHOOK, xr - (j * staffLineSpacing) / 4, y0 + j * staffLineSpacing, FALSE);
+        }
+        break;
+    }
+    if (dot) {
+        GrFillEllipse(currentGState, x + staffLineSpacing, mid - staffLineSpacing / 2 - staffLineSpacing / 6, x + staffLineSpacing + staffLineSpacing / 3, mid - staffLineSpacing / 2 + staffLineSpacing / 6);
+    }
+}
+
+/***********************************************************************
+ *              DrawTie
+ ***********************************************************************
+ * ZWECK:       Haltebogen von x1 bis x2 auf Hoehe y; nach unten
+ *              gewoelbt (down = TRUE) oder nach oben.
+ * VORGEHEN:    Zwei Bezierkurven (aussen dick, innen duenn) als ein
+ *              Vieleck: in der Mitte dick, an den Enden spitz.
+ ***********************************************************************/
+static void
+DrawTie(sword x1, sword x2, sword y, Boolean down)
+{
+    sword  h, d = down ? 1 : -1, i, n = 12;
+    sdword t, u, a, b;
+
+    if (x2 - x1 < staffLineSpacing / 2) x2 = x1 + staffLineSpacing / 2;
+    h = (x2 - x1) / 6;
+    if (h > staffLineSpacing) h = staffLineSpacing;
+    if (h < staffLineSpacing / 2) h = staffLineSpacing / 2;
+    y += d * staffLineSpacing / 2;
+    for (i = 0; i <= n; i++) {
+        t = i;
+        u = n - i;
+        /* Bezier mit Kontrollpunkten auf Hoehe h: y = 3 t u h / n^2 */
+        a = (3 * t * u * h * 4) / (3 * n * n);
+        b = (3 * t * u * (h - staffLineSpacing / 5) * 4) / (3 * n * n);
+        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / n);
+        glyphPointBuffer[i].P_y = y + d * (sword) a;
+        glyphPointBuffer[2 * n + 1 - i].P_x = glyphPointBuffer[i].P_x;
+        glyphPointBuffer[2 * n + 1 - i].P_y = y + d * (sword) b;
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * n + 2);
+}
+
+#pragma code_seg()
+
+#pragma code_seg("DrawCode")
+
+/***********************************************************************
+ *              StemDir
+ ***********************************************************************
+ * ZWECK:       Halsrichtung einer einzelnen Note/eines Akkords.
+ * RUECKGABE:   +1 hoch, -1 runter
+ * VORGEHEN:    Der von der Mittellinie weiter entfernte Ton entscheidet:
+ *              liegt er darueber (oder gleich weit), Hals nach unten.
+ ***********************************************************************/
+static sbyte
+StemDir(const NEvent *p, sword bot)
+{
+    sword mid = bot + 4;
+    return ((p->st[p->n - 1] - mid) >= (mid - p->st[0])) ? -1 : 1;
+}
+
+/***********************************************************************
+ *              DrawStaffEvents
+ ***********************************************************************
+ * ZWECK:       Alle Noten und Pausen von Notenzeile s in System si.
+ * VORGEHEN:    1. Ereignisse der Zeile sammeln (it[]), Lage aus der
+ *                 Spalte, Farbe (markiert, klingt, Takt ueberfuellt).
+ *              2. Balkengruppen bilden; Halsrichtung je Gruppe aus der
+ *                 Summe der Abstaende zur Mittellinie; Balkenlinie
+ *                 durch die Halsenden, Steigung begrenzt, so weit
+ *                 verschoben, dass jeder Hals lang genug ist.
+ *              3. Je Ereignis: Hilfslinien, Koepfe (Sekunden neben
+ *                 dem Hals), Vorzeichen (gestaffelt), Punkte, Hals,
+ *                 Faehnchen, Haltebogen. Pausen.
+ *              4. Balken.
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static void
+DrawStaffEvents(word si, word s)
+{
+    Sys    *q = &layoutSystems[si];
+    sword   top = q->sy[s], bot = clefBottomStep[hdr.clef[s]], xR = layoutColumns[q->c1].x;
+    sword   hw = staffLineSpacing * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
+    sword   ys[MAXCH], xs[MAXCH], ax, lw = staffLineSpacing / 8;
+    sdword  dy, dx, shift, lineY, need, minLen;
+    word    e, n;
+    byte    accs[MAXCH], accCol[MAXCH], c;
+    dword   t, nb;
+    Boolean disp[MAXCH], any;
+    const NEvent *p;
+    Item   *a, *b;
+
+    /* 1. sammeln */
+    nIt = 0;
+    AccidentalReset();
+    nb = NextBar(q->t0);
+    for (e = q->e0[s]; e < staffEventCount[s] && ON(s, e) < q->t1 && nIt < MAXITEM; e++) {
+        a = &it[nIt++];
+        p = &lockedStaffEvents[s][e];
+        t = ON(s, e);
+        a->e = e;
+        a->x = ColumnX(si, t);
+        a->grp = 0xff;
+        a->dir = 0;
+        a->lev = (p->dur >= DU_8) ? p->dur - DU_8 + 1 : 0;
+        a->ink = INK_BLACK;
+        if (t + EventTicks(p) > NextBar(t) && t + EventTicks(p) <= ON(s, staffEventCount[s])) a->ink = INK_WARN;
+        if (playing && playingEventPerStaff[s] == e) a->ink = INK_PLAY;
+        if (s == curStaff && e == selectedEvent) a->ink = INK_SEL;
+    }
+
+    /* 2. Halsrichtung, Balkengruppen */
+    for (i = 0; i < (sword) nIt; i++) {
+        p = &lockedStaffEvents[s][it[i].e];
+        if ((p->fl & EF_REST) || !p->n) continue;
+        if (p->dur != DU_1) it[i].dir = StemDir(p, bot);
+    }
+    g = 0;
+    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+        gEnd = i;
+        while (gEnd + 1 < (sword) nIt && BeamedWithNext(s, it[gEnd].e)) gEnd++;
+        p = &lockedStaffEvents[s][it[i].e];
+        if ((p->fl & EF_REST) || !p->n || p->dur == DU_1) continue;
+        /* Halsende ohne Balken: 3,5 Linienabstaende, mindestens bis zur
+         * Mittellinie; 16tel/32tel etwas laenger */
+        if (gEnd == i) {
+            a = &it[i];
+            if (a->dir > 0) {
+                y = StepY(top, bot, p->st[p->n - 1]);
+                a->yEnd = y - staffLineSpacing * 7 / 2 - (a->lev > 1 ? (a->lev - 1) * staffLineSpacing / 2 : 0);
+                if (a->yEnd > top + staffLineSpacing * 2) a->yEnd = top + staffLineSpacing * 2;
+                a->xStem = a->x + hw - lw / 2;
+            } else {
+                y = StepY(top, bot, p->st[0]);
+                a->yEnd = y + staffLineSpacing * 7 / 2 + (a->lev > 1 ? (a->lev - 1) * staffLineSpacing / 2 : 0);
+                if (a->yEnd < top + staffLineSpacing * 2) a->yEnd = top + staffLineSpacing * 2;
+                a->xStem = a->x - hw + lw / 2;
+            }
+            continue;
+        }
+        /* Gruppe i .. gEnd: gemeinsame Richtung */
+        sum = 0;
+        for (j = i; j <= gEnd; j++) {
+            p = &lockedStaffEvents[s][it[j].e];
+            sum += p->st[p->n - 1] + p->st[0] - 2 * (bot + 4);
+        }
+        for (j = i; j <= gEnd; j++) {
+            it[j].dir = (sum >= 0) ? -1 : 1;
+            it[j].grp = (byte) g;
+            it[j].xStem = it[j].x + (it[j].dir > 0 ? hw - lw / 2 : -hw + lw / 2);
+        }
+        a = &it[i];
+        b = &it[gEnd];
+        /* Balkenlinie durch die idealen Halsenden von erster und letzter Note */
+        p = &lockedStaffEvents[s][a->e];
+        y = (a->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - staffLineSpacing * 7 / 2
+                         : StepY(top, bot, p->st[0]) + staffLineSpacing * 7 / 2;
+        p = &lockedStaffEvents[s][b->e];
+        yy = (b->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - staffLineSpacing * 7 / 2
+                          : StepY(top, bot, p->st[0]) + staffLineSpacing * 7 / 2;
+        dy = yy - y;
+        if (dy > staffLineSpacing) dy = staffLineSpacing;
+        if (dy < -staffLineSpacing) dy = -staffLineSpacing;
+        dx = b->xStem - a->xStem;
+        if (dx < 1) dx = 1;
+        /* Verschieben: jeder Hals mindestens 2,5 staffLineSpacing (+ weitere Balken) */
+        shift = 0;
+        for (j = i; j <= gEnd; j++) {
+            p = &lockedStaffEvents[s][it[j].e];
+            minLen = staffLineSpacing * 5 / 2 + (it[j].lev - 1) * (staffLineSpacing * 3 / 4);
+            lineY = y + (dy * (it[j].xStem - a->xStem)) / dx;
+            if (a->dir > 0) {
+                need = StepY(top, bot, p->st[p->n - 1]) - minLen - lineY;
+                if (need < shift) shift = need;
+            } else {
+                need = StepY(top, bot, p->st[0]) + minLen - lineY;
+                if (need > shift) shift = need;
+            }
+        }
+        for (j = i; j <= gEnd; j++) {
+            it[j].yEnd = y + (sword) ((dy * (it[j].xStem - a->xStem)) / dx + shift);
+        }
+        g++;
+    }
+
+    /* Die Raender um den Zeichenbereich (6, 4, 2 bzw. 1 Linien-
+     * abstaende) sind Erfahrungswerte: Notenkopf, Hals, Balken,
+     * Vorzeichen und Faehnchen ragen ueber die Ereignisstelle
+     * hinaus und duerfen am Rand des Ausschnitts nicht abgeschnitten
+     * werden. Zu gross waere nur etwas mehr Zeichenarbeit, zu klein
+     * wuerde sichtbare Stuecke weglassen - deshalb lieber grosszuegig.
+     * Was ausserhalb liegt, schneidet die GState-Maske ohnehin weg. */
+    /* 3. zeichnen (nur Ereignisse im Zeichenbereich; gesammelt und
+     * gerechnet wurde alles, damit Vorzeichen und Balken stimmen) */
+    for (i = 0; i < (sword) nIt; i++) {
+        a = &it[i];
+        /* Beim Abspielen enger: Der Ausschnitt enthaelt die
+         * geaenderten Spalten schon mit Rand (links 4, rechts
+         * 3 Linienabstaende in DrawPlayClip), Nachbarn ausser-
+         * halb aendern ihre Farbe nicht und stehen schon da.
+         * Mit dem grosszuegigen Rand wurden je Notenwechsel
+         * viele Nachbarn in allen Stimmen neu gemalt. */
+        if (playClipActive ? (a->x < clipX0 || a->x > clipX1)
+                     : (a->x < clipX0 - staffLineSpacing * 6 || a->x > clipX1 + staffLineSpacing * 6)) {
+            /* Vorzeichen-Zustand trotzdem mitfuehren */
+            t = ON(s, a->e);
+            if (t >= nb) { AccidentalReset(); nb = NextBar(t); }
+            p = &lockedStaffEvents[s][a->e];
+            if (!(p->fl & EF_REST))
+                for (j = 0; j < (sword) p->n; j++)
+                    AccidentalShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
+            continue;
+        }
+        p = &lockedStaffEvents[s][a->e];
+        t = ON(s, a->e);
+        if (t >= nb) {
+            AccidentalReset();
+            nb = NextBar(t);
+        }
+        Ink(a->ink);
+        if ((p->fl & EF_REST) || !p->n) {
+            DrawRest(p->dur, (p->fl & EF_DOT) != 0, a->x, top);
+            continue;
+        }
+        n = p->n;
+        /* Koepfe: Sekunden auf die andere Seite des Halses */
+        for (j = 0; j < (sword) n; j++) {
+            ys[j] = StepY(top, bot, p->st[j]);
+            disp[j] = FALSE;
+        }
+        if (a->dir >= 0) {
+            for (j = 1; j < (sword) n; j++) {
+                if (p->st[j] - p->st[j - 1] <= 1 && !disp[j - 1]) disp[j] = TRUE;
+            }
+        } else {
+            for (j = (sword) n - 2; j >= 0; j--) {
+                if (p->st[j + 1] - p->st[j] <= 1 && !disp[j + 1]) disp[j] = TRUE;
+            }
+        }
+        any = FALSE;
+        for (j = 0; j < (sword) n; j++) {
+            xs[j] = a->x;
+            if (disp[j]) {
+                xs[j] += (a->dir >= 0) ? 2 * hw - lw : -2 * hw + lw;
+                any = TRUE;
+            }
+        }
+        /* Hilfslinien */
+        LineW(staffLineSpacing / 8);
+        for (j = 0; j < (sword) n; j++) {
+            ln = p->st[j] - bot;
+            for (k = 10; k <= ln; k += 2) {
+                yy = top + staffLineSpacing * 4 - k * (staffLineSpacing / 2);
+                Line(xs[j] - hw - staffLineSpacing * 2 / 5, yy, xs[j] + hw + staffLineSpacing * 2 / 5, yy);
+            }
+            for (k = -2; k >= ln; k -= 2) {
+                yy = top + staffLineSpacing * 4 - k * (staffLineSpacing / 2);
+                Line(xs[j] - hw - staffLineSpacing * 2 / 5, yy, xs[j] + hw + staffLineSpacing * 2 / 5, yy);
+            }
+        }
+        /* Koepfe */
+        for (j = 0; j < (sword) n; j++) {
+            if (p->dur == DU_1) Glyph(g_headWhole, N_HEADWHOLE, xs[j], ys[j], FALSE);
+            else if (p->dur == DU_2) Glyph(g_headHalf, N_HEADHALF, xs[j], ys[j], FALSE);
+            else Glyph(g_headBlack, N_HEADBLACK, xs[j], ys[j], FALSE);
+        }
+        /* Vorzeichen, von oben nach unten gestaffelt */
+        for (j = (sword) n - 1; j >= 0; j--) {
+            accs[j] = AccidentalShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
+            accCol[j] = 0;
+            if (!accs[j]) continue;
+            for (c = 0; c < 3; c++) {
+                for (k = (sword) n - 1; k > j; k--) {
+                    if (accs[k] && accCol[k] == c && p->st[k] - p->st[j] < 6) break;
+                }
+                if (k == j) break;
+            }
+            accCol[j] = c;
+            ax = a->x - hw - staffLineSpacing / 4 - AccHalf(accs[j]) - c * (staffLineSpacing * 9 / 8);
+            if (any && a->dir < 0) ax -= 2 * hw;
+            DrawAcc(accs[j], ax, ys[j]);
+        }
+        /* Punkte: im Zwischenraum rechts neben dem Kopf */
+        if (p->fl & EF_DOT) {
+            for (j = 0; j < (sword) n; j++) {
+                yy = ys[j];
+                if (((p->st[j] - bot) & 1) == 0) yy -= staffLineSpacing / 2;
+                x = a->x + hw + staffLineSpacing / 2 + ((any && a->dir > 0) ? 2 * hw : 0);
+                GrFillEllipse(currentGState, x - staffLineSpacing / 6, yy - staffLineSpacing / 6, x + staffLineSpacing / 6, yy + staffLineSpacing / 6);
+            }
+        }
+        /* Hals und Faehnchen */
+        if (a->dir) {
+            y = (a->dir > 0) ? ys[0] - staffLineSpacing / 6 : ys[n - 1] + staffLineSpacing / 6;
+            LineW(lw);
+            Line(a->xStem, y, a->xStem, a->yEnd);
+            if (a->grp == 0xff && a->lev) {
+                for (k = 0; k < (sword) a->lev; k++) {
+                    yy = a->yEnd + (a->dir > 0 ? k : -k) * (staffLineSpacing * 3 / 4);
+                    Glyph(g_flag, N_FLAG, a->xStem + lw / 2 - lw, yy, a->dir < 0);
+                }
+            }
+        }
+        /* Haltebogen zum naechsten Ereignis (gleiche Stufe) */
+        if ((p->fl & EF_TIE) && a->e + 1 < staffEventCount[s]) {
+            b = (i + 1 < (sword) nIt) ? &it[i + 1] : 0;
+            tieX2 = b ? b->x - hw - staffLineSpacing / 6 : xR - staffLineSpacing / 3;
+            for (j = 0; j < (sword) n; j++) {
+                for (k = 0; k < (sword) lockedStaffEvents[s][a->e + 1].n; k++) {
+                    if (lockedStaffEvents[s][a->e + 1].st[k] == p->st[j]) break;
+                }
+                if (k >= (sword) lockedStaffEvents[s][a->e + 1].n) continue;
+                DrawTie(xs[j] + hw + staffLineSpacing / 6, tieX2, ys[j],
+                        (n > 1) ? (j < (sword) n / 2) : (a->dir > 0));
+            }
+        }
+    }
+
+    /* 4. Balken */
+    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+        gEnd = i;
+        if (it[i].grp == 0xff) continue;
+        while (gEnd + 1 < (sword) nIt && it[gEnd + 1].grp == it[i].grp) gEnd++;
+        a = &it[i];
+        b = &it[gEnd];
+        if (b->xStem < clipX0 - staffLineSpacing * 2 || a->xStem > clipX1 + staffLineSpacing * 2) continue;
+        dx = b->xStem - a->xStem;
+        if (dx < 1) dx = 1;
+        dy = b->yEnd - a->yEnd;
+        for (k = 1; k <= 3; k++) {
+            /* Balken Nr. k: zwischen Nachbarn, die beide mindestens k haben */
+            yy = (a->dir > 0) ? (k - 1) * (staffLineSpacing * 3 / 4) : -(k - 1) * (staffLineSpacing * 3 / 4) - staffLineSpacing / 2;
+            for (j = i; j <= gEnd; j++) {
+                Item *c1 = &it[j], *c2;
+                sword xa, xb;
+                if (c1->lev < k) continue;
+                Ink(c1->ink);
+                if (j < gEnd && it[j + 1].lev >= k) {
+                    c2 = &it[j + 1];
+                    xa = c1->xStem - lw / 2;
+                    xb = c2->xStem + lw / 2;
+                } else if ((j == i || it[j - 1].lev < k) && k > 1) {
+                    /* Stummel: nach rechts, beim letzten nach links */
+                    if (j < gEnd) {
+                        xa = c1->xStem - lw / 2;
+                        xb = c1->xStem + staffLineSpacing;
+                    } else {
+                        xa = c1->xStem - staffLineSpacing;
+                        xb = c1->xStem + lw / 2;
+                    }
+                } else {
+                    continue;
+                }
+                Quad(xa, a->yEnd + (sword) (dy * (xa - a->xStem) / dx) + yy,
+                     xb, a->yEnd + (sword) (dy * (xb - a->xStem) / dx) + yy, staffLineSpacing / 2);
+            }
+        }
+    }
+}
+
+#pragma code_seg()
+
+#pragma code_seg("LyricCode")
+
+/* Silbe zeichnen; "~" wird zum Leerzeichen */
+ void
+DrawSyllableText(sword x, sword y, const char *p, word len)
+{
+    char buf[64];
+    word i;
+
+    if (len > sizeof(buf)) len = sizeof(buf);
+    for (i = 0; i < len; i++) buf[i] = (p[i] == '~') ? ' ' : p[i];
+    TextBase(x, y, buf, len);
+}
+
+/* Breite einer Silbe in der gesetzten Schrift ("~" wie Leerzeichen) */
+ sword
+SyllableTextWidth(const char *p, word len)
+{
+    char buf[64];
+    word i;
+
+    if (len > sizeof(buf)) len = sizeof(buf);
+    for (i = 0; i < len; i++) buf[i] = (p[i] == '~') ? ' ' : p[i];
+    return TextW(buf, len);
+}
+
+/***********************************************************************
+ *              DrawLyrics
+ ***********************************************************************
+ * ZWECK:       Liedtext unter Notenzeile s in System si, je Strophe
+ *              eine Zeile.
+ * VORGEHEN:    Die Strophe von vorn lesen und die Silben wie beim Satz
+ *              auf die Noten verteilen (k zaehlt die Noten mit Silbe);
+ *              gezeichnet werden nur die Silben dieses Systems, mittig
+ *              unter dem Notenkopf. Zwischen getrennten Silben ein
+ *              Bindestrich in der Mitte der Luecke (am Zeilenende gleich
+ *              hinter der Silbe). Folgt auf das Ende eines Wortes "_",
+ *              zieht ein Strich (Fortsetzungslinie) bis zur letzten Note
+ *              der Silbe. Vor der ersten Silbe einer Strophe die
+ *              Strophennummer, wenn es mehrere Strophen gibt.
+ *              Text-Werkzeug: an Silbe lyricSyllableIndex ein hellblauer Rahmen mit der
+ *              Schreibmarke am Ende der Silbe.
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+ void
+DrawLyrics(word si, word s)
+{
+    Sys        *q = &layoutSystems[si];
+    const char *lp, *sy;
+    word        v, e, len, nSyl, k;
+    byte        sf, pf;
+    sword       x, y, w, xa, pxR, extEnd, hyW, pt = LyrPt(), cx, cw;
+    char        num[8], *np;
+    Boolean     have, caret;
+
+    ElFont(TE_LYRICS);
+    hyW = TextW("-", 1);
+    LineW(staffLineSpacing / 12);
+    for (v = 0; v < verseCountPerStaff[s]; v++) {
+        lp = VerseStart(s, v);
+        y = q->ly[s] + v * LyrLineH() + pt * UPP;
+        caret = onScreen && textEditingActive && activeTextElement == TE_LYRICS && s == lyricStaff && v == lyricVerse;
+        have = FALSE;
+        pf = 0;
+        pxR = 0;
+        extEnd = 0;
+        nSyl = 0;
+        k = 0;
+        cx = -1;
+        cw = 0;
+        for (e = 0; e < staffEventCount[s]; e++) {
+            if (!LyricSlot(s, e)) continue;
+            sy = lp ? NextSyl(&lp, &len, &sf) : NULL;
+            if (!sy) {
+                lp = NULL;
+                len = 0;
+                sf = SY_SKIP;
+            }
+            if (e < q->e0[s] || ON(s, e) >= q->t1) {
+                if (!(sf & SY_SKIP)) nSyl++;
+                k++;
+                if (ON(s, e) >= q->t1) break;
+                continue;
+            }
+            x = ColumnX(si, ON(s, e));
+            if (k == lyricSyllableIndex && caret) {
+                cx = x;
+                cw = 0;
+            }
+            k++;
+            if (sf & SY_SKIP) {
+                if (have && !(pf & SY_HYPH) && sy) extEnd = x + staffLineSpacing * 3 / 5;
+                if (!lp && !caret) break;
+                continue;
+            }
+            Ink(INK_BLACK);
+            w = SyllableTextWidth(sy, len);
+            xa = x - w / 2;
+            if (xa + w < clipX0 - staffLineSpacing * 4 || xa > clipX1 + staffLineSpacing * 4) {
+                pxR = xa + w; pf = sf; have = TRUE; extEnd = 0; nSyl++;
+                continue;
+            }
+            if (have && (pf & SY_HYPH)) {
+                TextBase((pxR + xa - hyW) / 2, y, "-", 1);
+            } else if (have && extEnd > pxR + staffLineSpacing / 2) {
+                Line(pxR + staffLineSpacing / 6, y + UPP, extEnd, y + UPP);
+            }
+            if (!nSyl && verseCountPerStaff[s] > 1) {
+                /* Strophennummer "2." links vor der ersten Silbe */
+                np = AppendNumber(num, v + 1, 1);
+                *np++ = '.';
+                TextBase(xa - TextW(num, (word) (np - num)) - staffLineSpacing / 2, y, num,
+                         (word) (np - num));
+            }
+            DrawSyllableText(xa, y, sy, len);
+            if (cx == x) cw = w;
+            pxR = xa + w;
+            pf = sf;
+            have = TRUE;
+            extEnd = 0;
+            nSyl++;
+        }
+        Ink(INK_BLACK);
+        if (have && (pf & SY_HYPH)) {
+            TextBase(pxR + hyW, y, "-", 1);
+        } else if (have && extEnd > pxR + staffLineSpacing / 2) {
+            Line(pxR + staffLineSpacing / 6, y + UPP, extEnd, y + UPP);
+        }
+        if (cx >= 0) {
+            /* Rahmen um die Silbe, Schreibmarke an ihrem Ende (leer:
+             * unter dem Notenkopf) */
+            x = cw ? cx + cw / 2 : cx;
+            if (cw < staffLineSpacing * 2) cw = staffLineSpacing * 2;
+            Ink(INK_CURSOR);
+            LineW(UPP);
+            xa = cx - cw / 2 - UPP * 2;
+            w = cw + UPP * 4;
+            Line(xa, y + pt * UPP / 3, xa + w, y + pt * UPP / 3);
+            Line(xa, y - pt * UPP, xa + w, y - pt * UPP);
+            Line(xa, y - pt * UPP, xa, y + pt * UPP / 3);
+            Line(xa + w, y - pt * UPP, xa + w, y + pt * UPP / 3);
+            GrFillRect(currentGState, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+            LineW(staffLineSpacing / 12);
+        }
+    }
+}
+
+#pragma code_seg()
+
+#pragma code_seg("PageCode")
+
+/***********************************************************************
+ *              DrawSystem
+ ***********************************************************************
+ * ZWECK:       Zeichnet System si: Linien, Klammern, Zeilenanfang,
+ *              Taktstriche, Taktnummer, Noten, Cursor.
+ ***********************************************************************/
+static void
+DrawSystem(word si)
+{
+    Sys    *q = &layoutSystems[si];
+    sword   xL = q->xL, xR = layoutColumns[q->c1].x, x, y0, y1, top, k;
+    word    s, c, last = hdr.nStaff - 1;
+    char    buf[8], *p;
+    Boolean vocal = (hdr.preset == PR_CHOIR);
+    Boolean empty = (layoutColumns[q->c1].t == 0);    /* noch keine Note: leere Zeile */
+
+    if (empty) xR = PG_W - MG_R;
+    Ink(INK_BLACK);
+    /* Notenlinien */
+    LineW(staffLineSpacing / 10);
+    for (s = 0; s <= last; s++) {
+        for (k = 0; k < 5; k++) {
+            /* Notenlinien laufen ueber die ganze Systembreite; ohne
+             * diese Begrenzung wuerde jede Linie den Ausschnitt beim
+             * Abspielen wieder auf Seitenbreite aufziehen. */
+            /* nur das Stueck Linie im Zeichenbereich */
+            sword lx0 = (xL > clipX0) ? xL : clipX0;
+            sword lx1 = (xR < clipX1) ? xR : clipX1;
+            if (lx1 >= lx0) Line(lx0, q->sy[s] + k * staffLineSpacing, lx1, q->sy[s] + k * staffLineSpacing);
+        }
+    }
+    y0 = q->sy[0];
+    y1 = q->sy[last] + staffLineSpacing * 4;
+    /* Klammern und Anfangsstrich (beim Abspielen steht er schon) */
+    if (!playClipActive && last && xL >= clipX0 - staffLineSpacing * 4 && xL <= clipX1 + staffLineSpacing * 4) {
+        LineW(staffLineSpacing / 8);
+        Line(xL, y0, xL, y1);
+        if (hdr.preset == PR_PIANO) {
+            DrawBrace(xL, y0, y1);
+        } else if (hdr.preset == PR_SOLO_PNO) {
+            DrawBrace(xL, q->sy[1], y1);
+        } else {
+            DrawBracket(xL, y0, y1);
+        }
+    }
+    /* Schluessel, Tonart, Taktart (beim Abspielen stehen sie schon) */
+    for (s = 0; !playClipActive && s <= last && xL <= clipX1 + staffLineSpacing * 2; s++) {
+        top = q->sy[s];
+        DrawClef(hdr.clef[s], xL + staffLineSpacing / 2, top);
+        x = DrawKey(hdr.clef[s], xL + staffLineSpacing * 4, top);
+        if (si == 0) DrawMeter(x, top);
+    }
+    /* Taktnummer am Zeilenanfang (ausser in der ersten Zeile) */
+    if (si > 0 && !playClipActive) {
+        Font(FID_DTC_URW_SANS, staffLineSpacing * 3 / 2, TS_ITALIC);
+        p = AppendNumber(buf, q->meas, 1);
+        TextBase(xL, y0 - staffLineSpacing, buf, (word) (p - buf));
+    }
+    /* Taktstriche */
+    LineW(staffLineSpacing / 8);
+    for (c = q->c0; c <= q->c1 && !empty; c++) {
+        if (layoutColumns[c].kind == COL_NOTE) continue;
+        x = layoutColumns[c].x;
+        if (x < clipX0 - staffLineSpacing || x > clipX1 + staffLineSpacing) continue;
+        if (layoutColumns[c].kind == COL_END && c == q->c1) {
+            GrFillRect(currentGState, x - staffLineSpacing / 2, y0, x, y1);
+            x -= staffLineSpacing;
+        }
+        if (vocal) {
+            for (s = 0; s <= last; s++) Line(x, q->sy[s], x, q->sy[s] + staffLineSpacing * 4);
+        } else {
+            Line(x, y0, x, y1);
+        }
+    }
+    /* Noten und Liedtext. Liedtext beim Abspielen nicht:
+     * Er steht schon da, nichts loescht ihn, und DrawLyrics
+     * liest die Strophe je Aufruf von vorn - bei Maria
+     * 3 Strophen mal 4 Zeilen je Notenwechsel. */
+    for (s = 0; s <= last; s++) {
+        DrawStaffEvents(si, s);
+        if (verseCountPerStaff[s] && !playClipActive) DrawLyrics(si, s);
+    }
+}
+
+/***********************************************************************
+ *              DrawHdLine
+ ***********************************************************************
+ * ZWECK:       Eine Kopfzeile zeichnen: Text in seiner Schrift, links-,
+ *              rechtsbuendig oder mittig; leer und mit dem Text-
+ *              Werkzeug als grauer Platzhalter; mit Schreibmarke, wenn
+ *              sie gerade bearbeitet wird.
+ * PARAMETER:   el     Textart (TE_...)
+ *              align  0 = links ab MG_L, 1 = Mitte, 2 = rechts bis MG_R
+ *              y      Grundlinie (intern)
+ *              ph     Platzhalter-Text
+ ***********************************************************************/
+static void
+DrawHdLine(byte el, word align, sword y, const char *ph)
+{
+    word        max, len;
+    sword       w, x, pt = TextElementPointSize(el);
+    const char *t = TextElementText(el, &max);
+
+    len = strlen(t);
+    ElFont(el);
+    if (!len) {
+        if (!onScreen || !HdShowAll()) return;
+        Ink(C_LIGHT_GRAY);
+        t = ph;
+        len = strlen(ph);
+    } else {
+        Ink(INK_BLACK);
+    }
+    w = TextW(t, len);
+    x = (align == 0) ? MG_L : (align == 1) ? (PG_W - w) / 2 : PG_W - MG_R - w;
+    TextBase(x, y, t, len);
+    if (onScreen && textEditingActive && activeTextElement == el) {
+        /* Schreibmarke: senkrechter Strich vor Zeichen headerCaret */
+        if (!t[0] || t == ph) {
+            x = (align == 0) ? MG_L : (align == 1) ? PG_W / 2 : PG_W - MG_R;
+        } else {
+            x += TextW(t, (headerCaret < len) ? headerCaret : len);
+        }
+        Ink(INK_CURSOR);
+        GrFillRect(currentGState, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+    }
+}
+
+/***********************************************************************
+ *              DrawTitle
+ ***********************************************************************
+ * ZWECK:       Kopf der ersten Seite: Titel und Untertitel (Mitte),
+ *              Texter (links), Komponist (rechts), Tempoangabe
+ *              (Viertelnote = Zahl); Rechte unten auf der Seite.
+ * VORGEHEN:    Die Lage der Zeilen kommt aus TitleRows (wie im Satz),
+ *              die Schrift je Zeile aus TextElementFormat.
+ ***********************************************************************/
+static void
+DrawTitle(void)
+{
+    char  buf[16], *p;
+    sword yT, yS, yN, yM, x;
+
+    TitleRows(&yT, &yS, &yN, &yM);
+    if (yT) DrawHdLine(TE_TITLE, 1, yT, T("Titel", "Title"));
+    if (yS) DrawHdLine(TE_SUBTITLE, 1, yS, T("Untertitel", "Subtitle"));
+    if (yN) {
+        DrawHdLine(TE_LYRICIST, 0, yN, T("Texter", "Lyricist"));
+        DrawHdLine(TE_COMPOSER, 2, yN, T("Komponist", "Composer"));
+    }
+    if (yM) {
+        /* Viertelnote mit Hals, dann " = 100" */
+        Ink(INK_BLACK);
+        x = MG_L + staffLineSpacing;
+        Glyph(g_headBlack, N_HEADBLACK, x, yM - staffLineSpacing / 3, FALSE);
+        LineW(staffLineSpacing / 8);
+        Line(x + staffLineSpacing * 3 / 5 - staffLineSpacing / 16, yM - staffLineSpacing / 3, x + staffLineSpacing * 3 / 5 - staffLineSpacing / 16, yM - staffLineSpacing * 3);
+        Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);
+        buf[0] = ' ';
+        buf[1] = '=';
+        buf[2] = ' ';
+        p = AppendNumber(buf + 3, hdr.tempo, 1);
+        TextBase(x + staffLineSpacing, yM, buf, (word) (p - buf));
+    }
+    /* Rechte: mittig am Fuss der ersten Seite */
+    DrawHdLine(TE_RIGHTS, 1, RIGHTS_Y, T("Rechte", "Rights"));
+}
+
+/***********************************************************************
+ *              DrawPage
+ ***********************************************************************
+ * ZWECK:       Zeichnet Seite pg in gs (interne Einheiten).
+ * PARAMETER:   screen   TRUE: Bildschirm (Cursor, Farben)
+ *              cy0, cy1 sichtbarer Bereich (intern): Systeme ausserhalb
+ *                       werden uebersprungen
+ *              cx0, cx1 Zeichenbereich waagrecht (intern): Noten und
+ *                       Linien ausserhalb werden nicht gezeichnet.
+ *                       Beim Abspielen ist das nur der Ausschnitt um
+ *                       die klingende Note, damit die Seite nicht bei
+ *                       jeder Note neu aufgebaut wird (Flackern).
+ ***********************************************************************/
+/* Eine grobj-Ebene in Dokumentpunkten zeichnen, waehrend der
+ * GState gerade in Seitenkoordinaten (1/8 Punkt, Ursprung
+ * Seitenecke) steht: Transformation umkehren, Ebene malen,
+ * danach steht der GState wieder wie vorher (Save/Restore in
+ * GfxDrawLayer plus hier). Die Maske bleibt der kleine
+ * Ausschnitt beim Abspielen, PCT_INTERSECTION in GfxDrawLayer
+ * beschraenkt zusaetzlich auf die Seite. */
+static void
+DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen)
+{
+    Boolean drawn;
+    if (!drawGfxLayers) return;
+    GrSaveState(gs);
+    GrApplyScale(gs, MakeWWFixed(UPP), MakeWWFixed(UPP));
+    GrApplyTranslation(gs, MakeWWFixed(-PageLeft(pg)),
+                       MakeWWFixed(-PageTop(pg)));
+    /* Ausschnitt in Dokumentpunkten mitgeben (intern durch
+     * UPP, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
+     * nur, wenn ein Objekt ihn beruehrt. Beim Abspielen ist
+     * das der kleine Ausschnitt um die Note, beim Druck die
+     * ganze Seite. Wurde gezeichnet, war die Bibliothek am
+     * GState - Ink muss danach einmal zuruecksetzen. */
+    drawn = GfxDrawLayer(gs, pg, back, !screen,
+                         PageLeft(pg) + clipX0 / UPP,
+                         PageTop(pg) + clipY0 / UPP,
+                         PageLeft(pg) + clipX1 / UPP,
+                         PageTop(pg) + clipY1 / UPP);
+    GrRestoreState(gs);
+    if (drawn) inkReset = TRUE;
+}
+ void
+DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
+         sword cx0, sword cx1)
+{
+    word  i, ci;
+    sword x;
+    char  buf[16], *p;
+    word  w;
+
+    currentGState = gs;
+    onScreen = screen;
+    /* Neuer Zeichendurchlauf, vielleicht neuer GState oder
+     * eine grobj-Ebene war vorher dran (Bildschirm: Ebene
+     * hinter den Noten malt vor DrawPage): Ink setzt die
+     * Zeichenwerte beim ersten Farbwechsel einmal zurueck,
+     * danach nicht mehr bei jedem Wechsel. */
+    inkReset = TRUE;
+    clipX0 = cx0; clipX1 = cx1; clipY0 = cy0; clipY1 = cy1;
+    /* duennster Strich: am Bildschirm 1 Bildpunkt (je nach Ansicht),
+     * beim Drucker 1/8 Punkt */
+    minimumLineWidth = screen ? (sword) ((UPP * 100 + settingZoom - 1) / settingZoom) : 1;
+    LockAll();
+    KeySignatureTableInit();
+    GrSetLineEnd(currentGState, LE_BUTTCAP);
+    DrawLayerHere(gs, pg, TRUE, screen);    /* Grafik hinter den Noten */
+    /* Kopf immer zeichnen (ausser beim Uebermalen einer Note): Was
+     * ausserhalb des Zeichenbereichs liegt, schneidet die Maske des
+     * GState weg - eine eigene Bedingung dafuer liess den Kopf
+     * verschwinden, wenn der Bereich danebenlag. */
+    if (pg == 0 && drawHeader) DrawTitle();
+    for (i = 0; i < layoutSystemCount; i++) {
+        if (layoutSystems[i].page != pg) continue;
+        if (layoutSystems[i].yBot < cy0 || layoutSystems[i].yTop > cy1) continue;
+        DrawSystem(i);
+    }
+    DrawLayerHere(gs, pg, FALSE, screen);   /* Grafik vor den Noten */
+    /* Cursor */
+    if (screen && layoutSystemCount && !playing && mouseMode == MM_POINTER && !GfxSelCount()) {
+        x = CursorX(&ci);
+        if (layoutSystems[ci].page == pg) {
+            Ink(INK_CURSOR);
+            GrFillRect(currentGState, x - staffLineSpacing / 10, layoutSystems[ci].sy[curStaff] - staffLineSpacing,
+                       x + staffLineSpacing / 10, layoutSystems[ci].sy[curStaff] + staffLineSpacing * 5);
+        }
+    }
+    /* Seitenzahl ab Seite 2 (immer; die Maske schneidet weg) */
+    if (pg > 0 && drawHeader) {
+        Ink(INK_BLACK);
+        Font(FID_DTC_URW_ROMAN, 10 * UPP, 0);
+        strcpy(buf, "- ");
+        p = AppendNumber(buf + 2, pg + 1, 1);
+        strcpy(p, " -");
+        w = TextW(buf, strlen(buf));
+        TextBase((PG_W - (sword) w) / 2, PG_H - 28 * UPP, buf, strlen(buf));
+    }
+    UnlockAll();
+    currentGState = NullHandle;
+}
+
+#pragma code_seg()

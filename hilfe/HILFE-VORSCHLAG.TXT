@@ -1,72 +1,68 @@
-NOTENSATZ HILFE - VORSCHLAG
-===========================
+NOTENSATZ HILFE - Quelle der echten Hilfedatei
+=============================================
 
-Hinweis: Version 2.0 (Grafik auf grobj.geo in SYSTEM,
-nur eine Sprachfassung in WORLD).
+Aus dieser Datei wird mit dem Hilfe-Generator die compilierte
+GeoWrite-Hilfe "Notensatz Hilfe" erzeugt (fertig/NSHILFE.000,
+gehört nach USERDATA\HELP):
 
+  python3 hilfe_erzeugen.py HILFE-VORSCHLAG.TXT \
+      --name "Notensatz Hilfe" --ausgabe NSHILFE.000
 
-In GeoWrite schreiben und zur FreeGEOS-Hilfe "Notensatz Hilfe" umwandeln
-(USERDATA\HELP). Kontext der ersten Seite: TOC.
+11 Kontexte. Das Programm ruft TOC (Menü Hilfe / F1 im
+Hauptfenster), PARTITUR, LIEDTEXT, EBENE, WERKZEUGE und
+DATEIEN (Knopf "?" in den Dialogen) direkt auf; die übrigen
+Seiten sind über die Themenliste auf der TOC-Seite verlinkt.
+"Mit der Maus arbeiten" steht am Ende der Seite EINGABE und
+"Ausschneiden, Kopieren, Einfügen" am Ende der Seite AENDERN,
+damit die Hilfe bei 11 Seiten bleibt.
 
-Jede Seite unten ist ein Hilfe-Kontext; der Name steht nach "Seite"
-(TOC, EINGABE, ...). Das Programm ruft diese Namen auf:
+--- Kontext: TOC ---
 
-  TOC        Menue Hilfe / Taste F1 im Hauptfenster
-  PARTITUR   Knopf "?" im Dialog "Partitur einrichten"
-  LIEDTEXT   Knopf "?" im Dialog "Liedtext"
-  EBENE      Knopf "?" im Dialog "Benutzerebene"
-  WERKZEUGE  Knopf "?" im Dialog "Werkzeugleisten einrichten"
-  DATEIEN    Knopf "?" in den Dialogen Importieren, Exportieren, MIDI
+Notensatz
 
-Die Verweise "(Seite ...)" werden in GeoWrite zu Hyperlinks auf den
-jeweiligen Kontext.
-
---------------------------------------------------------------------
-Seite TOC: Notensatz
---------------------------------------------------------------------
-Mit Notensatz schreiben Sie Noten: Melodien, Klavierst�cke, Chors�tze.
+Mit Notensatz schreiben Sie Noten: Melodien, Klavierstücke, Chorsätze.
 Sie geben die Noten mit der Tastatur oder der Maus ein; das Programm
-setzt sie selbst sauber auf die Seite. Sie k�nnen die Seiten drucken,
-die Musik anh�ren und als MIDI-Datei speichern.
+setzt sie selbst sauber auf die Seite. Sie können die Seiten drucken,
+die Musik anhören und als MIDI-Datei speichern.
 
-  - Noten eingeben (Seite EINGABE)
-  - Noten �ndern (Seite AENDERN)
-  - Mit der Maus arbeiten (Seite MAUS)
-  - Die Leisten und ihre Kn�pfe (Seite WERKZEUGE)
-  - Partitur einrichten (Seite PARTITUR)
-  - Liedtext und Kopfzeilen (Seite LIEDTEXT)
-  - Grafik (Seite GRAFIK)
-  - Ausschneiden, Kopieren, Einf�gen (Seite BEARBEITEN)
-  - Abspielen (Seite ABSPIELEN)
-  - Drucken und Speichern (Seite DATEIEN)
-  - Benutzerebene (Seite EBENE)
-  - Alle Tasten auf einen Blick (Seite TASTEN)
+- Noten eingeben und mit der Maus arbeiten: EINGABE
+- Noten ändern, ausschneiden, kopieren, einfügen: AENDERN
+- Die Leisten und ihre Knöpfe: WERKZEUGE
+- Partitur einrichten: PARTITUR
+- Liedtext und Kopfzeilen: LIEDTEXT
+- Grafik: GRAFIK
+- Abspielen: ABSPIELEN
+- Drucken und Speichern: DATEIEN
+- Benutzerebene: EBENE
+- Alle Tasten auf einen Blick: TASTEN
 
---------------------------------------------------------------------
-Seite EINGABE: Noten eingeben
---------------------------------------------------------------------
+--- Kontext: EINGABE ---
+
+Noten eingeben
+
 Die Noten kommen an den Cursor, den hellblauen Strich in der Notenzeile.
 
 Tippen Sie den Notennamen: c, d, e, f, g, a oder h. Die Note kommt in
-die Oktave, die der vorigen Note am n�chsten liegt. Die Vorzeichen der
+die Oktave, die der vorigen Note am nächsten liegt. Die Vorzeichen der
 Tonart gelten gleich: in G-Dur wird aus f ein fis. "b" tippt ein h mit
 Be.
 
-Den Notenwert w�hlen Sie mit einer Ziffer, bevor Sie die Noten tippen:
+Den Notenwert wählen Sie mit einer Ziffer, bevor Sie die Noten tippen:
 1 = ganze, 2 = halbe, 4 = Viertel, 8 = Achtel, 6 = Sechzehntel,
-3 = Zweiunddrei�igstel. Er gilt, bis Sie einen anderen w�hlen. Sie
-k�nnen ihn auch in der Notenleiste anklicken: die Kn�pfe zeigen die
-Noten von der ganzen bis zur Zweiunddrei�igstel. Danach tippen Sie
+3 = Zweiunddreißigstel. Er gilt, bis Sie einen anderen wählen. Sie
+können ihn auch in der Notenleiste anklicken: die Knöpfe zeigen die
+Noten von der ganzen bis zur Zweiunddreißigstel. Danach tippen Sie
 gleich weiter - der Cursor bleibt, wo er war.
 
 Direkt nach einer Note:
-  .        punktiert die Note
-  # oder + erh�ht sie um einen Halbton (Kreuz)
-  -        erniedrigt sie um einen Halbton (Be)
-  =        Aufl�sungszeichen
-  t        Haltebogen zur n�chsten Note
-  Pfeil hoch / runter   eine Stufe h�her / tiefer
-  Umschalt + Pfeil      eine Oktave h�her / tiefer
+
+- .: punktiert die Note
+- # oder + erhöht sie um einen Halbton (Kreuz)
+- -: erniedrigt sie um einen Halbton (Be)
+- =: Auflösungszeichen
+- t: Haltebogen zur nächsten Note
+- Pfeil hoch / runter: eine Stufe höher / tiefer
+- Umschalt + Pfeil: eine Oktave höher / tiefer
 
 Pausen: Leertaste (oder p), mit dem eingestellten Notenwert.
 
@@ -76,105 +72,113 @@ der Ton kommt zur eben eingegebenen Note dazu.
 Bei mehreren Notenzeilen (Klavier, Chor) wechseln Sie mit Bild hoch
 und Bild runter die Zeile.
 
---------------------------------------------------------------------
-Seite AENDERN: Noten �ndern
---------------------------------------------------------------------
-Pfeil links und rechts bewegen den Cursor. Mit Umschalt + Pfeil
-markieren Sie eine Note (sie wird blau). Eine markierte Note k�nnen Sie
-�ndern: Ziffer = neuer Notenwert, Punkt, Vorzeichen, Pfeil hoch/runter,
-Haltebogen. Entf l�scht sie.
+Mit der Maus arbeiten:
 
-R�ckschritt l�scht die Note links vom Cursor, Entf die rechts davon.
-Pos1 und Ende springen an den Anfang und das Ende der Notenzeile.
-
-R�ckg�ngig (Strg+Z, Men� Bearbeiten) nimmt die letzte �nderung zur�ck,
-bis zu 50 Schritte. Wiederholen (Strg+Y) bringt sie wieder.
-
-Rote Noten reichen �ber den Taktstrich hinaus: der Takt ist zu voll.
-Gedruckt werden sie schwarz.
-
---------------------------------------------------------------------
-Seite MAUS: Mit der Maus arbeiten
---------------------------------------------------------------------
-In der Notenleiste w�hlen Sie mit den Werkzeugen (Pfeil, Note, "A"
+In der Notenleiste wählen Sie mit den Werkzeugen (Pfeil, Note, "A"
 und den Grafik-Werkzeugen), was ein Mausklick tut:
 
 Zeiger: Ein Klick auf eine Note markiert sie (und spielt sie an), ein
 Klick daneben setzt den Cursor dorthin.
 
 Noten setzen: Ein Klick setzt eine Note mit dem eingestellten
-Notenwert in der angeklickten H�he. Ein Klick auf eine vorhandene Note
-f�gt den angeklickten Ton dem Akkord hinzu.
+Notenwert in der angeklickten Höhe. Ein Klick auf eine vorhandene Note
+fügt den angeklickten Ton dem Akkord hinzu.
 
 Text: Ein Klick unter eine Note setzt die Schreibmarke in deren Silbe,
 ein Klick auf eine Kopfzeile in diese (siehe Seite LIEDTEXT).
 
---------------------------------------------------------------------
-Seite PARTITUR: Partitur einrichten
---------------------------------------------------------------------
-Men� Partitur, "Partitur einrichten":
+--- Kontext: AENDERN ---
 
-  Titel, Untertitel  stehen mittig oben auf der ersten Seite
-  Texter, Komponist  links bzw. rechts darunter, so wie eingegeben
-                     (z. B. "Text: Paul Gerhardt 1653")
-  Rechte             klein unten auf der ersten Seite
-  Besetzung          Violin-, Bass- oder Altschl�ssel; Klavier;
-                     Duett; Chor (Sopran, Alt, Tenor, Bass);
-                     Melodie und Klavier
-  Tonart             von 7 Be bis 7 Kreuze
-  Taktart            z. B. 4/4, 3/4, 6/8
-  Auftakt            in Achteln (0 = kein Auftakt)
-  Tempo              Viertel je Minute (auch f�r das Abspielen)
-  Klang              Fl�gel, Orgel, Cembalo, Streicher ...
-  Seitenformat       DIN A4 hochkant oder quer, DIN A3 hochkant
-                     oder quer; wird mit der Partitur gespeichert
-                     und beim Drucken an den Druckdialog gemeldet
-  Notengr��e         mikro, tiny, klein, mittel, gro�
+Noten ändern
 
---------------------------------------------------------------------
-Seite LIEDTEXT: Liedtext
---------------------------------------------------------------------
-Men� Partitur, "Liedtext": der Text f�r die Notenzeile, in der der
+Pfeil links und rechts bewegen den Cursor. Mit Umschalt + Pfeil
+markieren Sie eine Note (sie wird blau). Eine markierte Note können Sie
+ändern: Ziffer = neuer Notenwert, Punkt, Vorzeichen, Pfeil hoch/runter,
+Haltebogen. Entf löscht sie.
+
+Rückschritt löscht die Note links vom Cursor, Entf die rechts davon.
+Pos1 und Ende springen an den Anfang und das Ende der Notenzeile.
+
+Rückgängig (Strg+Z, Menü Bearbeiten) nimmt die letzte Änderung zurück,
+bis zu 50 Schritte. Wiederholen (Strg+Y) bringt sie wieder.
+
+Rote Noten reichen über den Taktstrich hinaus: der Takt ist zu voll.
+Gedruckt werden sie schwarz.
+
+Ausschneiden, Kopieren, Einfügen:
+
+Im Menü Bearbeiten (und in der Werkzeugleiste) stehen Ausschneiden
+(Strg+X), Kopieren (Strg+C), Einfügen (Strg+V), Löschen und Alles
+markieren. Text geht über die GEOS-Zwischenablage, also auch aus
+GeoWrite heraus und wieder hinein.
+
+- Schreibmarke in einer Kopfzeile: Einfügen an der Schreibmarke; Kopieren nimmt die ganze Zeile
+- Schreibmarke in einem Textrahmen: ebenso, mit Zeilenumbrüchen
+- Schreibmarke im Liedtext: die Silben verteilen sich wie beim Tippen; Kopieren nimmt die Strophe
+- keine Schreibmarke: markierte Grafiken kopieren und einfügen; eingefügter Text wird ein neuer Textrahmen
+
+Auch in den Eingabefeldern der Dialoge (Partitur einrichten,
+Liedtext, Dateinamen) gehen Strg+X, Strg+C, Strg+V und Strg+A.
+
+--- Kontext: PARTITUR ---
+
+Partitur einrichten
+
+Menü Partitur, "Partitur einrichten":
+
+- Titel, Untertitel: stehen mittig oben auf der ersten Seite
+- Texter, Komponist: links bzw. rechts darunter, so wie eingegeben (z. B. "Text: Paul Gerhardt 1653")
+- Rechte: klein unten auf der ersten Seite
+- Besetzung: Violin-, Bass- oder Altschlüssel; Klavier; Duett; Chor (Sopran, Alt, Tenor, Bass); Melodie und Klavier
+- Tonart: von 7 Be bis 7 Kreuze
+- Taktart: z. B. 4/4, 3/4, 6/8
+- Auftakt: in Achteln (0 = kein Auftakt)
+- Tempo: Viertel je Minute (auch für das Abspielen)
+- Klang: Flügel, Orgel, Cembalo, Streicher ...
+- Seitenformat: DIN A4 hochkant oder quer, DIN A3 hochkant oder quer; wird mit der Partitur gespeichert und beim Drucken an den Druckdialog gemeldet
+- Notengröße: mikro, tiny, klein, mittel, groß
+
+--- Kontext: LIEDTEXT ---
+
+Liedtext
+
+Menü Partitur, "Liedtext": der Text für die Notenzeile, in der der
 Cursor steht. Jede Zeile ist eine Strophe (bis zu 6 Strophen).
 
 Die Silben kommen der Reihe nach auf die Noten. Pausen und Noten, die
 mit einem Haltebogen an die vorige angebunden sind, bekommen keine
 Silbe.
 
-  Al-le mei-ne Ent-chen   Der Strich trennt die Silben eines Wortes;
-                          zwischen ihnen steht ein Bindestrich.
-  Eh-ren, _ _             Der Unterstrich l�sst eine Note ohne Silbe
-                          (eine Silbe �ber mehrere Noten). Nach dem
-                          Ende eines Wortes zieht eine Linie bis dorthin.
-  wie~ein                 Die Tilde wird zum Leerzeichen: zwei W�rter
-                          unter einer Note.
+- Al-le mei-ne Ent-chen: Der Strich trennt die Silben eines Wortes; zwischen ihnen steht ein Bindestrich.
+- Eh-ren, _ _: Der Unterstrich lässt eine Note ohne Silbe (eine Silbe über mehrere Noten). Nach dem Ende eines Wortes zieht eine Linie bis dorthin.
+- wie~ein: Die Tilde wird zum Leerzeichen: zwei Wörter unter einer Note.
 
 Schneller geht es direkt auf der Seite: Werkzeug "A" in der
-Bedienleiste w�hlen und unter eine Note klicken (unter der richtigen
+Bedienleiste wählen und unter eine Note klicken (unter der richtigen
 Strophe; unter der letzten beginnt eine neue). Dann:
 
-  Buchstaben         an die Silbe anh�ngen
-  Leertaste          Wortende, weiter zur n�chsten Note
-  -                  Silbe getrennt, weiter zur n�chsten Note
-  _                  Note ohne Silbe, weiter
-  R�ckschritt        Zeichen l�schen; am Anfang zur�ck zur vorigen Note
-  Pfeil links/rechts andere Note
-  Pfeil hoch/runter  andere Strophe
-  Entf / Einfg       Silbe herausnehmen / leere Silbe einf�gen
-  Esc oder Eingabe   fertig
+- Buchstaben: an die Silbe anhängen
+- Leertaste: Wortende, weiter zur nächsten Note
+- -: Silbe getrennt, weiter zur nächsten Note
+- _: Note ohne Silbe, weiter
+- Rückschritt: Zeichen löschen; am Anfang zurück zur vorigen Note
+- Pfeil links/rechts andere Note
+- Pfeil hoch/runter: andere Strophe
+- Entf / Einfg: Silbe herausnehmen / leere Silbe einfügen
+- Esc oder Eingabe: fertig
 
 Mit dem Werkzeug "A" stehen auch leere Kopfzeilen als graue Platzhalter
 da (Titel, Untertitel, Texter, Komponist, Rechte). Klicken Sie hinein
 und schreiben Sie; Pfeil hoch/runter oder Tab wechselt die Zeile.
-Strg+Z nimmt die letzte Eingabe zur�ck. Die Platzhalter werden nicht
+Strg+Z nimmt die letzte Eingabe zurück. Die Platzhalter werden nicht
 gedruckt.
 
-Schrift: Die Men�s Schriftart, Gr��e und Stil sind dieselben wie in
-GeoWrite (auch mit "Kleiner", "Gr��er" und "Andere Gr��e"). Sie gelten
-f�r den Text, in dem Sie zuletzt mit dem Werkzeug "A" waren: eine
+Schrift: Die Menüs Schriftart, Größe und Stil sind dieselben wie in
+GeoWrite (auch mit "Kleiner", "Größer" und "Andere Größe"). Sie gelten
+für den Text, in dem Sie zuletzt mit dem Werkzeug "A" waren: eine
 Kopfzeile, den Liedtext (alle Strophen) oder einen Textrahmen.
 
-F�gen Sie sp�ter Noten ein oder l�schen welche, rutscht der Text
+Fügen Sie später Noten ein oder löschen welche, rutscht der Text
 einfach mit. Im Chorsatz kann unter jeder Stimme Text stehen. Bei
 mehreren Strophen steht vor der ersten Silbe die Nummer der Strophe.
 Lange Silben bekommen beim Setzen mehr Platz.
@@ -182,88 +186,66 @@ Lange Silben bekommen beim Setzen mehr Platz.
 Die erste Strophe kommt auch in die MIDI-Datei (als Liedtext, den
 Karaoke-Programme anzeigen).
 
---------------------------------------------------------------------
-Seite GRAFIK: Grafik wie in GeoDraw
---------------------------------------------------------------------
+--- Kontext: GRAFIK ---
+
+Grafik wie in GeoDraw
+
 (Benutzerebene Profi) In der Bedienleiste stehen nach Zeiger, Note
 und "A" sieben Grafik-Werkzeuge: Linie, Pfeil, Rechteck, abgerundetes
 Rechteck, Ellipse, Vieleck und Textrahmen.
 
-  Formen        mit gedr�ckter Maustaste aufziehen
-  Vieleck       Punkte anklicken; Doppelklick, Eingabe oder Klick auf
-                den ersten Punkt = fertig
-  Textrahmen    Rahmen aufziehen und schreiben; Eingabe = neue Zeile,
-                Esc = fertig; Schrift aus den Men�s Schriftart, Gr��e,
-                Stil
+- Formen: mit gedrückter Maustaste aufziehen
+- Vieleck: Punkte anklicken; Doppelklick, Eingabe oder Klick auf den ersten Punkt = fertig
+- Textrahmen: Rahmen aufziehen und schreiben; Eingabe = neue Zeile, Esc = fertig; Schrift aus den Menüs Schriftart, Größe, Stil
 
 Die Grafikleiste darunter ist wie in GeoDraw aufgebaut:
 
-  Linienst�rke   keine, Haarlinie, 1 bis 6 Punkt
-  Linienart      durchgezogen, gestrichelt, gepunktet
-  Pfeilspitzen   ohne, am Ende, am Anfang, beide
-  Linienfarbe    Farbtafel und Raster der Linie (Raster 0 % = keine
-                 Linie)
-  Fl�chenfarbe   Farbtafel, Raster und "ungef�llt" der Fl�che
+- Linienstärke: keine, Haarlinie, 1 bis 6 Punkt
+- Linienart: durchgezogen, gestrichelt, gepunktet
+- Pfeilspitzen: ohne, am Ende, am Anfang, beide
+- Linienfarbe: Farbtafel und Raster der Linie (Raster 0 % = keine Linie)
+- Flächenfarbe: Farbtafel, Raster und "ungefüllt" der Fläche
 
 Die beiden Farbsteuerungen sind dieselben wie in GeoDraw; sie stehen
-auch im Men� Grafik. Alles gilt f�r das, was markiert ist, und f�r
+auch im Menü Grafik. Alles gilt für das, was markiert ist, und für
 alles Neue.
 
 Mit dem Zeiger: Klick markiert, Umschalt+Klick nimmt dazu, Ziehen
-verschiebt, die kleinen Quadrate (Griffe) �ndern die Gr��e,
-Doppelklick auf einen Textrahmen �ndert den Text. Entf l�scht,
+verschiebt, die kleinen Quadrate (Griffe) ändern die Größe,
+Doppelklick auf einen Textrahmen ändert den Text. Entf löscht,
 Pfeiltasten schieben (mit Umschalt weiter).
 
-Men� Grafik: Alle Grafiken markieren, Duplizieren (Strg+D), L�schen,
+Menü Grafik: Alle Grafiken markieren, Duplizieren (Strg+D), Löschen,
 Nach vorn / Nach hinten, Ganz nach vorn / Ganz nach hinten, Hinter die
-Noten legen (farbige Fl�chen unter den Noten), Vor die Noten holen,
+Noten legen (farbige Flächen unter den Noten), Vor die Noten holen,
 Ausrichten, Gruppieren und Gruppierung aufheben.
 
---------------------------------------------------------------------
-Seite BEARBEITEN: Ausschneiden, Kopieren, Einf�gen
---------------------------------------------------------------------
-Im Men� Bearbeiten (und in der Werkzeugleiste) stehen Ausschneiden
-(Strg+X), Kopieren (Strg+C), Einf�gen (Strg+V), L�schen und Alles
-markieren. Text geht �ber die GEOS-Zwischenablage, also auch aus
-GeoWrite heraus und wieder hinein.
+--- Kontext: ABSPIELEN ---
 
-  Schreibmarke in einer Kopfzeile   Einf�gen an der Schreibmarke;
-                                    Kopieren nimmt die ganze Zeile
-  Schreibmarke in einem Textrahmen  ebenso, mit Zeilenumbr�chen
-  Schreibmarke im Liedtext          die Silben verteilen sich wie beim
-                                    Tippen; Kopieren nimmt die Strophe
-  keine Schreibmarke                markierte Grafiken kopieren und
-                                    einf�gen; eingef�gter Text wird
-                                    ein neuer Textrahmen
+Abspielen
 
-Auch in den Eingabefeldern der Dialoge (Partitur einrichten,
-Liedtext, Dateinamen) gehen Strg+X, Strg+C, Strg+V und Strg+A.
-
-
---------------------------------------------------------------------
-Seite ABSPIELEN: Abspielen
---------------------------------------------------------------------
 "Abspielen" in der Bedienleiste (oder F5) spielt die ganze Partitur,
 F6 ab dem Takt, in dem der Cursor steht. Die klingenden Noten werden
-gr�n, die Ansicht rollt mit, die Seite bleibt dabei ruhig stehen
-(kein Flackern). Esc oder "Stopp" h�lt an.
+grün, die Ansicht rollt mit, die Seite bleibt dabei ruhig stehen
+(kein Flackern). Esc oder "Stopp" hält an.
 
-Men� Klang: Hall, Lautst�rke, Soundkarte oder FM-Synthesizer, und ob
+Menü Klang: Hall, Lautstärke, Soundkarte oder FM-Synthesizer, und ob
 die Noten bei der Eingabe angespielt werden.
 
---------------------------------------------------------------------
-Seite DATEIEN: Drucken und Speichern
---------------------------------------------------------------------
+--- Kontext: DATEIEN ---
+
+Drucken und Speichern
+
 Partituren sind GEOS-Dokumente. Beim Start fragt Notensatz, ob Sie
 eine neue Partitur anlegen, eine Vorlage verwenden oder eine
-vorhandene �ffnen wollen. Im Men� Datei finden Sie Neu, �ffnen,
-Schlie�en, Speichern (Strg+S), Speichern unter und "Zur�ck zur
+vorhandene öffnen wollen. Im Menü Datei finden Sie Neu, öffnen,
+Schließen, Speichern (Strg+S), Speichern unter und "Zurück zur
 gespeicherten Fassung". Notensatz sichert zwischendurch automatisch.
 
-Bearbeiten, R�ckg�ngig (Strg+Z) nimmt bis zu 50 Schritte zur�ck,
+Bearbeiten, Rückgängig (Strg+Z) nimmt bis zu 50 Schritte zurück,
 Wiederholen (Strg+Y) bringt sie wieder.
 
-Partituren aus fr�heren Fassungen (*.NOT) holen Sie mit Datei,
+Partituren aus früheren Fassungen (*.NOT) holen Sie mit Datei,
 "*.NOT-Datei importieren" in das offene Dokument; "Als *.NOT-Datei
 exportieren" schreibt eine.
 
@@ -282,47 +264,37 @@ vollständig zurückholt.
 Datei, Drucken druckt die Seiten (DIN A4) - auf jeden Drucker, den
 GEOS kennt, auch in eine PDF-Datei.
 
-Sollte eine Partitur einmal besch�digt gespeichert worden sein (eine
-fr�here Fassung von Notensatz konnte das), sucht Notensatz beim �ffnen
+Sollte eine Partitur einmal beschädigt gespeichert worden sein (eine
+frühere Fassung von Notensatz konnte das), sucht Notensatz beim öffnen
 selbst nach der Partitur in der Datei und repariert sie. Speichern Sie
 sie danach einmal, dann ist sie wieder in Ordnung.
 
---------------------------------------------------------------------
-Seite WERKZEUGE: Die Leisten und ihre Kn�pfe
---------------------------------------------------------------------
-Unter den Men�s liegen drei Leisten:
+--- Kontext: WERKZEUGE ---
 
-  Werkzeugleiste  wie in GeoWrite: Neu, �ffnen, Speichern ..., Aus-
-                  schneiden, Kopieren, Einf�gen, Drucken, Schriftart,
-                  Gr��e und Stil
-  Notenleiste     Notenwerte (ganze bis Zweiunddrei�igstel), punktiert,
-                  Kreuz, b, Aufl�sungszeichen, Haltebogen, Pause, die
-                  Werkzeuge (Zeiger, Note, "A", Linie, Pfeil, Rechteck,
-                  abgerundetes Rechteck, Ellipse, Vieleck, Textrahmen),
-                  Abspielen (gr�nes Dreieck) und Stopp (rotes Quadrat)
-  Grafikleiste    Linienst�rke, Linienart, Pfeilspitzen, Linienfarbe
-                  und Fl�chenfarbe (siehe Seite GRAFIK)
+Die Leisten und ihre Knöpfe
+
+Unter den Menüs liegen drei Leisten:
+
+- Werkzeugleiste: wie in GeoWrite: Neu, öffnen, Speichern ..., Aus- schneiden, Kopieren, Einfügen, Drucken, Schriftart, Größe und Stil
+- Notenleiste: Notenwerte (ganze bis Zweiunddreißigstel), punktiert, Kreuz, b, Auflösungszeichen, Haltebogen, Pause, die Werkzeuge (Zeiger, Note, "A", Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse, Vieleck, Textrahmen), Abspielen (grünes Dreieck) und Stopp (rotes Quadrat)
+- Grafikleiste: Linienstärke, Linienart, Pfeilspitzen, Linienfarbe und Flächenfarbe (siehe Seite GRAFIK)
 
 Ein Klick auf einen Knopf der Notenleiste nimmt die Tastatur nicht
 aus der Partitur: der Cursor bleibt, wo er war, und Sie tippen einfach
 weiter.
 
-Men� Optionen, "Werkzeugleisten einrichten": wie in GeoDraw legen Sie
+Menü Optionen, "Werkzeugleisten einrichten": wie in GeoDraw legen Sie
 hier fest, welche Werkzeuggruppen zu sehen sind und wo sie stehen.
 
-  Werkzeuge zeigen/verbergen  einzelne Kn�pfe einer Gruppe ein- oder
-                              ausblenden
-  Gruppe platzieren           die Gruppe in die Werkzeugleiste, die
-                              Grafikleiste oder den schwebenden
-                              Werkzeugkasten verschieben
+- Werkzeuge zeigen/verbergen: einzelne Knöpfe einer Gruppe ein- oder ausblenden
+- Gruppe platzieren: die Gruppe in die Werkzeugleiste, die Grafikleiste oder den schwebenden Werkzeugkasten verschieben
 
-Men� Optionen, "Schwebender Werkzeugkasten" �ffnet ein kleines
-Fenster, das Sie frei auf den Bildschirm legen k�nnen.
+Menü Optionen, "Schwebender Werkzeugkasten" öffnet ein kleines
+Fenster, das Sie frei auf den Bildschirm legen können.
 
 Auch die eigenen Werkzeuge sind eine Gruppe, "Notensatz-Werkzeuge":
 Notenwerte, Punktiert, Kreuz, b, Auflösungszeichen, Haltebogen,
-Pause, Werkzeugwahl, Abspielen und Stopp lassen sich einzeln ein-
-und ausblenden oder als Gruppe auf eine andere Leiste legen.
+Pause, Werkzeugwahl, Abspielen und Stopp lassen sich einzeln ein- und ausblenden oder als Gruppe auf eine andere Leiste legen.
 "Einstellungen speichern" im Menü Optionen behält die Einrichtung
 wie in GeoWrite, auch nach dem Neustart. Über "Werkzeuge zeigen"
 lassen sich die drei Leisten ganz ein- und ausblenden (die
@@ -330,80 +302,54 @@ Grafikleiste nur auf der Benutzerebene Profi).
 Lange Partituren (bis 200 Seiten) stehen in Seiten-Spalten
 nebeneinander; die Statuszeile sagt es an.
 
---------------------------------------------------------------------
-Seite EBENE: Benutzerebene
---------------------------------------------------------------------
-Mit "Benutzerebene" (im Startdialog oder im Men� Optionen) legen Sie
+--- Kontext: EBENE ---
+
+Benutzerebene
+
+Mit "Benutzerebene" (im Startdialog oder im Menü Optionen) legen Sie
 fest, wie viel Notensatz zeigt:
 
-  Einsteiger       Noten, Liedtext, Drucken, MIDI
-  Fortgeschritten  dazu die Men�s Schriftart, Gr��e und Stil
-  Profi            alles, auch die Grafik-Werkzeuge
+- Einsteiger: Noten, Liedtext, Drucken, MIDI
+- Fortgeschritten: dazu die Menüs Schriftart, Größe und Stil
+- Profi: alles, auch die Grafik-Werkzeuge
 
-Sie k�nnen die Ebene jederzeit wechseln; an der Partitur �ndert sich
+Sie können die Ebene jederzeit wechseln; an der Partitur ändert sich
 dadurch nichts.
 
---------------------------------------------------------------------
-Seite TASTEN: Alle Tasten auf einen Blick
---------------------------------------------------------------------
-Noten
-  c d e f g a h      Note (b = h mit Be)
-  1 2 4 8 6 3        Notenwert: ganze, halbe, Viertel, Achtel,
-                     Sechzehntel, Zweiunddrei�igstel
-  .                  punktiert
-  # oder +  /  -     Kreuz / Be
-  =                  Aufl�sungszeichen
-  t                  Haltebogen
-  Leertaste oder p   Pause
-  Umschalt + Name    Ton zum Akkord hinzuf�gen
-  Pfeil hoch/runter  eine Stufe h�her/tiefer (mit Umschalt: Oktave)
+--- Kontext: TASTEN ---
 
-Bewegen und �ndern
-  Pfeil links/rechts Cursor; mit Umschalt: Note markieren
-  Pos1 / Ende        Anfang / Ende der Notenzeile
-  Bild hoch/runter   andere Notenzeile
-  R�ckschritt / Entf Note links / rechts vom Cursor l�schen
+Alle Tasten auf einen Blick
+
+Noten
+
+- c d e f g a h: Note (b = h mit Be)
+- 1 2 4 8 6 3: Notenwert: ganze, halbe, Viertel, Achtel, Sechzehntel, Zweiunddreißigstel
+- .: punktiert
+- # oder + / -: Kreuz / Be
+- =: Auflösungszeichen
+- t: Haltebogen
+- Leertaste oder p: Pause
+- Umschalt + Name: Ton zum Akkord hinzufügen
+- Pfeil hoch/runter: eine Stufe höher/tiefer (mit Umschalt: Oktave)
+
+Bewegen und ändern
+
+- Pfeil links/rechts Cursor; mit Umschalt: Note markieren
+- Pos1 / Ende: Anfang / Ende der Notenzeile
+- Bild hoch/runter: andere Notenzeile
+- Rückschritt / Entf Note links / rechts vom Cursor löschen
 
 Bearbeiten
-  Strg+Z / Strg+Y    R�ckg�ngig / Wiederholen
-  Strg+X / C / V     Ausschneiden / Kopieren / Einf�gen
-  Strg+A             alles markieren (in Eingabefeldern)
-  Strg+D             Grafik duplizieren
+
+- Strg+Z / Strg+Y: Rückgängig / Wiederholen
+- Strg+X / C / V: Ausschneiden / Kopieren / Einfügen
+- Strg+A: alles markieren (in Eingabefeldern)
+- Strg+D: Grafik duplizieren
 
 Datei und Wiedergabe
-  Strg+S             Speichern
-  Strg+P             Drucken
-  F5 / F6            Abspielen / ab Cursor abspielen
-  Esc                Stopp; beendet auch die Texteingabe
-  F1                 diese Hilfe
 
-GRAFIK (2.0, TESTSTAND)
-Zwei Ebenen hinter/vor den Noten, Werkzeuge in der Grafikleiste.
-grobj.geo muss in SYSTEM liegen. Nur eine Sprachfassung in WORLD.
-Offen: Grafik-Kopieren im Edit-Menue, Grafik-Undo, Exit.
-Ebenenwechsel geht in Basebox.
-Rote Noten warnen vor Taktueberhang. Auftakt zaehlt Achtel.
-Abspiel-Reparatur 21.12.2026: Grafik-Ebenen werden im
-Ausschnitt um die klingende Note nur gezeichnet, wenn ein
-Objekt ihn berührt (gegen Stocken beim Abspielen).
-
-FEHLERFIX 22.12.2026
-Grafik anlegen/loeschen springt nicht mehr ans Partitur-Ende.
-Markierung bleibt mit Griff-Quadraten sichtbar, Entf loescht
-die markierte Grafik, Pfeile verschieben sie (Umschalt = 10
-Punkte), Esc hebt die Markierung auf und stoppt das Abspielen.
-F5 spielt auch mit markierter Grafik. Abspielen mehrstimmig
-zeichnet weniger (ein Ausschnitt je System); ob es auf
-Johannes' Hardware nicht mehr holpert, zeigt sein Retest.
-
-WERKZEUGE UND SCHWEBENDER KASTEN (22.12.2026)
-Die eigene Gruppe "Notensatz-Werkzeuge" steht in Optionen/
-Werkzeugleisten einrichten und kann auf obere Leiste,
-Notenleiste, Grafikleiste oder in den schwebenden
-Werkzeugkasten gelegt werden. Einzelne Werkzeuge lassen
-sich ein-/ausblenden. Ohne Dokument sind die Werkzeuge
-grau, mit Dokument sofort aktiv - auf jeder Leiste und im
-schwebenden Kasten. Der schwebende Kasten bleibt vor der
-Partitur, auch nach Klick in die Partitur oder Appwechsel;
-modale Dialoge liegen darueber. Einrichtung erst mit
-Optionen/Einstellungen speichern dauerhaft.
+- Strg+S: Speichern
+- Strg+P: Drucken
+- F5 / F6: Abspielen / ab Cursor abspielen
+- Esc: Stopp; beendet auch die Texteingabe
+- F1: diese Hilfe
