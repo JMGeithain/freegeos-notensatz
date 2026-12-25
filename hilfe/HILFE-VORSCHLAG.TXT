@@ -8,13 +8,13 @@ gehört nach USERDATA\HELP):
   python3 hilfe_erzeugen.py HILFE-VORSCHLAG.TXT \
       --name "Notensatz Hilfe" --ausgabe NSHILFE.000
 
-11 Kontexte. Das Programm ruft TOC (Menü Hilfe / F1 im
+12 Kontexte. Das Programm ruft TOC (Menü Hilfe / F1 im
 Hauptfenster), PARTITUR, LIEDTEXT, EBENE, WERKZEUGE und
-DATEIEN (Knopf "?" in den Dialogen) direkt auf; die übrigen
-Seiten sind über die Themenliste auf der TOC-Seite verlinkt.
+DATEIEN (Knopf "?" in den Dialogen) direkt auf; der
+Neu/Öffnen-Dialog ruft dbDCBig auf. Die übrigen Seiten sind
+über die Themenliste auf der TOC-Seite verlinkt.
 "Mit der Maus arbeiten" steht am Ende der Seite EINGABE und
-"Ausschneiden, Kopieren, Einfügen" am Ende der Seite AENDERN,
-damit die Hilfe bei 11 Seiten bleibt.
+"Ausschneiden, Kopieren, Einfügen" am Ende der Seite AENDERN.
 
 --- Kontext: TOC ---
 
@@ -35,6 +35,7 @@ die Musik anhören und als MIDI-Datei speichern.
 - Drucken und Speichern: DATEIEN
 - Benutzerebene: EBENE
 - Alle Tasten auf einen Blick: TASTEN
+- Neue Partitur oder öffnen: dbDCBig
 
 --- Kontext: EINGABE ---
 
@@ -353,3 +354,33 @@ Datei und Wiedergabe
 - F5 / F6: Abspielen / ab Cursor abspielen
 - Esc: Stopp; beendet auch die Texteingabe
 - F1: diese Hilfe
+
+--- Kontext: dbDCBig ---
+
+Neue Partitur oder öffnen
+
+Dieser Dialog erscheint beim Start von Notensatz und über
+Datei, Neu beziehungsweise Datei, Öffnen. Hier entscheiden
+Sie, womit Sie arbeiten wollen.
+
+Neu: legt eine neue, leere Partitur an. Danach stellen Sie
+unter Partitur, "Partitur einrichten" Notenzeilen, Tonart
+und Taktart ein.
+
+Vorlage verwenden: beginnt mit einer gespeicherten Vorlage,
+zum Beispiel einem leeren Klavier- oder Chorsatz. Die Vorlage
+selbst bleibt unverändert; gespeichert wird die neue Partitur.
+
+Öffnen: zeigt die Liste Ihrer Partituren. Wählen Sie eine
+vorhandene Partitur und klicken Sie auf Öffnen, oder klicken
+Sie die Partitur doppelt an. Mit den Ordnern und Laufwerken
+in der Liste wechseln Sie in den Ordner, in dem Ihre
+Partituren liegen.
+
+Programm-Ebene ändern: wählt, wie einfach oder umfangreich
+Notensatz sein soll (siehe Seite EBENE).
+
+"Exit Notensatz" beendet Notensatz, ohne etwas zu ändern.
+
+Mehr zum Speichern, Drucken und zu MIDI steht auf der Seite
+DATEIEN.

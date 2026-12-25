@@ -8,12 +8,13 @@ USERDATA\HELP):
   python3 hilfe_erzeugen.py HELP-PROPOSAL.TXT \
       --name "Notensatz Help" --ausgabe NSHELP.000
 
-11 contexts. The program calls TOC (Help menu / F1 in the main
+12 contexts. The program calls TOC (Help menu / F1 in the main
 window), PARTITUR, LIEDTEXT, EBENE, WERKZEUGE and DATEIEN
-("?" button in the dialogs) directly; the other pages are
-linked from the topic list on the TOC page. "Working with the
-mouse" is at the end of page EINGABE and "Cut, Copy, Paste"
-at the end of page AENDERN, so the help stays at 11 pages.
+("?" button in the dialogs) directly; the New/Open dialog
+calls dbDCBig. The other pages are linked from the topic
+list on the TOC page. "Working with the mouse" is at the end
+of page EINGABE and "Cut, Copy, Paste" at the end of page
+AENDERN.
 Both help files may sit in USERDATA\HELP side by side (their
 long names differ); only one program language version may sit
 in WORLD.
@@ -37,6 +38,7 @@ pages, listen to the music and save it as a MIDI file.
 - Printing and saving: DATEIEN
 - User level: EBENE
 - All keys at a glance: TASTEN
+- New score or open one: dbDCBig
 
 --- Kontext: EINGABE ---
 
@@ -353,3 +355,29 @@ File and playback
 - F5 / F6: Play / play from the cursor
 - Esc: Stop; also ends text entry
 - F1: this help
+
+--- Kontext: dbDCBig ---
+
+New score or open one
+
+This dialog appears when Notensatz starts and from File, New
+or File, Open. Here you decide what you want to work on.
+
+New: creates a new, empty score. Then set the staves, key
+and time signature under Score, "Score Setup".
+
+Use template: starts from a saved template, for example an
+empty piano or choral score. The template itself stays
+unchanged; the new score is what gets saved.
+
+Open: shows the list of your scores. Select an existing
+score and click Open, or double-click the score. Use the
+folders and drives in the list to go to the folder where
+your scores are kept.
+
+Change Program Level: chooses how simple or complete
+Notensatz should be (see page EBENE).
+
+"Exit Notensatz" quits Notensatz without changing anything.
+
+More about saving, printing and MIDI is on page DATEIEN.
