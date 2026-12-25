@@ -1,0 +1,176 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.0.1 fuer FreeGEOS
+ *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Klassen stehen hier, ihre Methoden in den Modulen
+ *  (notensat.goc, nfile.goc, nmidi.goc). @classdecl steht nur
+ *  im Hauptmodul, wo die Objekte definiert sind.
+ ***********************************************************************/
+
+@ifndef NCLASSES_GOH
+@define NCLASSES_GOH
+
+
+/* Prozess: Klang und Dateien */
+@class NProcessClass, GenProcessClass;
+    @message void MSG_NP_NOTE(word note, word vel);
+    @message void MSG_NP_ALL_OFF();
+    @message void MSG_NP_PUMP();
+    @message void MSG_NP_SET_INSTR(word instr);
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_OUTPUT;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_HALL;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NP_SET_VOLUME;
+    @message void MSG_NP_OPEN();
+    @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_OPEN_SELECTED;
+    @message void MSG_NP_MIDI_OPEN();
+    @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_MIDI_OPEN_SELECTED;
+    @message void MSG_NP_SAVE_AS();
+    @message void MSG_NP_SAVE_MIDI();
+    @message void MSG_NP_INIT_SAVE_AS();
+    @message void MSG_NP_INIT_SAVE_MIDI();
+    @message void MSG_NP_NOTIFY(optr text);
+    @message void MSG_NP_DOC_SAVE(FileHandle file);
+    @message void MSG_NP_GFX_END();
+    /* Menue-/Werkzeugbefehle: Ziel der Oberflaeche ist
+     * der Prozess, weil das Dokumentobjekt erst beim
+     * Oeffnen entsteht und in Deklarationen nicht als
+     * Ziel genannt werden kann. Handler unten. */
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_DUR;
+    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_DOT;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_MOUSE;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_ZOOM;
+    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_OPTIONS;
+    @message void MSG_NC_REST();
+    @message void MSG_NC_SHARP();
+    @message void MSG_NC_FLAT();
+    @message void MSG_NC_NATURAL();
+    @message void MSG_NC_TIE();
+    @message void MSG_NC_DELETE();
+    @message void MSG_NC_UNDO();
+    @message void MSG_NC_REDO();
+    @message void MSG_NC_PLAY();
+    @message void MSG_NC_PLAY_CURSOR();
+    @message void MSG_NC_STOP();
+    @message void MSG_NC_PROPS_LOAD();
+    @message void MSG_NC_PROPS_APPLY();
+    @message void MSG_NC_LYR_LOAD();
+    @message void MSG_NC_LYR_APPLY();
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
+    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_SHOW_BARS;
+    @message void MSG_NC_G_SELALL();
+    @message void MSG_NC_G_DUP();
+    @message void MSG_NC_G_DEL();
+    @message void MSG_NC_G_FRONT();
+    @message void MSG_NC_G_BACK();
+    @message void MSG_NC_G_TOFRONT();
+    @message void MSG_NC_G_TOBACK();
+    @message void MSG_NC_G_BEHIND();
+    @message void MSG_NC_G_BEFORE();
+    @message void MSG_NC_G_GROUP();
+    @message void MSG_NC_G_UNGROUP();
+    @message void MSG_NC_G_AL_LEFT();
+    @message void MSG_NC_G_AL_HCENTER();
+    @message void MSG_NC_G_AL_RIGHT();
+    @message void MSG_NC_G_AL_TOP();
+    @message void MSG_NC_G_AL_VCENTER();
+    @message void MSG_NC_G_AL_BOTTOM();
+    @message void MSG_NC_G_ROT_LEFT();
+    @message void MSG_NC_G_ROT_RIGHT();
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LINEW;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_DASH;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LINECOL;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_FILLCOL;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_PAT;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_ARROWS;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_G_LAYER;
+@endc;
+
+/* Inhalt der Ansicht: Partitur, Satz, Eingabe, Drucken, Abspielen */
+@class NContentClass, GenDocumentClass;
+    /* Bedienleiste und Menues */
+    @message void MSG_NC_TICK();
+    @message void MSG_NC_PREVIEW_OFF();
+    /* Partitur einrichten */
+    /* Liedtext */
+    /* Schrift-Menues */
+    /* vom Prozess (Dateien) */
+    @message void MSG_NC_NEW();
+    @message Boolean MSG_NC_DOC_ATTACH(FileHandle file, word bodyBlock);
+    @message void MSG_NC_DOC_DETACH();
+    @message MemHandle MSG_NC_DOC_PACK(FileHandle file);
+    @message void MSG_NC_DOC_LOAD_UI();
+    @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
+    @message word MSG_NC_IMPORT_FILE(FileHandle fh);
+    @message word MSG_NC_IMPORT_MIDI(FileHandle fh);
+    /* Grafik (Menue Grafik, Bedienleiste) */
+
+    @message Boolean MSG_NC_IS_MODIFIED();
+    @message Boolean MSG_NC_WRITE_FILE(FileHandle fh);
+    @message word MSG_NC_READ_FILE(FileHandle fh);
+    @message Boolean MSG_NC_WRITE_MIDI(FileHandle fh);
+    @message void MSG_NC_SET_TITLE_BAR();
+    @message void MSG_NC_FONT_SYNC();
+    /* intern */
+    @message void MSG_NC_REDRAW();
+    @message void MSG_NC_GFX_REDRAW();
+    @message void MSG_NC_KEY(word character, word flags);
+    /* Menue-/Werkzeugbefehle (Ziel Prozess, Weiterleitung
+     * ans Dokument unten in dieser Datei) */
+@endc;
+
+/* Die Partitur selbst: so gross wie alle Seiten untereinander; zeichnet
+ * und nimmt die Maus (ein VisContent ohne Kinder zeichnet in FreeGEOS
+ * nicht - wie im Klavier). */
+@class NScoreClass, VisClass;
+@endc;
+
+/* Eingabefelder der Dialoge: kennen Strg+X, Strg+C, Strg+V, Strg+A
+ * selbst (das Menue Bearbeiten gehoert der Partitur, und waehrend
+ * eines Dialogs ist es gesperrt) */
+@class NTextClass, GenTextClass;
+@endc;
+
+/* Empfaenger der GEOS-Farbsteuerungen (Linie bzw. Flaeche): die Befehle
+ * MSG_META_COLORED_OBJECT_... gehen an die Grafik-Einstellungen */
+@class NAttrProxyClass, VisClass;
+    @instance Boolean NAPI_line = FALSE;
+@endc;
+
+/* GEOS-Farbsteuerung mit eigenem Namen: ColorSelectorClass ist eine
+ * Vorlage ohne Namen (GeoDraw und GeoWrite nehmen Unterklassen); der
+ * Dialog "Werkzeugleisten einrichten" braucht ihn (sonst KR-07/KR-09) */
+@class NColorSelClass, ColorSelectorClass;
+    @instance optr NCSI_name;
+@endc;
+
+/* Eigene Werkzeuge (Notenwerte, Zeichen, Werkzeugwahl,
+ * Abspielen ...) als kleine Werkzeug-Gruppen fuer
+ * "Werkzeugleisten einrichten": Die GEOS-Werkzeugsteuerung
+ * kann nur Gruppen mit einer Steuerung (GenControl)
+ * verwalten, also bekommt jede Gruppe eine eigene Steuerung
+ * ohne eigenen Dialog (nur Werkzeuge, wie IconEd). Klein
+ * muessen die Gruppen sein, damit sie im schwebenden
+ * Werkzeugkasten umbrechen, wenn man ihn schmaler zieht:
+ * Der Kasten bricht nur zwischen seinen Kindern um, eine
+ * einzige grosse Gruppe mit allen Werkzeugen bliebe eine
+ * lange Zeile und wuerde abgeschnitten (Johannes,
+ * 22.12.2026). Darum fuenf Gruppen mit hoechstens sieben
+ * Symbolen: Notenwerte, Zeichen und Pause, Basiswerkzeuge,
+ * Zeichenwerkzeuge und Abspielen. NNCI_name zeigt auf den
+ * Namen in derselben Ressource wie das Steuerungs-Objekt;
+ * er steht im Einrichten-Dialog in der Liste der
+ * Werkzeug-Gruppen. NNCI_group sagt der gemeinsamen Klasse,
+ * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,
+ * Tabellen bei MSG_GEN_CONTROL_GET_INFO weiter unten). */
+@class NNoteControlClass, GenControlClass;
+    @instance ChunkHandle NNCI_name = 0;
+    @instance word NNCI_group = 0;
+@endc;
+
+/* Aufruf-Muster fuer MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE als dword
+ * (siehe MSG_PRINT_START_PRINTING) */
+@prototype dword NC_PAGE_RANGE_PROTO() = cx:dx;
+
+
+@endif

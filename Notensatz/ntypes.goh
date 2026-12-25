@@ -8,6 +8,10 @@
  ***********************************************************************/
 
 /* ---- Klang (wie im Klavier) ---- */
+#ifndef NINSTR
+#define NINSTR 12           /* Klaenge (Tabellen in kdata.goh) */
+#define NH     24           /* Obertone je Klang */
+#endif
 #define SAMPLE_RATE 11025
 #define BLOCK       32          /* Abtastwerte je Steuerschritt */
 #define CHUNK       256         /* Abtastwerte je Uebergabe an den Stream */
@@ -30,7 +34,7 @@
 #define ST_MIN      (-35)       /* tiefste Stufe: C (2 Oktaven unter c) */
 #define ST_MAX      38          /* hoechste Stufe: h'''' */
 
-/* Notenwerte: Index in durTicks[] */
+/* Notenwerte: Index in durationTicks[] */
 #define DU_1        0           /* ganze */
 #define DU_2        1           /* halbe */
 #define DU_4        2           /* Viertel */
@@ -68,14 +72,14 @@
 #define UPP         8           /* interne Einheiten je Punkt */
 /* Seitenformate (hdr.pageFmt); alte Partituren haben dort 0, also
  * DIN A4 hochkant wie bisher. Die Masse in Punkten stehen in den
- * Tabellen pgWPt/pgHPt (nlayout.goh), PgWPt()/PgHPt() liefern sie. */
+ * Tabellen pageWidthPtTable/pageHeightPtTable (nlayout.goc), PageWidthPt()/PageHeightPt() liefern sie. */
 #define PF_A4P      0           /* DIN A4 hochkant (Vorgabe) */
 #define PF_A4L      1           /* DIN A4 quer */
 #define PF_A3P      2           /* DIN A3 hochkant */
 #define PF_A3L      3           /* DIN A3 quer */
 #define NPF         4
-#define PG_W        (PgWPt() * UPP) /* Seitenbreite (intern) */
-#define PG_H        (PgHPt() * UPP) /* Seitenhoehe (intern) */
+#define PG_W        (PageWidthPt() * UPP) /* Seitenbreite (intern) */
+#define PG_H        (PageHeightPt() * UPP) /* Seitenhoehe (intern) */
 #define MG_L        (54 * UPP)  /* Seitenraender */
 #define MG_R        (40 * UPP)
 #define MG_T        (46 * UPP)
@@ -276,7 +280,7 @@ typedef struct {
     byte  res[7];               /* frei (0) */
 } ScoreHdr;
 
-/* Schrift einer Textart; 0 = Vorgabe (siehe ElFmt) */
+/* Schrift einer Textart; 0 = Vorgabe (siehe TextElementFormat) */
 typedef struct {
     FontID fid;                 /* Schriftart */
     byte   size;                /* Groesse in Punkten */

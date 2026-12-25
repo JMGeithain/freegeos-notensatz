@@ -1,6 +1,7 @@
-NOTENSATZ 2.0 FöR FREEGEOS (22.12.2026)
+NOTENSATZ 2.0.1 FöR FREEGEOS (22.12.2026)
 ============================================================
-Version 2.0: Grafikschicht auf grobj.geo, MIDI-Datei
+Version 2.0.1 (Musterumbau ohne VerhaltensÑnderung):
+Grafikschicht auf grobj.geo, MIDI-Datei
 importieren, lange Partituren in Seiten-Spalten und
 fÅnf kleine Werkzeug-Gruppen, die im schwebenden
 Werkzeugkasten umbrechen, wenn man ihn verkleinert.

@@ -1,6 +1,8 @@
-# Notensatz 2.0 – Architektur (22. Dezember 2026)
+# Notensatz 2.0.1 – Architektur (25. Dezember 2026)
 
-> **Stand:** Version 2.0, Stufe 2 (Grafikschicht auf `grobj.geo`),
+> **Stand:** Version 2.0.1 (Musterumbau: Implementierungen aus
+> den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
+> sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
 > MIDI-Import, lange Partituren in Seiten-Spalten und fünf kleine
 > Werkzeug-Gruppen mit Umbruch im schwebenden Kasten. In Basebox
 > geprüft; Johannes' Retest auf seinem System steht aus. Offene
@@ -26,24 +28,74 @@
   sahen sonst eine andere Kopie statischer Variablen als direkte
   Aufrufe. Zugriff nur über `GfxStatePtr()`.
 
-## Module
+## Module (Musterumbau 2.0.1, 25. Dezember 2026)
 
-- `Notensatz/notensat.goc` – Hauptprogramm, Oberfläche, Menüs.
+Jede Implementierung ist eine eigene `.goc`-Übersetzungseinheit;
+die gleichnamige `.goh` enthält nur Deklarationen, Prototypen und
+`extern`-Zustände (Anmerkung von RainerB, Jirka Kunze und Wilfried:
+Code in `.goc` statt `.goh`, sprechende Variablennamen).
+
+- `Notensatz/notensat.goc` – Hauptprogramm, Oberfläche, Menüs,
+  Eingabe, gemeinsamer Zustand, **alle `@method`-Einträge**.
+- `Notensatz/nclasses.goh` – nur Klassendeklarationen (mit
+  `@ifndef`-Schutz; `#ifndef` macht Klassen für den
+  GOC-Präprozessor unsichtbar).
+- `Notensatz/nstate.goh` – `extern`-Deklarationen des gemeinsamen
+  Zustands und Prototypen der Dienste des Hauptmoduls.
+- `nlayout.goc`, `ndraw.goc`, `nfile.goc`, `nmidi.goc`,
+  `nclip.goc`, `nsound.goc` – Satz, Zeichnen, Dateien/Undo,
+  MIDI, Zwischenablage, Klang. Schnittstellen in den gleichnamigen
+  `.goh`. Exportiert wird nur, was ein anderes Modul ruft; der Rest
+  bleibt `static`. Segmentübergreifend gerufene Funktionen dürfen
+  nicht `static` sein (Linker meldet sonst „undefined“).
 - `Notensatz/ngrobj.goc` / `ngrobj.goh` – Grafikschicht (Klassen,
-  Bodies, Ebenen, Werkzeuge, Transfer). Implementierung im `.goc`,
-  Schnittstelle im `.goh` (Anmerkung von RainerB und Jirka Kunze).
+  Bodies, Ebenen, Werkzeuge, Transfer), schon vorher eigenes Modul.
 - `Notensatz/ngrobjtr.asm` – kleine Assembler-Brücke für
   `MSG_GB_CREATE_GROBJ_TRANSFER_FORMAT` (falsche C-Signatur in
   `grobj.goh`), nach dem Muster von VConvert.
 - `Notensatz/ntypes.goh` – gemeinsame Typen, u. a. das alte
   Grafikformat für den Konverter.
-- `nlayout.goh`, `ndraw.goh`, `nfile.goh`, `nclip.goh`,
-  `nsound.goh` – Satz, Zeichnen, Dateien/Undo, Zwischenablage, Klang.
-  Die alte eigene Grafik (`ngfx.goh`) ist entfernt.
+- Daten-`.goh` bleiben Daten: `kdata.goh` (nur noch in `nsound.goc`
+  bzw. `ndraw.goc` eingebunden, nicht doppelt), `nglyph.goh`,
+  `ntool.goh`, `nicon.goh`, `klogo.goh`.
 - `NotensatzEN/` – englische Fassung, gleicher Token. **Nur eine
   Sprachfassung darf in `WORLD` liegen.**
 - `platform geos201` in der `.gp`-Datei (Hinweis von RainerB zu
-  BBX 4.13).
+  BBX 4.13). Token `NOTS`/16506 und Code-Ressourcen unverändert.
+
+### Muster-Rezept für die anderen Programme
+
+1. Klassen aus dem Hauptmodul in eine Deklarations-`.goh` ziehen
+   (`@ifndef`-Schutz), Objekte bleiben im Hauptmodul.
+2. Gemeinsamen Zustand: Definitionen **einmal** im Hauptmodul,
+   Deklarationen `extern` in einer Zustands-`.goh`. Modul-private
+   Variablen bleiben `static` im Modul, Konstanten-Tabellen ebenso
+   (nur `extern`-Deklaration in der Schnittstelle).
+3. Jede Implementierungs-`.goh` wird `.goc` mit Modul-Prolog
+   (Sprachschalter, System-Includes, Typen, Klassen, Zustand, alle
+   Modul-Schnittstellen, `@extern object`/`@extern chunk` für die
+   benutzten Objekte und Texte) plus Schnittstellen-`.goh` mit
+   Guard, Makros, Typen, `extern`, Prototypen.
+4. **Methoden einer Klasse nur in einer Übersetzungseinheit.**
+   Stehen `@method`-Einträge derselben Klasse in mehreren `.goc`,
+   erzeugt jede eine eigene `ClassStruct`-Kopie; beim Binden
+   gewinnt eine Kopie und die Methoden der anderen werden nie
+   gerufen (2.0.1 zuerst: Dokument blieb grau, weil
+   `MSG_NC_DOC_LOAD_UI` aus `nfile.goc` nie ankam; Hauptmodul-
+   Methoden liefen). Lösung: Einträge als dünne Wrapper im
+   Hauptmodul, Körper als normale Funktionen im Modul
+   (`FileNC_NEW(pself, oself, message, …)`), `@call self::` wird
+   `@call oself::`. Die wenigen Methoden mit `@callsuper()` stehen
+   mit ihrem Körper im Hauptmodul.
+5. Kryptische Namen sprechend umbenennen (Wortgrenzen, lokale
+   `i`/`j`/`x`/`y` bleiben, Datei-Strukturfelder nicht anfassen);
+   Fehlgriffe bei gleichnamigen lokalen Variablen prüfen.
+6. `local.mk`/Makefile: neue Objekte eintragen, DE/EN inkl. EC
+   bauen (0 Warnungen), Host-Prüfstand anpassen (Modul-`.goc` an
+   eine Übersetzungseinheit hängen), Basebox: Start, Dokument
+   öffnen, Kernfunktionen, Speichern/Wiederöffnen, Hilfe,
+   Beenden und GEOS verlassen. Erst danach Paket – Upload nur
+   nach Johannes' Freigabe.
 
 ## Dateiformate
 

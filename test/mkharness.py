@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Macht aus Notensatz/notensat.goc (mit nsound, nlayout, ndraw, nfile)
+"""Macht aus Notensatz/notensat.goc und den Modulen (nsound, nlayout,\nndraw, nfile, nmidi, nclip)
 reines C fuer den Pruefstand (gcc). Die GEOS-Teile (Objekte, Klassen,
 Nachrichten) werden ersetzt: Methoden werden zu C-Funktionen
 "Klasse_NACHRICHT", Aufrufe an Oberflaechenobjekte zu mock_noop()."""
@@ -13,7 +13,30 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('ntypes.goh', 'ngrobj.goh', 'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh', 'nmidi.goh', 'nclip.goh'):
+# Musterumbau 2.0.1: Implementierungen stehen in eigenen .goc-Modulen.
+# Der Pruefstand haengt sie ans Hauptmodul (eine Uebersetzungseinheit
+# wie frueher die eingebundenen .goh-Dateien) und loescht ihre
+# Include-/Extern-Zeilen; die Schnittstellen (.goh) kommen einmal
+# ueber das Hauptmodul herein.
+seen_data = set()
+for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip'):
+    body = load(mod + '.goc')
+    body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
+                  flags=re.M | re.S)
+    for data in ('kdata.goh', 'nglyph.goh'):
+        if data in seen_data:
+            body = body.replace('@include "%s"' % data, '')
+        elif '@include "%s"' % data in body:
+            seen_data.add(data)
+            body = body.replace('@include "%s"' % data,
+                                '#include "../Notensatz/%s"' % data)
+    body = re.sub(r'^@(include|extern|classdecl) .*\n', '', body, flags=re.M)
+    body = re.sub(r'^#include <[^>]*>\n', '', body, flags=re.M)
+    body = re.sub(r'^#define KDATA_\w+ 1\n', '', body, flags=re.M)
+    s += '\n' + body
+for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
+             'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
+             'nmidi.goh', 'nclip.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als
@@ -26,6 +49,7 @@ for part in ('ntypes.goh', 'ngrobj.goh', 'nsound.goh', 'nlayout.goh', 'ndraw.goh
 # .. @endif -> else-Zweig behalten, @define -> #define)
 s = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@else\n', '', s, flags=re.M | re.S)
 s = re.sub(r'^@endif\n', '', s, flags=re.M)
+s = re.sub(r'^@(ifndef|define) .*\n', '', s, flags=re.M)
 # ngrobj.goh: Klassen nur im Grafikmodul, Host braucht sie nicht
 s = re.sub(r'^@ifdef NGROBJ_IMPL\n.*?^@else\n', '', s, flags=re.M | re.S)
 s = re.sub(r'^@define ', '#define ', s, flags=re.M)
@@ -97,7 +121,6 @@ sig = {
     'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',
     'MSG_GEN_CONTROL_GET_INFO': 'void %s(GenControlBuildInfo *info)',
     'MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI': 'void %s(MemHandle toolBlock, word toolboxFeatures)',
-    'MSG_NNC_FIND_TOOL': 'optr %s(word tmpl, word feat)',
     'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
@@ -123,10 +146,7 @@ rep = {
     '@call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len)': 'mock_clip_set(t, len)',
     '(word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
     '@call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
-    'ev = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); ev = 0;',
-    # liefert eine Objektadresse; neuere gcc (ab 14) lehnen Zahl -> Zeiger ab
-    '@call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)': 'NNoteControlClass_MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)',
-    '@call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW()': '(optr) 0',
+    'notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); notifyEvent = 0;',
     '@call NScore::MSG_VIS_VUP_CREATE_GSTATE()': 'mock_create_gstate()',
     '@call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName)': 'mock_getsel(fsName)',
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',
@@ -137,8 +157,6 @@ for a, b in rep.items():
     s = s.replace(a, b)
 s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
 s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
-s = s.replace('@send, forceQueue ', '@send ')      # Warteschlange: hier sofort
-s = re.sub(r'@(?:send|call) process::(MSG_NC_(?:UNDO|REDO))\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
@@ -161,8 +179,9 @@ s = re.sub(r'@(N\w+)', r'0', s)          # Objektverweise (@NSaveName ...)
 left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in l]
 assert not left, left[:5]
 
-head = ['#include "mock.h"', 'static optr oself;', '#define ObjDerefGen(o) (&mockSelf)',
-        'static struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; word GDI_attrs; ChunkHandle NNCI_name; word NNCI_group; } mockSelf, *pself = &mockSelf;']
+head = ['#include "mock.h"', 'static optr oself;', 'static word message;', 'static Boolean isSave;', '#define ObjDerefGen(o) (&mockSelf)',
+        'typedef struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; ChunkHandle NNCI_name; word NNCI_group; } NContentInstance;',
+        'static NContentInstance mockSelf, *pself = &mockSelf;']
 for n, v in chunks:
     head.append('static const char S_%s[] = %s;' % (n, v))
 head += protos
@@ -183,9 +202,6 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
 void GfxClearAll(void) { mockGfxChild[0] = mockGfxChild[1] = 0; }
 word GfxSelCount(void) { return mockGfxSel; }
 void GfxSelNone(void) { mockGfxSel = 0; }
-Boolean GfxEditing(void) { return FALSE; }
-void GfxEndEdit(void) {}
-void GfxTextKey(word c, word f, word st) { (void)c; (void)f; (void)st; }
 Boolean GfxIsPointerTool(void) { return TRUE; }
 void GfxSetPointerTool(void) {}
 void GfxSetTool(word m) { (void)m; }

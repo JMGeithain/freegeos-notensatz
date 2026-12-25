@@ -5,6 +5,10 @@
 #define NCLEFG 121
 #define NCLEFF 77
 
+/* Klangtabellen nur im Klangmodul, Schluessel nur im Zeichenmodul:
+ * sonst meldet der Uebersetzer unbenutzte Tabellen. */
+#ifndef KDATA_CLEF_ONLY
+
 static const dword incTab[12] = {
     1630727614UL, 1727695724UL, 1830429858UL, 1939272882UL,
     2054588048UL, 2176760211UL, 2306197109UL, 2443330725UL,
@@ -119,6 +123,8 @@ static const InstrDef instTab[NINSTR] = {
     { 2147418112UL, 4426, 65, 95, 219, 805, 60, 90, 70, 0, 0, 0, 0, 118 },   /* Harfe */
 };
 
+#endif
+#ifndef KDATA_SOUND_ONLY
 static const sbyte clefG[121][2] = {
     {  30,   0}, {  33,  16}, {  32,  18}, {  32,  21}, {  27,  26}, {  25,  27}, {  16,  27}, {  14,  26},
     {  10,  22}, {   9,  20}, {   9,  16}, {  12,  11}, {  14,  10}, {  17,  10}, {  19,  11}, {  22,  14},
@@ -150,4 +156,4 @@ static const sbyte clefF[77][2] = {
     {  17, -53}, {  14, -50}, {  12, -50}, {  10, -49}, {   5, -51}, {   2, -54}, {   2, -60}, {   3, -63},
     {   7, -67}, {  10, -69}, {  16, -71}, {  20, -71}, {  46, -66},
 };
-
+#endif

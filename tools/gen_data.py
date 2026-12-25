@@ -204,6 +204,7 @@ with open(OUT, 'w') as f:
     f.write('/* Erzeugt von tools/gen_data.py - nicht von Hand aendern. */\n\n')
     f.write('#define NINSTR %d\n#define NH %d\n#define NCLEFG %d\n#define NCLEFF %d\n\n'
             % (len(INSTR), NH, len(clefs['G']), len(clefs['F'])))
+    f.write('#ifndef KDATA_CLEF_ONLY\n')
     table(f, 'dword', 'incTab', ['%dUL' % v for v in inc], 4, 12)
     table(f, 'sword', 'sin256', sin256, 12, 5)
     table(f, 'byte', 'clipTab', clip, 16, 3)
@@ -227,12 +228,14 @@ with open(OUT, 'w') as f:
             tdepth, tstep, ins['oct'], ins['gain'],
             ins['name'].replace('\\237', 'ue')))
     f.write('};\n\n')
+    f.write('#endif\n#ifndef KDATA_SOUND_ONLY\n')
     for key, name in (('G', 'clefG'), ('F', 'clefF')):
         pts = clefs[key]
         f.write('static const sbyte %s[%d][2] = {\n' % (name, len(pts)))
         for i in range(0, len(pts), 8):
             f.write('    ' + ' '.join('{%4d,%4d},' % p for p in pts[i:i + 8]) + '\n')
         f.write('};\n\n')
+    f.write('#endif\n')
     gm = [0] * 128
     for p in range(128):
         if p <= 3: v = 0
