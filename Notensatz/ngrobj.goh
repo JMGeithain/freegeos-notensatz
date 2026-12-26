@@ -109,6 +109,10 @@ typedef struct {
     sdword     dragDY;
     Boolean    dragOffset;
     Boolean    gesture;     /* Mausgeste laeuft (Ziehen) */
+    Boolean    pressEmpty;  /* Geste begann neben allen Objekten */
+    Boolean    gestureKey;  /* Zusatztaste der Geste noch gedrueckt */
+    sdword     pressX;      /* ... und zwar hier (Dokumentpunkte) */
+    sdword     pressY;
     /* Redraw-Fix (22.12.2026): TRUE, wenn diese Geste schon
      * einmal voll neu gezeichnet hat (Klick auf die andere
      * Ebene zeigt die Griffe sofort beim Druecken). Das
@@ -188,10 +192,11 @@ Boolean GfxKey(word character, word flags); /* Tasten bei Markierung:
                                                FALSE (Taste frei) */
 word GfxKeyAction(word character, word flags);
                                             /* GK_* zu einer Taste */
-void GfxDrawHandles(GStateHandle gs, word zoom);       /* Griffe der Markierung
-                                               in Dokumentpunkten
-                                               zeichnen (nach der
-                                               vorderen Ebene) */
+Boolean GfxGestureKey(word character, word flags, word state);
+                                            /* Taste, waehrend die Maus
+                                             * zeichnet oder zieht: C und
+                                             * Komma = von der Mitte aus;
+                                             * TRUE, wenn verbraucht */
 Boolean GfxClipboardCopy(Boolean cut);      /* TRUE: Grafik kopiert */
 Boolean GfxClipboardPaste(void);            /* TRUE: Grafik eingefuegt */
 Boolean GfxClipboardHasGrobj(void);

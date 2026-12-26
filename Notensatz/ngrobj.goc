@@ -24,6 +24,7 @@
 
 @include <stdapp.goh>
 @include <grobj.goh>
+@include <ruler.goh>
 @include <Objects/clipbrd.goh>
 #include <string.h>
 #include <file.h>
@@ -67,6 +68,10 @@ static GfxState *St(void) { return GfxStatePtr(); }
 #define gDragDY      (St()->dragDY)
 #define gDragOffset  (St()->dragOffset)
 #define gGesture     (St()->gesture)
+#define gPressEmpty  (St()->pressEmpty)
+#define gGestureKey  (St()->gestureKey)
+#define gPressX      (St()->pressX)
+#define gPressY      (St()->pressY)
 #define gRedrawDone  (St()->redrawDone)
 #define gBounds      (St()->bounds)
 #define gBoundsN     (St()->boundsN)
@@ -96,6 +101,12 @@ optr SheetOptr(void);
 /* ---------------- Objekte: Head, Blatt, Template ---------------- */
 
 @start GfxHeadUI;
+/* Unsichtbares Lineal: Die Bibliothek laesst eingeschraenktes Zeichnen
+ * und Ziehen (Umschalt: Quadrat, Kreis, 45-Grad-Linie) von einem
+ * Lineal ausrechnen. Ohne Lineal blieb die Umschalttaste ohne Wirkung
+ * (Wilfried, 26.12.2026). Es zeigt nichts an, siehe UseRuler. */
+@object VisRulerClass NRuler = {
+}
 @object NHeadClass NHead = {
     GH_currentTool = (ClassStruct *) &PointerClass;
 }
@@ -146,6 +157,15 @@ void GfxSetBodyBlock(word block) { gBodyBlock = block; }
 word GfxLayer(void) { return gLayer; }
 
 static optr BodyOf(word layer) { return layer ? gFront : gBack; }
+
+/* Lineal fuer die Dauer einer Mausgeste an den Body haengen (on) und
+ * danach wieder loesen. Nicht dauernd: Der Body steht in der
+ * Dokumentdatei, ein Verweis auf ein Objekt des Programms hat dort
+ * beim Speichern nichts verloren. */
+static void UseRuler(optr body, Boolean on)
+{
+    @call body::MSG_GB_ATTACH_RULER(on ? @NRuler : NullOptr);
+}
 /* Kinderzahl je Ebene echt abfragen statt nur Meldungen zu
  * zaehlen: Nach dem Wiedereroeffnen eines Dokuments stehen die
  * Objekte schon in den Bodies, ohne dass eine Meldung kam -
@@ -258,6 +278,7 @@ void GfxSetTool(word mouse)
     default: break;
     }
     gPointerTool = (Boolean)(mouse == MM_POINTER);
+    gGesture = FALSE;               /* Werkzeugwechsel: keine Geste offen */
     @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, 0);
 }
 
@@ -822,61 +843,63 @@ void GfxInvalidateBodies(void)
     @send gBack::MSG_VIS_INVALIDATE();
     @send gFront::MSG_VIS_INVALIDATE();
 }
-/* Griffe der markierten Objekte zeichnen. Der GState steht
- * in Dokumentpunkten (wie bei GfxDrawLayer), die Maske ist
- * der sichtbare Ausschnitt, zoom die Ansicht in Prozent.
- * Warum von Hand: Die Bodies zeichnen in dieser Ansicht
- * nicht selbst - NScore malt Blatt, Ebenen und Noten in
- * Reihenfolge. Das Neuzeichnen nach dem Markieren malte
- * die weisse Seite und die Ellipse ohne Griffe neu, die
- * Markierung war "kurz da und dann nicht mehr" (Johannes,
- * 22.12.2026, Status blieb "1 markiert"). Die Invert-
- * Griffe der Bibliothek helfen hier nicht: DRAW_HANDLES
- * verlangt das SYS_TARGET-Bit, das unsere Objekte nicht
- * haben (der Inhalt ist das Ziel, nicht der Body), und
- * RAW/FORCE blieben in Basebox unsichtbar. Darum malt
- * NScore jetzt eigene Griff-Quadrate als letzte Schicht:
- * weiss gefuellt mit schwarzem Rand, an Ecken, Kanten-
- * mitten und Mitte der Objektgrenzen - auf Schwarz und
- * auf Weiss sichtbar, bei jedem Neuzeichnen gleich.
- * Das Anfassen der Griffe bleibt Sache der Bibliothek
- * (MSG_GB_EVALUATE_POINT_FOR_HANDLE). Die Quadratgroesse
- * folgt dem Zoom, damit sie auf dem Bildschirm immer
- * etwa gleich gross sind. */
-void GfxDrawHandles(GStateHandle gs, word zoom)
+/* Griffe: Die zeichnet allein die Bibliothek (ausgefuellte, invertierte
+ * Quadrate wie in GeoDraw). Frueher malte die Partitur zusaetzlich
+ * eigene weisse Quadrate; je nachdem, wer zuletzt gezeichnet hatte, sah
+ * dieselbe Markierung verschieden aus (Wilfried, 26.12.2026). */
+
+/* Alle Objekte einer Ebene markieren, die ganz im Rechteck liegen, und
+ * diese Ebene zur aktiven machen (Umrahmen mit dem Zeiger). */
+static void SelectInRect(byte layer, sdword x0, sdword y0,
+                         sdword x1, sdword y1)
 {
-    word layer, i, n;
-    sword half;
-    if (!gOpen) return;
-    half = zoom ? (sword)(350 / zoom) : 3;
-    if (half < 1) half = 1;
-    for (layer = 0; layer < 2; layer++) {
-        optr body = BodyOf(layer);
-        n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
-        for (i = 0; i < n; i++) {
-            optr obj = @call body::MSG_NB_SEL_GET(i);
-            RectDWord b;
-            sword xs[3], ys[3];
-            word a, c;
-            if (!OptrToHandle(obj)) continue;
-            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-            xs[0] = (sword)b.RD_left;
-            xs[1] = (sword)((b.RD_left + b.RD_right) / 2);
-            xs[2] = (sword)b.RD_right;
-            ys[0] = (sword)b.RD_top;
-            ys[1] = (sword)((b.RD_top + b.RD_bottom) / 2);
-            ys[2] = (sword)b.RD_bottom;
-            for (a = 0; a < 3; a++)
-                for (c = 0; c < 3; c++) {
-                    GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
-                    GrFillRect(gs, xs[a] - half, ys[c] - half,
-                               xs[a] + half, ys[c] + half);
-                    GrSetLineColor(gs, CF_INDEX, C_BLACK, 0, 0);
-                    GrDrawRect(gs, xs[a] - half, ys[c] - half,
-                               xs[a] + half, ys[c] + half);
-                }
-        }
+    optr body = BodyOf(layer), obj;
+    word i, n;
+    sdword t;
+    RectDWord b;
+    Boolean any = FALSE;
+
+    if (x1 < x0) { t = x0; x0 = x1; x1 = t; }
+    if (y1 < y0) { t = y0; y0 = y1; y1 = t; }
+    n = @call body::MSG_NB_CHILD_COUNT();
+    for (i = 0; i < n; i++) {
+        obj = @call body::MSG_NB_CHILD_GET(i);
+        if (!OptrToHandle(obj)) continue;
+        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+        if (b.RD_left < x0 || b.RD_right > x1 ||
+            b.RD_top < y0 || b.RD_bottom > y1) continue;
+        @call obj::MSG_GO_BECOME_SELECTED(HUM_NOW);
+        any = TRUE;
     }
+    if (any) {
+        gLayer = layer;
+        GfxActivateForMode();
+    }
+}
+
+/* Tasten waehrend einer Mausgeste sind keine Noten. C und Komma heissen
+ * wie in GeoDraw "von der Mitte aus zeichnen"; der Body merkt sich das
+ * bis zum Loslassen der Maus. Frueher machte die Partitur aus dem C
+ * eine Note (Wilfried, 26.12.2026). */
+Boolean GfxGestureKey(word character, word flags, word state)
+{
+    optr body;
+    byte c = (byte)character;
+
+    if (!gOpen || (character >> 8) != CS_BSW) return FALSE;
+    /* Maus schon losgelassen, Taste noch nicht: Wiederholungen der
+     * Zusatztaste gehoeren weiter zur Geste, sonst kaemen Noten */
+    if (gGestureKey && !gGesture && !(flags & CF_FIRST_PRESS)) {
+        if (flags & CF_RELEASE) gGestureKey = FALSE;
+        return TRUE;
+    }
+    gGestureKey = gGesture;
+    if (!gGesture) return FALSE;
+    body = BodyOf(gLayer);
+    if ((flags & CF_FIRST_PRESS) &&
+        (c == 'c' || c == 'C' || c == ',' || c == '<'))
+        @call body::MSG_META_FUP_KBD_CHAR(character, flags, state);
+    return TRUE;
 }
 
 @method NBodyClass, MSG_META_LARGE_START_SELECT
@@ -886,7 +909,7 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
     RectDWord bounds;
     word count;
     Boolean pointer = GfxIsPointerTool();
-    gDragOffset = FALSE;
+    gDragOffset = gPressEmpty = FALSE;
     gGesture = TRUE;
     StopPlay();
     /* Ziel/Fokus setzt GfxActivateForMode beim Werkzeug-/
@@ -920,36 +943,29 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
                 InvalidateAll();
                 gRedrawDone = TRUE;
                 GfxTouch();     /* markiert: Farbe usw. aenderbar */
+                gGesture = FALSE;
                 retVal->flags = MRF_PROCESSED;
                 return;
             }
             ClearOtherSelection(myLayer);
         } else if (!handleHit) {
-            /* Kein Grafiktreffer: Auswahl weg, Klick an die
-             * Noten (Cursor setzen / Note markieren).
-             * NoteMouseDown zeichnet ueber Changed(FALSE)
-             * schon einmal alle Schichten neu (Cursor,
-             * Markierung, weggefallene Griffe). Das
-             * Gestenende darf dann nicht noch einmal alle
-             * Schichten invalidieren: Ein einziger Klick ins
-             * 30-seitige Stueck baute so zweimal das ganze
-             * Dokument auf (vier Schichten je Aufbau) und
-             * endete mit GeoWecker parallel in KR-16, Ansicht
-             * grau (Johannes, 22.12.2026). redrawDone sagt
-             * dem Gestenende: Aufbau schon erledigt. Nur wenn
-             * der Klick neben allen Systemen lag
-             * (NoteMouseDown FALSE, kein Changed), zeichnet
-             * das Gestenende wie bisher einmal. */
+            /* Kein Grafiktreffer: Auswahl weg. Ob das ein Klick in die
+             * Noten wird oder ein Auswahlrahmen, zeigt sich erst beim
+             * Loslassen (MSG_META_LARGE_END_SELECT). Bis dahin fuehrt
+             * die Bibliothek die Geste und zieht den Rahmen auf.
+             * Frueher ging der Klick sofort an die Noten, das Umrahmen
+             * war dadurch unmoeglich (Wilfried, 26.12.2026). */
             if (GfxEditing()) {         /* Klick daneben: Text fertig */
                 GfxEndEdit();
                 GfxGestureEnd();        /* Rueckgaengig-Schritt */
             }
             ClearOtherSelection(myLayer);
             @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
-            if (NoteMouseDown((sword)x, (sword)y,
-                    largeMouseDataStruct->LMD_uiFunctionsActive))
-                gRedrawDone = TRUE;
-            retVal->flags = MRF_PROCESSED;
+            gPressEmpty = TRUE;
+            gPressX = x;
+            gPressY = y;
+            UseRuler(oself, TRUE);
+            @callsuper();
             return;
         }
     }
@@ -975,6 +991,7 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
             }
         }
     }
+    UseRuler(oself, TRUE);
     @callsuper();
 }
 @method NBodyClass, MSG_META_LARGE_DRAG_SELECT
@@ -1002,12 +1019,36 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
         gGesture = FALSE;
         return;
     }
+    if (gPressEmpty) {          /* Klick daneben oder Auswahlrahmen */
+        sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
+        sdword y = largeMouseDataStruct->LMD_location.PDF_y.DWF_int;
+        word  fn = largeMouseDataStruct->LMD_uiFunctionsActive;
+
+        @callsuper();           /* Rahmen weg, Umrahmtes markieren */
+        UseRuler(oself, FALSE);
+        gPressEmpty = gGesture = FALSE;
+        /* Die Bibliothek zeichnet Griffe und Rahmen selbst; das
+         * Gestenende braucht nichts neu aufzubauen. */
+        gRedrawDone = TRUE;
+        if (x > gPressX - 4 && x < gPressX + 4 &&
+            y > gPressY - 4 && y < gPressY + 4)
+            NoteMouseDown((sword)gPressX, (sword)gPressY, fn);
+        else {
+            /* in dieser Ebene nichts umrahmt: die andere versuchen */
+            if (!GfxSelCount())
+                SelectInRect(pself->NBI_layer ^ 1, gPressX, gPressY, x, y);
+            if (GfxSelCount()) GfxTouch();  /* Farbe usw. aenderbar */
+        }
+        GfxGestureEnd();
+        return;
+    }
     if (gDragOffset) {
         largeMouseDataStruct->LMD_location.PDF_x.DWF_int += gDragDX;
         largeMouseDataStruct->LMD_location.PDF_y.DWF_int += gDragDY;
         gDragOffset = FALSE;
     }
     @callsuper();
+    UseRuler(oself, FALSE);
     gGesture = FALSE;
     /* Nicht hier invalidieren (Redraw-Fix 22.12.2026):
      * Das Gestenende (MSG_NP_GFX_END) zeichnet genau einmal,
@@ -1040,6 +1081,7 @@ void GfxDrawHandles(GStateHandle gs, word zoom)
         @callsuper();
         return;
     }
+    if (GfxGestureKey(character, flags, state)) return;
     /* Strg+X/C/V/A ebenfalls selbst: Die Bibliothek schluckt
      * sie ohne Wirkung, das Menue-Kuerzel kommt nicht zum Zug,
      * weil der Body die Taste zuerst bekommt. */
@@ -1557,7 +1599,7 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
     @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     for (i = 0; i < nSel; i++)
         if (OptrToHandle(sel[i]))
-            @call sel[i]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+            @call sel[i]::MSG_GO_BECOME_SELECTED(HUM_NOW);
     if (OptrToHandle(edit)) {
         @call edit::MSG_GO_BECOME_EDITABLE();
         @call ward::MSG_VIS_TEXT_SELECT_RANGE(range.VTR_end, range.VTR_start);
@@ -1697,35 +1739,57 @@ static sdword DocY(word page, sword v)
 {
     return PageTop(page) + v / UPP;
 }
+/* Linien-Attribute so, wie die grobj-Bibliothek sie wirklich liest
+ * (Include/grobj.def). Eigene Struktur statt GrObjBaseLineAttrElement:
+ * In aelteren SDK-Staenden hat grobj.goh dort ein Feld
+ * GOBLAE_drawMode zu viel, neuere haben es nicht mehr. Mit dem Feld
+ * liessen sich die neueren nicht uebersetzen (Wilfried, 26.12.2026),
+ * und bei den aelteren lagen alle Angaben dahinter (Gehrungsgrenze,
+ * Pfeilspitzen) um ein bis zwei Byte verschoben. */
+typedef struct {
+    StyleSheetElementHeader LA_styleElement;
+    byte    LA_r, LA_g, LA_b;
+    byte    LA_end;             /* LineEnd */
+    byte    LA_join;            /* LineJoin */
+    WWFixed LA_width;
+    byte    LA_mask;            /* SystemDrawMask */
+    byte    LA_style;           /* LineStyle */
+    WWFixed LA_miterLimit;
+    byte    LA_type;            /* GrObjLineAttrElementType, ein Byte */
+    byte    LA_lineInfo;        /* GrObjLineAttrInfoRecord */
+    byte    LA_arrowheadAngle;
+    byte    LA_arrowheadLength;
+    word    LA_reserved;        /* muss 0 sein */
+} LineAttrs;
+
 static void SetAttrs(optr obj, const GObj *o)
 {
-    GrObjBaseLineAttrElement la;
+    LineAttrs la;
     GrObjBaseAreaAttrElement aa;
     byte lc = o->lineCol & 15, fc = o->fillCol & 15;
 
     memset(&la, 0, sizeof(la));
-    la.GOBLAE_r = gfxPal[lc][0];
-    la.GOBLAE_g = gfxPal[lc][1];
-    la.GOBLAE_b = gfxPal[lc][2];
-    la.GOBLAE_end = LE_BUTTCAP;
-    la.GOBLAE_join = LJ_MITERED;
-    la.GOBLAE_width.WWF_int = o->lineW / 4;
-    la.GOBLAE_width.WWF_frac = (o->lineW % 4) * 16384;
-    la.GOBLAE_mask = o->lineW == 0 ? SDM_0 :
+    la.LA_r = gfxPal[lc][0];
+    la.LA_g = gfxPal[lc][1];
+    la.LA_b = gfxPal[lc][2];
+    la.LA_end = LE_BUTTCAP;
+    la.LA_join = LJ_MITERED;
+    la.LA_width.WWF_int = o->lineW / 4;
+    la.LA_width.WWF_frac = (o->lineW % 4) * 16384;
+    la.LA_mask = o->lineW == 0 ? SDM_0 :
         (o->lineMask ? (byte)(o->lineMask - MASK_BASE) : SDM_100);
-    la.GOBLAE_style = o->dash == GD_DASH ? LS_DASHED :
+    la.LA_style = o->dash == GD_DASH ? LS_DASHED :
                       o->dash == GD_DOT ? LS_DOTTED : LS_SOLID;
-    la.GOBLAE_drawMode = MM_COPY;
-    la.GOBLAE_miterLimit.WWF_int = 10;
-    la.GOBLAE_miterLimit.WWF_frac = 0;
-    la.GOBLAE_laeType = GOLAET_BASE;
-    la.GOBLAE_lineInfo =
+    la.LA_miterLimit.WWF_int = 10;
+    la.LA_miterLimit.WWF_frac = 0;
+    la.LA_type = GOLAET_BASE;
+    la.LA_lineInfo =
         ((o->flags & GF_ARR_START) ? GOLAIR_ARROWHEAD_ON_START : 0) |
         ((o->flags & GF_ARR_END) ? GOLAIR_ARROWHEAD_ON_END : 0) |
         GOLAIR_ARROWHEAD_FILLED;
-    la.GOBLAE_arrowheadAngle = 20;
-    la.GOBLAE_arrowheadLength = 12;
-    @call obj::MSG_GO_SET_LINE_ATTR(&la);
+    la.LA_arrowheadAngle = 20;
+    la.LA_arrowheadLength = 12;
+    @call obj::MSG_GO_SET_LINE_ATTR((GrObjBaseLineAttrElement *)&la);
 
     memset(&aa, 0, sizeof(aa));
     aa.GOBAAE_r = gfxPal[fc][0];
@@ -1850,7 +1914,7 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
             GOBAGOR_LAST | GOBAGOF_DRAW_LIST_POSITION);
         created[i] = obj;
         if (o->flags & GF_SEL)
-            @call obj::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+            @call obj::MSG_GO_BECOME_SELECTED(HUM_NOW);
     }
     /* Gruppen: gleiche Gruppennummer je Ebene zu einer echten
      * grobj-Gruppe verbinden. Die angelegten Objekte stehen in
@@ -1872,7 +1936,7 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
             if (objs[k].group == grp &&
                 ((objs[k].flags & GF_BACK) ? 0 : 1) == layer &&
                 OptrToHandle(created[k])) {
-                @call created[k]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+                @call created[k]::MSG_GO_BECOME_SELECTED(HUM_NOW);
                 cnt++;
             }
         }
@@ -1884,7 +1948,7 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
     /* Markierung wie in der alten Datei wiederherstellen */
     for (i = 0; i < n; i++)
         if ((objs[i].flags & GF_SEL) && OptrToHandle(created[i]))
-            @call created[i]::MSG_GO_BECOME_SELECTED(HUM_MANUAL);
+            @call created[i]::MSG_GO_BECOME_SELECTED(HUM_NOW);
     @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
     GfxSuspendNotify(FALSE);
     RefreshChildKnown();

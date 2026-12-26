@@ -1473,6 +1473,50 @@ ShowCursor(void)
                                                 yb, x + 20, yt, x - 20);
 }
 
+/***********************************************************************
+ *              CursorInvalidate
+ ***********************************************************************
+ * ZWECK:       Nur die Stelle neu zeichnen lassen, an der Cursor und
+ *              markierte Note gerade stehen. Die Ansicht malt darin
+ *              alle Schichten in der richtigen Reihenfolge.
+ ***********************************************************************/
+void
+CursorInvalidate(void)
+{
+    GStateHandle gs;
+    word  i;
+    sword x, y, left, top;
+
+    if (!layoutSystemCount) return;
+    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gs) return;
+    LockAll();
+    x = CursorX(&i);
+    y = layoutSystems[i].sy[curStaff];
+    left = PageLeft(layoutSystems[i].page);
+    top = PageTop(layoutSystems[i].page);
+    GrInvalRect(gs, left + x / UPP - 3,
+                top + (y - staffLineSpacing * 2) / UPP,
+                left + x / UPP + 3,
+                top + (y + staffLineSpacing * 6) / UPP);
+    if (selectedEvent != 0xffff && selectedEvent < staffEventCount[curStaff]) {
+        /* markierte Note mit Vorzeichen, Hals, Hilfslinien */
+        dword t = ON(curStaff, selectedEvent);
+
+        i = SystemAt(t);
+        x = ColumnX(i, t);
+        y = layoutSystems[i].sy[curStaff];
+        left = PageLeft(layoutSystems[i].page);
+        top = PageTop(layoutSystems[i].page);
+        GrInvalRect(gs, left + (x - staffLineSpacing * 4) / UPP,
+                    top + (y - staffLineSpacing * 8) / UPP,
+                    left + (x + staffLineSpacing * 5) / UPP,
+                    top + (y + staffLineSpacing * 12) / UPP);
+    }
+    UnlockAll();
+    GrDestroyState(gs);
+}
+
 /* Ergebnis einer Trefferpruefung mit der Maus */
 
 /***********************************************************************
@@ -1556,6 +1600,17 @@ HitTest(sword x, sword y, HitInfo *h)
     return TRUE;
 }
 
+/* Text der Statuszeile, nur wenn er sich geaendert hat */
+static void
+StatusText(const char *text)
+{
+    static char shown[160];
+
+    if (!strcmp(text, shown)) return;
+    strcpy(shown, text);
+    @call NStatus::MSG_VIS_TEXT_REPLACE_ALL_PTR(text, 0);
+}
+
 /***********************************************************************
  *              UpdateStatus
  ***********************************************************************
@@ -1586,7 +1641,7 @@ UpdateStatus(void)
             p = AppendStringField(p, @StrGfx, 11);
         }
         *p = 0;
-        @call NStatus::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+        StatusText(buf);
         return;
     }
     if (mouseMode == MM_TEXT) {
@@ -1622,7 +1677,7 @@ UpdateStatus(void)
             p = AppendStringField(p, @StrText, 12);
         }
         *p = 0;
-        @call NStatus::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+        StatusText(buf);
         return;
     }
     p = AppendStringField(p, @StrStatus, 0);
@@ -1669,7 +1724,7 @@ UpdateStatus(void)
         p = AppendStringField(p, @StrTooLong, 0);
     }
     *p = 0;
-    @call NStatus::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    StatusText(buf);
 }
 
 #pragma code_seg()

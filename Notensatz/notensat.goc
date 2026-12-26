@@ -2644,9 +2644,17 @@
 
 @start Interface;
 
-/* Statuszeile: Takt, Notenzeile, Notenwert */
-@object GenGlyphClass NStatus = {
-    GI_visMoniker = " ";
+
+/* Statuszeile: Takt, Notenzeile, Notenwert. Ein Textfeld zum Lesen,
+ * keine Beschriftung (GenGlyph): Eine neue Beschriftung laesst GEOS die
+ * Anordnung des ganzen Fensters neu berechnen, und die Partitur wurde
+ * bei jedem Cursorschritt komplett neu gezeichnet (Flackern, Wilfried,
+ * 26.12.2026). Neuer Text im Textfeld zeichnet nur das Feld. */
+@object GenTextClass NStatus = {
+    GI_attrs = (@default | GA_READ_ONLY) & ~GA_TARGETABLE;
+    GTXI_text = " ";
+    GTXI_maxLength = 160;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     HINT_EXPAND_WIDTH_TO_FIT_PARENT;
 }
 
@@ -3599,6 +3607,41 @@ Changed(Boolean dirty)
     if (dirty && !inGfxNotify) CleanSnapshotRefresh();
 }
 
+/***********************************************************************
+ *              CursorChanged
+ ***********************************************************************
+ * ZWECK:       Nur Cursor oder Markierung sind gewandert: die alte und
+ *              die neue Stelle neu zeichnen, sonst nichts. Changed()
+ *              baute dafuer jedes Mal Blatt, beide Grafikebenen und
+ *              Noten neu auf - das flackerte bei den Pfeiltasten
+ *              (Wilfried, 26.12.2026).
+ * PARAMETER:   oldStaff, oldPos, oldSelected   Stand vorher
+ ***********************************************************************/
+static void
+CursorChanged(byte oldStaff, word oldPos, word oldSelected)
+{
+    byte newStaff = curStaff;
+    word newPos = curPos, newSelected = selectedEvent;
+
+    if (textEditingActive) {        /* Schreibmarke im Text: alles neu */
+        Changed(FALSE);
+        return;
+    }
+    if (oldStaff != newStaff || oldPos != newPos ||
+        oldSelected != newSelected) {
+        curStaff = oldStaff;
+        curPos = oldPos;
+        selectedEvent = oldSelected;
+        CursorInvalidate();
+        curStaff = newStaff;
+        curPos = newPos;
+        selectedEvent = newSelected;
+        CursorInvalidate();
+    }
+    if (!IS_GFX_TOOL(mouseMode) && !GfxSelCount()) ShowCursor();
+    UpdateStatus();
+}
+
 /* ---- Schnittstelle zur Grafikschicht (ngrobj.goc) ---- */
 optr ContentOptr(void) { return curDoc; }
 optr ViewOptr(void)    { return curView; }
@@ -3627,7 +3670,8 @@ GfxToolChanged(Boolean pointerTool)
  * Zeiger-Werkzeug. */
 static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
                              1, FALSE, {0, 0}, 0, TRUE, FALSE,
-                             FALSE, 0, 0, FALSE, FALSE };
+                             FALSE, 0, 0, FALSE, FALSE,
+                             FALSE, FALSE, 0, 0 };
 GfxState *
 GfxStatePtr(void)
 {
@@ -4512,13 +4556,15 @@ MoveStaff(sword d)
 {
     sword ns = (sword) curStaff + d;
     dword t;
+    byte  oldStaff = curStaff;
+    word  oldPos = curPos, oldSelected = selectedEvent;
 
     if (ns < 0 || ns >= hdr.nStaff) return;
     t = EventOnset(curStaff, curPos);
     curStaff = (byte) ns;
     curPos = EventAtTime(curStaff, t);
     selectedEvent = 0xffff;
-    Changed(FALSE);
+    CursorChanged(oldStaff, oldPos, oldSelected);
 }
 
 /***********************************************************************
@@ -4550,6 +4596,7 @@ HandleKey(word character, word flags)
     Boolean ctrl = ((character >> 8) == CS_CONTROL);
     Boolean shift = ((flags >> 8) & (SS_LSHIFT | SS_RSHIFT)) != 0;
     word    t;
+    word    oldPos = curPos, oldSelected = selectedEvent;
     static const char names[] = "cdefgah";
 
     /* Grafik: Textrahmen in Bearbeitung, Vieleck, markierte Objekte */
@@ -4575,7 +4622,7 @@ HandleKey(word character, word flags)
             } else if (curPos > 0) {
                 curPos--;
             }
-            Changed(FALSE);
+            CursorChanged(curStaff, oldPos, oldSelected);
             return TRUE;
         case VC_RIGHT:
             /* mit Umschalt: Markierung eine Note nach rechts */
@@ -4590,7 +4637,7 @@ HandleKey(word character, word flags)
             } else if (curPos < staffEventCount[curStaff]) {
                 curPos++;
             }
-            Changed(FALSE);
+            CursorChanged(curStaff, oldPos, oldSelected);
             return TRUE;
         case VC_UP:
             ModifyTone(shift ? 7 : 1, 0, FALSE);
@@ -4607,12 +4654,12 @@ HandleKey(word character, word flags)
         case VC_HOME:
             curPos = 0;
             selectedEvent = 0xffff;
-            Changed(FALSE);
+            CursorChanged(curStaff, oldPos, oldSelected);
             return TRUE;
         case VC_END:
             curPos = staffEventCount[curStaff];
             selectedEvent = 0xffff;
-            Changed(FALSE);
+            CursorChanged(curStaff, oldPos, oldSelected);
             return TRUE;
         case VC_BACKSPACE:
             if (selectedEvent != 0xffff) DeleteEvent(selectedEvent);
@@ -4625,7 +4672,7 @@ HandleKey(word character, word flags)
         case VC_ESCAPE:
             StopPlay();
             selectedEvent = 0xffff;
-            Changed(FALSE);
+            CursorChanged(curStaff, oldPos, oldSelected);
             return TRUE;
         case VC_F1:
             HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
@@ -5955,6 +6002,7 @@ ApplyZoom(void)
     }
     if (!(flags & CF_STATE_KEY) &&
         !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        if (GfxGestureKey(character, flags, state)) return;
         if (HandleKey(character, flags)) return;
     }
     @callsuper();
@@ -6133,10 +6181,6 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
         GfxDrawLayer(gstate, p, FALSE, FALSE,
                      r.R_left, r.R_top, r.R_right, r.R_bottom);
     }
-    /* Griffe der Markierung als letzte Schicht: Sonst malt
-     * dieses Neuzeichnen die markierte Ellipse ohne Griffe
-     * und die Auswahl ist unsichtbar (22.12.2026). */
-    GfxDrawHandles(gstate, settingZoom);
     GrRestoreState(gstate);
 }
 
@@ -6157,6 +6201,8 @@ Boolean
 NoteMouseDown(sword x, sword y, word inputState)
 {
     HitInfo h;
+    byte oldStaff = curStaff;
+    word oldPos = curPos, oldSelected = selectedEvent;
     (void)inputState;
     ViewFocus();
     if (mouseMode == MM_TEXT) {
@@ -6193,7 +6239,7 @@ NoteMouseDown(sword x, sword y, word inputState)
         selectedEvent = 0xffff;
         curPos = h.pos;
     }
-    Changed(FALSE);
+    CursorChanged(oldStaff, oldPos, oldSelected);
     return TRUE;
 }
 

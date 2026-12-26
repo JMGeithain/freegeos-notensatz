@@ -82,6 +82,7 @@ sword ColumnX(word i, dword t);
 word SystemAt(dword t);
 sword CursorX(word *si);
 void ShowCursor(void);
+void CursorInvalidate(void);
 Boolean HitTest(sword x, sword y, HitInfo *h);
 void UpdateStatus(void);
 

@@ -33,6 +33,7 @@ library spool
 library text
 library color
 library grobj
+library ruler
 
 resource AppResource  ui-object
 resource Interface    ui-object
