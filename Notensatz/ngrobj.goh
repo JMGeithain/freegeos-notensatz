@@ -157,6 +157,13 @@ void GfxClearAll(void);             /* alle Objekte loeschen (Neu) */
 word GfxSelCount(void);             /* markierte Objekte (beide Ebenen) */
 void GfxSelNone(void);              /* Markierung aufheben */
 Boolean GfxIsPointerTool(void);
+Boolean GfxPolyActive(void);        /* entsteht gerade ein Vieleck? */
+Boolean GfxPolyDone(void);          /* ... letzter Punkt gesetzt? */
+void GfxPolyEnd(void);              /* Vieleck abschliessen */
+Boolean GfxPolyKey(word character, word flags);
+void GfxLineWidth(word quarter);    /* Linienstaerke, 1/4 Punkt */
+void GfxLineStyle(word dash);       /* Linienart GD_... */
+void GfxLineArrows(word ends);      /* Pfeilspitzen GF_ARR_... */
 Boolean GfxEditing(void);           /* wird ein Textrahmen beschrieben? */
 void GfxEndEdit(void);              /* Schreiben im Textrahmen beenden */
 void GfxTextKey(word character, word flags, word state);

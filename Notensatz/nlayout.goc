@@ -1314,6 +1314,8 @@ Relayout(void)
 {
     word           old = nPages;
     static word    oldW, oldH;          /* Blattgroesse beim letzten Satz */
+    static word    printPages, printW, printH;  /* zuletzt gemeldet */
+    static byte    printFmt = 0xff;
     PageSizeReport psr;
     Layout();
     /* Seitenformat gewechselt: Grafik-Objekte haengen an ihrer
@@ -1358,6 +1360,14 @@ Relayout(void)
             @send curView::MSG_GEN_VIEW_SET_DOC_BOUNDS(DocumentHeight(), DocumentWidth(), 0, 0);
         }
     }
+    /* Druck-Steuerung nur bei echter Aenderung: Jede Meldung liess das
+     * Fenster neu anordnen und die Partitur ein zweites Mal aufbauen. */
+    if (printPages == nPages && printW == PageWidthPt() &&
+        printH == PageHeightPt() && printFmt == hdr.pageFmt) return;
+    printPages = nPages;
+    printW = PageWidthPt();
+    printH = PageHeightPt();
+    printFmt = hdr.pageFmt;
     @send NPrintControl::MSG_PRINT_CONTROL_SET_TOTAL_PAGE_RANGE(1, nPages);
     /* Format (Groesse und Ausrichtung) an die Druck-Steuerung, damit
      * ihr Dialog gleich das richtige Papier zeigt. Raender 0: die
@@ -1513,6 +1523,89 @@ CursorInvalidate(void)
                     left + (x + staffLineSpacing * 5) / UPP,
                     top + (y + staffLineSpacing * 12) / UPP);
     }
+    UnlockAll();
+    GrDestroyState(gs);
+}
+
+/***********************************************************************
+ *              LayoutChecksum
+ ***********************************************************************
+ * ZWECK:       Pruefsumme ueber die Lage aller Spalten und Systeme.
+ *              Bleibt sie gleich, steht nach dem neuen Satz alles am
+ *              alten Platz. Nur Werte, die man sieht: Raender fuer die
+ *              Maus aendern sich schon mit einer hoeheren Note.
+ ***********************************************************************/
+dword
+LayoutChecksum(void)
+{
+    dword sum = nPages;
+    word  i, n, s;
+    const byte *p;
+    const Sys  *y;
+
+    LockAll();
+    p = (const byte *) layoutColumns;
+    n = layoutColumnCount * sizeof(Col);
+    for (i = 0; i < n; i++) sum = (sum << 5) + (sum >> 27) + p[i];
+    for (i = 0; i < layoutSystemCount; i++) {
+        y = &layoutSystems[i];
+        sum = sum * 31 + y->page;
+        sum = sum * 31 + y->c1;
+        for (s = 0; s < hdr.nStaff; s++) {
+            sum = sum * 31 + (word) y->sy[s];
+            if (verseCountPerStaff[s]) sum = sum * 31 + (word) y->ly[s];
+        }
+    }
+    UnlockAll();
+    return sum;
+}
+
+/***********************************************************************
+ *              MeasureInvalidate
+ ***********************************************************************
+ * ZWECK:       Nur den Takt mit der geaenderten Note neu zeichnen
+ *              lassen (markierte Note, sonst die links vom Cursor).
+ *              Mit Haltebogen das ganze System, er reicht hinueber.
+ ***********************************************************************/
+void
+MeasureInvalidate(void)
+{
+    GStateHandle gs;
+    const NEvent *e;
+    word  ev, i, c;
+    sword x0, x1, y, left, top, above, below;
+    dword t;
+
+    ev = selectedEvent != 0xffff ? selectedEvent : curPos ? curPos - 1 : 0;
+    if (!layoutSystemCount || ev >= staffEventCount[curStaff]) return;
+    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gs) return;
+    LockAll();
+    t = ON(curStaff, ev);
+    i = SystemAt(t);
+    y = layoutSystems[i].sy[curStaff];
+    x0 = 0;
+    x1 = PageWidthPt() * UPP;
+    e = &lockedStaffEvents[curStaff][ev];
+    if (!(e->fl & EF_TIE) && !(ev && (e[-1].fl & EF_TIE)))
+        for (c = layoutSystems[i].c0; c <= layoutSystems[i].c1; c++) {
+            if (layoutColumns[c].kind != COL_BAR &&
+                layoutColumns[c].kind != COL_END) continue;
+            if (layoutColumns[c].t <= t) x0 = layoutColumns[c].x;
+            else {
+                x1 = layoutColumns[c].x + staffLineSpacing * 2;
+                break;
+            }
+        }
+    left = PageLeft(layoutSystems[i].page);
+    top = PageTop(layoutSystems[i].page);
+    /* Hoehe: was die Zeile jetzt braucht, dazu eine Oktave fuer die
+     * Note an ihrer alten Stelle */
+    StaffExtent(curStaff, &layoutSystems[i], &above, &below);
+    GrInvalRect(gs, left + x0 / UPP - 2,
+                top + (y - above - staffLineSpacing * 5) / UPP,
+                left + x1 / UPP + 2,
+                top + (y + below + staffLineSpacing * 9) / UPP);
     UnlockAll();
     GrDestroyState(gs);
 }

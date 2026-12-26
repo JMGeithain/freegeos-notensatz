@@ -22,8 +22,8 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.0.2** (Korrekturen nach Wilfrieds Rückmeldung, siehe
-„Version 2.0.2“ unten; 2.0.1 war der Musterumbau:
+**Version 2.0.3** (Korrekturen nach Wilfrieds Rückmeldung, siehe
+„Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
 `grobj.geo`, dazu MIDI-Import und lange Partituren in Seiten-Spalten).
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.0.2 (English)" / "Version 2.0.2 (Deutsch)"). Note
+("Version 2.0.3 (English)" / "Version 2.0.3 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -902,3 +902,22 @@ beides ist behoben.
   geschrumpft; neu sind `nlang.goh` (Texte), `nmenu.goh`, `ndialog.goh`,
   `nbar.goh` (Oberfläche), `nscore.goc` (Partiturdaten, Rückgängig) und
   `ntext.goc` (Text-Werkzeug, Schrift).
+
+## Version 2.0.3 (26. Dezember 2026, zweite Rückmeldung)
+
+- **Linienstärke, Linienart, Pfeilspitzen** stehen wieder in der
+  Grafikleiste und wirken: auf die markierten Objekte, ohne Markierung
+  auf alle neuen. Ein Rückgängig-Schritt je Änderung.
+- **Vieleck** geht wieder: Klick für Klick, Ende mit Doppelklick, Klick
+  auf den ersten Punkt, Eingabe oder Esc. Der Schnappschuss für
+  Rückgängig hatte das Zeichnen nach dem ersten Klick abgebrochen.
+- **Pfeil-Werkzeug** zeichnet eine Spitze.
+- **Neuzeichnen:** Pfeil hoch/runter, Vorzeichen und Haltebogen zeichnen
+  nur den Takt neu, vorher zweimal die ganze Seite. Ändern sich dabei
+  Abstände, wird die Seite neu gezeichnet.
+- **Absturz KR-07** beim schnellen Zeichnen behoben: Der Schnappschuss
+  für Rückgängig entsteht nie mehr mitten in der nächsten Mausgeste.
+- **Buchstaben** geben auch bei markierter Grafik Noten ein; vorher
+  lösten d, g, b, f, l, t zusätzlich Befehle der Bibliothek aus.
+- **Grenze:** Die Fehlerprüf-Version meldete in einem Dauertest nach
+  rund 200 Aktionen mit vielen Vielecken KR-16 (Speicher voll).

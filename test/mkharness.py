@@ -236,6 +236,13 @@ Boolean GfxDrawLayer(GStateHandle g, word p, Boolean b, Boolean pr,
   return TRUE; }
 void GfxArrange(word c) { (void)c; }
 void GfxDeleteSel(void) { StopPlay(); mockGfxDeleted++; mockGfxSel = 0; }
+void GfxPolyEnd(void) {}
+Boolean GfxPolyActive(void) { return FALSE; }
+Boolean GfxPolyDone(void) { return FALSE; }
+Boolean GfxPolyKey(word c, word f) { (void)c; (void)f; return FALSE; }
+void GfxLineWidth(word q) { (void)q; }
+void GfxLineStyle(word d) { (void)d; }
+void GfxLineArrows(word e) { (void)e; }
 Boolean GfxGestureKey(word c, word f, word s) { (void)c; (void)f; (void)s; return FALSE; }
 void GfxToLayer(word l) { (void)l; }
 void GfxDocLoaded(void) {}

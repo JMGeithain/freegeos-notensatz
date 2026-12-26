@@ -25,6 +25,7 @@
 @include <stdapp.goh>
 @include <grobj.goh>
 @include <ruler.goh>
+@include <Objects/splineC.goh>
 @include <Objects/clipbrd.goh>
 #include <string.h>
 #include <file.h>
@@ -166,6 +167,7 @@ static void UseRuler(optr body, Boolean on)
 {
     @call body::MSG_GB_ATTACH_RULER(on ? @NRuler : NullOptr);
 }
+static void PolyStop(word layer);    /* unten */
 /* Kinderzahl je Ebene echt abfragen statt nur Meldungen zu
  * zaehlen: Nach dem Wiedereroeffnen eines Dokuments stehen die
  * Objekte schon in den Bodies, ohne dass eine Meldung kam -
@@ -264,22 +266,31 @@ void GfxSetPointerTool(void)
  * der Partitur (Linie, Rechteck, ...) schalten hier um; die
  * Bibliothek legt die Objekte dann selbst an. Pfeil = Linie
  * mit Pfeilspitze (Linien-Attribute), Textrahmen = Text. */
+#define POLY_CAN_EDIT 0x04      /* GOVGF_CAN_EDIT_EXISTING_OBJECTS */
 void GfxSetTool(word mouse)
 {
     ClassStruct *tool = (ClassStruct *)&PointerClass;
+    word init = 0;                  /* werkzeugeigene Startdaten */
     switch (mouse) {
     case MM_G_LINE:
     case MM_G_ARROW:   tool = (ClassStruct *)&LineClass; break;
     case MM_G_RECT:    tool = (ClassStruct *)&RectClass; break;
     case MM_G_RRECT:   tool = (ClassStruct *)&RoundedRectClass; break;
     case MM_G_ELLIPSE: tool = (ClassStruct *)&EllipseClass; break;
-    case MM_G_POLY:    tool = (ClassStruct *)&SplineGuardianClass; break;
+    case MM_G_POLY:
+        /* Werte wie bei der Werkzeugleiste der Bibliothek: Klicks
+         * setzen Eckpunkte mit geraden Strecken, danach normales
+         * Bearbeiten. Mit 0 fehlte der Zustand fuer danach. */
+        tool = (ClassStruct *)&SplineGuardianClass;
+        init = (POLY_CAN_EDIT << 8) | (SM_BEGINNER_EDIT << 4) |
+               SM_BEGINNER_POLYLINE_CREATE;
+        break;
     case MM_G_FRAME:   tool = (ClassStruct *)&MultTextGuardianClass; break;
     default: break;
     }
     gPointerTool = (Boolean)(mouse == MM_POINTER);
     gGesture = FALSE;               /* Werkzeugwechsel: keine Geste offen */
-    @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, 0);
+    @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, init);
 }
 
 /* ---------------- Ebenen aktiv schalten ----------------
@@ -541,6 +552,9 @@ void GfxDocDetach(void)
      * Noten, Blatt. */
     /* Auswahl weg, damit kein Objekt mit gesetztem
      * Ausgewaehlt-Bit in der Datei landet. */
+    PolyStop(0);
+    PolyStop(1);
+    gGesture = FALSE;
     @call gFront::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     @call gBack::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     @call gFront::MSG_GB_DETACH_UI();
@@ -650,6 +664,64 @@ static optr TextEditOf(word layer)
     if (!@call obj::MSG_META_IS_OBJECT_IN_CLASS(
             (ClassStruct *)&TextGuardianClass)) return NullOptr;
     return obj;
+}
+/* Vieleck dieser Ebene, das gerade gezeichnet oder dessen Ecken gerade
+ * bearbeitet werden, sonst 0 */
+static optr PolyOf(word layer)
+{
+    optr body = BodyOf(layer), obj;
+    if (!gOpen) return NullOptr;
+    obj = @call body::MSG_NB_EDIT_GET();
+    if (!OptrToHandle(obj)) return NullOptr;
+    if (!@call obj::MSG_META_IS_OBJECT_IN_CLASS(
+            (ClassStruct *)&SplineGuardianClass)) return NullOptr;
+    return obj;
+}
+/* Entsteht gerade ein Vieleck? Es waechst ueber viele Mausklicks. So
+ * lange darf kein Schnappschuss fuer Rueckgaengig entstehen: Er markiert
+ * alles, das beendet das Zeichnen, und die Bibliothek loescht das noch
+ * leere Vieleck (Wilfried, 26.12.2026: Werkzeug ohne Wirkung). */
+Boolean GfxPolyActive(void)
+{
+    return (Boolean)(OptrToHandle(PolyOf(gLayer)) != NullHandle);
+}
+/* Zeichnen eines Vielecks auf dieser Ebene ohne weitere Meldung beenden
+ * (vor Sichern, Zuruecklesen, Schliessen) */
+static void PolyStop(word layer)
+{
+    optr obj = PolyOf(layer);
+    if (OptrToHandle(obj))
+        @call obj::MSG_GO_BECOME_UNEDITABLE(DONT_SELECT_AFTER_EDIT);
+}
+/* Letzter Klick hat das Vieleck beendet (Doppelklick oder Klick auf den
+ * ersten Punkt)? Dann ist es kein Eingabe-Modus mehr. */
+Boolean GfxPolyDone(void)
+{
+    optr obj = PolyOf(gLayer), ward;
+    if (!OptrToHandle(obj)) return FALSE;
+    ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
+    if (!OptrToHandle(ward)) return FALSE;
+    return (Boolean)(@call ward::MSG_SPLINE_GET_MODE() > SM_ADVANCED_CREATE);
+}
+/* Vieleck abschliessen: normales, markiertes Objekt daraus machen */
+void GfxPolyEnd(void)
+{
+    optr obj = PolyOf(gLayer);
+    if (!OptrToHandle(obj)) return;
+    @call obj::MSG_GO_BECOME_UNEDITABLE(SELECT_AFTER_EDIT);
+    GfxGestureEnd();
+}
+/* Tasten beim Zeichnen eines Vielecks: Eingabe und Esc beenden es, alle
+ * anderen (ausser Menuekuerzeln mit Alt) tun nichts. */
+Boolean GfxPolyKey(word character, word flags)
+{
+    if (((flags >> 8) & (SS_LALT | SS_RALT)) || !GfxPolyActive())
+        return FALSE;
+    if ((flags & CF_FIRST_PRESS) &&
+        (character == ((CS_CONTROL << 8) | VC_ENTER) ||
+         character == ((CS_CONTROL << 8) | VC_ESCAPE)))
+        GfxPolyEnd();
+    return TRUE;
 }
 Boolean GfxEditing(void)
 {
@@ -823,14 +895,11 @@ static Boolean NearHandle(sdword x, sdword y, RectDWord *b)
 }
 static void InvalidateAll(void)
 {
-    /* Alle Schichten in Zeichenreihenfolge invalidieren:
-     * Blatt, Ebene hinten, Noten, Ebene vorn. Nur Blatt/Noten
-     * zu invalidieren malte die weisse Seite ueber die vordere
-     * Ebene, die neue Linie blieb unsichtbar (21.12.2026). */
-    @send SheetOptr()::MSG_VIS_INVALIDATE();
-    if (gOpen) @send gBack::MSG_VIS_INVALIDATE();
+    /* Einmal die ganze Flaeche: Die Ansicht laesst dann alle Schichten
+     * in Zeichenreihenfolge malen (Blatt, Ebene hinten, Noten, Ebene
+     * vorn). Vier einzelne Meldungen, je Schicht eine, konnten zwei
+     * sichtbare Aufbauten ergeben (Johannes, 26.12.2026). */
     @send ScoreOptr()::MSG_VIS_INVALIDATE();
-    if (gOpen) @send gFront::MSG_VIS_INVALIDATE();
 }
 void GfxInvalidateAll(void) { InvalidateAll(); }
 /* Nur die beiden Ebenen neu zeichnen lassen, ohne Blatt/Noten:
@@ -902,6 +971,87 @@ Boolean GfxGestureKey(word character, word flags, word state)
     return TRUE;
 }
 
+/* ---------------- Linien-Eigenschaften (Grafikleiste) ----------------
+ * Ein Befehl an die markierten Objekte; ist nichts markiert, gilt er als
+ * Vorgabe fuer neue Objekte. Das verteilt die Bibliothek (TO_TARGET),
+ * genau wie bei ihren eigenen Steuerungen. */
+static void SendLine(EventHandle event)
+{
+    @call BodyOf(gLayer)::MSG_META_SEND_CLASSED_EVENT(event, TO_TARGET);
+}
+
+static void LineAttrBegin(void)
+{
+    StopPlay();
+    GfxPolyEnd();
+    GfxGestureBegin();
+    GfxTouch();
+}
+static void LineAttrEnd(void)
+{
+    /* Objektzahl bleibt gleich, trotzdem ein Rueckgaengig-Schritt */
+    if (GfxSelCount()) GfxTextTyped();
+    BoundsForgetBoth();
+    GfxGestureEnd();
+}
+/* Linienstaerke in 1/4 Punkt, 0 = keine Linie */
+void GfxLineWidth(word quarter)
+{
+    WWFixed w;
+    EventHandle event;
+    if (!gOpen) return;
+    LineAttrBegin();
+    if (quarter) {
+        w.WWF_int = quarter / 4;
+        w.WWF_frac = (quarter % 4) * 16384;
+        event = @record GrObjClass::MSG_GO_SET_LINE_WIDTH(w);
+        SendLine(event);
+        event = @record GrObjClass::MSG_GO_SET_LINE_MASK(SDM_100);
+        SendLine(event);
+    } else {
+        event = @record GrObjClass::MSG_GO_SET_LINE_MASK(SDM_0);
+        SendLine(event);
+    }
+    LineAttrEnd();
+}
+/* Linienart GD_SOLID, GD_DASH, GD_DOT */
+void GfxLineStyle(word dash)
+{
+    LineStyle st = dash == GD_DASH ? LS_DASHED :
+                   dash == GD_DOT ? LS_DOTTED : LS_SOLID;
+    EventHandle event;
+    if (!gOpen) return;
+    LineAttrBegin();
+    event = @record GrObjClass::MSG_GO_SET_LINE_STYLE(st);
+    SendLine(event);
+    LineAttrEnd();
+}
+/* Pfeilspitzen: GF_ARR_START, GF_ARR_END, beide oder 0 */
+void GfxLineArrows(word ends)
+{
+    EventHandle event;
+    if (!gOpen) return;
+    LineAttrBegin();
+    event = @record GrObjClass::MSG_GO_SET_ARROWHEAD_FILLED(TRUE, FALSE);
+    SendLine(event);
+    event = @record GrObjClass::MSG_GO_SET_ARROWHEAD_ON_START((ends & GF_ARR_START) != 0);
+    SendLine(event);
+    event = @record GrObjClass::MSG_GO_SET_ARROWHEAD_ON_END((ends & GF_ARR_END) != 0);
+    SendLine(event);
+    LineAttrEnd();
+}
+/* gerade mit dem Pfeil-Werkzeug gezogene Linie: Spitze ans Ende */
+static void ArrowOnNew(optr body)
+{
+    optr obj;
+    if (@call body::MSG_GB_GET_NUM_SELECTED_GROBJS() != 1) return;
+    obj = @call body::MSG_NB_SEL_GET(0);
+    if (OptrToHandle(obj)) {
+        @call obj::MSG_GO_SET_ARROWHEAD_FILLED(TRUE, FALSE);
+        @call obj::MSG_GO_SET_ARROWHEAD_ON_END(TRUE);
+    }
+}
+
 @method NBodyClass, MSG_META_LARGE_START_SELECT
 {
     sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
@@ -911,6 +1061,15 @@ Boolean GfxGestureKey(word character, word flags, word state)
     Boolean pointer = GfxIsPointerTool();
     gDragOffset = gPressEmpty = FALSE;
     gGesture = TRUE;
+    if (GfxPolyActive()) {      /* naechster Punkt des Vielecks */
+        gRedrawDone = TRUE;
+        @callsuper();
+        /* Beendet dieser Klick das Vieleck, gibt die Bibliothek die
+         * Maus sofort frei und das Loslassen kommt hier nie an. */
+        gGesture = FALSE;
+        GfxGestureEnd();
+        return;
+    }
     StopPlay();
     /* Ziel/Fokus setzt GfxActivateForMode beim Werkzeug-/
      * Ebenenwechsel. Hier mitten im Maus-Start erneut zu greifen
@@ -1050,6 +1209,13 @@ Boolean GfxGestureKey(word character, word flags, word state)
     @callsuper();
     UseRuler(oself, FALSE);
     gGesture = FALSE;
+    if (GfxPolyActive()) {      /* Vieleck: weiter mit dem naechsten Klick */
+        GfxGestureEnd();        /* dort: war das der letzte Punkt? */
+        return;
+    }
+    /* Pfeil-Werkzeug: Linie mit Spitze am Ende */
+    if (mouseMode == MM_G_ARROW && pself->NBI_layer == gLayer)
+        ArrowOnNew(oself);
     /* Nicht hier invalidieren (Redraw-Fix 22.12.2026):
      * Das Gestenende (MSG_NP_GFX_END) zeichnet genau einmal,
      * wenn der Stand abgeschlossen ist - bei Aenderung ueber
@@ -1069,11 +1235,11 @@ Boolean GfxGestureKey(word character, word flags, word state)
         !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW &&
         (((byte) character | 0x20) == 'z' ||
          ((byte) character | 0x20) == 'y')) {
-        if (GfxEditing()) {             /* nicht mitten in der Taste */
+        if (GfxEditing() || GfxPolyActive()) {  /* nicht mitten in der Taste */
             GfxQueueUndo(((byte) character | 0x20) == 'y');
             return;
         }
-        GfxUndoKey(((byte) character | 0x20) == 'y');
+        if (!gGesture) GfxUndoKey(((byte) character | 0x20) == 'y');
         return;
     }
     /* Schreiben im Textrahmen: Taste geht an den Text */
@@ -1081,6 +1247,7 @@ Boolean GfxGestureKey(word character, word flags, word state)
         @callsuper();
         return;
     }
+    if (GfxPolyKey(character, flags)) return;
     if (GfxGestureKey(character, flags, state)) return;
     /* Strg+X/C/V/A ebenfalls selbst: Die Bibliothek schluckt
      * sie ohne Wirkung, das Menue-Kuerzel kommt nicht zum Zug,
@@ -1089,6 +1256,7 @@ Boolean GfxGestureKey(word character, word flags, word state)
         !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
         byte c = (byte) character | 0x20;
         if (c == 'x' || c == 'c' || c == 'v' || c == 'a') {
+            if (gGesture) return;
             GfxClipKey(c == 'x' ? 0 : c == 'c' ? 1 : c == 'v' ? 2 : 3);
             return;
         }
@@ -1101,6 +1269,14 @@ Boolean GfxGestureKey(word character, word flags, word state)
     if (ss & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)) {
         @send ContentOptr()::MSG_VIS_CONTENT_UNWANTED_KBD_EVENT(
             character, flags, state);
+        return;
+    }
+    /* Buchstaben und Ziffern sind immer Noteneingabe. Die Bibliothek
+     * hat fuer markierte Objekte eigene Tasten (d dupliziert, g gruppiert,
+     * b und f aendern die Reihenfolge, l und t spiegeln) - beim Tippen
+     * von Noten geschah das unbemerkt mit (26.12.2026). */
+    if ((character >> 8) == CS_BSW) {
+        NoteKey(character, flags);
         return;
     }
     /* Entf/Pfeile loescht/schiebt die Bibliothek selbst,
@@ -1124,6 +1300,7 @@ void GfxArrange(word cmd)
     optr body;
     if (!gOpen) return;
     StopPlay();
+    GfxPolyEnd();
     GfxTouch();
     if (cmd != GC_SELALL) GfxGestureBegin();
     body = BodyOf(gLayer);
@@ -1573,6 +1750,7 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
     body = BodyOf(layer);
     /* Alles-Markieren beendet das Schreiben in einem Textrahmen;
      * unten geht es dort weiter (z. B. beim automatischen Sichern). */
+    PolyStop(layer);
     edit = TextEditOf(layer);
     if (OptrToHandle(edit)) {
         ward = @call edit::MSG_GOVG_GET_VIS_WARD_OD();
@@ -1627,6 +1805,7 @@ Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
 
     if (!gOpen) return FALSE;
     body = BodyOf(layer);
+    PolyStop(layer);
     GfxSuspendNotify(TRUE);
     @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
     @call body::MSG_META_SELECT_ALL();

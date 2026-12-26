@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.0.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -740,6 +740,7 @@ MemHandle staffEventsHandle[MAXSTAFF];     /* Ereignisse je Notenzeile */
  Boolean docTouched;          /* Benutzer hat etwas geaendert - nur dann
                                      * darf das Dokument als geaendert gelten,
                                      * siehe MSG_GEN_DOCUMENT_MARK_DIRTY */
+static Boolean noteOnlyChange;      /* Ton, Vorzeichen oder Bogen einer Note */
 static Boolean gfxTextChanged;      /* in einem Textrahmen wurde getippt */
 
 /* Name der Partiturdatei (Prozess setzt ihn, beide lesen ihn) */
@@ -1187,6 +1188,8 @@ DocTokenInstall(void)
 void
 Changed(Boolean dirty)
 {
+    Boolean local = FALSE;          /* nur der Takt am Cursor ist neu */
+
     if (dirty) {
         docTouched = TRUE;
         if (!scoreDirty) {
@@ -1200,12 +1203,20 @@ Changed(Boolean dirty)
          * Satz, Seitenzahl und Dokumentgroesse schon richtig;
          * Relayout wuerde nur dieselbe Partitur noch einmal
          * setzen und der Druck-Steuerung melden. */
-        if (!gfxOnlyChange) Relayout();
+        if (!gfxOnlyChange) {
+            dword before = noteOnlyChange ? LayoutChecksum() : 0;
+
+            Relayout();
+            local = (Boolean) (noteOnlyChange && before == LayoutChecksum());
+        }
     }
     if (curStaff >= hdr.nStaff) curStaff = 0;
     if (curPos > staffEventCount[curStaff]) curPos = staffEventCount[curStaff];
     if (selectedEvent != 0xffff && selectedEvent >= staffEventCount[curStaff]) selectedEvent = 0xffff;
-    @send curDoc::MSG_NC_REDRAW();
+    /* Steht der Umbruch noch wie vorher (Pfeil hoch/runter, Vorzeichen,
+     * Haltebogen), genuegt der Takt mit der geaenderten Note. */
+    if (local) MeasureInvalidate();
+    else @send curDoc::MSG_NC_REDRAW();
     /* Cursor nur bei Noten-/Textarbeit sichtbar machen.
      * Nach einer Grafik-Aenderung (Objekt angelegt, geloescht,
      * verschoben: inGfxNotify), mit markierter Grafik oder
@@ -1341,7 +1352,7 @@ GfxGestureEndNow(void)
      * Schreiben, und ein noch leerer Rahmen loescht sich dabei
      * selbst (23.12.2026: Text landete als Noten in der Partitur).
      * Nachgeholt wird er, wenn das Schreiben zu Ende ist. */
-    if (GfxEditing()) return FALSE;
+    if (GfxEditing() || GfxPolyActive()) return FALSE;
     gfxTextChanged = FALSE;
     if (!cleanSnapshot) {
         if (gfxDirtyPending) CleanSnapshotRefresh();
@@ -1400,6 +1411,16 @@ GfxGestureEnd(void)
 {
     Boolean drawn;
     gfxEndQueued = FALSE;
+    /* Inzwischen hat schon die naechste Mausgeste begonnen: Der
+     * Schnappschuss markiert alles und risse der Bibliothek das halb
+     * angelegte Objekt weg (KR-07 im Dauertest, 26.12.2026). Diese
+     * Geste meldet ihr Ende selbst, dann wird beides zusammen
+     * abgeschlossen. */
+    if (gfxState.gesture) return;
+    if (GfxPolyActive()) {              /* Vieleck: Punkt fuer Punkt */
+        if (GfxPolyDone()) GfxPolyEnd();
+        return;
+    }
     drawn = GfxGestureEndNow();
     /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
      * Hat Changed() im Abschluss schon gezeichnet (Stand
@@ -1495,6 +1516,20 @@ GfxTextTyped(void)
     GfxTouch();
 }
 
+/* Vor Rueckgaengig, Zwischenablage usw.: ein angefangenes Vieleck fertig
+ * machen und als eigenen Schritt festhalten. FALSE: Die Maus zeichnet
+ * oder zieht gerade, der Befehl muss ausfallen. */
+static Boolean
+GfxFinishDrawing(void)
+{
+    if (gfxState.gesture) return FALSE;
+    if (GfxPolyActive()) {
+        GfxPolyEnd();
+        GfxGestureEndNow();
+    }
+    return TRUE;
+}
+
 /* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
  * vor dem Menue-Kuerzel und die Bibliothek schluckte sie ohne
  * Wirkung (21.12.2026 gemessen: Strg+C kopierte nichts,
@@ -1505,6 +1540,7 @@ GfxTextTyped(void)
 void
 GfxClipKey(word cmd)
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     if (cmd == 0) ClipCopy(TRUE);        /* Ausschneiden */
     else if (cmd == 1) ClipCopy(FALSE);  /* Kopieren */
@@ -1762,7 +1798,9 @@ ModifyTone(sword dStep, sword dAl, Boolean setNat)
     ts = (sbyte) st;
     MemUnlock(staffEventsHandle[curStaff]);
     activeChordStep = ts;
+    noteOnlyChange = TRUE;
     Changed(TRUE);
+    noteOnlyChange = FALSE;
     Preview(curStaff, t);
 }
 
@@ -1787,7 +1825,9 @@ SetEventFlags(word e, byte dur, byte setFl, byte clrFl, byte tglFl)
     localEvent->fl = (byte) (((localEvent->fl | setFl) & ~clrFl) ^ tglFl);
     if (localEvent->fl & EF_REST) localEvent->fl &= ~EF_TIE;
     MemUnlock(staffEventsHandle[curStaff]);
+    noteOnlyChange = TRUE;
     Changed(TRUE);
+    noteOnlyChange = FALSE;
 }
 
 /***********************************************************************
@@ -2365,6 +2405,7 @@ HandleKey(word character, word flags)
 
 @method NProcessClass, MSG_META_CLIPBOARD_CUT
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     ClipCopy(TRUE);
 }
@@ -2372,12 +2413,14 @@ HandleKey(word character, word flags)
 /* Bearbeiten, Kopieren (Strg+C): siehe ClipCopy in nclip.goh. */
 @method NProcessClass, MSG_META_CLIPBOARD_COPY
 {
+    if (!GfxFinishDrawing()) return;
     ClipCopy(FALSE);
 }
 
 /* Bearbeiten, Einfuegen (Strg+V): siehe ClipPaste in nclip.goh. */
 @method NProcessClass, MSG_META_CLIPBOARD_PASTE
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     ClipPaste();
 }
@@ -2385,6 +2428,7 @@ HandleKey(word character, word flags)
 /* Loeschen: im Text wie Entf, sonst die markierte Grafik */
 @method NProcessClass, MSG_META_DELETE
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     ClipDelete();
 }
@@ -2568,6 +2612,7 @@ HandleKey(word character, word flags)
         SyncMouseTools();
         return;
     }
+    GfxPolyEnd();                       /* angefangenes Vieleck fertig */
     if (GfxEditing()) {                 /* Textrahmen erst abschliessen */
         GfxEndEdit();
         GfxGestureEnd();
@@ -2749,6 +2794,7 @@ ApplyZoom(void)
 /* Bearbeiten, Rueckgaengig (Strg+Z). */
 @method NProcessClass, MSG_NC_UNDO
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
     DoUndo();
@@ -2759,6 +2805,7 @@ ApplyZoom(void)
 /* Bearbeiten, Wiederholen (Strg+Y). */
 @method NProcessClass, MSG_NC_REDO
 {
+    if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
     DoRedo();
@@ -2934,6 +2981,7 @@ ApplyZoom(void)
     }
     if (!(flags & CF_STATE_KEY) &&
         !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        if (GfxPolyKey(character, flags)) return;
         if (GfxGestureKey(character, flags, state)) return;
         if (HandleKey(character, flags)) return;
     }
@@ -3413,14 +3461,20 @@ NoteMouseDown(sword x, sword y, word inputState)
 @method NProcessClass, MSG_NC_G_LINEW
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    (void)selection;  /* Attribute: grobj-Steuerungen */
+    GfxLineWidth(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    @send NLineWList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
 @method NProcessClass, MSG_NC_G_DASH
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    (void)selection;  /* Attribute: grobj-Steuerungen */
+    GfxLineStyle(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    @send NDashList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
@@ -3449,7 +3503,10 @@ NoteMouseDown(sword x, sword y, word inputState)
 @method NProcessClass, MSG_NC_G_ARROWS
 {
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    (void)selection;  /* Attribute: grobj-Steuerungen */
+    GfxLineArrows(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    @send NArrowList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 #pragma code_seg()

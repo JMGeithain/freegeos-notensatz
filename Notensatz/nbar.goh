@@ -425,7 +425,8 @@
  * dazu die GEOS-Farbsteuerungen fuer Linie und Flaeche (Farbe, Raster,
  * keine Flaeche). Gilt fuer die markierten Objekte und alle neuen. */
 @object GenInteractionClass NGfxBar = {
-    GI_comp = @NGToolTools, @NGAreaTools, @NGLineTools;
+    GI_comp = @NLineWList, @NDashList, @NArrowList,
+              @NGToolTools, @NGAreaTools, @NGLineTools;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -436,7 +437,8 @@
 @object GenItemGroupClass NLineWList = {
     GI_visMoniker = list { @NLineWidthMoniker };
     GI_comp = @NLw0, @NLw1, @NLw4, @NLw8, @NLw12, @NLw16, @NLw24;
-    GIGI_selection = 4;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_LINEW;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;
@@ -526,7 +528,8 @@
 @object GenItemGroupClass NDashList = {
     GI_visMoniker = list { @NLineStyleMoniker };
     GI_comp = @NDs0, @NDs1, @NDs2;
-    GIGI_selection = GD_SOLID;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_DASH;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;
@@ -576,7 +579,8 @@
 @object GenItemGroupClass NArrowList = {
     GI_visMoniker = list { @NArrowMoniker };
     GI_comp = @NAr0, @NAr2, @NAr4, @NAr6;
-    GIGI_selection = GF_ARR_END;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_G_ARROWS;
     HINT_ITEM_GROUP_TOOLBOX_STYLE;

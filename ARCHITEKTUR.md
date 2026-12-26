@@ -1,6 +1,6 @@
-# Notensatz 2.0.2 – Architektur (26. Dezember 2026)
+# Notensatz 2.0.3 – Architektur (26. Dezember 2026)
 
-> **Stand:** Version 2.0.2 (Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.0.3 (Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
