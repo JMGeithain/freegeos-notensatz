@@ -62,6 +62,7 @@ Direkt nach einer Note:
 - -: erniedrigt sie um einen Halbton (Be)
 - =: Auflösungszeichen
 - t: Haltebogen zur nächsten Note
+- r: Triole ein- oder ausschalten; ist eine Note markiert, werden sie und die folgenden zur Triole (oder wieder gewöhnlich)
 - Pfeil hoch / runter: eine Stufe höher / tiefer
 - Umschalt + Pfeil: eine Oktave höher / tiefer
 
@@ -329,6 +330,7 @@ Noten
 - # oder + / -: Kreuz / Be
 - =: Auflösungszeichen
 - t: Haltebogen
+- r: Triole
 - Leertaste oder p: Pause
 - Umschalt + Name: Ton zum Akkord hinzufügen
 - Pfeil hoch/runter: eine Stufe höher/tiefer (mit Umschalt: Oktave)

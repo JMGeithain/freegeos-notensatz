@@ -224,12 +224,15 @@ StepMidi(sword st, sword al)
     return (byte) m;
 }
 
-/* Dauer eines Ereignisses in Ticks */
+/* Dauer eines Ereignisses in Ticks. Eine Triolennote klingt 2/3 so lang;
+ * das geht bei allen Notenwerten auf (TPQ = 48: Achteltriole 16, bis zum
+ * punktierten Zweiunddreissigstel 6), es wird also nie gerundet. */
  word
 EventTicks(const NEvent *e)
 {
     word t = durationTicks[e->dur];
     if (e->fl & EF_DOT) t += t / 2;
+    if (e->fl & EF_TRI) t = t / 3 * 2;
     return t;
 }
 

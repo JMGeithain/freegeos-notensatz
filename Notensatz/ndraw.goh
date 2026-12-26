@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
  *  DATEI:     ndraw.goh - Schnittstelle: Zeichnen der Partitur (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -16,6 +16,10 @@
 extern Boolean drawHeader;
 extern Boolean drawGfxLayers;
 extern Boolean playClipActive;
+/* Zusaetzlich beim Loeschen des Cursors (DrawCursorNow): Dort wird ein
+ * Strich weiss uebermalt, der durch eine Triolenklammer gehen kann -
+ * also muessen auch die Triolen neu gemalt werden. */
+extern Boolean cursorClip;
 
 /* Dienste dieses Moduls */
 void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1, sword cx0, sword cx1);

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -21,6 +21,8 @@
 #else
 #define T(de, en) de
 #endif
+
+@include "nops.goh"         /* Triolen, Transponieren, EventTicks */
 
 #define STR(o)  ((char *) LMemDeref(o))
 #define UNDO_MAX    50
@@ -65,6 +67,7 @@ extern word    curPos;
 extern word    selectedEvent;
 extern byte    inputDuration;
 extern byte    inputDotted;
+extern byte    inTri;               /* neue Noten als Triole */
 extern byte    activeTextElement;
 extern Boolean textEditingActive;
 extern byte    lyricStaff;
@@ -99,7 +102,6 @@ Boolean LyricsSet(word s, const char *text, word len);
 void ScoreInit(void);
 sbyte KeyAlt(word deg);
 byte StepMidi(sword st, sword al);
-word EventTicks(const NEvent *e);
 word MeasureTicks(void);
 void CleanSnapshotRefresh(void);
 void UndoFree(MemHandle *st, word *n);

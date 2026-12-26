@@ -1341,8 +1341,10 @@ DrawCursorNow(GStateHandle gs, Boolean erase)
     drawHeader = FALSE;
     drawGfxLayers = TRUE;
     playClipActive = TRUE;                    /* Liedtext steht schon */
+    cursorClip = TRUE;                  /* Triolenklammern aber neu */
     DrawPage(gs, layoutSystems[i].page, TRUE, y - staffLineSpacing, y + staffLineSpacing * 5,
              x - staffLineSpacing, x + staffLineSpacing);
+    cursorClip = FALSE;
     playClipActive = FALSE;
     drawGfxLayers = FALSE;
     drawHeader = TRUE;

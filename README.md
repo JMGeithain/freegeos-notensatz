@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.0.3** (Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.1.2** (neu: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.0.3 (English)" / "Version 2.0.3 (Deutsch)"). Note
+("Version 2.1.2 (English)" / "Version 2.1.2 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -78,6 +78,7 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | `.` | Punkt an der eben eingegebenen Note an/aus |
 | `#` oder `+` / `-` / `=` | Halbton höher (Kreuz) / tiefer (Be) / Auflösungszeichen |
 | `t` | Haltebogen zur nächsten Note |
+| `r` | Triole an/aus (siehe unten) |
 | Leertaste oder `p` | Pause |
 | Pfeil ↑ / ↓ | Note eine Stufe höher/tiefer, mit Umschalt eine Oktave |
 | Pfeil ← / → | Cursor; mit Umschalt Noten markieren |
@@ -100,6 +101,35 @@ dem Akkord hinzu. *Text* – Liedtext und Kopfzeilen direkt auf der Seite
 schreiben (siehe unten).
 
 ![Werkzeuge](icon/werkzeuge.png)
+
+## Triolen
+
+`r`, der Knopf mit der 3 in der Notenleiste oder *Bearbeiten → Triole*
+schaltet die Triole ein; alle folgenden Noten und Pausen sind Triolennoten,
+bis Sie wieder `r` drücken: `8 r c d e r 4 g`. Die Statuszeile zeigt
+„Triole“. Es geht mit allen Notenwerten, auch gemischt (Viertel und Achtel,
+Achtel und zwei Sechzehntel und Achtel).
+
+Ist eine Note **markiert**, macht `r` sie und die folgenden zur Triole; bei
+einer Triolennote wird die ganze Triole wieder aufgelöst. Die 3 steht am
+Balken, sonst mit Klammer, bei Zeilen mit Liedtext immer oben. Eine rote 3
+heißt: Die Triole ist noch nicht vollständig (gedruckt wird sie schwarz).
+
+![Triolen](bilder/triolen.png)
+
+Abspielen, MIDI-Export und MIDI-Import kennen Triolen. **Achtung:** Ältere
+Versionen (bis 2.0) öffnen solche Partituren, behandeln die Triolen aber als
+gewöhnliche Noten.
+
+## Transponieren
+
+*Partitur → Transponieren …*: Intervall (kleine Sekunde bis Oktave),
+Richtung und Umfang wählen. *Ganze Partitur* versetzt alle Notenzeilen und
+die Tonart; kämen mehr als sechs Vorzeichen heraus, wird enharmonisch
+verwechselt (Des- statt Cis-Dur). *Nur Notenzeile mit dem Cursor* lässt die
+Tonart stehen und setzt Vorzeichen vor die Noten – praktisch, um eine Stimme
+zu oktavieren. Würde ein Ton zu hoch oder zu tief, bleibt alles unverändert.
+Strg+Z nimmt es in einem Schritt zurück.
 
 ## Partitur einrichten
 
@@ -379,6 +409,9 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 - **Threads:** Die Partitur gehört dem UI-Thread (Satz, Zeichnen, Eingabe,
   Drucken, Abspielen); der Prozess-Thread mischt den Klang und zeigt die
   Datei-Dialoge.
+- **nops.goc** rechnet mit Noten (Triolen-Gruppen, Transponieren) – eigenes
+  Modul ohne Oberfläche. In der Datei steht je Note nur das Merkmal
+  `EF_TRI` (8); die Gruppen ergeben sich aus den Dauern.
 - **Kennung** NOTS mit Hersteller-ID 16506.
 - **Prüfstand** (`test/`): macht aus dem GEOS-Quelltext reines C und prüft mit
   gcc Eingabe, Oktavwahl, Takte, Maus, Rückgängig, Speichern/Laden, MIDI
@@ -417,9 +450,9 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Zweite Stimme in einer Notenzeile, Triolen, Dynamik und
+Zweite Stimme in einer Notenzeile, Dynamik und
 Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
-Kopieren und Einfügen von Noten, Transponieren.
+Kopieren und Einfügen von Noten.
 
 ---
 
@@ -883,6 +916,18 @@ beides ist behoben.
 - **KR-06 beim Beenden** (nur EC gemeldet): Die Undo-Sperre je Mausgeste ist
   entfallen; sie blieb nach einem Klick ins Leere manchmal hängen.
 
+### Version 2.1: Triolen und Transponieren (23.12.2026)
+
+Prüfstand: Abschnitte 26 und 27 (Triolen eingeben, markieren, auflösen,
+speichern/laden, MIDI hin und zurück ohne und mit Achtel- und
+Viertel-Auftakt; Transponieren in allen 15 Tonarten, 12 Intervallen und
+beiden Richtungen). In Basebox geprüft: Triolen mit Taste, Knopf und
+Markierung, Transponieren-Dialog, Rückgängig, Abspielen, Auftakt 2 = ein
+Viertel; auch mit der Fehlerprüf-Version. Nicht geprüft: Klang, Drucker und
+echte Hardware. Hinweis: Wer unter 2.0 *Einstellungen speichern* benutzt hat,
+muss den Triolen-Knopf eventuell einmal unter *Optionen → Werkzeugleisten
+einrichten* einblenden.
+
 ## Version 2.0.2 (26. Dezember 2026, Wilfrieds Rückmeldung)
 
 - **Übersetzen:** Die Linien-Attribute haben eine eigene Struktur, die
@@ -921,3 +966,17 @@ beides ist behoben.
   lösten d, g, b, f, l, t zusätzlich Befehle der Bibliothek aus.
 - **Grenze:** Die Fehlerprüf-Version meldete in einem Dauertest nach
   rund 200 Aktionen mit vielen Vielecken KR-16 (Speicher voll).
+
+## Version 2.1.2 (26. Dezember 2026)
+
+Triolen und Transponieren (2.1) auf dem Stand 2.0.3 zusammengeführt. Die
+Rechenregeln stehen in `nops.goc`, der Dialog in `ndialog.goh`.
+
+- **Werkzeuggruppe „Notensatz: Linien“:** Linienstärke, Linienart und
+  Pfeilspitzen lassen sich jetzt wie die anderen Gruppen verschieben und
+  einzeln ausblenden.
+- **Hilfe:** um Triolen, Transponieren, Zusatztasten beim Zeichnen,
+  Umrahmen, Grafikebenen und Werkzeuggruppen ergänzt
+  (`tools/hilfe_ergaenzen.py` mit `hilfe/ergaenzung-2.1.2-*.json`).
+  Meldet Notensatz **HP-02**, liegt in `USERDATA\HELP` noch eine ältere
+  „Notensatz Hilfe“: diese löschen und die Dateien aus `fertig` kopieren.

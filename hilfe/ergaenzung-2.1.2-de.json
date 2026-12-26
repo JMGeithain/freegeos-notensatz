@@ -1,0 +1,32 @@
+[
+ [
+  "Noten eingeben",
+  "- t: Haltebogen zur nächsten Note",
+  "- r: Triole ein- oder ausschalten; ist eine Note markiert, werden sie und die folgenden zur Triole (oder wieder gewöhnlich). Dasselbe tut der Knopf mit der 3 in der Notenleiste\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- t: Haltebogen",
+  "- r: Triole\n"
+ ],
+ [
+  "Partitur einrichten",
+  "",
+  "\nTransponieren: Menü Partitur, \"Transponieren\". Wählen Sie Intervall und Richtung. Entweder wandert die ganze Partitur samt Tonart, oder nur die Notenzeile mit dem Cursor; dann bleibt die Tonart. Strg+Z nimmt es zurück.\n"
+ ],
+ [
+  "Grafik wie in GeoDraw",
+  "- Formen: mit gedrückter Maustaste aufziehen",
+  "- Umschalt beim Aufziehen: Quadrat, Kreis oder Linie in 45-Grad-Schritten; C (oder Komma): von der Mitte aus\n"
+ ],
+ [
+  "Grafik wie in GeoDraw",
+  "",
+  "\nMehrere Objekte markieren: mit dem Zeiger neben den Objekten beginnen und einen Rahmen darum ziehen.\n\nGrafik liegt vor oder hinter den Noten. Neue Grafik kommt auf die Ebene, die im Menü Grafik unter \"Aktive Ebene\" gewählt ist. Hinter die Noten gehören zum Beispiel farbige Flächen, davor Pfeile und Beschriftungen.\n"
+ ],
+ [
+  "Die Leisten und ihre Knöpfe",
+  "",
+  "\nEigene Gruppen von Notensatz: Notenwerte, Zeichen und Pause, Basiswerkzeuge, Zeichenwerkzeuge, Abspielen und Linien (Linienstärke, Linienart, Pfeilspitzen). Jede lässt sich auf eine andere Leiste oder in den schwebenden Werkzeugkasten legen.\n"
+ ]
+]

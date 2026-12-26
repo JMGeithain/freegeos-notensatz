@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
 #  DATEI:     notensen.gp  -  Geode-Parameter fuer den GLUE-Linker
 #             Englische Fassung; Quelle ist ../Notensatz/notensat.goc
 #             (wird in den Bauordner kopiert), gebaut mit -DNS_LANG_EN,
@@ -64,6 +64,7 @@ resource NNoteToolUI  ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode     code read-only shared
 resource NotesCode     code read-only shared
+resource NoteOpsCode code read-only shared
 resource ScoreCode    code read-only shared
 resource LyricCode    code read-only shared
 resource TextCode     code read-only shared

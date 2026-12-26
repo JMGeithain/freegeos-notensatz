@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -124,6 +124,7 @@
 @include "nfile.goh"
 @include "nmidi.goh"
 @include "nclip.goh"
+@include "nops.goh"
 
 /***********************************************************************
  *              Klassen
@@ -168,7 +169,7 @@
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
             @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl,
             @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
-            @NPlayControl,
+            @NPlayControl, @NLineControl,
             @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
             @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
             @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
@@ -216,7 +217,7 @@
                             "Thirty-second";
 @chunk char StrClef[]     = "Treble clef|Bass clef|"
                             "Alto clef|Tenor clef";
-@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected";
+@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet";
 @chunk char StrErrOpen[]  = "The file could not be opened.";
 @chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
                             "damaged.";
@@ -231,6 +232,11 @@
                             "be overwritten?";
 @chunk char StrFull[]     = "This staff is full (1500 notes and "
                             "rests).";
+@chunk char StrTri[]      = "These notes do not add up to a triplet. Select "
+                            "the first of three notes of equal length "
+                            "(or, for example, a quarter and an eighth).";
+@chunk char StrRange[]    = "Some notes would become too high or too low. "
+                            "Nothing was changed.";
 @chunk char StrTooLong[]  = "only the first 200 pages are shown|"
                             "pages in | columns side by side";
 /* Status line for the text tool; fields 5..9 = header lines TE_TITLE.. */
@@ -255,7 +261,7 @@
                             "Zweiunddrei\247igstel";
 @chunk char StrClef[]     = "Violinschl\237ssel|Bassschl\237ssel|"
                             "Altschl\237ssel|Tenorschl\237ssel";
-@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert";
+@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole";
 @chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
 @chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
                             "besch\212digt.";
@@ -270,6 +276,11 @@
                             "\237berschrieben werden?";
 @chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
                             "Pausen).";
+@chunk char StrTri[]      = "Aus diesen Noten wird keine volle Triole. Markieren "
+                            "Sie die erste von drei gleich langen Noten (oder "
+                            "zum Beispiel Viertel und Achtel).";
+@chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
+                            "Es wurde nichts ge\212ndert.";
 @chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
                             "Seiten in | Spalten nebeneinander";
 /* Statuszeile beim Text-Werkzeug; Felder 5..9 = Kopfzeilen TE_TITLE.. */
@@ -486,7 +497,7 @@
 
 @end Interface;
 
-/* Vorlagen der eigenen Werkzeuge. Jede der fuenf
+/* Vorlagen der eigenen Werkzeuge. Jede der sechs
  * Steuerungen kopiert diesen Block auf die Leisten und die
  * Bibliothek behaelt nur die Werkzeuge ihrer Gruppe; darum
  * stehen alle
@@ -509,6 +520,7 @@
 
 @chunk char NFeatDurName[]   = @M_NFEATDUR;
 @chunk char NFeatDotName[]   = @M_NFEATDOT;
+@chunk char NFeatTriName[]   = @M_NFEATTRI;
 @chunk char NFeatSharpName[] = @M_NFEATSHARP;
 @chunk char NFeatFlatName[]  = @M_NFEATFLAT;
 @chunk char NFeatNatName[]   = @M_NFEATNAT;
@@ -544,6 +556,18 @@
 }
 @object GenBooleanClass NDotBool = {
     GI_visMoniker = list { @NToolDotMoniker };     /* punktiert */
+    GBI_identifier = 1;
+}
+/* Triole: gilt fuer alle folgenden Noten, bis man sie ausschaltet; ist
+ * eine Note markiert, wird sie mit den folgenden zur Triole */
+@object GenBooleanGroupClass NTriGroup = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NTriBool;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_TRI;
+}
+@object GenBooleanClass NTriBool = {
+    GI_visMoniker = list { @NToolTriMoniker };
     GBI_identifier = 1;
 }
 @object GenTriggerClass NSharpTrigger = {
@@ -640,6 +664,220 @@
     GI_visMoniker = list { @NToolStopMoniker };   /* Stopp (Esc) */
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_STOP;
+}
+
+@chunk char NFeatLineWName[] = @M_NFEATLINEW;
+@chunk char NFeatDashName[]  = @M_NFEATDASH;
+@chunk char NFeatArrowName[] = @M_NFEATARROW;
+
+/* Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie) */
+@object GenItemGroupClass NLineWList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NLineWidthMoniker };
+    GI_comp = @NLw0, @NLw1, @NLw4, @NLw8, @NLw12, @NLw16, @NLw24;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_LINEW;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NLw0 = { GI_visMoniker = @M_NLW0; GII_identifier = 0; }
+@object GenItemClass NLw1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_DARK_GRAY),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(0),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 1;
+}
+@object GenItemClass NLw4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(1),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 4;
+}
+@object GenItemClass NLw8 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(2),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 8;
+}
+@object GenItemClass NLw12 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(3),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 12;
+}
+@object GenItemClass NLw16 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(4),
+            GSDrawHLine(0, 8, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 16;
+}
+@object GenItemClass NLw24 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(6),
+            GSDrawHLine(0, 9, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 24;
+}
+/* Linienart */
+@object GenItemGroupClass NDashList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NLineStyleMoniker };
+    GI_comp = @NDs0, @NDs1, @NDs2;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_DASH;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NDs0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_SOLID, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_SOLID;
+}
+@object GenItemClass NDs1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DASHED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DASH;
+}
+@object GenItemClass NDs2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DOTTED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DOT;
+}
+/* Pfeilspitzen (Linien, Pfeile) */
+@object GenItemGroupClass NArrowList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NArrowMoniker };
+    GI_comp = @NAr0, @NAr2, @NAr4, @NAr6;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_ARROWS;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NAr0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = 0;
+}
+@object GenItemClass NAr2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END;
+}
+@object GenItemClass NAr4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 25),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_START;
+}
+@object GenItemClass NAr6 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END | GF_ARR_START;
 }
 
 @end NNoteToolUI;
@@ -753,6 +991,7 @@ static Boolean gfxTextChanged;      /* in einem Textrahmen wurde getippt */
 sbyte   activeChordStep = 127;         /* zuletzt bearbeiteter Akkordton (Stufe) */
  byte    inputDuration = DU_4;        /* Notenwert fuer neue Noten */
  byte    inputDotted;               /* ... punktiert */
+ byte    inTri;               /* ... als Triole */
 
 /* Text-Werkzeug: aktive Textart und Schreibmarke */
  byte    activeTextElement = TE_LYRICS;    /* fuer die Menues Schriftart/Groesse/Stil */
@@ -856,6 +1095,7 @@ word    nPages = 1;
 Boolean drawHeader = TRUE;
 Boolean drawGfxLayers;
 Boolean playClipActive;
+Boolean cursorClip;                 /* siehe ndraw.goh */
 FileHandle midiFileHandle;
 byte    fileBuffer[512];
 word    fileBufferPos;
@@ -933,7 +1173,6 @@ static Boolean HandleKey(word character, word flags);
 #define ViewFocus()     do { if (OptrToHandle(curView)) @send curView::MSG_META_GRAB_FOCUS_EXCL(); } while (0)
  sbyte   KeyAlt(word deg);
  byte    StepMidi(sword st, sword al);
- word    EventTicks(const NEvent *e);
  word    MeasureTicks(void);
 
 
@@ -1662,7 +1901,7 @@ InsertEvent(Boolean rest, sword st, sword al)
     UndoPush();
     memset(&ne, 0, sizeof(ne));
     ne.dur = inputDuration;
-    ne.fl = inputDotted ? EF_DOT : 0;
+    ne.fl = (byte) ((inputDotted ? EF_DOT : 0) | (inTri ? EF_TRI : 0));
     if (rest) {
         ne.fl |= EF_REST;
     } else {
@@ -1857,12 +2096,13 @@ DeleteEvent(word e)
  ***********************************************************************
  * ZWECK:       Die eigenen Werkzeuge als fuenf kleine Gruppen
  *              fuer "Werkzeugleisten einrichten" anmelden:
- *              0 Notenwerte (Notenwert, Punktiert)
+ *              0 Notenwerte (Notenwert, Punktiert, Triole)
  *              1 Zeichen und Pause (Kreuz, b,
  *                Aufloesungszeichen, Haltebogen, Pause)
  *              2 Basiswerkzeuge (Zeiger, Noten, Text)
  *              3 Zeichenwerkzeuge (Linie bis Textrahmen)
  *              4 Abspielen (Abspielen, Stopp)
+ *              5 Linien (Staerke, Art, Pfeilspitzen)
  *              Klein muessen sie sein, damit sie im
  *              schwebenden Werkzeugkasten umbrechen, wenn man
  *              ihn schmaler zieht - der Kasten bricht nur
@@ -1887,6 +2127,7 @@ DeleteEvent(word e)
 /* Gruppe 0: Notenwerte */
 #define NFEAT_DUR    0x001
 #define NFEAT_DOT    0x002
+#define NFEAT_TRI    0x004
 /* Gruppe 1: Zeichen und Pause */
 #define NFEAT_SHARP  0x001
 #define NFEAT_FLAT   0x002
@@ -1899,14 +2140,20 @@ DeleteEvent(word e)
 /* Gruppe 4: Abspielen */
 #define NFEAT_PLAY   0x001
 #define NFEAT_STOP   0x002
+/* Gruppe 5: Linien */
+#define NFEAT_LINEW  0x001
+#define NFEAT_DASH   0x002
+#define NFEAT_ARROW  0x004
 
 static const GenControlChildInfo noteToolList[] = {
     { OptrToChunk(@NDurList),  NFEAT_DUR, GCCF_IS_DIRECTLY_A_FEATURE },
-    { OptrToChunk(@NDotGroup), NFEAT_DOT, GCCF_IS_DIRECTLY_A_FEATURE }
+    { OptrToChunk(@NDotGroup), NFEAT_DOT, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NTriGroup), NFEAT_TRI, GCCF_IS_DIRECTLY_A_FEATURE }
 };
 static const GenControlFeaturesInfo noteToolFeatures[] = {
     { (ChunkHandle) @NDurList,  @NFeatDurName, 0 },
-    { (ChunkHandle) @NDotGroup, @NFeatDotName, 0 }
+    { (ChunkHandle) @NDotGroup, @NFeatDotName, 0 },
+    { (ChunkHandle) @NTriGroup, @NFeatTriName, 0 }
 };
 static const GenControlChildInfo signToolList[] = {
     { OptrToChunk(@NSharpTrigger), NFEAT_SHARP, GCCF_IS_DIRECTLY_A_FEATURE },
@@ -1942,6 +2189,16 @@ static const GenControlFeaturesInfo playToolFeatures[] = {
     { (ChunkHandle) @NPlayTrigger, @NFeatPlayName, 0 },
     { (ChunkHandle) @NStopTrigger, @NFeatStopName, 0 }
 };
+static const GenControlChildInfo lineToolList[] = {
+    { OptrToChunk(@NLineWList), NFEAT_LINEW, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NDashList),  NFEAT_DASH,  GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NArrowList), NFEAT_ARROW, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo lineToolFeatures[] = {
+    { (ChunkHandle) @NLineWList, @NFeatLineWName, 0 },
+    { (ChunkHandle) @NDashList,  @NFeatDashName,  0 },
+    { (ChunkHandle) @NArrowList, @NFeatArrowName, 0 }
+};
 
 /***********************************************************************
  *              NoteToolTables
@@ -1952,7 +2209,7 @@ static const GenControlFeaturesInfo playToolFeatures[] = {
  *              kuerzer, aber Zeiger in einer gemeinsam
  *              benutzten Code-Ressource brauchen Relokationen;
  *              die Fallunterscheidung ist ehrlich und sicher.
- * PARAMETER:   group   Gruppennummer 0 bis 4
+ * PARAMETER:   group   Gruppennummer 0 bis 5
  *              tools   Rueckgabe: Werkzeug-Tabelle
  *              feats   Rueckgabe: Namens-Tabelle
  *              key     Rueckgabe: INI-Schluessel (0 = keiner)
@@ -1983,6 +2240,11 @@ NoteToolTables(word group, const GenControlChildInfo **tools,
         *feats = playToolFeatures;
         *key = "PlayTools";
         return sizeof(playToolList) / sizeof(playToolList[0]);
+    case 5:
+        *tools = lineToolList;
+        *feats = lineToolFeatures;
+        *key = "LineTools";
+        return sizeof(lineToolList) / sizeof(lineToolList[0]);
     default:                            /* Gruppe 0: Notenwerte */
         *tools = noteToolList;
         *feats = noteToolFeatures;
@@ -2078,6 +2340,10 @@ NoteToolTables(word group, const GenControlChildInfo **tools,
     if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DOT)) {
         optr o = ConstructOptr(toolBlock, OptrToChunk(@NDotGroup));
         @send o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inputDotted ? 1 : 0, 0);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_TRI)) {
+        optr o = ConstructOptr(toolBlock, OptrToChunk(@NTriGroup));
+        @send o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inTri ? 1 : 0, 0);
     }
     if (pself->NNCI_group == 2 && (toolboxFeatures & NFEAT_MOUSE)) {
         optr o = ConstructOptr(toolBlock, OptrToChunk(@NMouseList));
@@ -2201,6 +2467,116 @@ ToggleDot(void)
 }
 
 /***********************************************************************
+ *              TripletSel
+ ***********************************************************************
+ * ZWECK:       Die markierte Note und die folgenden zur Triole machen;
+ *              ist sie schon Teil einer Triole, wird die ganze Triole
+ *              wieder zu gewoehnlichen Noten.
+ * VORGEHEN:    TriGroupLen sagt, wie viele Noten eine volle Triole
+ *              ergeben. Eine vorhandene Triole wird vom Taktanfang (oder
+ *              dem Anfang der Triolenkette) her gesucht, genau wie beim
+ *              Zeichnen. Geht es nicht auf, bleibt alles, wie es ist, und
+ *              eine Meldung sagt, was fehlt.
+ ***********************************************************************/
+static void
+TripletSel(void)
+{
+    word    s = curStaff, a = selectedEvent, len, i;
+    dword   t0;
+    Boolean full, on;
+    NEvent *p;
+
+    LockAll();
+    p = lockedStaffEvents[s];
+    on = !(p[selectedEvent].fl & EF_TRI);
+    if (on) {
+        len = TriGroupLen(p + a, staffEventCount[s] - a, TRUE, &full);
+    } else {
+        full = TRUE;
+        t0 = MeasureStart(ON(s, selectedEvent));
+        while (a > 0 && (p[a - 1].fl & EF_TRI) && ON(s, a - 1) >= t0) a--;
+        for (;;) {
+            Boolean f;
+            len = TriGroupLen(p + a, staffEventCount[s] - a, FALSE, &f);
+            if (!len || a + len > selectedEvent) break;
+            a += len;
+        }
+    }
+    UnlockAll();
+    if (!full) {
+        @send process::MSG_NP_NOTIFY(@StrTri);
+        return;
+    }
+    UndoPush();
+    p = (NEvent *) MemLock(staffEventsHandle[s]) + a;
+    for (i = 0; i < len; i++) p[i].fl = (byte) (on ? (p[i].fl | EF_TRI) : (p[i].fl & ~EF_TRI));
+    MemUnlock(staffEventsHandle[s]);
+    Changed(TRUE);
+}
+
+/***********************************************************************
+ *              SetTriplet
+ ***********************************************************************
+ * ZWECK:       Triole ein/aus: bei markierter Note wirkt es auf sie und
+ *              die folgenden (TripletSel), sonst auf alle Noten, die
+ *              danach eingegeben werden.
+ * AUFGERUFEN:  Taste R, Menue Bearbeiten, Knopf "3" in der Notenleiste
+ * PARAMETER:   on    neuer Zustand fuer die Eingabe
+ ***********************************************************************/
+static void
+SetTriplet(Boolean on)
+{
+    optr o;
+
+    if (selectedEvent != 0xffff && selectedEvent < staffEventCount[curStaff]) TripletSel();
+    else inTri = (byte) (on ? 1 : 0);
+    /* der Knopf zeigt immer den Zustand der Eingabe */
+    o = NoteToolObj(@NNoteControl, @NTriGroup, NFEAT_TRI);
+    if (o) @call o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(inTri, 0);
+    UpdateStatus();
+}
+
+/***********************************************************************
+ *              Transpose
+ ***********************************************************************
+ * ZWECK:       Partitur oder Notenzeile transponieren (nops.goc).
+ * PARAMETER:   iv    Intervall TI_...
+ *              down  TRUE: nach unten
+ *              what  TW_SCORE: alle Notenzeilen und die Tonart
+ *                    TW_STAFF: nur die Notenzeile mit dem Cursor; die
+ *                    Tonart gilt fuer alle Zeilen und bleibt darum
+ * RUECKGABE:   FALSE, wenn ein Ton den Tonumfang verliesse; dann wurde
+ *              nichts geaendert (erst alles pruefen, dann schreiben)
+ ***********************************************************************/
+static Boolean
+Transpose(byte iv, Boolean down, word what)
+{
+    word    s, s0 = 0, s1 = hdr.nStaff, pass;
+    sword   steps, semis;
+    sbyte   k;
+    Boolean ok = TRUE;
+
+    if (what == TW_STAFF) {
+        s0 = curStaff;
+        s1 = curStaff + 1;
+    }
+    k = TransPlan(iv, down, hdr.key, what != TW_STAFF, &steps, &semis);
+    for (pass = 0; pass < 2; pass++) {
+        if (pass) UndoPush();
+        for (s = s0; s < s1 && ok; s++) {
+            ok = TransEvents((NEvent *) MemLock(staffEventsHandle[s]), staffEventCount[s], steps, semis,
+                             (Boolean) (pass != 0));
+            MemUnlock(staffEventsHandle[s]);
+        }
+        if (!ok) return FALSE;
+    }
+    hdr.key = k;
+    activeChordStep = 127;                        /* wieder der hoechste Akkordton */
+    Changed(TRUE);
+    return TRUE;
+}
+
+/***********************************************************************
  *              MoveStaff
  ***********************************************************************
  * ZWECK:       Cursor in die Notenzeile darueber/darunter; er bleibt
@@ -2234,6 +2610,7 @@ MoveStaff(sword d)
  *              .                 Punkt an der eingegebenen Note
  *              # oder +          Kreuz,  -  Be,  =  Aufloesung
  *              t                 Haltebogen
+ *              r                 Triole
  *              Leertaste / p     Pause
  *              Pfeil links/rechts  Cursor (mit Umschalt: markieren)
  *              Pfeil hoch/runter   Ton eine Stufe hoeher/tiefer
@@ -2368,6 +2745,9 @@ HandleKey(word character, word flags)
     case 't': case 'T':
         t = Target();
         if (t != 0xffff) SetEventFlags(t, 0xff, 0, 0, EF_TIE);
+        return TRUE;
+    case 'r': case 'R':
+        SetTriplet((Boolean) !inTri);
         return TRUE;
     case ' ': case 'p': case 'P':
         InsertEvent(TRUE, 0, 0);
@@ -2595,6 +2975,43 @@ HandleKey(word character, word flags)
     }
     inputDotted = on;
     UpdateStatus();
+}
+
+/* Knopf "3" in der Notenleiste */
+@method NProcessClass, MSG_NC_SET_TRI
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    SetTriplet((Boolean) ((selectedBooleans & 1) != 0));
+}
+
+/* Menue Bearbeiten, Triole: wie die Taste R */
+@method NProcessClass, MSG_NC_TRIPLET
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    SetTriplet((Boolean) !inTri);
+}
+
+/* Menue Partitur, Transponieren: Dialog oeffnen */
+@method NProcessClass, MSG_NC_TRANS_LOAD
+{
+    StopPlay();
+    @call NTransDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "OK" im Dialog "Transponieren": Auswahl lesen und ausfuehren */
+@method NProcessClass, MSG_NC_TRANS_APPLY
+{
+    word iv, dir, what;
+
+    StopPlay();
+    FinishTextEdit();
+    iv = @call NTIv::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    dir = @call NTDir::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    what = @call NTWhat::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (iv >= NTI) return;
+    if (!Transpose((byte) iv, (Boolean) (dir == 1), what)) {
+        @send process::MSG_NP_NOTIFY(@StrRange);
+    }
 }
 
 /* Werkzeug gewaehlt; beim Wechsel zum bzw. vom Text-Werkzeug erscheinen
@@ -3460,21 +3877,27 @@ NoteMouseDown(sword x, sword y, word inputState)
 /* Grafikleiste: Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie). */
 @method NProcessClass, MSG_NC_G_LINEW
 {
+    optr o;
+
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineWidth(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    @send NLineWList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    o = NoteToolObj(@NLineControl, @NLineWList, NFEAT_LINEW);
+    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
 @method NProcessClass, MSG_NC_G_DASH
 {
+    optr o;
+
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineStyle(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    @send NDashList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    o = NoteToolObj(@NLineControl, @NDashList, NFEAT_DASH);
+    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
@@ -3502,11 +3925,14 @@ NoteMouseDown(sword x, sword y, word inputState)
 /* Grafikleiste: Pfeilspitzen (keine, am Ende, am Anfang, beide). */
 @method NProcessClass, MSG_NC_G_ARROWS
 {
+    optr o;
+
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineArrows(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    @send NArrowList::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    o = NoteToolObj(@NLineControl, @NArrowList, NFEAT_ARROW);
+    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 #pragma code_seg()

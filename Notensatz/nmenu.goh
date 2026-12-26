@@ -23,7 +23,7 @@
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
               @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
-              @NPropsDialog, @NLyrDialog;
+              @NPropsDialog, @NLyrDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
     HINT_CENTER_WINDOW;
@@ -66,7 +66,7 @@
     @NEditMenu, @NScoreMenu, @NFontMenu, @NSizeMenu, @NStyleMenu,
     @NGfxMenu, @NToolbar, @NGfxBar, @NImpExGroup,
     @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
-    @NPlayControl
+    @NPlayControl, @NLineControl
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {
@@ -375,7 +375,7 @@
     GTI_actionMsg = MSG_NC_REDO;
 }
 @object GenInteractionClass NNoteGroup = {
-    GI_comp = @NMenuSharp, @NMenuFlat, @NMenuNat, @NMenuTie, @NMenuRest,
+    GI_comp = @NMenuSharp, @NMenuFlat, @NMenuNat, @NMenuTie, @NMenuTri, @NMenuRest,
               @NMenuDelete;
     GII_visibility = GIV_SUB_GROUP;
 }
@@ -398,6 +398,11 @@
     GI_visMoniker = @K_NMENUTIE, @M_NMENUTIE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_TIE;
+}
+@object GenTriggerClass NMenuTri = {
+    GI_visMoniker = @K_NMENUTRI, @M_NMENUTRI;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TRIPLET;
 }
 @object GenTriggerClass NMenuRest = {
     GI_visMoniker = @K_NMENUREST, @M_NMENUREST;
@@ -453,7 +458,7 @@
 
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
-    GI_comp = @NPropsTrigger, @NLyrTrigger, @NPlayGroup;
+    GI_comp = @NPropsTrigger, @NLyrTrigger, @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
@@ -466,6 +471,12 @@
     GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NTransTrigger = {
+    GI_visMoniker = @K_NTRANSTRIGGER, @M_NTRANSTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TRANS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenInteractionClass NPlayGroup = {

@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.0.3 (English)"
+@define M_NABOUTVERSION          "Version 2.1.2 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -87,6 +87,8 @@
 @define K_NMENUNAT               'N'
 @define M_NMENUTIE               "Tie (key T)"
 @define K_NMENUTIE               'T'
+@define M_NMENUTRI               "Triplet (key R)"
+@define K_NMENUTRI               'i'
 @define M_NMENUREST              "Insert rest (space bar)"
 @define K_NMENUREST              'r'
 @define M_NMENUDELETE            "Delete note (Del)"
@@ -103,6 +105,31 @@
 @define K_NPROPSTRIGGER          'e'
 @define M_NLYRTRIGGER            "Lyrics"
 @define K_NLYRTRIGGER            'L'
+@define M_NTI0                   "Minor second (1 semitone)"
+@define M_NTI1                   "Major second (2)"
+@define M_NTI2                   "Minor third (3)"
+@define M_NTI3                   "Major third (4)"
+@define M_NTI4                   "Perfect fourth (5)"
+@define M_NTI5                   "Augmented fourth (6)"
+@define M_NTI6                   "Perfect fifth (7)"
+@define M_NTI7                   "Minor sixth (8)"
+@define M_NTI8                   "Major sixth (9)"
+@define M_NTI9                   "Minor seventh (10)"
+@define M_NTI10                  "Major seventh (11)"
+@define M_NTI11                  "Octave (12)"
+@define M_NTRANSTRIGGER          "Transpose"
+@define K_NTRANSTRIGGER          'T'
+@define M_NTRANSDIALOG           "Transpose"
+@define M_NTIVBOX                "Interval:"
+@define K_NTIVBOX                'I'
+@define M_NTDIRBOX               "Direction:"
+@define K_NTDIRBOX               'D'
+@define M_NTDIRUP                "up"
+@define M_NTDIRDOWN              "down"
+@define M_NTWHATBOX              "Apply to:"
+@define K_NTWHATBOX              'A'
+@define M_NTWHAT0                "whole score, including the key"
+@define M_NTWHAT1                "only the staff with the cursor, key stays"
 @define M_NMENUPLAY              "Play (F5)"
 @define K_NMENUPLAY              'P'
 @define M_NMENUPLAYCUR           "Play from cursor (F6)"
@@ -212,8 +239,13 @@
 @define M_NMOUSECTRLNAME         "Notensatz: basic tools"
 @define M_NDRAWCTRLNAME          "Notensatz: drawing tools"
 @define M_NPLAYCTRLNAME          "Notensatz: playback"
+@define M_NLINECTRLNAME          "Notensatz: line attributes"
+@define M_NFEATLINEW             "Line width"
+@define M_NFEATDASH              "Line style"
+@define M_NFEATARROW             "Arrowheads"
 @define M_NFEATDUR               "Note values"
 @define M_NFEATDOT               "Dotted"
+@define M_NFEATTRI               "Triplet"
 @define M_NFEATSHARP             "Sharp"
 @define M_NFEATFLAT              "Flat"
 @define M_NFEATNAT               "Natural"
@@ -324,7 +356,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.0.3 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.1.2 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -360,6 +392,8 @@
 @define K_NMENUNAT               'A'
 @define M_NMENUTIE               "Haltebogen (Taste T)"
 @define K_NMENUTIE               'H'
+@define M_NMENUTRI               "Triole (Taste R)"
+@define K_NMENUTRI               'T'
 @define M_NMENUREST              "Pause einf\237gen (Leertaste)"
 @define K_NMENUREST              'P'
 @define M_NMENUDELETE            "Note l\232schen (Entf)"
@@ -376,6 +410,31 @@
 @define K_NPROPSTRIGGER          'e'
 @define M_NLYRTRIGGER            "Liedtext"
 @define K_NLYRTRIGGER            'L'
+@define M_NTI0                   "Kleine Sekunde (1 Halbton)"
+@define M_NTI1                   "Gro\247e Sekunde (2)"
+@define M_NTI2                   "Kleine Terz (3)"
+@define M_NTI3                   "Gro\247e Terz (4)"
+@define M_NTI4                   "Reine Quarte (5)"
+@define M_NTI5                   "\206berm\212\247ige Quarte (6)"
+@define M_NTI6                   "Reine Quinte (7)"
+@define M_NTI7                   "Kleine Sexte (8)"
+@define M_NTI8                   "Gro\247e Sexte (9)"
+@define M_NTI9                   "Kleine Septime (10)"
+@define M_NTI10                  "Gro\247e Septime (11)"
+@define M_NTI11                  "Oktave (12)"
+@define M_NTRANSTRIGGER          "Transponieren"
+@define K_NTRANSTRIGGER          'T'
+@define M_NTRANSDIALOG           "Transponieren"
+@define M_NTIVBOX                "Intervall:"
+@define K_NTIVBOX                'I'
+@define M_NTDIRBOX               "Richtung:"
+@define K_NTDIRBOX               'R'
+@define M_NTDIRUP                "nach oben"
+@define M_NTDIRDOWN              "nach unten"
+@define M_NTWHATBOX              "Umfang:"
+@define K_NTWHATBOX              'U'
+@define M_NTWHAT0                "ganze Partitur, Tonart wandert mit"
+@define M_NTWHAT1                "nur Notenzeile mit dem Cursor, Tonart bleibt"
 @define M_NMENUPLAY              "Abspielen (F5)"
 @define K_NMENUPLAY              'A'
 @define M_NMENUPLAYCUR           "Ab Cursor abspielen (F6)"
@@ -485,8 +544,13 @@
 @define M_NMOUSECTRLNAME         "Notensatz: Basiswerkzeuge"
 @define M_NDRAWCTRLNAME          "Notensatz: Zeichenwerkzeuge"
 @define M_NPLAYCTRLNAME          "Notensatz: Abspielen"
+@define M_NLINECTRLNAME          "Notensatz: Linien"
+@define M_NFEATLINEW             "Linienst\212rke"
+@define M_NFEATDASH              "Linienart"
+@define M_NFEATARROW             "Pfeilspitzen"
 @define M_NFEATDUR               "Notenwerte"
 @define M_NFEATDOT               "Punktiert"
+@define M_NFEATTRI               "Triole"
 @define M_NFEATSHARP             "Kreuz"
 @define M_NFEATFLAT              "b"
 @define M_NFEATNAT               "Aufl\232sungszeichen"

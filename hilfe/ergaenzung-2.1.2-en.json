@@ -1,0 +1,32 @@
+[
+ [
+  "Entering notes",
+  "- t: tie to the next note",
+  "- r: turn triplets on or off; with a note selected, this note and the following ones become a triplet (or normal again). The button with the 3 in the note bar does the same\n"
+ ],
+ [
+  "All keys at a glance",
+  "- t: tie",
+  "- r: triplet\n"
+ ],
+ [
+  "Score Setup",
+  "",
+  "\nTransposing: Score menu, \"Transpose\". Choose interval and direction. Either the whole score moves together with its key, or only the staff with the cursor; then the key stays. Ctrl+Z takes it back.\n"
+ ],
+ [
+  "Graphics as in GeoDraw",
+  "- Shapes: drag them out with the mouse button held down",
+  "- Shift while dragging: square, circle or line in steps of 45 degrees; C (or comma): from the center\n"
+ ],
+ [
+  "Graphics as in GeoDraw",
+  "",
+  "\nSelecting several objects: with the pointer, start beside the objects and drag a frame around them.\n\nGraphics lie in front of or behind the notes. New graphics go to the layer chosen under \"Active layer\" in the Graphics menu. Colored areas, for example, belong behind the notes, arrows and labels in front.\n"
+ ],
+ [
+  "The bars and their buttons",
+  "",
+  "\nNotensatz has its own groups: note values, signs and rest, basic tools, drawing tools, playback and line attributes (line width, line style, arrowheads). Each can be placed on another bar or in the floating toolbox.\n"
+ ]
+]

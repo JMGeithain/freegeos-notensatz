@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.0.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -38,6 +38,7 @@
      * Ziel genannt werden kann. Handler unten. */
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_DUR;
     @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_DOT;
+    @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_TRI;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_MOUSE;
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_ZOOM;
     @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_OPTIONS;
@@ -46,6 +47,9 @@
     @message void MSG_NC_FLAT();
     @message void MSG_NC_NATURAL();
     @message void MSG_NC_TIE();
+    @message void MSG_NC_TRIPLET();
+    @message void MSG_NC_TRANS_LOAD();
+    @message void MSG_NC_TRANS_APPLY();
     @message void MSG_NC_DELETE();
     @message void MSG_NC_UNDO();
     @message void MSG_NC_REDO();

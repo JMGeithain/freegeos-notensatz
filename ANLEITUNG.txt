@@ -1,6 +1,11 @@
-NOTENSATZ 2.0.3 FöR FREEGEOS (26.12.2026)
+NOTENSATZ 2.1.2 FöR FREEGEOS (26.12.2026)
 ============================================================
-Version 2.0.3 (Korrekturen nach Wilfrieds RÅckmeldung):
+Neu: Triolen (Taste R oder Knopf mit der 3) und
+Transponieren (MenÅ Partitur). Zum Ausprobieren:
+8 r c d e f g a r 4 g a tippen - zwei Triolen, zwei
+Viertel. Version 2.0.3 und Ñlter behandelt Triolen
+als gewîhnliche Noten. Quintolen gibt es nicht.
+Seit 2.0.3 (Korrekturen nach Wilfrieds RÅckmeldung):
 Umrahmen mit dem Zeiger, Umschalt (Quadrat, Kreis,
 45 Grad) und C (von der Mitte aus) beim Zeichnen,
 kein Flackern bei den Cursortasten, eine Art von

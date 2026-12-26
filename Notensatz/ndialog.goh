@@ -11,6 +11,7 @@
  ***********************************************************************/
 
 @include "nlang.goh"
+@include "nops.goh"
 
 /* Die beiden Dialoge in einem eigenen Block, damit "Interface" nicht zu
  * gross wird */
@@ -257,6 +258,75 @@
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 @object GenTriggerClass NLyrCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Dialog "Transponieren": Intervall, Richtung und Umfang; "OK" schickt
+ * MSG_NC_TRANS_APPLY. Die letzte Wahl bleibt bis zum Beenden stehen. */
+@object GenInteractionClass NTransDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NTRANSDIALOG;
+    GI_comp = @NTIvBox, @NTDirBox, @NTWhatBox, @NTransOK, @NTransCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+    HINT_LEFT_JUSTIFY_MONIKERS;
+}
+@object GenInteractionClass NTIvBox = {
+    GI_visMoniker = @K_NTIVBOX, @M_NTIVBOX;
+    GI_comp = @NTIv;
+}
+@object GenItemGroupClass NTIv = {
+    GI_comp = @NTi0, @NTi1, @NTi2, @NTi3, @NTi4, @NTi5,
+              @NTi6, @NTi7, @NTi8, @NTi9, @NTi10, @NTi11;
+    GIGI_selection = TI_MAJ2;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NTi0 = { GI_visMoniker = @M_NTI0; GII_identifier = TI_MIN2; }
+@object GenItemClass NTi1 = { GI_visMoniker = @M_NTI1; GII_identifier = TI_MAJ2; }
+@object GenItemClass NTi2 = { GI_visMoniker = @M_NTI2; GII_identifier = TI_MIN3; }
+@object GenItemClass NTi3 = { GI_visMoniker = @M_NTI3; GII_identifier = TI_MAJ3; }
+@object GenItemClass NTi4 = { GI_visMoniker = @M_NTI4; GII_identifier = TI_P4; }
+@object GenItemClass NTi5 = { GI_visMoniker = @M_NTI5; GII_identifier = TI_A4; }
+@object GenItemClass NTi6 = { GI_visMoniker = @M_NTI6; GII_identifier = TI_P5; }
+@object GenItemClass NTi7 = { GI_visMoniker = @M_NTI7; GII_identifier = TI_MIN6; }
+@object GenItemClass NTi8 = { GI_visMoniker = @M_NTI8; GII_identifier = TI_MAJ6; }
+@object GenItemClass NTi9 = { GI_visMoniker = @M_NTI9; GII_identifier = TI_MIN7; }
+@object GenItemClass NTi10 = { GI_visMoniker = @M_NTI10; GII_identifier = TI_MAJ7; }
+@object GenItemClass NTi11 = { GI_visMoniker = @M_NTI11; GII_identifier = TI_OCT; }
+@object GenInteractionClass NTDirBox = {
+    GI_visMoniker = @K_NTDIRBOX, @M_NTDIRBOX;
+    GI_comp = @NTDir;
+}
+@object GenItemGroupClass NTDir = {
+    GI_comp = @NTDirUp, @NTDirDown;
+    GIGI_selection = 0;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenItemClass NTDirUp = { GI_visMoniker = @M_NTDIRUP; GII_identifier = 0; }
+@object GenItemClass NTDirDown = { GI_visMoniker = @M_NTDIRDOWN; GII_identifier = 1; }
+@object GenInteractionClass NTWhatBox = {
+    GI_visMoniker = @K_NTWHATBOX, @M_NTWHATBOX;
+    GI_comp = @NTWhat;
+}
+@object GenItemGroupClass NTWhat = {
+    GI_comp = @NTWhat0, @NTWhat1;
+    GIGI_selection = TW_SCORE;
+}
+@object GenItemClass NTWhat0 = { GI_visMoniker = @M_NTWHAT0; GII_identifier = TW_SCORE; }
+@object GenItemClass NTWhat1 = { GI_visMoniker = @M_NTWHAT1; GII_identifier = TW_STAFF; }
+@object GenTriggerClass NTransOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TRANS_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NTransCancel = {
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;

@@ -23,7 +23,7 @@ s = s.replace('@include "nlang.goh"\n', '')
 # ueber das Hauptmodul herein.
 seen_data = set()
 for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
-            'nscore', 'ntext'):
+            'nscore', 'ntext', 'nops'):
     body = load(mod + '.goc')
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
                   flags=re.M | re.S)
@@ -40,7 +40,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nclip.goh'):
+             'nmidi.goh', 'nclip.goh', 'nops.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als
@@ -79,6 +79,7 @@ sig = {
     'MSG_NP_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_NP_NOTIFY': 'void %s(optr text)',
     'MSG_NC_SET_DOT': 'void %s(word selectedBooleans)',
+    'MSG_NC_SET_TRI': 'void %s(word selectedBooleans)',
     'MSG_NC_SET_OPTIONS': 'void %s(word selectedBooleans)',
     'MSG_NC_SET_SHOW_BARS': 'void %s(word selectedBooleans)',
     'MSG_NC_IS_MODIFIED': 'Boolean %s(void)',
