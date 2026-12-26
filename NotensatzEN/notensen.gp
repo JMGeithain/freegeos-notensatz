@@ -66,6 +66,7 @@ resource ScoreCode    code read-only shared
 resource LyricCode    code read-only shared
 resource TextCode     code read-only shared
 resource DocCode      code read-only shared
+resource DocFileCode  code read-only shared
 resource UICode       code read-only shared
 # GfxCode nicht shared/read-only: Die Grafikschicht haelt ihren
 # Zustand in statischen Variablen, die Methoden (Kernel-Dispatch)

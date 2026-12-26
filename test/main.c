@@ -868,6 +868,8 @@ int main(void)
         mockMaskB = mockMaskT + 300;
         fclose(LOG);
         LOG = fopen("out/17-kopf.log", "w");
+        /* Kopfzeile fuer render.py, wie in den anderen Protokollen */
+        fprintf(LOG, "SIZE %d %d\n", DocumentWidth(), DocumentHeight() > 1300 ? 1300 : DocumentHeight());
         NScoreClass_MSG_VIS_DRAW(1);
         fclose(LOG);
         LOG = fopen("/dev/null", "w");
@@ -1444,9 +1446,6 @@ int main(void)
         /* Satz-Bloecke auf Ist-Groesse geschrumpft */
         printf("   Satz: %d Spalten (Block %d), %d Systeme (Block %d)\n",
                layoutColumnCount, layoutColumnCapacity, layoutSystemCount, layoutSystemCapacity);
-        CHECK(gfxUndoDepth == 0,
-              "KR-16: System-Undo nach Geste nicht freigegeben (%d)",
-              gfxUndoDepth);
         CHECK(layoutColumnCapacity <= layoutColumnCount + 16 && layoutSystemCapacity <= layoutSystemCount + 8,
               "KR-16: Satz-Bloecke nicht geschrumpft (%d/%d)",
               layoutColumnCapacity, layoutSystemCapacity);

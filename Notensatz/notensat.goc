@@ -872,7 +872,10 @@
 
 @start Interface;
 
+/* GA_KBD_SEARCH_PATH: GEOS sucht Tastenkuerzel (GI_kbdAccelerator) nur in
+ * Zweigen, die so gekennzeichnet sind - vom Fenster bis zum Menuepunkt. */
 @object GenPrimaryClass NPrimary = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
@@ -887,6 +890,7 @@
 /* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
 
 @object GenInteractionClass NFileMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NDocControl, @NImpExGroup, @NPrintControl, @NInfoTrigger;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
@@ -897,6 +901,10 @@
 @object GenDocumentControlClass NDocControl = {
     GDCI_documentToken = { "NOTD", 16506 };
     GDCI_noNameText = @M_NODOC;
+    /* Namen setzt MSG_NC_SET_TITLE_BAR selbst; sonst haengte die
+     * Dokumentsteuerung nach dem ersten Schliessen dauerhaft
+     * "Keine Partitur" an den Titel an (23.12.2026). */
+    GDCI_features = @default & ~GDCF_NAME_ON_PRIMARY;
     GDCI_documentGroup = NDocGroup;
     GDCI_enableDisableList = NEnableList;
     GDCI_userLevelGroup = NLevelDialog;
@@ -1158,6 +1166,7 @@
  * dieselben Nachrichten an den Prozess wie bisher die
  * Steuerung (MSG_META_CLIPBOARD_... an NProcessClass). */
 @object GenInteractionClass NEditMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NUndoTrigger, @NRedoTrigger, @NCutTrigger,
               @NCopyTrigger, @NPasteTrigger, @NDeleteTrigger,
               @NSelAllTrigger, @NNoteGroup;
@@ -1173,6 +1182,7 @@
     GI_visMoniker = @K_NCUTTRIGGER, @M_NCUTTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'x';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_CUT;
 }
@@ -1180,6 +1190,7 @@
     GI_visMoniker = @K_NCOPYTRIGGER, @M_NCOPYTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'c';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_COPY;
 }
@@ -1187,6 +1198,7 @@
     GI_visMoniker = @K_NPASTETRIGGER, @M_NPASTETRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'v';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_CLIPBOARD_PASTE;
 }
@@ -1199,6 +1211,7 @@
 @object GenTriggerClass NSelAllTrigger = {
     GI_visMoniker = @K_NSELALLTRIGGER, @M_NSELALLTRIGGER;
     GI_kbdAccelerator = control 'a';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_SELECT_ALL;
 }
@@ -1206,6 +1219,7 @@
     GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_UNDO;
 }
@@ -1213,6 +1227,7 @@
     GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'y';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REDO;
 }
@@ -1831,6 +1846,7 @@
 
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
     /* Eigene deutsche Punkte fuer alle Bibliotheks-Befehle:
      * Die grobj-Steuerungen bringen englische Eintraege mit und
@@ -1866,6 +1882,7 @@
     GII_identifier = 1;
 }
 @object GenInteractionClass NGEditGroup = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NGSelall, @NGDup, @NGDel;
     GII_visibility = GIV_SUB_GROUP;
 }
@@ -1894,6 +1911,7 @@
 @object GenTriggerClass NGDup = {
     GI_visMoniker = @K_NGDUP, @M_NGDUP;
     GI_kbdAccelerator = control 'd';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DUP;
 }
@@ -2642,7 +2660,7 @@
  * des Dokuments in Zeichenreihenfolge eingehängt werden:
  * Blatt, Ebene hinten, Noten, Ebene vorn. */
 @object NScoreClass NScore = {
-    VI_attrs = @default | VA_VISIBLE;
+    VI_attrs = @default;                /* VA_VISIBLE nur fuer Fenster */
 }
 @end Content;
 
@@ -2671,6 +2689,10 @@ MemHandle staffEventsHandle[MAXSTAFF];     /* Ereignisse je Notenzeile */
  word    staffEventCount[MAXSTAFF];       /* ... Anzahl */
  word    staffEventCapacity[MAXSTAFF];     /* ... Platz im Block */
  Boolean scoreDirty;          /* seit dem Speichern geaendert */
+ Boolean docTouched;          /* Benutzer hat etwas geaendert - nur dann
+                                     * darf das Dokument als geaendert gelten,
+                                     * siehe MSG_GEN_DOCUMENT_MARK_DIRTY */
+static Boolean gfxTextChanged;      /* in einem Textrahmen wurde getippt */
 
 /* Name der Partiturdatei (Prozess setzt ihn, beide lesen ihn) */
  char    docName[FILE_LONGNAME_BUFFER_SIZE];
@@ -3543,6 +3565,7 @@ void
 Changed(Boolean dirty)
 {
     if (dirty) {
+        docTouched = TRUE;
         if (!scoreDirty) {
             scoreDirty = TRUE;
             /* die Dokumentsteuerung fragt dann beim Schliessen nach und
@@ -3605,7 +3628,6 @@ GfxToolChanged(Boolean pointerTool)
 static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
                              1, FALSE, {0, 0}, 0, TRUE, FALSE,
                              FALSE, 0, 0, FALSE, FALSE };
-static word gfxUndoDepth;               /* System-Undo ausgeklammert? */
 GfxState *
 GfxStatePtr(void)
 {
@@ -3614,16 +3636,6 @@ GfxStatePtr(void)
 void
 GfxChangedNotify(void)
 {
-    /* Farb-/Liniensteuerungen der Bibliothek aendern die
-     * Auswahl ohne unsere Geste und zeichnen dabei System-
-     * Undo auf, das wir nie abspielen (siehe
-     * GfxGestureBegin). Ausserhalb einer Geste die Kette
-     * gleich leeren: IGNORE(TRUE) leert, ACCEPT gibt frei.
-     * Innerhalb einer Geste ist das Undo schon ausgeklammert. */
-    if (!gfxUndoDepth) {
-        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-    }
     if (cleanSnapshot) {
         UndoPut(undoStack, &undoCount, cleanSnapshot);
         cleanSnapshot = NullHandle;
@@ -3664,6 +3676,14 @@ static Boolean
 GfxGestureEndNow(void)
 {
     MemHandle now;
+    Boolean text = gfxTextChanged;
+    /* Solange in einem Textrahmen geschrieben wird, keinen
+     * Schnappschuss: Er markiert alle Objekte, das beendet das
+     * Schreiben, und ein noch leerer Rahmen loescht sich dabei
+     * selbst (23.12.2026: Text landete als Noten in der Partitur).
+     * Nachgeholt wird er, wenn das Schreiben zu Ende ist. */
+    if (GfxEditing()) return FALSE;
+    gfxTextChanged = FALSE;
     if (!cleanSnapshot) {
         if (gfxDirtyPending) CleanSnapshotRefresh();
         return FALSE;       /* noch nicht gezeichnet */
@@ -3676,10 +3696,10 @@ GfxGestureEndNow(void)
      * Heap-Zerklueftung bis KR-16 (22.12.2026). Gezeichnet
      * wird einmal vom Handler (Griffe, neue Lage), wie
      * bisher beim gleichen Stand. */
-    if (SnapshotSameGfx(cleanSnapshot)) return FALSE;
+    if (!text && SnapshotSameGfx(cleanSnapshot)) return FALSE;
     now = SnapshotTake();
     if (!now) return FALSE;
-    if (SnapshotEqual(cleanSnapshot, now)) {
+    if (!text && SnapshotEqual(cleanSnapshot, now)) {
         /* Nur angeklickt oder verschoben (Objektzahl gleich):
          * kein Undo-Schritt, keine Dirty-Meldung. Gezeichnet
          * wird einmal vom Handler, damit Griffe und neue
@@ -3722,13 +3742,6 @@ GfxGestureEnd(void)
     Boolean drawn;
     gfxEndQueued = FALSE;
     drawn = GfxGestureEndNow();
-    /* System-Undo wieder freigeben (siehe GfxGestureBegin).
-     * Alle offenen Ebenen auf einmal, weil sich mehrere
-     * Gestenenden in dieser einen Nachricht sammeln koennen. */
-    while (gfxUndoDepth) {
-        @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-        gfxUndoDepth--;
-    }
     /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
      * Hat Changed() im Abschluss schon gezeichnet (Stand
      * geaendert: Duplizieren, Loeschen, neues Objekt), wird
@@ -3765,21 +3778,13 @@ GfxGestureBegin(void)
      * Alles-markieren und Transfer) mitten im Maus-Start
      * stoerte die beginnende Geste der Bibliothek. */
     gfxState.redrawDone = FALSE;    /* neue Geste, noch nichts gezeichnet */
-    /* Das Rueckgaengig der Bibliothek ausklammern: Wir haben
-     * unser eigenes Schnappschuss-Rueckgaengig (Strg+Z), das
-     * System-Undo wird nie abgespielt. Die Bibliothek zeichnet
-     * aber jede Geste (Ziehen, Duplizieren, Loeschen, Drehen)
-     * als Undo-Kette mit Objektkopien auf, und die Ketten
-     * blieben im Heap liegen, bis bei grosser Partitur plus
-     * zweitem Programm der Speicher unter 640 K voll war
-     * (KR-16, 22.12.2026, auch nach den anderen
-     * Speicher-Senkungen noch reproduziert). IGNORE(TRUE)
-     * leert zugleich eine alte Kette; das Gestenende gibt
-     * mit ACCEPT wieder frei. Verschachtelte Gesten zaehlt
-     * gfxUndoDepth. */
-    if (!gfxUndoDepth)
-        @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-    gfxUndoDepth++;
+    /* Das Rueckgaengig der Bibliothek ist gesperrt, solange das
+     * Dokument offen ist (GfxDocAttach): Wir haben unser eigenes
+     * (Strg+Z). Sonst sammelten sich Undo-Ketten mit Objektkopien
+     * im Heap (KR-16, 22.12.2026). Frueher sperrte hier jede Geste
+     * einzeln; nach einem Klick neben alle Objekte kommt aber nicht
+     * immer ein Gestenende, die Sperre blieb haengen und beim
+     * Beenden gab es KR-06 (23.12.2026). */
     if (!cleanSnapshot && !gfxDirtyPending) CleanSnapshotRefresh();
 }
 
@@ -3796,6 +3801,39 @@ GfxUndoKey(Boolean redo)
     Changed(TRUE);
     inGfxNotify = FALSE;
     UpdateTextMenus();
+}
+
+/* Benutzer aendert (moeglicherweise) Grafik: Dokument als geaendert
+ * melden. Verschieben, Farbe usw. aendern die Objektzahl nicht und
+ * laufen darum nicht ueber Changed(TRUE). */
+void
+GfxTouch(void)
+{
+    if (docTouched) return;
+    docTouched = TRUE;
+    if (curDoc) @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
+}
+/* Strg+Z/Y beim Schreiben im Textrahmen: erst nach der Tastenmeldung,
+ * weil das Rueckgaengig den Rahmen selbst loeschen kann. */
+void
+GfxQueueUndo(Boolean redo)
+{
+    if (redo) @send, forceQueue process::MSG_NC_REDO();
+    else @send, forceQueue process::MSG_NC_UNDO();
+}
+/* Schreiben beenden und den Text als Rueckgaengig-Schritt festhalten */
+static void
+FinishTextEdit(void)
+{
+    if (!GfxEditing()) return;
+    GfxEndEdit();
+    GfxGestureEndNow();
+}
+void
+GfxTextTyped(void)
+{
+    gfxTextChanged = TRUE;
+    GfxTouch();
 }
 
 /* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
@@ -4372,13 +4410,25 @@ NoteToolTables(word group, const GenControlChildInfo **tools,
 static optr
 NoteToolObj(optr ctrl, optr tmpl, word feat)
 {
-    TempGenControlInstance *t =
-        (TempGenControlInstance *) ObjVarDerefData(ctrl,
-                                                   TEMP_GEN_CONTROL_INSTANCE);
+    /* Die Steuerungen gehoeren dem UI-Faden, hier laeuft der Prozess.
+     * Ihre Daten darf nur ihr eigener Faden lesen: Der Block ist sonst
+     * nicht verriegelt und kann verschoben oder ausgelagert sein (die
+     * Fehlerpruef-Version brach beim Werkzeugwechsel mit KR-06 ab,
+     * 22.12.2026). Also die Steuerung selbst fragen. */
+    return @call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat);
+}
 
-    if (!t || !t->TGCI_toolBlock) return 0;
-    if (!(t->TGCI_toolboxFeatures & feat)) return 0;
-    return ConstructOptr(t->TGCI_toolBlock, OptrToChunk(tmpl));
+/* Frage von NoteToolObj, beantwortet im Faden der Steuerung (UI).
+ * FindData liefert 0, solange es noch keine Leiste gibt. */
+@method NNoteControlClass, MSG_NNC_FIND_TOOL
+{
+    TempGenControlInstance *t =
+        (TempGenControlInstance *) ObjVarFindData(oself,
+                                                  TEMP_GEN_CONTROL_INSTANCE);
+
+    if (!t || !t->TGCI_toolBlock) return NullOptr;
+    if (!(t->TGCI_toolboxFeatures & feat)) return NullOptr;
+    return ConstructOptr(t->TGCI_toolBlock, tmpl);
 }
 
 /***********************************************************************
@@ -5539,6 +5589,10 @@ TxSetStyle(TextStyle st)
         SyncMouseTools();
         return;
     }
+    if (GfxEditing()) {                 /* Textrahmen erst abschliessen */
+        GfxEndEdit();
+        GfxGestureEnd();
+    }
     mouseMode = (byte) selection;
     SyncMouseTools();                   /* andere Liste abwaehlen */
     if (mouseMode != MM_TEXT) textEditingActive = FALSE;
@@ -5717,6 +5771,7 @@ ApplyZoom(void)
 @method NProcessClass, MSG_NC_UNDO
 {
     StopPlay();
+    FinishTextEdit();
     DoUndo();
     Changed(TRUE);
     UpdateTextMenus();
@@ -5726,6 +5781,7 @@ ApplyZoom(void)
 @method NProcessClass, MSG_NC_REDO
 {
     StopPlay();
+    FinishTextEdit();
     DoRedo();
     Changed(TRUE);
     UpdateTextMenus();
@@ -5893,6 +5949,10 @@ ApplyZoom(void)
 
 @method NContentClass, MSG_META_KBD_CHAR
 {
+    if (GfxEditing()) {                 /* Schreibmarke in Textrahmen */
+        GfxTextKey(character, flags, state);
+        return;
+    }
     if (!(flags & CF_STATE_KEY) &&
         !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
         if (HandleKey(character, flags)) return;
@@ -6599,7 +6659,15 @@ NoteMouseDown(sword x, sword y, word inputState)
     docName[0] = 0;
     curMapValid = FALSE;
     @callsuper();
-    if (curDoc == oself) { curDoc = NullOptr; curView = NullOptr; }
+    if (curDoc == oself) {
+        curDoc = NullOptr;
+        curView = NullOptr;
+        scoreDirty = docTouched = FALSE;
+        /* kein Dokument offen: nur der Programmname im Titel */
+        @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(
+            "Notensatz", VUM_DELAYED_VIA_UI_QUEUE);
+        UpdateStatus();
+    }
 }
 
 /* Speichern, automatisch Sichern */
@@ -6607,6 +6675,7 @@ void FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(NContentInstance *pself, optr os
 {
     pself = ObjDerefGen(oself);
     DocSave(pself->GDI_fileHandle);
+    UpdateStatus();                     /* "geaendert" ist weg */
 }
 
 /* UI ist mit dem neuen Dokument fertig: jetzt schreiben */
@@ -6620,6 +6689,29 @@ void FileGEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE(NContentInstance *pself, optr o
 {
     pself = ObjDerefGen(oself);
     DocLoad(pself->GDI_fileHandle, TRUE);
+}
+
+/* Schon das Laden legt die Grafik-Ebenen in der Datei an. GEOS sieht
+ * die Datei dadurch als geaendert an, und beim Schliessen kam die
+ * Frage nach dem Speichern, obwohl der Benutzer nichts getan hatte
+ * (23.12.2026). Darum zaehlt die Meldung nur nach einer echten
+ * Aenderung; Changed und GfxTouch schicken sie dann selbst. */
+@method NContentClass, MSG_GEN_DOCUMENT_MARK_DIRTY
+{
+    if (docTouched) @callsuper();
+}
+
+/* Unveraendertes Dokument: die beim Laden angelegten Bloecke vor dem
+ * Schliessen verwerfen, sonst wuechse die Datei bei jedem Ansehen. */
+@method NContentClass, MSG_GEN_DOCUMENT_PHYSICAL_CLOSE
+{
+    word err;
+
+    pself = ObjDerefGen(oself);
+    if (pself->GDI_fileHandle && !(pself->GDI_attrs &
+            (GDA_DIRTY | GDA_UNTITLED | GDA_READ_ONLY | GDA_SAVE_FAILED)))
+        @call self::MSG_GEN_DOCUMENT_PHYSICAL_REVERT(&err);
+    @callsuper();
 }
 
 /* "Speichern unter": neuer Name */

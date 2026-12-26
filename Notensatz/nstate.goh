@@ -49,6 +49,7 @@ extern MemHandle staffEventsHandle[MAXSTAFF];
 extern word    staffEventCount[MAXSTAFF];
 extern word    staffEventCapacity[MAXSTAFF];
 extern Boolean scoreDirty;
+extern Boolean docTouched;
 extern char    docName[FILE_LONGNAME_BUFFER_SIZE];
 extern byte    curStaff;
 extern word    curPos;

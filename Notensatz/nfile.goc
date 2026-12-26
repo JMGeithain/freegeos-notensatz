@@ -1551,7 +1551,10 @@ SequenceTick(void)
 
 #pragma code_seg()
 
-#pragma code_seg("DocCode")
+/* Eigenes Segment, nicht "DocCode" wie im Hauptmodul: Liegen zwei Module
+ * in einem Segment gleichen Namens, findet der Linker die static-
+ * Funktionen des zweiten nicht (Confirm, DocMapOk ... "undefined"). */
+#pragma code_seg("DocFileCode")
 
 /***********************************************************************
  *              Inhalt: Dateien (UI-Thread, vom Prozess mit @call)
@@ -1648,7 +1651,7 @@ MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, Fil
     scoreOnly = TRUE;
     h = SnapshotTake();
     scoreOnly = FALSE;
-    if (h) scoreDirty = FALSE;
+    if (h) scoreDirty = docTouched = FALSE;
     return h;
 }
 
@@ -1723,6 +1726,7 @@ void FileNC_DOC_LOAD_UI(NContentInstance *pself, optr oself, word message)
         }
     }
     CleanSnapshotRefresh();                 /* Stand nach dem Laden */
+    docTouched = docLoadRepaired;       /* sonst: frisch geladen */
     if (docLoadRepaired && OptrToHandle(curDoc))
         @send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
     GfxDocLoaded();

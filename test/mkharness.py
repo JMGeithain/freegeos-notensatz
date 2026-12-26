@@ -121,6 +121,7 @@ sig = {
     'MSG_META_COLORED_OBJECT_SET_DRAW_MASK': 'void %s(word drawMask)',
     'MSG_GEN_CONTROL_GET_INFO': 'void %s(GenControlBuildInfo *info)',
     'MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI': 'void %s(MemHandle toolBlock, word toolboxFeatures)',
+    'MSG_NNC_FIND_TOOL': 'optr %s(word tmpl, word feat)',
     'MSG_PROCESS_CREATE_UI_THREAD': 'Boolean %s(void *newThread, void *cls, word stackSize)',
 }
 
@@ -147,6 +148,9 @@ rep = {
     '(word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
     '@call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
     'notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); notifyEvent = 0;',
+    # liefert eine Objektadresse; neuere gcc (ab 14) lehnen Zahl -> Zeiger ab
+    '@call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)': 'NNoteControlClass_MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)',
+    '@call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW()': '(optr) 0',
     '@call NScore::MSG_VIS_VUP_CREATE_GSTATE()': 'mock_create_gstate()',
     '@call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(fsName)': 'mock_getsel(fsName)',
     '@call text::MSG_VIS_TEXT_GET_ALL_PTR(fsName)': 'mock_gettext(fsName)',
@@ -157,6 +161,8 @@ for a, b in rep.items():
     s = s.replace(a, b)
 s = re.sub(r'^@prototype.*$', '', s, flags=re.M)
 s = re.sub(r'@(call|send) \{\w+\} ', r'@\1 ', s)   # Aufruf-Muster {PROTO}
+s = s.replace('@send, forceQueue ', '@send ')      # Warteschlange: hier sofort
+s = re.sub(r'@(?:send|call) process::(MSG_NC_(?:UNDO|REDO))\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
@@ -180,7 +186,7 @@ left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in
 assert not left, left[:5]
 
 head = ['#include "mock.h"', 'static optr oself;', 'static word message;', 'static Boolean isSave;', '#define ObjDerefGen(o) (&mockSelf)',
-        'typedef struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; ChunkHandle NNCI_name; word NNCI_group; } NContentInstance;',
+        'typedef struct { struct { sword R_left, R_top, R_right, R_bottom; } VI_bounds; Boolean NAPI_line; optr NCSI_name; optr GDI_display; FileHandle GDI_fileHandle; word GDI_attrs; ChunkHandle NNCI_name; word NNCI_group; } NContentInstance;',
         'static NContentInstance mockSelf, *pself = &mockSelf;']
 for n, v in chunks:
     head.append('static const char S_%s[] = %s;' % (n, v))
@@ -202,6 +208,9 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
 void GfxClearAll(void) { mockGfxChild[0] = mockGfxChild[1] = 0; }
 word GfxSelCount(void) { return mockGfxSel; }
 void GfxSelNone(void) { mockGfxSel = 0; }
+Boolean GfxEditing(void) { return FALSE; }
+void GfxEndEdit(void) {}
+void GfxTextKey(word c, word f, word st) { (void)c; (void)f; (void)st; }
 Boolean GfxIsPointerTool(void) { return TRUE; }
 void GfxSetPointerTool(void) {}
 void GfxSetTool(word m) { (void)m; }

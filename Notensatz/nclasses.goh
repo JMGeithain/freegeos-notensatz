@@ -164,6 +164,8 @@
  * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,
  * Tabellen bei MSG_GEN_CONTROL_GET_INFO weiter unten). */
 @class NNoteControlClass, GenControlClass;
+    /* sichtbare Kopie des Werkzeugs tmpl (0: ausgeblendet) */
+    @message optr MSG_NNC_FIND_TOOL(ChunkHandle tmpl, word feat);
     @instance ChunkHandle NNCI_name = 0;
     @instance word NNCI_group = 0;
 @endc;
