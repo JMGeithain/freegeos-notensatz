@@ -1,0 +1,587 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     nlang.goh  -  Texte der Oberflaeche, deutsch und englisch
+ *
+ *  Eingebunden nur von notensat.goc.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+/***********************************************************************
+ *                 Sprache: Deutsch oder Englisch
+ *
+ * Es gibt nur diese eine Quelldatei. Die deutsche Fassung entsteht
+ * ohne Zusatz, die englische mit -DNS_LANG_EN beim Uebersetzen
+ * (GOCFLAGS in der local.mk des englischen Bauordners NotensatzEN,
+ * wie beim GEOS Commander). Dokumente sind zwischen beiden
+ * Fassungen austauschbar; man legt eine Fassung in WORLD.
+ *
+ * Zwei Textsorten brauchen zwei Wege:
+ * 1. Texte der Oberflaeche (Menues, Knoepfe, Dialoge) stehen als
+ *    Moniker in den @object-Bloecken. Der GOC-Uebersetzer kennt
+ *    dafuer seine eigenen Makros: @define legt den Text (M_...)
+ *    und den unterstrichenen Buchstaben (K_...) fest, @ifdef
+ *    waehlt die Sprache, und im Objekt steht dann z.B.
+ *    GI_visMoniker = @K_NFONTMENU, @M_NFONTMENU;
+ * 2. Texte im C-Code (Meldungen, Statuszeile) und die Text-Chunks
+ *    waehlt das Makro T("deutsch", "english") weiter unten. Damit
+ *    auch der C-Uebersetzer die Sprache kennt, wird NS_LANG_EN
+ *    hier als C-Makro weitergegeben.
+ *
+ * Wichtig: Menueeintraege bekommen keine eigenen drei Punkte. Die
+ * Oberflaeche haengt an Eintraege, die ein Fenster oeffnen, selbst
+ * "..." an; eigene Punkte wuerden sechs Punkte ergeben.
+ * Die Notennamen auf der Tastatur bleiben deutsch (c d e f g a h,
+ * b = H mit Be), damit beide Fassungen gleich bedient werden.
+ ***********************************************************************/
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@define M_NIMPORTTRIGGER         "Import *.NOT file"
+@define K_NIMPORTTRIGGER         'I'
+@define M_NEXPORTTRIGGER         "Export as *.NOT file"
+@define K_NEXPORTTRIGGER         'x'
+@define M_NMIDITRIGGER           "Save as MIDI file"
+@define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "Import MIDI file"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "Import MIDI file"
+@define M_NINFOTRIGGER           "About Notensatz"
+@define K_NINFOTRIGGER           'A'
+@define M_NABOUTDIALOG           "About Notensatz"
+@define M_NABOUTVERSION          "Version 2.0.2 (English)"
+@define M_NOPENDIALOG            "Import *.NOT file"
+@define M_NOPENOK                "Import"
+@define K_NOPENOK                'I'
+@define M_NSAVEDIALOG            "Export as *.NOT file"
+@define M_NSAVENAME              "Name:"
+@define K_NSAVENAME              'N'
+@define M_NSAVEOK                "Export"
+@define K_NSAVEOK                'E'
+@define M_NMIDIDIALOG            "Save as MIDI file"
+@define M_NMIDINAME              "Name:"
+@define K_NMIDINAME              'N'
+@define M_NMIDIOK                "Save"
+@define K_NMIDIOK                'S'
+@define M_NUNDOTRIGGER           "Undo"
+@define K_NUNDOTRIGGER           'U'
+@define M_NREDOTRIGGER           "Redo"
+@define K_NREDOTRIGGER           'R'
+@define M_NCUTTRIGGER            "Cut"
+@define K_NCUTTRIGGER            't'
+@define M_NCOPYTRIGGER           "Copy"
+@define K_NCOPYTRIGGER           'C'
+@define M_NPASTETRIGGER          "Paste"
+@define K_NPASTETRIGGER          'P'
+@define M_NDELETETRIGGER         "Delete"
+@define K_NDELETETRIGGER         'D'
+@define M_NSELALLTRIGGER         "Select All"
+@define K_NSELALLTRIGGER         'A'
+@define M_NMENUSHARP             "Sharp (key #)"
+@define K_NMENUSHARP             'S'
+@define M_NMENUFLAT              "Flat (key -)"
+@define K_NMENUFLAT              'F'
+@define M_NMENUNAT               "Natural (key =)"
+@define K_NMENUNAT               'N'
+@define M_NMENUTIE               "Tie (key T)"
+@define K_NMENUTIE               'T'
+@define M_NMENUREST              "Insert rest (space bar)"
+@define K_NMENUREST              'r'
+@define M_NMENUDELETE            "Delete note (Del)"
+@define K_NMENUDELETE            'D'
+@define M_NFONTMENU              "Font"
+@define K_NFONTMENU              'o'
+@define M_NSIZEMENU              "Size"
+@define K_NSIZEMENU              'z'
+@define M_NSTYLEMENU             "Style"
+@define K_NSTYLEMENU             'y'
+@define M_NSCOREMENU             "Score"
+@define K_NSCOREMENU             'S'
+@define M_NPROPSTRIGGER          "Score Setup"
+@define K_NPROPSTRIGGER          'e'
+@define M_NLYRTRIGGER            "Lyrics"
+@define K_NLYRTRIGGER            'L'
+@define M_NMENUPLAY              "Play (F5)"
+@define K_NMENUPLAY              'P'
+@define M_NMENUPLAYCUR           "Play from cursor (F6)"
+@define K_NMENUPLAYCUR           'c'
+@define M_NMENUSTOP              "Stop (Esc)"
+@define K_NMENUSTOP              'S'
+@define M_NPROPSDIALOG           "Score Setup"
+@define M_NPTITLE                "Title:"
+@define K_NPTITLE                'T'
+@define M_NPSUBTITLE             "Subtitle:"
+@define K_NPSUBTITLE             'u'
+@define M_NPLYRICIST             "Lyricist:"
+@define K_NPLYRICIST             'L'
+@define M_NPCOMPOSER             "Composer:"
+@define K_NPCOMPOSER             'C'
+@define M_NPRIGHTS               "Rights:"
+@define K_NPRIGHTS               'R'
+@define M_NPPRESETBOX            "Staves:"
+@define K_NPPRESETBOX            'S'
+@define M_NPR0                   "Treble clef"
+@define M_NPR1                   "Bass clef"
+@define M_NPR2                   "Alto clef (viola)"
+@define M_NPR3                   "Piano (treble and bass clef)"
+@define M_NPR4                   "Duet (two treble clefs)"
+@define M_NPR5                   "Choir (soprano, alto, tenor, bass)"
+@define M_NPR6                   "Melody and piano"
+@define M_NPKEYBOX               "Key:"
+@define K_NPKEYBOX               'K'
+@define M_NPK0                   "C-flat major / A-flat minor (7 b)"
+@define M_NPK1                   "G-flat major / E-flat minor (6 b)"
+@define M_NPK2                   "D-flat major / B-flat minor (5 b)"
+@define M_NPK3                   "A-flat major / F minor (4 b)"
+@define M_NPK4                   "E-flat major / C minor (3 b)"
+@define M_NPK5                   "B-flat major / G minor (2 b)"
+@define M_NPK6                   "F major / D minor (1 b)"
+@define M_NPK7                   "C major / A minor"
+@define M_NPK8                   "G major / E minor (1 #)"
+@define M_NPK9                   "D major / B minor (2 #)"
+@define M_NPK10                  "A major / F-sharp minor (3 #)"
+@define M_NPK11                  "E major / C-sharp minor (4 #)"
+@define M_NPK12                  "B major / G-sharp minor (5 #)"
+@define M_NPK13                  "F-sharp major / D-sharp minor (6 #)"
+@define M_NPK14                  "C-sharp major / A-sharp minor (7 #)"
+@define M_NPMETER                "Time signature:"
+@define K_NPMETER                'i'
+@define M_NPPICKUP               "Pickup (eighth notes, 0 = none):"
+@define K_NPPICKUP               'P'
+@define M_NPTEMPO                "Tempo (quarter notes per minute):"
+@define K_NPTEMPO                'm'
+@define M_NPINSTRBOX             "Sound:"
+@define K_NPINSTRBOX             'o'
+@define M_NIN0                   "Grand piano"
+@define M_NIN2                   "Harpsichord"
+@define M_NIN3                   "Church organ"
+@define M_NIN4                   "Jazz organ"
+@define M_NIN6                   "Accordion"
+@define M_NIN8                   "Vibraphone"
+@define M_NIN9                   "Music box"
+@define M_NIN10                  "Strings"
+@define M_NIN11                  "Harp"
+@define M_NPFMTBOX               "Page format:"
+@define K_NPFMTBOX               'f'
+@define M_NPFMTA4P               "DIN A4 portrait"
+@define M_NPFMTA4L               "DIN A4 landscape"
+@define M_NPFMTA3P               "DIN A3 portrait"
+@define M_NPFMTA3L               "DIN A3 landscape"
+@define M_NPSIZEBOX              "Note size:"
+@define K_NPSIZEBOX              'z'
+@define M_NPSZ4                  "micro"
+@define M_NPSZ6                  "small"
+@define M_NPSZ7                  "medium"
+@define M_NPSZ8                  "large"
+@define M_NLYRDIALOG             "Lyrics"
+@define M_NLYRSTAFF              "Staff 1"
+@define M_NLYRHELP1              "Each line is one verse (up to 6). Separate syllables with -:"
+@define M_NLYRHELP2              "  Twin-kle twin-kle    _ = note without syllable    ~ = space in a syllable"
+@define M_NLYRHELP3              "Rests and tied notes get no syllable."
+@define M_NLEVELDIALOG           "User level"
+@define K_NLEVELDIALOG           'U'
+@define M_NLEVELTEXT             "How many tools shall Notensatz show?"
+@define M_NLV0                   "Beginner: notes, lyrics, printing, MIDI"
+@define K_NLV0                   'B'
+@define M_NLV1                   "Advanced: plus font, size, style"
+@define K_NLV1                   'A'
+@define M_NLV2                   "Professional: everything, also the graphics tools"
+@define K_NLV2                   'P'
+@define M_NTOOLCTRLBOX           "Set up toolbars"
+@define K_NTOOLCTRLBOX           't'
+@define M_NGFXBARNAME            "Graphics bar"
+@define M_NTOPBARNAME            "Top toolbar"
+@define M_NNOTEBARNAME           "Note bar"
+@define M_NFLOATBOXNAME          "Floating toolbox"
+@define M_NFLOATBOX              "Floating toolbox"
+@define K_NFLOATBOX              'F'
+@define M_NSHOWTOOLS             "Show tools"
+@define K_NSHOWTOOLS             'S'
+@define M_NSHOWTOP               "Top toolbar"
+@define K_NSHOWTOP               'T'
+@define M_NSHOWNOTE              "Note bar"
+@define K_NSHOWNOTE              'N'
+@define M_NSHOWGFX               "Graphics bar"
+@define K_NSHOWGFX               'G'
+@define M_NSAVEOPT               "Save options"
+@define K_NSAVEOPT               'a'
+@define M_NNOTECTRLNAME          "Notensatz: note values"
+@define M_NSIGNCTRLNAME          "Notensatz: signs and rest"
+@define M_NMOUSECTRLNAME         "Notensatz: basic tools"
+@define M_NDRAWCTRLNAME          "Notensatz: drawing tools"
+@define M_NPLAYCTRLNAME          "Notensatz: playback"
+@define M_NFEATDUR               "Note values"
+@define M_NFEATDOT               "Dotted"
+@define M_NFEATSHARP             "Sharp"
+@define M_NFEATFLAT              "Flat"
+@define M_NFEATNAT               "Natural"
+@define M_NFEATTIE               "Tie"
+@define M_NFEATREST              "Rest"
+@define M_NFEATMOUSE             "Tools (pointer, notes, text)"
+@define M_NFEATDRAW              "Drawing tools (line to text frame)"
+@define M_NFEATPLAY              "Play"
+@define M_NFEATSTOP              "Stop"
+@define M_NGFXMENU               "Graphics"
+@define K_NGFXMENU               'G'
+@define M_NGALIGNMENU            "Align"
+@define K_NGALIGNMENU            'A'
+@define M_NGSELALL               "Select all graphics"
+@define K_NGSELALL               'S'
+@define M_NGDUP                  "Duplicate"
+@define K_NGDUP                  'D'
+@define M_NGDEL                  "Delete graphic"
+@define K_NGDEL                  'e'
+@define M_NGFRONT                "Bring forward"
+@define K_NGFRONT                'w'
+@define M_NGBACK                 "Send backward"
+@define K_NGBACK                 'c'
+@define M_NGTOFRONT              "Bring to front"
+@define K_NGTOFRONT              'r'
+@define M_NGTOBACK               "Send to back"
+@define K_NGTOBACK               'k'
+@define M_NGBEHIND               "Place behind the notes"
+@define K_NGBEHIND               'h'
+@define M_NGBEFORE               "Place in front of the notes"
+@define K_NGBEFORE               'n'
+@define M_NGGROUP                "Group"
+@define K_NGGROUP                'G'
+@define M_NGUNGROUP              "Ungroup"
+@define K_NGUNGROUP              'U'
+@define M_NGROTLEFT              "Rotate left by 15 degrees"
+@define K_NGROTLEFT              't'
+@define M_NGROTRIGHT             "Rotate right by 15 degrees"
+@define K_NGROTRIGHT             'i'
+@define M_NGALLEFT               "Left"
+@define K_NGALLEFT               'L'
+@define M_NGALHCENTER            "Center horizontally"
+@define K_NGALHCENTER            'C'
+@define M_NGALRIGHT              "Right"
+@define K_NGALRIGHT              'R'
+@define M_NGALTOP                "Top"
+@define K_NGALTOP                'T'
+@define M_NGALVCENTER            "Center vertically"
+@define K_NGALVCENTER            'v'
+@define M_NGALBOTTOM             "Bottom"
+@define K_NGALBOTTOM             'B'
+@define M_NLW0                   "none"
+@define M_NLAYER                 "Active layer:"
+@define M_NLAYERBACK             "Active layer: behind the notes"
+@define K_NLAYERBACK             'b'
+@define M_NLAYERFRONT            "Active layer: in front of the notes"
+@define K_NLAYERFRONT            'f'
+@define M_NGLINECOLMENU          "Line color"
+@define K_NGLINECOLMENU          'L'
+@define M_NGAREACOLMENU          "Fill color"
+@define K_NGAREACOLMENU          'F'
+@define M_NLINECOLNAME           "Line color"
+@define M_NAREACOLNAME           "Fill color"
+@define M_NSOUNDMENU             "Sound"
+@define K_NSOUNDMENU             'u'
+@define M_NHALLMENU              "Reverb"
+@define K_NHALLMENU              'R'
+@define M_NHALL0                 "none"
+@define K_NHALL0                 'n'
+@define M_NHALL1                 "Room"
+@define K_NHALL1                 'R'
+@define M_NHALL2                 "Hall"
+@define K_NHALL2                 'H'
+@define M_NHALL3                 "Church"
+@define K_NHALL3                 'C'
+@define M_NVOLMENU               "Volume"
+@define K_NVOLMENU               'V'
+@define M_NVOL1                  "quiet"
+@define K_NVOL1                  'q'
+@define M_NVOL2                  "medium"
+@define K_NVOL2                  'm'
+@define M_NVOL3                  "loud"
+@define K_NVOL3                  'l'
+@define M_NVOL4                  "very loud"
+@define K_NVOL4                  'v'
+@define M_NOUTDIGITAL            "Sound card (all sounds)"
+@define K_NOUTDIGITAL            'S'
+@define M_NOUTSYNTH              "FM synthesizer / PC speaker"
+@define K_NOUTSYNTH              'F'
+@define M_NOPTPREVIEW            "Play notes while entering"
+@define K_NOPTPREVIEW            'P'
+@define M_NVIEWMENU              "View"
+@define K_NVIEWMENU              'V'
+@define M_NODOC              "No score"
+@define M_UNTITLEDDOC        "Untitled score"
+@define M_SONGNOT            "SONG.NOT"
+@define M_SONGMID            "SONG.MID"
+@else
+@define M_NIMPORTTRIGGER         "*.NOT-Datei importieren"
+@define K_NIMPORTTRIGGER         'm'
+@define M_NEXPORTTRIGGER         "Als *.NOT-Datei exportieren"
+@define K_NEXPORTTRIGGER         'x'
+@define M_NMIDITRIGGER           "Als MIDI-Datei speichern"
+@define K_NMIDITRIGGER           'M'
+@define M_NMIDIINTRIGGER         "MIDI-Datei importieren"
+@define K_NMIDIINTRIGGER         'D'
+@define M_NMIDIINDIALOG          "MIDI-Datei importieren"
+@define M_NINFOTRIGGER           "Info \237ber Notensatz"
+@define K_NINFOTRIGGER           'I'
+@define M_NABOUTDIALOG           "Info \237ber Notensatz"
+@define M_NABOUTVERSION          "Version 2.0.2 (Deutsch)"
+@define M_NOPENDIALOG            "*.NOT-Datei importieren"
+@define M_NOPENOK                "Importieren"
+@define K_NOPENOK                'I'
+@define M_NSAVEDIALOG            "Als *.NOT-Datei exportieren"
+@define M_NSAVENAME              "Name:"
+@define K_NSAVENAME              'N'
+@define M_NSAVEOK                "Exportieren"
+@define K_NSAVEOK                'E'
+@define M_NMIDIDIALOG            "Als MIDI-Datei speichern"
+@define M_NMIDINAME              "Name:"
+@define K_NMIDINAME              'N'
+@define M_NMIDIOK                "Speichern"
+@define K_NMIDIOK                'p'
+@define M_NUNDOTRIGGER           "R\237ckg\212ngig"
+@define K_NUNDOTRIGGER           'R'
+@define M_NREDOTRIGGER           "Wiederholen"
+@define K_NREDOTRIGGER           'W'
+@define M_NCUTTRIGGER            "Ausschneiden"
+@define K_NCUTTRIGGER            'A'
+@define M_NCOPYTRIGGER           "Kopieren"
+@define K_NCOPYTRIGGER           'K'
+@define M_NPASTETRIGGER          "Einf\237gen"
+@define K_NPASTETRIGGER          'E'
+@define M_NDELETETRIGGER         "L\232schen"
+@define K_NDELETETRIGGER         'L'
+@define M_NSELALLTRIGGER         "Alles markieren"
+@define K_NSELALLTRIGGER         'm'
+@define M_NMENUSHARP             "Kreuz (Taste #)"
+@define K_NMENUSHARP             'K'
+@define M_NMENUFLAT              "Be (Taste -)"
+@define K_NMENUFLAT              'B'
+@define M_NMENUNAT               "Aufl\232sungszeichen (Taste =)"
+@define K_NMENUNAT               'A'
+@define M_NMENUTIE               "Haltebogen (Taste T)"
+@define K_NMENUTIE               'H'
+@define M_NMENUREST              "Pause einf\237gen (Leertaste)"
+@define K_NMENUREST              'P'
+@define M_NMENUDELETE            "Note l\232schen (Entf)"
+@define K_NMENUDELETE            'l'
+@define M_NFONTMENU              "Schriftart"
+@define K_NFONTMENU              'S'
+@define M_NSIZEMENU              "Gr\232\247e"
+@define K_NSIZEMENU              'G'
+@define M_NSTYLEMENU             "Stil"
+@define K_NSTYLEMENU             't'
+@define M_NSCOREMENU             "Partitur"
+@define K_NSCOREMENU             'P'
+@define M_NPROPSTRIGGER          "Partitur einrichten"
+@define K_NPROPSTRIGGER          'e'
+@define M_NLYRTRIGGER            "Liedtext"
+@define K_NLYRTRIGGER            'L'
+@define M_NMENUPLAY              "Abspielen (F5)"
+@define K_NMENUPLAY              'A'
+@define M_NMENUPLAYCUR           "Ab Cursor abspielen (F6)"
+@define K_NMENUPLAYCUR           'C'
+@define M_NMENUSTOP              "Stopp (Esc)"
+@define K_NMENUSTOP              'S'
+@define M_NPROPSDIALOG           "Partitur einrichten"
+@define M_NPTITLE                "Titel:"
+@define K_NPTITLE                'T'
+@define M_NPSUBTITLE             "Untertitel:"
+@define K_NPSUBTITLE             'n'
+@define M_NPLYRICIST             "Texter:"
+@define K_NPLYRICIST             'x'
+@define M_NPCOMPOSER             "Komponist:"
+@define K_NPCOMPOSER             'K'
+@define M_NPRIGHTS               "Rechte:"
+@define K_NPRIGHTS               'R'
+@define M_NPPRESETBOX            "Besetzung:"
+@define K_NPPRESETBOX            'B'
+@define M_NPR0                   "Violinschl\237ssel"
+@define M_NPR1                   "Bassschl\237ssel"
+@define M_NPR2                   "Altschl\237ssel (Bratsche)"
+@define M_NPR3                   "Klavier (Violin- und Bassschl\237ssel)"
+@define M_NPR4                   "Duett (zwei Violinschl\237ssel)"
+@define M_NPR5                   "Chor (Sopran, Alt, Tenor, Bass)"
+@define M_NPR6                   "Melodie und Klavier"
+@define M_NPKEYBOX               "Tonart:"
+@define K_NPKEYBOX               'o'
+@define M_NPK0                   "Ces-Dur / as-Moll (7 b)"
+@define M_NPK1                   "Ges-Dur / es-Moll (6 b)"
+@define M_NPK2                   "Des-Dur / b-Moll (5 b)"
+@define M_NPK3                   "As-Dur / f-Moll (4 b)"
+@define M_NPK4                   "Es-Dur / c-Moll (3 b)"
+@define M_NPK5                   "B-Dur / g-Moll (2 b)"
+@define M_NPK6                   "F-Dur / d-Moll (1 b)"
+@define M_NPK7                   "C-Dur / a-Moll"
+@define M_NPK8                   "G-Dur / e-Moll (1 #)"
+@define M_NPK9                   "D-Dur / h-Moll (2 #)"
+@define M_NPK10                  "A-Dur / fis-Moll (3 #)"
+@define M_NPK11                  "E-Dur / cis-Moll (4 #)"
+@define M_NPK12                  "H-Dur / gis-Moll (5 #)"
+@define M_NPK13                  "Fis-Dur / dis-Moll (6 #)"
+@define M_NPK14                  "Cis-Dur / ais-Moll (7 #)"
+@define M_NPMETER                "Taktart:"
+@define K_NPMETER                'a'
+@define M_NPPICKUP               "Auftakt (Achtel, 0 = keiner):"
+@define K_NPPICKUP               'u'
+@define M_NPTEMPO                "Tempo (Viertel je Minute):"
+@define K_NPTEMPO                'm'
+@define M_NPINSTRBOX             "Klang:"
+@define K_NPINSTRBOX             'l'
+@define M_NIN0                   "Fl\237gel"
+@define M_NIN2                   "Cembalo"
+@define M_NIN3                   "Kirchenorgel"
+@define M_NIN4                   "Jazz-Orgel"
+@define M_NIN6                   "Akkordeon"
+@define M_NIN8                   "Vibraphon"
+@define M_NIN9                   "Spieluhr"
+@define M_NIN10                  "Streicher"
+@define M_NIN11                  "Harfe"
+@define M_NPFMTBOX               "Seitenformat:"
+@define K_NPFMTBOX               'S'
+@define M_NPFMTA4P               "DIN A4 hochkant"
+@define M_NPFMTA4L               "DIN A4 quer"
+@define M_NPFMTA3P               "DIN A3 hochkant"
+@define M_NPFMTA3L               "DIN A3 quer"
+@define M_NPSIZEBOX              "Notengr\232\247e:"
+@define K_NPSIZEBOX              'g'
+@define M_NPSZ4                  "mikro"
+@define M_NPSZ6                  "klein"
+@define M_NPSZ7                  "mittel"
+@define M_NPSZ8                  "gro\247"
+@define M_NLYRDIALOG             "Liedtext"
+@define M_NLYRSTAFF              "Notenzeile 1"
+@define M_NLYRHELP1              "Jede Zeile ist eine Strophe (bis zu 6). Silben mit - trennen:"
+@define M_NLYRHELP2              "  Al-le mei-ne Ent-chen    _ = Note ohne Silbe    ~ = Leerzeichen in einer Silbe"
+@define M_NLYRHELP3              "Pausen und angebundene Noten bekommen keine Silbe."
+@define M_NLEVELDIALOG           "Benutzerebene"
+@define K_NLEVELDIALOG           'B'
+@define M_NLEVELTEXT             "Wie viele Werkzeuge soll Notensatz zeigen?"
+@define M_NLV0                   "Einsteiger: Noten, Liedtext, Drucken, MIDI"
+@define K_NLV0                   'E'
+@define M_NLV1                   "Fortgeschritten: dazu Schriftart, Gr\232\247e, Stil"
+@define K_NLV1                   'F'
+@define M_NLV2                   "Profi: alles, auch die Grafik-Werkzeuge"
+@define K_NLV2                   'P'
+@define M_NTOOLCTRLBOX           "Werkzeugleisten einrichten"
+@define K_NTOOLCTRLBOX           'W'
+@define M_NGFXBARNAME            "Grafikleiste"
+@define M_NTOPBARNAME            "Obere Werkzeugleiste"
+@define M_NNOTEBARNAME           "Notenleiste"
+@define M_NFLOATBOXNAME          "Schwebender Werkzeugkasten"
+@define M_NFLOATBOX              "Schwebender Werkzeugkasten"
+@define K_NFLOATBOX              'S'
+@define M_NSHOWTOOLS             "Werkzeuge zeigen"
+@define K_NSHOWTOOLS             'z'
+@define M_NSHOWTOP               "Obere Werkzeugleiste"
+@define K_NSHOWTOP               'O'
+@define M_NSHOWNOTE              "Notenleiste"
+@define K_NSHOWNOTE              'N'
+@define M_NSHOWGFX               "Grafikleiste"
+@define K_NSHOWGFX               'G'
+@define M_NSAVEOPT               "Einstellungen speichern"
+@define K_NSAVEOPT               'E'
+@define M_NNOTECTRLNAME          "Notensatz: Notenwerte"
+@define M_NSIGNCTRLNAME          "Notensatz: Zeichen und Pause"
+@define M_NMOUSECTRLNAME         "Notensatz: Basiswerkzeuge"
+@define M_NDRAWCTRLNAME          "Notensatz: Zeichenwerkzeuge"
+@define M_NPLAYCTRLNAME          "Notensatz: Abspielen"
+@define M_NFEATDUR               "Notenwerte"
+@define M_NFEATDOT               "Punktiert"
+@define M_NFEATSHARP             "Kreuz"
+@define M_NFEATFLAT              "b"
+@define M_NFEATNAT               "Aufl\232sungszeichen"
+@define M_NFEATTIE               "Haltebogen"
+@define M_NFEATREST              "Pause"
+@define M_NFEATMOUSE             "Werkzeuge (Zeiger, Noten, Text)"
+@define M_NFEATDRAW              "Zeichenwerkzeuge (Linie bis Textrahmen)"
+@define M_NFEATPLAY              "Abspielen"
+@define M_NFEATSTOP              "Stopp"
+@define M_NGFXMENU               "Grafik"
+@define K_NGFXMENU               'r'
+@define M_NGALIGNMENU            "Ausrichten"
+@define K_NGALIGNMENU            'A'
+@define M_NGSELALL               "Alle Grafiken markieren"
+@define K_NGSELALL               'l'
+@define M_NGDUP                  "Duplizieren"
+@define K_NGDUP                  'D'
+@define M_NGDEL                  "Grafik l\232schen"
+@define K_NGDEL                  's'
+@define M_NGFRONT                "Nach vorn"
+@define K_NGFRONT                'c'
+@define M_NGBACK                 "Nach hinten"
+@define K_NGBACK                 't'
+@define M_NGTOFRONT              "Ganz nach vorn"
+@define K_NGTOFRONT              'G'
+@define M_NGTOBACK               "Ganz nach hinten"
+@define K_NGTOBACK               'z'
+@define M_NGBEHIND               "Hinter die Noten legen"
+@define K_NGBEHIND               'i'
+@define M_NGBEFORE               "Vor die Noten holen"
+@define K_NGBEFORE               'o'
+@define M_NGGROUP                "Gruppieren"
+@define K_NGGROUP                'p'
+@define M_NGUNGROUP              "Gruppierung aufheben"
+@define K_NGUNGROUP              'u'
+@define M_NGROTLEFT              "Links drehen (15 Grad)"
+@define K_NGROTLEFT              'd'
+@define M_NGROTRIGHT             "Rechts drehen (15 Grad)"
+@define K_NGROTRIGHT             'R'
+@define M_NGALLEFT               "Links"
+@define K_NGALLEFT               'L'
+@define M_NGALHCENTER            "Waagrecht mittig"
+@define K_NGALHCENTER            'W'
+@define M_NGALRIGHT              "Rechts"
+@define K_NGALRIGHT              'R'
+@define M_NGALTOP                "Oben"
+@define K_NGALTOP                'O'
+@define M_NGALVCENTER            "Senkrecht mittig"
+@define K_NGALVCENTER            'S'
+@define M_NGALBOTTOM             "Unten"
+@define K_NGALBOTTOM             'U'
+@define M_NLW0                   "keine"
+@define M_NLAYER                 "Aktive Ebene:"
+@define M_NLAYERBACK             "Aktive Ebene: hinter den Noten"
+@define K_NLAYERBACK             'h'
+@define M_NLAYERFRONT            "Aktive Ebene: vor den Noten"
+@define K_NLAYERFRONT            'v'
+@define M_NGLINECOLMENU          "Linienfarbe"
+@define K_NGLINECOLMENU          'n'
+@define M_NGAREACOLMENU          "Fl\212chenfarbe"
+@define K_NGAREACOLMENU          'F'
+@define M_NLINECOLNAME           "Linienfarbe"
+@define M_NAREACOLNAME           "Fl\212chenfarbe"
+@define M_NSOUNDMENU             "Klang"
+@define K_NSOUNDMENU             'K'
+@define M_NHALLMENU              "Hall"
+@define K_NHALLMENU              'H'
+@define M_NHALL0                 "ohne"
+@define K_NHALL0                 'o'
+@define M_NHALL1                 "Zimmer"
+@define K_NHALL1                 'Z'
+@define M_NHALL2                 "Saal"
+@define K_NHALL2                 'S'
+@define M_NHALL3                 "Kirche"
+@define K_NHALL3                 'K'
+@define M_NVOLMENU               "Lautst\212rke"
+@define K_NVOLMENU               'L'
+@define M_NVOL1                  "leise"
+@define K_NVOL1                  'l'
+@define M_NVOL2                  "mittel"
+@define K_NVOL2                  'm'
+@define M_NVOL3                  "laut"
+@define K_NVOL3                  'a'
+@define M_NVOL4                  "sehr laut"
+@define K_NVOL4                  's'
+@define M_NOUTDIGITAL            "Soundkarte (alle Kl\212nge)"
+@define K_NOUTDIGITAL            'o'
+@define M_NOUTSYNTH              "FM-Synthesizer / PC-Lautsprecher"
+@define K_NOUTSYNTH              'P'
+@define M_NOPTPREVIEW            "Noten bei der Eingabe anspielen"
+@define K_NOPTPREVIEW            'e'
+@define M_NVIEWMENU              "Ansicht"
+@define K_NVIEWMENU              'A'
+@define M_NODOC              "Keine Partitur"
+@define M_UNTITLEDDOC        "Unbenannte Partitur"
+@define M_SONGNOT            "LIED.NOT"
+@define M_SONGMID            "LIED.MID"
+@endif

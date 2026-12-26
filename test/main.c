@@ -1167,11 +1167,17 @@ int main(void)
         CHECK(mockMakeVisible == vis0 + 1,
               "Cursor wird bei Notenarbeit nicht gezeigt (%d)",
               mockMakeVisible - vis0);
-        /* Griffe werden als letzte Schicht gezeichnet. */
-        mockGfxHandles = 0;
-        NScoreClass_MSG_VIS_DRAW(1);
-        CHECK(mockGfxHandles == 1,
-              "Griffe nicht gezeichnet (%d)", mockGfxHandles);
+        /* Griffe zeichnet allein die grobj-Bibliothek (2.0.2). */
+        /* Cursortasten: kein Neuaufbau, nur die zwei Stellen
+         * (Flackern, Wilfried, 26.12.2026). */
+        curStaff = 0;
+        curPos = 0;
+        selectedEvent = 0xffff;
+        mockInvalidateAll = invalCount = 0;
+        HandleKey((CS_CONTROL << 8) | VC_RIGHT, CF_FIRST_PRESS);
+        CHECK(curPos == 1 && mockInvalidateAll == 0 && invalCount == 2,
+              "Cursortaste: %d Aufbauten, %d Stellen",
+              mockInvalidateAll, invalCount);
         /* Tasten-Tabelle: nur Entf/Pfeile/Esc fuer die Grafik */
         CHECK(GfxKeyAction((CS_CONTROL << 8) | VC_DEL, 0) == GK_DELETE,
               "Entf nicht als Loeschen erkannt");
@@ -1472,7 +1478,7 @@ int main(void)
      *    statt Dauer-Zeitgeber (Warteschlangen-Flut).
      * 4. Schnappschuss-Summe unter SNAP_BYTES, Undo bei
      *    normaler Partitur bleibt.
-     * 5. Klick auf Note: ein Aufbau, Gestenende baut nicht
+     * 5. Klick auf Note: kein Neuaufbau, Gestenende baut nicht
      *    noch einmal auf (redrawDone aus ngrobj.goc). */
     printf("22: KR-16 zweite Runde, Abspielanzeige\n");
     {
@@ -1589,7 +1595,7 @@ int main(void)
               staffEventCount[0]);
         Changed(TRUE);
 
-        /* 5. Klick auf Note: genau ein Aufbau */
+        /* 5. Klick auf Note: nur die alte und neue Stelle */
         settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;
         mockInvalidateAll = 0;
@@ -1600,14 +1606,14 @@ int main(void)
             Boolean hit;
             UnlockAll();
             hit = NoteMouseDown(x, y, 0);
-            CHECK(hit && mockInvalidateAll == 1,
-                  "Klick: %d Aufbauten statt 1", mockInvalidateAll);
+            CHECK(hit && mockInvalidateAll == 0,
+                  "Klick: %d Aufbauten statt 0", mockInvalidateAll);
             /* ngrobj.goc setzt redrawDone nach dem Klick ohne
              * Grafiktreffer; das Gestenende darf dann nicht
              * noch einmal alles invalidieren. */
             gfxState.redrawDone = TRUE;
             GfxGestureEnd();
-            CHECK(mockInvalidateAll == 1,
+            CHECK(mockInvalidateAll == 0,
                   "Klick: Gestenende baut noch einmal auf (%d)",
                   mockInvalidateAll);
         }

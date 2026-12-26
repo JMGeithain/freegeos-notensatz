@@ -1269,6 +1269,11 @@ void GfxToLayer(word layer)
     @call to::MSG_META_CLIPBOARD_PASTE();
     @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
     GfxActivateForMode();
+    /* Das Verschobene bleibt markiert, sonst weiss man nicht, was
+     * gerade die Ebene gewechselt hat. */
+    if (@call to::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0)
+        SelectInRect((byte)layer, b.RD_left - 2, b.RD_top - 2,
+                     b.RD_right + 2, b.RD_bottom + 2);
     RefreshChildKnown();
     /* Ein Aufbau am Gestenende (siehe GfxArrange). Frueher
      * waren es hier, in GfxArrange, in Changed() und im

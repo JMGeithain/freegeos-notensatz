@@ -13,13 +13,17 @@ def load(name):
 
 
 s = load('notensat.goc')
+for part in ('nlang.goh', 'nmenu.goh', 'ndialog.goh', 'nbar.goh'):
+    s = re.sub(r'@include "%s".*' % part, lambda m: load(part), s)
+s = s.replace('@include "nlang.goh"\n', '')
 # Musterumbau 2.0.1: Implementierungen stehen in eigenen .goc-Modulen.
 # Der Pruefstand haengt sie ans Hauptmodul (eine Uebersetzungseinheit
 # wie frueher die eingebundenen .goh-Dateien) und loescht ihre
 # Include-/Extern-Zeilen; die Schnittstellen (.goh) kommen einmal
 # ueber das Hauptmodul herein.
 seen_data = set()
-for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip'):
+for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
+            'nscore', 'ntext'):
     body = load(mod + '.goc')
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
                   flags=re.M | re.S)
@@ -232,7 +236,7 @@ Boolean GfxDrawLayer(GStateHandle g, word p, Boolean b, Boolean pr,
   return TRUE; }
 void GfxArrange(word c) { (void)c; }
 void GfxDeleteSel(void) { StopPlay(); mockGfxDeleted++; mockGfxSel = 0; }
-void GfxDrawHandles(GStateHandle g, word z) { (void)g; (void)z; mockGfxHandles++; }
+Boolean GfxGestureKey(word c, word f, word s) { (void)c; (void)f; (void)s; return FALSE; }
 void GfxToLayer(word l) { (void)l; }
 void GfxDocLoaded(void) {}
 void GfxSetLayer(word l) { (void)l; }

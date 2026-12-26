@@ -1,6 +1,12 @@
-NOTENSATZ 2.0.1 FšR FREEGEOS (22.12.2026)
+NOTENSATZ 2.0.2 FšR FREEGEOS (26.12.2026)
 ============================================================
-Version 2.0.1 (Musterumbau ohne Verhaltens„nderung):
+Version 2.0.2 (Korrekturen nach Wilfrieds Rckmeldung):
+Umrahmen mit dem Zeiger, Umschalt (Quadrat, Kreis,
+45 Grad) und C (von der Mitte aus) beim Zeichnen,
+kein Flackern bei den Cursortasten, eine Art von
+Griffen, Abstrze der 2.0.1 behoben. Grafik liegt
+vor oder hinter den Noten: Men Grafik.
+Schon l„nger dabei:
 Grafikschicht auf grobj.geo, MIDI-Datei
 importieren, lange Partituren in Seiten-Spalten und
 fnf kleine Werkzeug-Gruppen, die im schwebenden

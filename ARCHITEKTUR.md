@@ -1,6 +1,7 @@
-# Notensatz 2.0.1 – Architektur (25. Dezember 2026)
+# Notensatz 2.0.2 – Architektur (26. Dezember 2026)
 
-> **Stand:** Version 2.0.1 (Musterumbau: Implementierungen aus
+> **Stand:** Version 2.0.2 (Korrekturen nach Wilfrieds Rückmeldung,
+> siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
 > MIDI-Import, lange Partituren in Seiten-Spalten und fünf kleine
@@ -35,7 +36,14 @@ die gleichnamige `.goh` enthält nur Deklarationen, Prototypen und
 `extern`-Zustände (Anmerkung von RainerB, Jirka Kunze und Wilfried:
 Code in `.goc` statt `.goh`, sprechende Variablennamen).
 
-- `Notensatz/notensat.goc` – Hauptprogramm, Oberfläche, Menüs,
+- `nlang.goh` (Texte), `nmenu.goh`, `ndialog.goh`, `nbar.goh` –
+  Oberfläche, nur von `notensat.goc` eingebunden (2.0.2).
+- `nscore.goc` – Partiturdaten, Rückgängig; `ntext.goc` –
+  Text-Werkzeug und Schrift (2.0.2).
+- Jedes Modul braucht ein **eigenes Code-Segment**: Zwei Module im
+  selben Segment (`DocCode`) ließen den Linker die `static`-Funktionen
+  des zweiten nicht finden.
+- `Notensatz/notensat.goc` – Hauptprogramm,
   Eingabe, gemeinsamer Zustand, **alle `@method`-Einträge**.
 - `Notensatz/nclasses.goh` – nur Klassendeklarationen (mit
   `@ifndef`-Schutz; `#ifndef` macht Klassen für den

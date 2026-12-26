@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.0.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.0.2 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -24,6 +24,7 @@
 
 #define STR(o)  ((char *) LMemDeref(o))
 #define UNDO_MAX    50
+#define SNAP_BYTES  96000UL     /* Grenze aller Schnappschuesse, notensat.goc */
 
 /* Liedtext-Bearbeitung (LyricsEdit im Hauptmodul) */
 #define LE_CHAR     0           /* Zeichen ch an die Silbe haengen */
@@ -50,6 +51,14 @@ extern word    staffEventCount[MAXSTAFF];
 extern word    staffEventCapacity[MAXSTAFF];
 extern Boolean scoreDirty;
 extern Boolean docTouched;
+extern Boolean textUndoSaved;
+extern MemHandle cleanSnapshot;
+extern sbyte activeChordStep;
+extern const word durationTicks[NDUR];
+extern const byte diatonicSemitones[7];
+extern Boolean inGfxNotify;
+extern Boolean gfxOnlyChange;
+extern Boolean gfxDirtyPending;
 extern char    docName[FILE_LONGNAME_BUFFER_SIZE];
 extern byte    curStaff;
 extern word    curPos;
@@ -106,5 +115,18 @@ void ShowTextCaret(void);
 Boolean TextKey(word character, word flags);
 void UpdateTextMenus(void);
 void ApplyZoom(void);
+
+/* nscore.goc und ntext.goc */
+void ApplyPreset(byte p);
+word StepDeg(sword st);
+void SnapTrimStacks(void);
+void UndoPut(MemHandle *st, word *n, MemHandle h);
+void DoRedo(void);
+void CleanSnapshotClear(void);
+Boolean TextClick(sword x, sword y);
+void TxSetFont(FontID fid);
+void TxSetSize(word pt);
+void TxSetStyle(TextStyle st);
+void TxSetEl(byte el);
 
 #endif

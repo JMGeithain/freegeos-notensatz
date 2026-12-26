@@ -571,7 +571,6 @@ static RectDWord mockGfxObj[2]; /* Objekt je Ebene (Stub) */
  * die Dokumentgrenzen-Meldungen an die Ansicht. */
 static word mockGfxSel;         /* markierte Grafikobjekte */
 static int mockGfxDeleted;      /* GfxDeleteSel-Aufrufe */
-static int mockGfxHandles;      /* GfxDrawHandles-Aufrufe */
 static int mockMakeVisible;     /* Cursor sichtbar machen */
 static int mockSetDocBounds;    /* Dokumentgrenzen gemeldet */
 /* Redraw-Fix 22.12.2026: volle Neuzeichnungen (GfxInvalidateAll)

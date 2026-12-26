@@ -1,0 +1,491 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     nmenu.goh  -  Hauptfenster und Menues (Oberflaeche)
+ *
+ *  Eingebunden nur von notensat.goc.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+@include <stdapp.goh>
+@include "nlang.goh"
+
+@start Interface;
+
+/* GA_KBD_SEARCH_PATH: GEOS sucht Tastenkuerzel (GI_kbdAccelerator) nur in
+ * Zweigen, die so gekennzeichnet sind - vom Fenster bis zum Menuepunkt. */
+@object GenPrimaryClass NPrimary = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
+              @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
+              @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
+              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
+              @NPropsDialog, @NLyrDialog;
+    /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
+    HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
+    HINT_CENTER_WINDOW;
+    ATTR_GEN_HELP_CONTEXT = "TOC";
+}
+
+/* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
+
+@object GenInteractionClass NFileMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GI_comp = @NDocControl, @NImpExGroup, @NPrintControl, @NInfoTrigger;
+    GII_visibility = GIV_POPUP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
+}
+/* Die GEOS-Dokumentsteuerung bringt Neu, Oeffnen, Schliessen, Speichern,
+ * Speichern unter, Vorlagen, Zurueck ... und den Startdialog mit. Die
+ * Partitur steht als ein VM-Block in der Dokumentdatei (siehe nfile.goh). */
+@object GenDocumentControlClass NDocControl = {
+    GDCI_documentToken = { "NOTD", 16506 };
+    GDCI_noNameText = @M_NODOC;
+    /* Namen setzt MSG_NC_SET_TITLE_BAR selbst; sonst haengte die
+     * Dokumentsteuerung nach dem ersten Schliessen dauerhaft
+     * "Keine Partitur" an den Titel an (23.12.2026). */
+    GDCI_features = @default & ~GDCF_NAME_ON_PRIMARY;
+    GDCI_documentGroup = NDocGroup;
+    GDCI_enableDisableList = NEnableList;
+    GDCI_userLevelGroup = NLevelDialog;
+}
+/* nur bedienbar, wenn ein Dokument offen ist. Die fuenf
+ * Steuerungen der eigenen Werkzeuge stehen selbst in der
+ * Liste: Die Dokumentsteuerung schickt ihnen dann direkt
+ * MSG_GEN_SET_ENABLED bzw. MSG_GEN_SET_NOT_ENABLED, und die
+ * GenControl-Bibliothek gibt das an ihre Werkzeug-Gruppe
+ * weiter - egal, auf welcher Leiste oder im schwebenden
+ * Kasten die Gruppe gerade liegt. Nur die Notenleiste
+ * (@NToolbar) zu sperren reichte nicht: Eine in den
+ * schwebenden Kasten oder auf eine andere Leiste gelegte
+ * Gruppe haette davon nichts mitbekommen. */
+@chunk optr NEnableList[] = {
+    @NEditMenu, @NScoreMenu, @NFontMenu, @NSizeMenu, @NStyleMenu,
+    @NGfxMenu, @NToolbar, @NGfxBar, @NImpExGroup,
+    @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
+    @NPlayControl
+};
+/* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
+@object GenInteractionClass NImpExGroup = {
+    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenTriggerClass NImportTrigger = {
+    GI_visMoniker = @K_NIMPORTTRIGGER, @M_NIMPORTTRIGGER;
+    GTI_destination = @NOpenDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NExportTrigger = {
+    GI_visMoniker = @K_NEXPORTTRIGGER, @M_NEXPORTTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* MIDI-Datei als Partitur einlesen (nmidi.goh, aus PR #5) */
+@object GenTriggerClass NMidiInTrigger = {
+    GI_visMoniker = @K_NMIDIINTRIGGER, @M_NMIDIINTRIGGER;
+    GTI_destination = @NMidiInDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NMidiTrigger = {
+    GI_visMoniker = @K_NMIDITRIGGER, @M_NMIDITRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_INIT_SAVE_MIDI;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* Drucken: die Druck-Steuerung bringt ihren eigenen Menuepunkt mit und
+ * schickt MSG_PRINT_START_PRINTING an den Inhalt. Die Seitengroesse
+ * meldet Relayout() bei jedem Satz neu (Format der Partitur, mit
+ * Ausrichtung); hier steht nur die Vorgabe A4 hochkant. Die Raender
+ * zeichnen wir selbst. */
+@object PrintControlClass NPrintControl = {
+    GI_states = @default | GS_ENABLED;
+    PCI_attrs = (@default & ~(PCA_SEE_IF_DOC_WILL_FIT | PCA_TEXT_MODE)) |
+                PCA_MARK_APP_BUSY | PCA_SHOW_PROGRESS | PCA_PROGRESS_PAGE;
+    PCI_output = process;
+    PCI_docNameOutput = process;
+    PCI_docSizeInfo = { 595, 842, PT_PAPER, { 0, 0, 0, 0 } };
+    PCI_startUserPage = 1;
+    PCI_endUserPage = 1;
+}
+@object GenTriggerClass NInfoTrigger = {
+    GI_visMoniker = @K_NINFOTRIGGER, @M_NINFOTRIGGER;
+    GTI_destination = @NAboutDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+
+/* Info-Fenster wie bei Rechner, Metronom, GeoSynthy und Klavier */
+@object GenInteractionClass NAboutDialog = {
+    GI_visMoniker = @M_NABOUTDIALOG;
+    GI_comp = @NAboutLine1, @NAboutLine2, @NAboutLogoGlyph,
+              @NAboutLine4, @NAboutLine5, @NAboutOK;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
+/* Die Info-Box nennt Version und Sprache (Deutsch/English), damit
+ * man sieht, welche der beiden Fassungen gerade laeuft - sie haben
+ * denselben Token, in WORLD darf deshalb nur eine liegen. */
+@object GenGlyphClass NAboutLine2 = { GI_visMoniker = @M_NABOUTVERSION; }
+@object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
+@object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026 \251 by M\232llerjaner"; }
+@object GenGlyphClass NAboutLine5 = { GI_visMoniker = "Johannes M\232ller, Syhra"; }
+@object GenTriggerClass NAboutOK = {
+    GI_visMoniker = @VMO_CANCEL, "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+
+/* Partitur oeffnen (*.NOT) */
+@object GenInteractionClass NOpenDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NOPENDIALOG;
+    GI_comp = @NOpenSel, @NOpenOK, @NOpenCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NOpenSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_destination = process;
+    GFSI_notificationMsg = MSG_NP_OPEN_SELECTED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.NOT" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
+}
+@object GenTriggerClass NOpenOK = {
+    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_OPEN;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NOpenCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* MIDI-Datei importieren: Dateiauswahl fuer *.MID (echte
+ * PC/GEOS-Dateiauswahl wie beim *.NOT-Import) */
+@object GenInteractionClass NMidiInDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NMIDIINDIALOG;
+    GI_comp = @NMidiInSel, @NMidiInOK, @NMidiInCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NMidiInSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_destination = process;
+    GFSI_notificationMsg = MSG_NP_MIDI_OPEN_SELECTED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.MID" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
+}
+@object GenTriggerClass NMidiInOK = {
+    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_MIDI_OPEN;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NMidiInCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Als *.NOT-Datei exportieren (DOS-Datei, Name 8.3) */
+@object GenInteractionClass NSaveDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NSAVEDIALOG;
+    GI_comp = @NSaveSel, @NSaveName, @NSaveOK, @NSaveCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NSaveSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_attrs = @default | FSA_SHOW_FILES_DISABLED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.NOT" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
+}
+@object NTextClass NSaveName = {
+    GI_visMoniker = @K_NSAVENAME, @M_NSAVENAME;
+    GTXI_text = @M_SONGNOT;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 12;
+    ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
+    ATTR_GEN_TEXT_MAKE_UPPERCASE;
+    ATTR_GEN_TEXT_SET_OBJECT_ENABLED_WHEN_TEXT_EXISTS = @NSaveOK;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 14, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenTriggerClass NSaveOK = {
+    GI_visMoniker = @K_NSAVEOK, @M_NSAVEOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_SAVE_AS;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NSaveCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Als MIDI-Datei speichern */
+@object GenInteractionClass NMidiDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NMIDIDIALOG;
+    GI_comp = @NMidiSel, @NMidiName, @NMidiOK, @NMidiCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NMidiSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_attrs = @default | FSA_SHOW_FILES_DISABLED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.MID" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
+}
+@object NTextClass NMidiName = {
+    GI_visMoniker = @K_NMIDINAME, @M_NMIDINAME;
+    GTXI_text = @M_SONGMID;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 12;
+    ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
+    ATTR_GEN_TEXT_MAKE_UPPERCASE;
+    ATTR_GEN_TEXT_SET_OBJECT_ENABLED_WHEN_TEXT_EXISTS = @NMidiOK;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 14, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenTriggerClass NMidiOK = {
+    GI_visMoniker = @K_NMIDIOK, @M_NMIDIOK;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_SAVE_MIDI;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NMidiCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* ---------- Bearbeiten ---------- */
+
+/* Bearbeiten: Rueckgaengig/Wiederholen (eigene, viele Schritte),
+ * dann eigene Punkte fuer Ausschneiden, Kopieren, Einfuegen,
+ * Loeschen und Alles markieren. Die GEOS-Bearbeiten-Steuerung
+ * (GenEditControl) steht nur noch fuer die Werkzeugleiste da:
+ * Im Menue blieben ihre Punkte trotz markierter Grafik
+ * ausgegraut, weil der grobj-Body seinen Auswahlstand an
+ * dieselbe GCN-Liste meldet und unseren Stand ueberschreibt
+ * (21.12.2026 in Basebox gemessen, GeoDraw/DupGrObj/Prototyp
+ * 1c haben nur einen Body als Ziel; hier sind es zwei Ebenen
+ * plus Partitur). Eigene Punkte schalten wir in
+ * SendSelectNotify (nclip.goh) selbst frei und senden
+ * dieselben Nachrichten an den Prozess wie bisher die
+ * Steuerung (MSG_META_CLIPBOARD_... an NProcessClass). */
+@object GenInteractionClass NEditMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GI_comp = @NUndoTrigger, @NRedoTrigger, @NCutTrigger,
+              @NCopyTrigger, @NPasteTrigger, @NDeleteTrigger,
+              @NSelAllTrigger, @NNoteGroup;
+    GII_visibility = GIV_POPUP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_EDIT_MENU);
+}
+@object GenEditControlClass NEditControl = {
+    GCI_output = process;
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (GECF_UNDO | GECF_CLIP_ART | GECF_CHAR_MAP);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (GECTF_UNDO);
+}
+@object GenTriggerClass NCutTrigger = {
+    GI_visMoniker = @K_NCUTTRIGGER, @M_NCUTTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'x';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_CUT;
+}
+@object GenTriggerClass NCopyTrigger = {
+    GI_visMoniker = @K_NCOPYTRIGGER, @M_NCOPYTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'c';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_COPY;
+}
+@object GenTriggerClass NPasteTrigger = {
+    GI_visMoniker = @K_NPASTETRIGGER, @M_NPASTETRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'v';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_CLIPBOARD_PASTE;
+}
+@object GenTriggerClass NDeleteTrigger = {
+    GI_visMoniker = @K_NDELETETRIGGER, @M_NDELETETRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_DELETE;
+}
+@object GenTriggerClass NSelAllTrigger = {
+    GI_visMoniker = @K_NSELALLTRIGGER, @M_NSELALLTRIGGER;
+    GI_kbdAccelerator = control 'a';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_META_SELECT_ALL;
+}
+@object GenTriggerClass NUndoTrigger = {
+    GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'z';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_UNDO;
+}
+@object GenTriggerClass NRedoTrigger = {
+    GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
+    GI_states = @default & ~GS_ENABLED;
+    GI_kbdAccelerator = control 'y';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REDO;
+}
+@object GenInteractionClass NNoteGroup = {
+    GI_comp = @NMenuSharp, @NMenuFlat, @NMenuNat, @NMenuTie, @NMenuRest,
+              @NMenuDelete;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenTriggerClass NMenuSharp = {
+    GI_visMoniker = @K_NMENUSHARP, @M_NMENUSHARP;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_SHARP;
+}
+@object GenTriggerClass NMenuFlat = {
+    GI_visMoniker = @K_NMENUFLAT, @M_NMENUFLAT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_FLAT;
+}
+@object GenTriggerClass NMenuNat = {
+    GI_visMoniker = @K_NMENUNAT, @M_NMENUNAT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_NATURAL;
+}
+@object GenTriggerClass NMenuTie = {
+    GI_visMoniker = @K_NMENUTIE, @M_NMENUTIE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TIE;
+}
+@object GenTriggerClass NMenuRest = {
+    GI_visMoniker = @K_NMENUREST, @M_NMENUREST;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REST;
+}
+@object GenTriggerClass NMenuDelete = {
+    GI_visMoniker = @K_NMENUDELETE, @M_NMENUDELETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_DELETE;
+}
+
+/* ---------- Schriftart, Groesse, Stil (wie in GeoWrite) ---------- */
+
+/* Die GEOS-Steuerungen fuer Schrift (wie in GeoWrite); sie senden
+ * MSG_VIS_TEXT_SET_FONT_ID, ..._POINT_SIZE, ..._TEXT_STYLE an NContent
+ * und zeigen, was SendFontNotify meldet (nclip.goh). */
+@object GenInteractionClass NFontMenu = {
+    GI_visMoniker = @K_NFONTMENU, @M_NFONTMENU;
+    GI_comp = @NFontControl;
+    GII_visibility = GIV_POPUP;
+}
+@object FontControlClass NFontControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = process;
+}
+@object GenInteractionClass NSizeMenu = {
+    GI_visMoniker = @K_NSIZEMENU, @M_NSIZEMENU;
+    GI_comp = @NSizeControl;
+    GII_visibility = GIV_POPUP;
+}
+@object PointSizeControlClass NSizeControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = process;
+}
+@object GenInteractionClass NStyleMenu = {
+    GI_visMoniker = @K_NSTYLEMENU, @M_NSTYLEMENU;
+    GI_comp = @NStyleControl;
+    GII_visibility = GIV_POPUP;
+}
+@object TextStyleControlClass NStyleControl = {
+    GII_visibility = GIV_SUB_GROUP;
+    GCI_output = process;
+    ATTR_GEN_CONTROL_PROHIBIT_UI = (TSCF_STRIKE_THRU | TSCF_SUBSCRIPT | TSCF_SUPERSCRIPT |
+                                    TSCF_BOXED | TSCF_BUTTON | TSCF_INDEX | TSCF_ALL_CAP |
+                                    TSCF_SMALL_CAP);
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (TSCTF_STRIKE_THRU | TSCTF_SUBSCRIPT |
+                                    TSCTF_SUPERSCRIPT | TSCTF_BOXED | TSCTF_BUTTON |
+                                    TSCTF_INDEX | TSCTF_ALL_CAP | TSCTF_SMALL_CAP);
+}
+
+/* ---------- Partitur ---------- */
+
+@object GenInteractionClass NScoreMenu = {
+    GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
+    GI_comp = @NPropsTrigger, @NLyrTrigger, @NPlayGroup;
+    GII_visibility = GIV_POPUP;
+}
+@object GenTriggerClass NPropsTrigger = {
+    GI_visMoniker = @K_NPROPSTRIGGER, @M_NPROPSTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_PROPS_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NLyrTrigger = {
+    GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_LYR_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenInteractionClass NPlayGroup = {
+    GI_comp = @NMenuPlay, @NMenuPlayCur, @NMenuStop;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenTriggerClass NMenuPlay = {
+    GI_visMoniker = @K_NMENUPLAY, @M_NMENUPLAY;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_PLAY;
+}
+@object GenTriggerClass NMenuPlayCur = {
+    GI_visMoniker = @K_NMENUPLAYCUR, @M_NMENUPLAYCUR;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_PLAY_CURSOR;
+}
+@object GenTriggerClass NMenuStop = {
+    GI_visMoniker = @K_NMENUSTOP, @M_NMENUSTOP;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_STOP;
+}
+
+@end Interface;

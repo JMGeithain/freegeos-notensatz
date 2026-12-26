@@ -1,4 +1,4 @@
-NOTENSATZ 2.0.1 FšR FREEGEOS
+NOTENSATZ 2.0.2 FšR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,7 +8,7 @@ Pausen, Halteb”gen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den Kl„ngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.0.1 (Musterumbau ohne Verhaltens„nderung,
+  Version 2.0.2 (Korrekturen zu 2.0.1,
   Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
