@@ -1752,6 +1752,7 @@ UpdateStatus(void)
      * unseren Stand (Kopieren blieb trotz Markierung ausgegraut,
      * weil unsere Meldung als "unveraendert" wegfiel). */
     SendSelectNotify(TRUE);
+    LayerMenuUpdate();
     p = buf;
     *p++ = ' ';
     if (mouseMode == MM_POINTER && GfxSelCount()) {

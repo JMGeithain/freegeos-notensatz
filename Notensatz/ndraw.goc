@@ -234,11 +234,23 @@ Line(sword x1, sword y1, sword x2, sword y2)
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 4);
 }
 
+/* Nummern der Notenzeichen fuer Glyph() */
+#define GL_HEADBLACK  0
+#define GL_HEADHALF   1
+#define GL_HEADWHOLE  2
+#define GL_FLAG       3
+#define GL_RESTQ      4
+#define GL_RESTHOOK   5
+#define GL_FLAT       6
+#define GL_CBAR       7
+#define GL_CUP        8
+#define GL_CDOWN      9
+
 /***********************************************************************
  *              Glyph
  ***********************************************************************
  * ZWECK:       Zeichnet ein Notenzeichen aus nglyph.goh.
- * PARAMETER:   tab, n  Punkte in 1/32 Linienabstand
+ * PARAMETER:   which   Zeichen GL_... (Punkte in 1/32 Linienabstand)
  *              x, y    Bezugspunkt (intern)
  *              flip    TRUE: an der Waagrechten gespiegelt (Faehnchen
  *                      fuer Haelse nach unten)
@@ -246,15 +258,31 @@ Line(sword x1, sword y1, sword x2, sword y2)
  *              das Loch in halben und ganzen Noten frei.
  ***********************************************************************/
 static void
-Glyph(const sbyte (*tab)[2], word n, sword x, sword y, Boolean flip)
+Glyph(byte which, sword x, sword y, Boolean flip)
 {
-    word i;
+    const sbyte (*tab)[2];              /* Tabelle in Ressource GlyphData */
+    const sbyte (*points)[2];           /* dieselbe, gesperrt */
+    word i, n;
 
-    if (n > 160) n = 160;
-    for (i = 0; i < n; i++) {
-        glyphPointBuffer[i].P_x = x + (sword) (((sdword) tab[i][0] * staffLineSpacing) / 32);
-        glyphPointBuffer[i].P_y = y + (sword) ((((sdword) (flip ? -tab[i][1] : tab[i][1])) * staffLineSpacing) / 32);
+    switch (which) {
+    case GL_HEADBLACK:   tab = g_headBlack; n = N_HEADBLACK; break;
+    case GL_HEADHALF:    tab = g_headHalf; n = N_HEADHALF; break;
+    case GL_HEADWHOLE:   tab = g_headWhole; n = N_HEADWHOLE; break;
+    case GL_FLAG:        tab = g_flag; n = N_FLAG; break;
+    case GL_RESTQ:       tab = g_restQ; n = N_RESTQ; break;
+    case GL_RESTHOOK:    tab = g_restHook; n = N_RESTHOOK; break;
+    case GL_FLAT:        tab = g_flat; n = N_FLAT; break;
+    case GL_CBAR:        tab = g_cBar; n = N_CBAR; break;
+    case GL_CUP:         tab = g_cUp; n = N_CUP; break;
+    case GL_CDOWN:       tab = g_cDown; n = N_CDOWN; break;
+    default: return;
     }
+    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) tab);
+    for (i = 0; i < n; i++) {
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i][0] * staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y + (sword) ((((sdword) (flip ? -points[i][1] : points[i][1])) * staffLineSpacing) / 32);
+    }
+    MemUnlockFixedOrMovable((void *) tab);
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
 }
 
@@ -262,13 +290,16 @@ Glyph(const sbyte (*tab)[2], word n, sword x, sword y, Boolean flip)
 static void
 ClefGlyph(const sbyte (*tab)[2], word n, sword x, sword y)
 {
+    const sbyte (*points)[2];
     word i;
 
     if (n > 160) n = 160;
+    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) tab);
     for (i = 0; i < n; i++) {
-        glyphPointBuffer[i].P_x = x + (sword) (((sdword) tab[i][0] * staffLineSpacing) / 16);
-        glyphPointBuffer[i].P_y = y + (sword) (((sdword) tab[i][1] * staffLineSpacing) / 16);
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i][0] * staffLineSpacing) / 16);
+        glyphPointBuffer[i].P_y = y + (sword) (((sdword) points[i][1] * staffLineSpacing) / 16);
     }
+    MemUnlockFixedOrMovable((void *) tab);
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
 }
 
@@ -386,11 +417,11 @@ DrawAcc(byte acc, sword x, sword y)
         Quad(x - staffLineSpacing / 4, y + staffLineSpacing / 2 - th / 2, x + staffLineSpacing / 4, y + staffLineSpacing / 4 - th / 2, th);
         break;
     case ACC_FLAT:
-        Glyph(g_flat, N_FLAT, x - staffLineSpacing * 3 / 8, y, FALSE);
+        Glyph(GL_FLAT, x - staffLineSpacing * 3 / 8, y, FALSE);
         break;
     case ACC_DFLAT:
-        Glyph(g_flat, N_FLAT, x - staffLineSpacing * 7 / 8, y, FALSE);
-        Glyph(g_flat, N_FLAT, x, y, FALSE);
+        Glyph(GL_FLAT, x - staffLineSpacing * 7 / 8, y, FALSE);
+        Glyph(GL_FLAT, x, y, FALSE);
         break;
     case ACC_DSHARP:
         LineW(staffLineSpacing / 5);
@@ -429,10 +460,10 @@ DrawClef(byte clef, sword x, sword top)
         ClefGlyph(clefF, NCLEFF, x + staffLineSpacing / 2, top + staffLineSpacing * 4);
         break;
     case CLEF_C:
-        Glyph(g_cBar, N_CBAR, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        Glyph(GL_CBAR, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
         GrFillRect(currentGState, x + staffLineSpacing * 15 / 16, top, x + staffLineSpacing * 21 / 16, top + staffLineSpacing * 4);
-        Glyph(g_cUp, N_CUP, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
-        Glyph(g_cDown, N_CDOWN, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        Glyph(GL_CUP, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
+        Glyph(GL_CDOWN, x + staffLineSpacing / 4, top + staffLineSpacing * 2, FALSE);
         break;
     default:
         ClefGlyph(clefG, NCLEFG, x + staffLineSpacing / 2, top + staffLineSpacing * 4);
@@ -493,13 +524,16 @@ DrawMeter(sword x, sword top)
 static void
 DrawBrace(sword x, sword y0, sword y1)
 {
+    const sbyte (*points)[2];
     word  i;
     sword h = y1 - y0;
 
+    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) g_brace);
     for (i = 0; i < N_BRACE; i++) {
-        glyphPointBuffer[i].P_x = x - staffLineSpacing * 5 / 4 + (sword) (((sdword) g_brace[i][0] * staffLineSpacing) / 32);
-        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) g_brace[i][1] * h) / 127);
+        glyphPointBuffer[i].P_x = x - staffLineSpacing * 5 / 4 + (sword) (((sdword) points[i][0] * staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) points[i][1] * h) / 127);
     }
+    MemUnlockFixedOrMovable((void *) g_brace);
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, N_BRACE);
 }
 
@@ -533,7 +567,7 @@ DrawRest(byte dur, Boolean dot, sword x, sword top)
         GrFillRect(currentGState, x - staffLineSpacing * 3 / 5, mid - staffLineSpacing / 2, x + staffLineSpacing * 3 / 5, mid);
         break;
     case DU_4:
-        Glyph(g_restQ, N_RESTQ, x, mid, FALSE);
+        Glyph(GL_RESTQ, x, mid, FALSE);
         break;
     default:
         /* Achtel und kuerzer: Haken an einem schraegen Strich */
@@ -543,7 +577,7 @@ DrawRest(byte dur, Boolean dot, sword x, sword top)
         LineW(staffLineSpacing / 8);
         Line(xr, y0, xr - (k * staffLineSpacing) / 4 - staffLineSpacing / 4, y0 + k * staffLineSpacing + staffLineSpacing / 2);
         for (j = 0; j < k; j++) {
-            Glyph(g_restHook, N_RESTHOOK, xr - (j * staffLineSpacing) / 4, y0 + j * staffLineSpacing, FALSE);
+            Glyph(GL_RESTHOOK, xr - (j * staffLineSpacing) / 4, y0 + j * staffLineSpacing, FALSE);
         }
         break;
     }
@@ -879,9 +913,9 @@ DrawStaffEvents(word si, word s)
         }
         /* Koepfe */
         for (j = 0; j < (sword) n; j++) {
-            if (p->dur == DU_1) Glyph(g_headWhole, N_HEADWHOLE, xs[j], ys[j], FALSE);
-            else if (p->dur == DU_2) Glyph(g_headHalf, N_HEADHALF, xs[j], ys[j], FALSE);
-            else Glyph(g_headBlack, N_HEADBLACK, xs[j], ys[j], FALSE);
+            if (p->dur == DU_1) Glyph(GL_HEADWHOLE, xs[j], ys[j], FALSE);
+            else if (p->dur == DU_2) Glyph(GL_HEADHALF, xs[j], ys[j], FALSE);
+            else Glyph(GL_HEADBLACK, xs[j], ys[j], FALSE);
         }
         /* Vorzeichen, von oben nach unten gestaffelt */
         for (j = (sword) n - 1; j >= 0; j--) {
@@ -916,7 +950,7 @@ DrawStaffEvents(word si, word s)
             if (a->grp == 0xff && a->lev) {
                 for (k = 0; k < (sword) a->lev; k++) {
                     yy = a->yEnd + (a->dir > 0 ? k : -k) * (staffLineSpacing * 3 / 4);
-                    Glyph(g_flag, N_FLAG, a->xStem + lw / 2 - lw, yy, a->dir < 0);
+                    Glyph(GL_FLAG, a->xStem + lw / 2 - lw, yy, a->dir < 0);
                 }
             }
         }
@@ -1401,7 +1435,7 @@ DrawTitle(void)
         /* Viertelnote mit Hals, dann " = 100" */
         Ink(INK_BLACK);
         x = MG_L + staffLineSpacing;
-        Glyph(g_headBlack, N_HEADBLACK, x, yM - staffLineSpacing / 3, FALSE);
+        Glyph(GL_HEADBLACK, x, yM - staffLineSpacing / 3, FALSE);
         LineW(staffLineSpacing / 8);
         Line(x + staffLineSpacing * 3 / 5 - staffLineSpacing / 16, yM - staffLineSpacing / 3, x + staffLineSpacing * 3 / 5 - staffLineSpacing / 16, yM - staffLineSpacing * 3);
         Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);

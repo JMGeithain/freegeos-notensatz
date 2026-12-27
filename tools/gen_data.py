@@ -194,7 +194,7 @@ clefs = clef_points()
 
 
 def table(f, ctype, name, vals, per=12, w=6):
-    f.write('static const %s %s[%d] = {\n' % (ctype, name, len(vals)))
+    f.write('static const %s IN_DATA("SynthData") %s[%d] = {\n' % (ctype, name, len(vals)))
     for i in range(0, len(vals), per):
         f.write('    ' + ', '.join(('%' + str(w) + 's') % v for v in vals[i:i + per]) + ',\n')
     f.write('};\n\n')
@@ -208,10 +208,10 @@ with open(OUT, 'w') as f:
     table(f, 'dword', 'incTab', ['%dUL' % v for v in inc], 4, 12)
     table(f, 'sword', 'sin256', sin256, 12, 5)
     table(f, 'byte', 'clipTab', clip, 16, 3)
-    f.write('static const byte harmA[NINSTR][NH] = {\n')
+    f.write('static const byte IN_DATA("SynthData") harmA[NINSTR][NH] = {\n')
     for ins in INSTR:
         f.write('    { %s },\n' % ', '.join(str(v) for v in harm_row(ins['A'])))
-    f.write('};\n\nstatic const byte harmB[NINSTR][NH] = {\n')
+    f.write('};\n\nstatic const byte IN_DATA("SynthData") harmB[NINSTR][NH] = {\n')
     for ins in INSTR:
         f.write('    { %s },\n' % ', '.join(str(v) for v in harm_row(ins['B'])))
     f.write('};\n\n')
@@ -231,7 +231,7 @@ with open(OUT, 'w') as f:
     f.write('#endif\n#ifndef KDATA_SOUND_ONLY\n')
     for key, name in (('G', 'clefG'), ('F', 'clefF')):
         pts = clefs[key]
-        f.write('static const sbyte %s[%d][2] = {\n' % (name, len(pts)))
+        f.write('static const sbyte IN_DATA("GlyphData") %s[%d][2] = {\n' % (name, len(pts)))
         for i in range(0, len(pts), 8):
             f.write('    ' + ' '.join('{%4d,%4d},' % p for p in pts[i:i + 8]) + '\n')
         f.write('};\n\n')

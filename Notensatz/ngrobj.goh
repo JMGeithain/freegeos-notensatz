@@ -190,6 +190,9 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
                                      * beruehrt; Rueckgabe TRUE,
                                      * wenn wirklich gezeichnet
                                      * wurde (Druck/Abspielen) */
+void GfxDrawBackHandles(GStateHandle gs);
+                                    /* Griffe hinter den Noten, nachdem
+                                     * die Partitur gezeichnet hat */
 void GfxArrange(word cmd);          /* Menue Grafik (GC_...) */
 void GfxDeleteSel(void);
 void GfxToLayer(word layer);        /* Auswahl hinter/vor die Noten */

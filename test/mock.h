@@ -198,6 +198,8 @@ static int mockAllocCalls;
 static long mockAllocBytes;
 static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; mockAllocCalls++; mockAllocBytes += size; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
 static int mockMove;                 /* 1: unverriegelte Bloecke wandern (wie im GEOS-Heap) */
+#define MemLockFixedOrMovable(p) (p)
+#define MemUnlockFixedOrMovable(p) ((void)0)
 static inline void *MemLock(MemHandle h)
 {
     if (!h) return 0;

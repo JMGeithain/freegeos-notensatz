@@ -9,6 +9,16 @@
 
 /* ---- Klang (wie im Klavier) ---- */
 #ifndef NINSTR
+/* Grosse Festtabellen kommen in eine eigene, verschiebbare Ressource statt
+ * in den festen Datenblock dgroup, der immer im Speicher steht (Hinweis
+ * RainerB, 27.12.2026). Der Zeiger auf so eine Tabelle ist virtuell: vor
+ * dem Lesen MemLockFixedOrMovable(), danach MemUnlockFixedOrMovable(). */
+#ifdef __WATCOMC__
+#define IN_DATA(seg) __based(__segname(seg))
+#else
+#define IN_DATA(seg)                /* Pruefstand auf dem PC */
+#endif
+
 #define NINSTR 12           /* Klaenge (Tabellen in kdata.goh) */
 #define NH     24           /* Obertone je Klang */
 #endif

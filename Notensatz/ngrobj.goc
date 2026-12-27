@@ -1127,6 +1127,7 @@ static Boolean IsSelected(optr body, optr obj)
                 gRedrawDone = TRUE;
                 GfxTouch();     /* markiert: Farbe usw. aenderbar */
                 gGesture = FALSE;
+                GfxGestureEnd();    /* Statuszeile, Haken im Menue */
                 retVal->flags = MRF_PROCESSED;
                 return;
             }
@@ -1752,6 +1753,27 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
         (print ? GODF_DRAW_WITH_INCREASED_RESOLUTION : 0));
     GrRestoreState(gs);
     return TRUE;
+}
+
+/* Griffe der Ebene hinter den Noten nachzeichnen. Der Body malt sie in
+ * seinem MSG_VIS_DRAW selbst, danach legt die Partitur aber ihr weisses
+ * Blatt darueber: Die Griffe waren weg, die Bibliothek hielt sie weiter
+ * fuer sichtbar (GOTM_HANDLES_DRAWN). Weil sie Griffe nur invertiert,
+ * war ab da alles vertauscht - das markierte Objekt ohne Griffe, das
+ * vorige mit (Wilfried, 27.12.2026). Die Ebene vor den Noten liegt ueber
+ * der Partitur und braucht das nicht. RAW zeichnet nur, was laut
+ * Bibliothek sichtbar ist. gs steht in Dokumentpunkten. */
+void GfxDrawBackHandles(GStateHandle gs)
+{
+    word i, n;
+    optr obj;
+
+    if (!gOpen) return;
+    n = @call gBack::MSG_GB_GET_NUM_SELECTED_GROBJS();
+    for (i = 0; i < n; i++) {
+        obj = @call gBack::MSG_NB_SEL_GET(i);
+        if (OptrToHandle(obj)) @call obj::MSG_GO_DRAW_HANDLES_RAW(gs);
+    }
 }
 
 /* Aktiver Body fuer Schrift-Nachrichten aus den Menues */

@@ -83,6 +83,10 @@ static SynthMem *synth;         /* gueltig zwischen SynthLock und Unlock */
 #define wacc  (synth->SM_wacc)
 #define comb1 (synth->SM_comb1)
 #define comb2 (synth->SM_comb2)
+/* Sinus- und Begrenzertabelle (kdata.goh, Ressource SynthData): gesperrte
+ * Zeiger, ebenfalls nur zwischen SynthLock und SynthUnlock gueltig */
+static const sword *sinTable;
+static const byte  *clipTable;
 static word    ageCnt;
 static word    tremPh;
 static sdword  mix[BLOCK];          /* 32 Bit: zehn laute Stimmen passen */
@@ -115,12 +119,17 @@ SynthLock(void)
 {
     if (!synthHandle) return FALSE;
     synth = (SynthMem *) MemLock(synthHandle);
-    return synth != NULL;
+    if (!synth) return FALSE;
+    sinTable = (const sword *) MemLockFixedOrMovable((void *) sin256);
+    clipTable = (const byte *) MemLockFixedOrMovable((void *) clipTab);
+    return TRUE;
 }
 
 static void
 SynthUnlock(void)
 {
+    MemUnlockFixedOrMovable((void *) clipTab);
+    MemUnlockFixedOrMovable((void *) sin256);
     MemUnlock(synthHandle);
     synth = NULL;
 }
@@ -202,7 +211,7 @@ BuildWave(const byte *harm, sbyte (*dst)[256])
             ph = (byte) (h * h * 23);       /* Phasen streuen: weniger Spitzen */
             if (h == 1) ph = 0;
             for (k = 0; k < 256; k++) {
-                wacc[k] += (sdword) a * sin256[(byte) (k * h + ph)];
+                wacc[k] += (sdword) a * sinTable[(byte) (k * h + ph)];
             }
         }
         if (r == 0) {
@@ -251,8 +260,10 @@ SetInstrument(word i)
     SilenceAll();
     settingInstrument = (byte) i;
     if (!SynthLock()) return;
-    BuildWave(harmA[i], waveA);
-    BuildWave(harmB[i], waveB);
+    BuildWave((const byte *) MemLockFixedOrMovable((void *) harmA[i]), waveA);
+    MemUnlockFixedOrMovable((void *) harmA[i]);
+    BuildWave((const byte *) MemLockFixedOrMovable((void *) harmB[i]), waveB);
+    MemUnlockFixedOrMovable((void *) harmB[i]);
     SynthUnlock();
 }
 
@@ -435,7 +446,7 @@ RenderChunk(void)
         tw = 0;
         if (in->tdep) {
             tremPh += in->tstep;
-            tw = (word) ((((sdword) sin256[tremPh >> 8] + 4096) * in->tdep) / 3200);
+            tw = (word) ((((sdword) sinTable[tremPh >> 8] + 4096) * in->tdep) / 3200);
         }
         active = 0;
         for (n = 0; n < NVOICE; n++) {
@@ -494,9 +505,9 @@ RenderChunk(void)
                 x += (((sdword) c1 + c2) * (sdword) wet) >> 9;
             }
             if (x >= 0) {
-                y = (x >= 1024) ? 127 : clipTab[(word) x >> 1];
+                y = (x >= 1024) ? 127 : clipTable[(word) x >> 1];
             } else {
-                y = (x <= -1024) ? -127 : -(sdword) clipTab[(word) -x >> 1];
+                y = (x <= -1024) ? -127 : -(sdword) clipTable[(word) -x >> 1];
             }
             outBuf[o] = (byte) (128 + y);
         }

@@ -1197,6 +1197,19 @@ static Boolean HandleKey(word character, word flags);
     UpdateStatus();
 }
 
+/* Haken "Aktive Ebene" im Menue Grafik mitfuehren: Ein Klick auf ein
+ * Objekt oder "Hinter die Noten legen" wechselt die Ebene ebenfalls. */
+void
+LayerMenuUpdate(void)
+{
+    static byte shownLayer = 1;         /* wie GIGI_selection in nbar.goh */
+    byte        layer = (byte) GfxLayer();
+
+    if (layer == shownLayer) return;
+    shownLayer = layer;
+    @send NGLayerGroup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(layer, FALSE);
+}
+
 #pragma code_seg()
 
 /***********************************************************************
@@ -3803,6 +3816,7 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
         GfxDrawLayer(gstate, p, FALSE, FALSE,
                      r.R_left, r.R_top, r.R_right, r.R_bottom);
     }
+    GfxDrawBackHandles(gstate);
     GrRestoreState(gstate);
 }
 
