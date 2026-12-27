@@ -221,6 +221,7 @@ void GfxSetPointerTool(void) {}
 void GfxSetTool(word m) { (void)m; }
 void GfxActivateForMode(void) {}
 void GfxLayoutChanged(word a, word b) { (void)a; (void)b; }
+void GfxDrawBackHandles(GStateHandle g) { (void)g; }
 Boolean GfxDrawLayer(GStateHandle g, word p, Boolean b, Boolean pr,
                      sword x0, sword y0, sword x1, sword y1)
 { word layer = b ? 0 : 1; RectDWord *o = &mockGfxObj[layer];
