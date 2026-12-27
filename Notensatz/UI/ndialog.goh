@@ -374,6 +374,69 @@
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
 
+/* Dialog "Vortragszeichen" (Taste V) fuer die markierte Note. Die
+ * Kennungen sind die Bits bzw. Nummern aus nexpr.goh. */
+@object GenInteractionClass NExprDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NEXPRTRIGGER;
+    GI_comp = @NExprWhere, @NExprList, @NExprRow, @NExprOK, @NExprCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NExprWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object GenBooleanGroupClass NExprList = {
+    GI_comp = @NExFerm, @NExSlur, @NExSlurEnd;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenBooleanClass NExFerm = { GI_visMoniker = @K_NEXFERM, @M_NEXFERM; GBI_identifier = MX_FERMATA; }
+@object GenBooleanClass NExSlur = { GI_visMoniker = @K_NEXSLUR, @M_NEXSLUR; GBI_identifier = MX_SLUR; }
+@object GenBooleanClass NExSlurEnd = { GI_visMoniker = @K_NEXSLUREND, @M_NEXSLUREND; GBI_identifier = MX_SLUREND; }
+@object GenInteractionClass NExprRow = {
+    GI_comp = @NExDyn, @NExHair;
+    GII_visibility = GIV_SUB_GROUP;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenItemGroupClass NExDyn = {
+    GI_visMoniker = @M_NEXDYN;
+    GI_comp = @NExD0, @NExD1, @NExD2, @NExD3, @NExD4, @NExD5, @NExD6, @NExD7;
+    GIGI_selection = 0;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+    HINT_PLACE_MONIKER_ABOVE;
+}
+@object GenItemClass NExD0 = { GI_visMoniker = @M_NEXNONE; GII_identifier = 0; }
+@object GenItemClass NExD1 = { GI_visMoniker = @M_NEXPP; GII_identifier = 1; }
+@object GenItemClass NExD2 = { GI_visMoniker = @M_NEXP; GII_identifier = 2; }
+@object GenItemClass NExD3 = { GI_visMoniker = @M_NEXMP; GII_identifier = 3; }
+@object GenItemClass NExD4 = { GI_visMoniker = @M_NEXMF; GII_identifier = 4; }
+@object GenItemClass NExD5 = { GI_visMoniker = @M_NEXF; GII_identifier = 5; }
+@object GenItemClass NExD6 = { GI_visMoniker = @M_NEXFF; GII_identifier = 6; }
+@object GenItemClass NExD7 = { GI_visMoniker = @M_NEXSFZ; GII_identifier = DYN_SFZ; }
+@object GenItemGroupClass NExHair = {
+    GI_visMoniker = @M_NEXHAIR;
+    GI_comp = @NExH0, @NExH1, @NExH2, @NExH3;
+    GIGI_selection = 0;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+    HINT_PLACE_MONIKER_ABOVE;
+}
+@object GenItemClass NExH0 = { GI_visMoniker = @M_NEXNONE; GII_identifier = 0; }
+@object GenItemClass NExH1 = { GI_visMoniker = @M_NEXCRESC; GII_identifier = 1; }
+@object GenItemClass NExH2 = { GI_visMoniker = @M_NEXDIM; GII_identifier = 2; }
+@object GenItemClass NExH3 = { GI_visMoniker = @M_NEXHEND; GII_identifier = 3; }
+@object GenTriggerClass NExprOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_EXPR_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NExprCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
 /* Dialog "Transponieren": Intervall, Richtung und Umfang; "OK" schickt
  * MSG_NC_TRANS_APPLY. Die letzte Wahl bleibt bis zum Beenden stehen. */
 @object GenInteractionClass NTransDialog = {

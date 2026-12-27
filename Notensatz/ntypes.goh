@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.4.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -354,6 +354,8 @@ typedef struct {
     sword cy[MAXSTAFF];         /* Akkorde: Grundlinie ueber der obersten
                                  * Notenlinie, 0 = keine */
     sword vy;                   /* Klammer der Schluesse, ebenso */
+    sword dy[MAXSTAFF];         /* Lautstaerkezeichen: Grundlinie ab der
+                                 * obersten Notenlinie, 0 = keine */
 } Sys;
 
 /* Abspielliste: ein Ereignis */
@@ -362,6 +364,6 @@ typedef struct {
     byte  st;                   /* EV_ON, EV_OFF */
     byte  d1;                   /* MIDI-Ton */
     byte  d2;                   /* Notenzeile */
-    byte  d3;                   /* frei */
+    byte  d3;                   /* Anschlagstaerke (EV_ON) */
 } PEvent;
 

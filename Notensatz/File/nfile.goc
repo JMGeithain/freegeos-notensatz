@@ -55,6 +55,7 @@
 @include "Sound/nsound.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/nexpr.goh"           /* Vortragszeichen */
 @include "Score/nloop.goh"           /* Schleife */
 @include "Score/ndraw.goh"
 @include "File/nfile.goh"
@@ -229,6 +230,7 @@ static void WrMarks(void)
  * mit den Noten (angebundene Noten klingen als ein Ton weiter). */
 static Boolean WriteMidi(void)
 {
+    DynState dyn;                       /* Lautstaerkezeichen */
     word   s, e, j, k, ch, i;
     dword  t, last, lenPos, start, d;
     dword  us = 60000000UL / g_scoreHeader.tempo;
@@ -305,6 +307,7 @@ static Boolean WriteMidi(void)
             for (j = 0; j < g_lyricsLength[s]; j++) WrByte((byte) g_lockedLyrics[s][j]);
         }
         last = 0;
+        DynStart(&dyn, s, 80);
         for (i = 0; i < g_playSegCount; i++) {
             const PlaySeg *g = &g_playSegs[i];
             word skip;
@@ -340,7 +343,7 @@ static Boolean WriteMidi(void)
                     last = t;
                     WrByte((byte) (0x90 | ch));
                     WrByte(StepMidi(p->st[j], p->al[j]));
-                    WrByte(80);
+                    WrByte(DynAt(&dyn, ON(s, e)));
                 }
                 d = ON(s, e + 1);
                 t = (g->PS_at + ((d < g->PS_to) ? d : g->PS_to) - g->PS_from) * 10;
@@ -1075,7 +1078,7 @@ static word ReadNotTail(void)
 
 
 /* Ereignis an die Abspielliste haengen (Block ungesperrt) */
-static Boolean PlayAdd(dword t, byte st, byte d1, byte d2)
+static Boolean PlayAdd(dword t, byte st, byte d1, byte d2, byte vel)
 {
     PEvent *p;
 
@@ -1085,7 +1088,7 @@ static Boolean PlayAdd(dword t, byte st, byte d1, byte d2)
     p->st = st;
     p->d1 = d1;
     p->d2 = d2;
-    p->d3 = 0;
+    p->d3 = vel;
     MemUnlock(g_playListHandle);
     g_playEventCount++;
     return TRUE;
@@ -1210,6 +1213,10 @@ static dword PlayStaff(word s, Boolean write)
     word    e, j, k, i;
     dword   t, off, n = 0;
     Boolean tiedNext;
+    DynState dyn;                       /* Lautstaerkezeichen */
+    byte    vel = 0;
+
+    DynStart(&dyn, s, 90);
 
     for (i = 0; i < g_playSegCount; i++) {
         g = &g_playSegs[i];
@@ -1218,11 +1225,12 @@ static dword PlayStaff(word s, Boolean write)
             t = ON(s, e);
             if (t >= g->PS_to) break;
             if ((p->fl & EF_REST) || !p->n || t < g->PS_from) continue;
+            if (write) vel = DynAt(&dyn, t);
             for (j = 0; j < p->n; j++) {
                 if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
                 n++;
                 if (write) PlayAdd(g->PS_at + t - g->PS_from, EV_ON,
-                                   StepMidi(p->st[j], p->al[j]), (byte) s);
+                                   StepMidi(p->st[j], p->al[j]), (byte) s, vel);
             }
             off = ON(s, e + 1);
             for (j = 0; j < p->n; j++) {
@@ -1236,7 +1244,7 @@ static dword PlayStaff(word s, Boolean write)
                 if (tiedNext) continue;
                 n++;
                 if (write) PlayAdd(g->PS_at + ((off < g->PS_to) ? off : g->PS_to) - g->PS_from,
-                                   EV_OFF, StepMidi(p->st[j], p->al[j]), (byte) s);
+                                   EV_OFF, StepMidi(p->st[j], p->al[j]), (byte) s, 0);
             }
         }
     }
@@ -1624,7 +1632,7 @@ void SequenceTick(void)
         g_playPosition = 0;
     }
     while (g_playPosition < g_playEventCount && p[g_playPosition].t <= elapsedMs) {
-        @send process::MSG_NP_NOTE(p[g_playPosition].d1, p[g_playPosition].st == EV_ON ? 90 : 0);
+        @send process::MSG_NP_NOTE(p[g_playPosition].d1, p[g_playPosition].st == EV_ON ? p[g_playPosition].d3 : 0);
         g_playPosition++;
     }
     last = p[g_playEventCount - 1].t;

@@ -61,6 +61,7 @@
 @include "Sound/nsound.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/nexpr.goh"           /* Vortragszeichen */
 @include "Score/nloop.goh"           /* Schleife */
 @include "Score/ndraw.goh"
 @include "File/nfile.goh"
@@ -1148,6 +1149,7 @@ void Layout(void)
     for (first = 0; first < g_layoutSystemCount; first++) {
         y = &g_layoutSystems[first];
         for (s = 0; s < g_scoreHeader.nStaff; s++) StaffExtent(s, y, &ab[s], &be[s]);
+        ExprRoom(y, ab, be);            /* Boegen, Fermaten, Lautstaerke */
         MarksRoom(y, ab);
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             /* Liedtext unter der Notenzeile: Abstand nach den tiefsten
@@ -1529,6 +1531,8 @@ dword LayoutChecksum(void)
         sum = sum * 31 + y->c1;
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             sum = sum * 31 + (word) y->sy[s];
+            sum = sum * 31 + (word) y->dy[s];
+            sum = sum * 31 + (word) y->cy[s];
             if (g_verseCountPerStaff[s]) sum = sum * 31 + (word) y->ly[s];
         }
     }
@@ -1562,7 +1566,7 @@ void MeasureInvalidate(void)
     x0 = 0;
     x1 = PageWidthPt() * UPP;
     e = &g_lockedStaffEvents[g_curStaff][ev];
-    if (!(e->fl & EF_TIE) && !(ev && (e[-1].fl & EF_TIE)))
+    if (!(e->fl & EF_TIE) && !(ev && (e[-1].fl & EF_TIE)) && !ExprSpans(g_curStaff, ev))
         for (c = g_layoutSystems[i].c0; c <= g_layoutSystems[i].c1; c++) {
             if (g_layoutColumns[c].kind != COL_BAR &&
                 g_layoutColumns[c].kind != COL_END) continue;
@@ -1792,6 +1796,11 @@ void UpdateStatus(void)
         strcpy(p, "  |  ");
         p += strlen(p);
         p = AppendStringField(p, @StrStatus, 5);
+    }
+    if (SlurOpen(g_curStaff)) {
+        strcpy(p, "  |  ");
+        p += strlen(p);
+        p = AppendStringField(p, @StrStatus, 7);
     }
     if (g_scoreDirty) {
         strcpy(p, "  |  ");

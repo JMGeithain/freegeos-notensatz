@@ -1,0 +1,61 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
+ *  DATEI:     nexpr.goh - Schnittstelle des Moduls nexpr.goc
+ *
+ *  Vortragszeichen an einer Note: Bindebogen, Fermate, Lautstaerke,
+ *  lauter/leiser werden. Sie stehen als ein Byte (Mark.MK_expr) in der
+ *  Tabelle der Zeichen, siehe nmarks.goh.
+ ***********************************************************************/
+
+/* Bits von Mark.MK_expr */
+#define MX_FERMATA   0x01       /* Fermate ueber der Note */
+#define MX_SLUR      0x02       /* Bindebogen beginnt hier */
+#define MX_SLUREND   0x04       /* Bindebogen endet hier */
+#define MX_FLAGS     0x07
+#define MX_HAIR      0x18       /* Gabel: */
+#define MX_CRESC     0x08       /*   lauter werden beginnt hier */
+#define MX_DIM       0x10       /*   leiser werden beginnt hier */
+#define MX_HAIREND   0x18       /*   Gabel endet hier */
+#define MX_DYN       0xe0       /* Lautstaerke 1..7: pp p mp mf f ff sfz */
+#define MX_HAIR_SHIFT 3
+#define MX_DYN_SHIFT  5
+#define DYN_SFZ      7
+
+#define NO_EVENT     0xffff
+
+/* Anschlagstaerke beim Durchgehen einer Notenzeile (DynStart, DynAt) */
+typedef struct {
+    word    DS_staff;           /* Zeile, deren Zeichen gelten */
+    word    DS_next;            /* naechstes Ereignis darin */
+    byte    DS_base;            /* Staerke vor dem ersten Zeichen */
+    byte    DS_level;           /* gilt gerade */
+    Boolean DS_hair;            /* in einer Gabel ... */
+    dword   DS_t0, DS_t1;       /* ... von t0 bis t1 */
+    byte    DS_v0, DS_v1;       /* ... von v0 nach v1 */
+    dword   DS_accent;          /* Zeit eines sfz (0xffffffff = keins) */
+} DynState;
+
+/* Ergebnis von SlurToggle */
+#define SLT_REMOVED  0
+#define SLT_STARTED  1
+#define SLT_CLOSED   2
+#define SLT_FULL     3
+
+/* Abfragen; alle mit LockAll() aufrufen, ausser wo es dabeisteht */
+byte     ExprOf(word s, word e);                /* MX_... eines Ereignisses */
+word     SlurEnd(word s, word e);               /* Ende des Bogens ab e */
+word     SlurBefore(word s, word e);            /* letzter Bogenanfang vor e */
+Boolean  SlurAbove(word s, word a, word b);     /* Bogen ueber den Noten? */
+Boolean  SlurOpen(word s);                      /* sperrt selbst */
+word     HairFrom(word s, word e);              /* Gabel, die ueber e laeuft */
+word     HairStop(word s, word e, dword *t);    /* Ende der Gabel ab e */
+Boolean  ExprSpans(word s, word e);             /* reicht etwas ueber den Takt? */
+
+/* Aendern (nichts gesperrt) */
+byte     SlurToggle(word s, word e);            /* Taste S */
+void     ExprKeep(word s, word e, byte f);      /* e wird geloescht */
+
+/* Satz und Klang */
+void     ExprRoom(Sys *y, sword *above, sword *below);
+void     DynStart(DynState *d, word s, byte base);
+byte     DynAt(DynState *d, dword t);

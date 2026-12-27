@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.4.1** (Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.5** (Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.4.1 (English)" / "Version 2.4.1 (Deutsch)"). Note
+("Version 2.5 (English)" / "Version 2.5 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -87,6 +87,8 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | Rückschritt / Entf | Note vor bzw. hinter dem Cursor (oder die markierte) löschen |
 | Strg+Z | Rückgängig (noch einmal: wiederherstellen) |
 | F5 / F6 | Abspielen / ab dem Takt des Cursors abspielen; Esc hält an |
+| s | Bindebogen: an der ersten Note beginnen, an der letzten beenden; unter einem Bogen: entfernen |
+| v | Vortragszeichen: Fermate, Lautstärke, lauter/leiser werden |
 | l | Takt als Schleife markieren; F5 spielt sie immer wieder, Esc hebt sie auf |
 
 Vorzeichen, Pfeil ↑/↓, Punkt und Haltebogen wirken auf die **markierte** Note,
@@ -1086,3 +1088,20 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   verschiebbaren Ressource, wurde aber ungesperrt gelesen. Dazu sperrte
   `MemLockFixedOrMovable(harmA[i])` den falschen Block (Compiler-Eigenheit).
   `test/tabellen_pruefen.py` meldet solche Zugriffe jetzt.
+
+## Version 2.5 (27. Dezember 2026)
+
+- **Bindebögen** (Taste S, Menü Partitur): S an der ersten Note, S an der
+  letzten. Sie stehen auf der Seite der Notenköpfe, weichen den Noten
+  dazwischen aus und laufen über den Zeilenwechsel weiter.
+- **Vortragszeichen** (Taste V): Fermate, pp p mp mf f ff sfz, lauter und
+  leiser werden (Gabeln). Bei Liedtext stehen sie über der Zeile, sonst
+  darunter.
+- **Abspielen und MIDI** beachten die Lautstärke. Eine Zeile ohne eigene
+  Zeichen folgt der Zeile darüber (Klavier: beide Hände).
+- Beim Löschen einer Note bleiben Bogen und Lautstärke an den Nachbarn.
+- Grenzen: Eine Fermate wird nicht länger gespielt. Beginnt an der letzten
+  Note eines Bogens gleich der nächste, geht das nur über V. Bögen in Bögen
+  gibt es nicht. Beim MIDI-Import fremder Dateien entstehen keine Zeichen.
+- 2.3 bis 2.4.1 öffnen die Dateien ohne diese Zeichen. Speichert man dort,
+  können sie verloren gehen.

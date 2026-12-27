@@ -1,9 +1,10 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.4.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
  *  DATEI:     nmarks.goh - Schnittstelle des Moduls nmarks.goc
  *
- *  Zeichen an den Noten: Akkordsymbole (C, G7, Am) und die Zeichen
- *  eines Takts (Wiederholung, 1./2. Schluss, Fine, D.C.).
+ *  Zeichen an den Noten: Akkordsymbole (C, G7, Am), die Zeichen eines
+ *  Takts (Wiederholung, 1./2. Schluss, Fine, D.C.) und die Vortrags-
+ *  zeichen (Bedeutung in nexpr.goh).
  ***********************************************************************/
 
 #ifndef NMARKS_GOH
@@ -16,7 +17,8 @@
  * verweist mit NEvent.res darauf: 0 = keiner, sonst Nummer ab 1. */
 typedef struct {
     byte    MK_bar;             /* Zeichen des Takts, MB_... */
-    byte    MK_res;             /* frei (0) */
+    byte    MK_expr;            /* Vortragszeichen MX_..., nexpr.goh (bis
+                                 * 2.4 frei und 0) */
     char    MK_chord[CHORD_MAX + 1];    /* Akkordsymbol, mit 0 am Ende */
 } Mark;
 

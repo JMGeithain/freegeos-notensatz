@@ -1,6 +1,10 @@
-NOTENSATZ 2.4.1 FšR FREEGEOS (27.12.2026)
+NOTENSATZ 2.5 FšR FREEGEOS (27.12.2026)
 ============================================================
-Neu in 2.4: Schleife zum šben. Takte mit dem Zeiger
+Neu in 2.5: Bindeb”gen (Taste S an der ersten und an
+der letzten Note), Fermaten und Lautst„rkezeichen mit
+Gabeln (Taste V). Abspielen und MIDI beachten die
+Lautst„rke.
+Seit 2.4: Schleife zum šben. Takte mit dem Zeiger
 berstreichen (oder Taste L), F5 spielt sie immer
 wieder. Esc h„lt an, noch einmal Esc hebt auf.
 Seit 2.3.1: Griffe an Objekten hinter den Noten stimmen.

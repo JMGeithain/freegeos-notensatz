@@ -30,7 +30,7 @@ s = s.replace('@include "nlang.goh"\n', '')
 # ueber das Hauptmodul herein.
 seen_data = set()
 for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
-            'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop'):
+            'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr'):
     body = load(mod + '.goc')
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
                   flags=re.M | re.S)
@@ -47,7 +47,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh'):
+             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als

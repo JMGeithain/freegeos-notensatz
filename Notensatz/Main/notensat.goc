@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.4.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -124,6 +124,7 @@
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
 @include "Score/nmarks.goh"         /* Akkorde und Wiederholungen */
+@include "Score/nexpr.goh"           /* Vortragszeichen */
 @include "Score/nverse.goh"         /* weitere Strophen unter den Noten */
 @include "Score/nloop.goh"          /* Schleife */
 @include "File/nclip.goh"
@@ -220,7 +221,8 @@
                             "Thirty-second";
 @chunk char StrClef[]     = "Treble clef|Bass clef|"
                             "Alto clef|Tenor clef";
-@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet";
+@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet|"
+                            "slur: press S again at its last note";
 /* Status line while bars are marked as a loop */
 @chunk char StrLoop[]     = "Loop: bar|to|F5 = play again and again, Esc = remove";
 @chunk char StrErrOpen[]  = "The file could not be opened.";
@@ -270,7 +272,8 @@
                             "Zweiunddrei\247igstel";
 @chunk char StrClef[]     = "Violinschl\237ssel|Bassschl\237ssel|"
                             "Altschl\237ssel|Tenorschl\237ssel";
-@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole";
+@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole|"
+                            "Bogen: an der letzten Note noch einmal S";
 /* Statuszeile, solange Takte als Schleife markiert sind */
 @chunk char StrLoop[]     = "Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben";
 @chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
@@ -2620,6 +2623,8 @@ static void MoveStaff(sword d)
  *              k                 Akkordsymbol zur Note
  *              w                 Wiederholungszeichen im Takt
  *              l                 Takt als Schleife markieren
+ *              s                 Bindebogen beginnen, beenden, entfernen
+ *              v                 Vortragszeichen (Fermate, p, f ...)
  *              Leertaste / p     Pause
  *              Pfeil links/rechts  Cursor (mit Umschalt: markieren)
  *              Pfeil hoch/runter   Ton eine Stufe hoeher/tiefer
@@ -2764,6 +2769,12 @@ static Boolean HandleKey(word character, word flags)
         return TRUE;
     case 'w': case 'W':
         @send process::MSG_NC_REPEAT_LOAD();
+        return TRUE;
+    case 's': case 'S':
+        @send process::MSG_NC_SLUR();
+        return TRUE;
+    case 'v': case 'V':
+        @send process::MSG_NC_EXPR_LOAD();
         return TRUE;
     case 'l': case 'L':
         @send process::MSG_NC_LOOP();
@@ -3115,6 +3126,80 @@ static void ChordStore(void)
 {
     ChordStore();
     ViewFocus();                        /* Tasten wieder in die Partitur */
+}
+
+/* Menue Partitur, Bindebogen (Taste S) an der markierten Note bzw. der
+ * Note am Cursor: beginnen, beenden oder entfernen */
+@method NProcessClass, MSG_NC_SLUR
+{
+    word e = MarkTarget();
+
+    StopPlay();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    UndoPush();
+    if (SlurToggle(g_curStaff, e) == SLT_FULL) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Vortragszeichen (Taste V): Dialog fuellen */
+@method NProcessClass, MSG_NC_EXPR_LOAD
+{
+    char buf[80], *p;
+    word e = MarkTarget();
+    Mark m;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    /* "Takt 2, Notenzeile 1" wie im Akkord-Dialog; die Note markieren,
+     * damit man sieht, um welche es geht */
+    g_selectedEvent = e;
+    g_curPos = e + 1;
+    @send g_curDoc::MSG_NC_REDRAW();
+    p = AppendStringField(buf, @StrStatus, 0);
+    *p++ = ' ';
+    p = AppendNumber(p, MeasNum(EventOnset(g_curStaff, e)), 1);
+    strcpy(p, ", ");
+    p += 2;
+    p = AppendStringField(p, @StrStatus, 1);
+    *p++ = ' ';
+    (void) AppendNumber(p, g_curStaff + 1, 1);
+    @call NExprWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    MarkGet(g_curStaff, e, &m);
+    @call NExprList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(m.MK_expr & MX_FLAGS, 0);
+    @call NExDyn::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(m.MK_expr >> MX_DYN_SHIFT, FALSE);
+    @call NExHair::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
+        (m.MK_expr & MX_HAIR) >> MX_HAIR_SHIFT, FALSE);
+    @call NExprDialog::MSG_GEN_INTERACTION_INITIATE();
+    UpdateStatus();
+}
+/* "OK" im Dialog Vortragszeichen */
+@method NProcessClass, MSG_NC_EXPR_APPLY
+{
+    word e = MarkTarget(), v;
+    byte f;
+    Mark m;
+
+    if (e == 0xffff) return;
+    v = @call NExprList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
+    f = (byte) (v & MX_FLAGS);
+    v = @call NExDyn::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (v <= DYN_SFZ) f |= (byte) (v << MX_DYN_SHIFT);
+    v = @call NExHair::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (v <= 3) f |= (byte) (v << MX_HAIR_SHIFT);
+    MarkGet(g_curStaff, e, &m);
+    if (m.MK_expr == f) return;
+    UndoPush();
+    m.MK_expr = f;
+    if (!MarkPut(g_curStaff, e, &m)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
 }
 
 /* Menue Partitur, Takt als Schleife (Taste L) */

@@ -1,0 +1,382 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
+ *  DATEI:     nexpr.goc - Vortragszeichen: Boegen, Fermaten, Lautstaerke
+ *
+ *  Hier steht, was die Zeichen bedeuten: Wo endet ein Bogen, wie weit
+ *  reicht eine Gabel, wie viel Platz braucht das, wie laut klingt eine
+ *  Note. Gezeichnet wird in ndraw.goc (DrawExpression).
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include <stdapp.goh>
+@include <Objects/colorC.goh>
+#include <string.h>
+
+@include "ntypes.goh"
+@include "Main/nclasses.goh"
+@include "nstate.goh"
+@include "Score/nlayout.goh"
+@include "Score/nmarks.goh"
+@include "Score/nexpr.goh"
+
+#pragma code_seg("ExprCode")
+
+#define NO_TIME     0xffffffffUL
+#define VEL_MIN     30
+#define VEL_MAX     120
+#define VEL_SFZ     118
+#define HAIR_STEP   20          /* Gabel ohne Ziel: so viel lauter/leiser */
+
+/* Vortragszeichen von Ereignis e der Notenzeile s, 0 = keine */
+byte ExprOf(word s, word e)
+{
+    byte r = g_lockedStaffEvents[s][e].res;
+
+    return (byte) ((r && r <= g_markCount) ? g_lockedMarks[r - 1].MK_expr : 0);
+}
+
+/* ---- Bindeboegen ---- */
+
+/* Ereignis, an dem der Bogen endet, der bei e beginnt. NO_EVENT: Er ist
+ * noch offen (kein Ende bis zum naechsten Bogen). */
+word SlurEnd(word s, word e)
+{
+    word k;
+    byte f;
+
+    for (k = e + 1; k < g_staffEventCount[s]; k++) {
+        f = ExprOf(s, k);
+        if (f & MX_SLUREND) return k;
+        if (f & MX_SLUR) break;
+    }
+    return NO_EVENT;
+}
+
+/* Letztes Ereignis vor e, an dem ein Bogen beginnt */
+word SlurBefore(word s, word e)
+{
+    if (!g_markCount) return NO_EVENT;
+    while (e--) if (ExprOf(s, e) & MX_SLUR) return e;
+    return NO_EVENT;
+}
+
+/***********************************************************************
+ *              SlurAbove
+ ***********************************************************************
+ * ZWECK:       Steht der Bogen von a bis b ueber oder unter den Noten?
+ * VORGEHEN:    Auf der Seite der Notenkoepfe: Zeigen alle Haelse nach
+ *              oben, steht er unten, sonst oben.
+ ***********************************************************************/
+Boolean SlurAbove(word s, word a, word b)
+{
+    sword mid = g_clefBottomStep[g_scoreHeader.clef[s]] + 4;
+    word  e;
+    const NEvent *p;
+
+    for (e = a; e <= b && e < g_staffEventCount[s]; e++) {
+        p = &g_lockedStaffEvents[s][e];
+        if ((p->fl & EF_REST) || !p->n) continue;
+        if (p->st[p->n - 1] - mid >= mid - p->st[0]) return TRUE;
+    }
+    return FALSE;
+}
+
+/* Hat die Notenzeile einen Bogen ohne Ende? (Hinweis in der Statuszeile) */
+Boolean SlurOpen(word s)
+{
+    word    a;
+    Boolean open;
+
+    if (!g_markCount) return FALSE;
+    LockAll();
+    a = SlurBefore(s, g_staffEventCount[s]);
+    open = (Boolean) (a != NO_EVENT && SlurEnd(s, a) == NO_EVENT);
+    UnlockAll();
+    return open;
+}
+
+/* Bits von Ereignis e aendern: erst clear weg, dann set dazu */
+static Boolean ExprChange(word s, word e, byte clear, byte set)
+{
+    Mark m;
+
+    MarkGet(s, e, &m);
+    m.MK_expr = (byte) ((m.MK_expr & ~clear) | set);
+    return MarkPut(s, e, &m);
+}
+
+/***********************************************************************
+ *              SlurToggle
+ ***********************************************************************
+ * ZWECK:       Taste S: Bogen beginnen, beenden oder entfernen.
+ * PARAMETER:   s, e  die markierte Note
+ * RUECKGABE:   SLT_...
+ * VORGEHEN:    Ist davor noch ein Bogen offen, endet er hier. Steht die
+ *              Note unter einem fertigen Bogen, wird dieser entfernt.
+ *              Sonst beginnt hier ein neuer.
+ ***********************************************************************/
+byte SlurToggle(word s, word e)
+{
+    word a, b = NO_EVENT;
+    byte f;
+
+    LockAll();
+    f = ExprOf(s, e);
+    a = SlurBefore(s, e);
+    if (a != NO_EVENT) b = SlurEnd(s, a);
+    if (a != NO_EVENT && b == NO_EVENT && !(f & MX_SLUR)) {
+        UnlockAll();
+        return (byte) (ExprChange(s, e, 0, MX_SLUREND) ? SLT_CLOSED : SLT_FULL);
+    }
+    if (a == NO_EVENT || b == NO_EVENT || e > b) {      /* nicht darunter */
+        a = NO_EVENT;
+        if (f & MX_SLUR) {
+            a = e;
+            b = SlurEnd(s, e);
+        }
+    }
+    UnlockAll();
+    if (a == NO_EVENT)
+        return (byte) (ExprChange(s, e, 0, MX_SLUR) ? SLT_STARTED : SLT_FULL);
+    (void) ExprChange(s, a, MX_SLUR, 0);
+    if (b != NO_EVENT) (void) ExprChange(s, b, MX_SLUREND, 0);
+    return SLT_REMOVED;
+}
+
+/***********************************************************************
+ *              ExprKeep
+ ***********************************************************************
+ * ZWECK:       Ereignis e wird geloescht: Was laenger reicht als die
+ *              Note, an die Nachbarn geben.
+ * AUFGERUFEN:  MarkKeepBar
+ * PARAMETER:   f  seine Zeichen
+ * VORGEHEN:    Bogenanfang nach rechts, Bogenende nach links. Bliebe
+ *              nur eine Note unter dem Bogen, faellt er weg. Lautstaerke
+ *              und Gabel nach rechts, wenn dort nichts steht. Eine
+ *              Fermate geht mit ihrer Note.
+ ***********************************************************************/
+void ExprKeep(word s, word e, byte f)
+{
+    Mark m;
+    word n = g_staffEventCount[s];
+
+    if (e + 1 < n) {
+        MarkGet(s, e + 1, &m);
+        if (f & MX_SLUR) {
+            if (m.MK_expr & MX_SLUREND) m.MK_expr &= ~MX_SLUREND;
+            else m.MK_expr |= MX_SLUR;
+        }
+        if (!(m.MK_expr & MX_DYN)) m.MK_expr |= f & MX_DYN;
+        if (!(m.MK_expr & MX_HAIR)) m.MK_expr |= f & MX_HAIR;
+        (void) MarkPut(s, e + 1, &m);
+    }
+    if ((f & MX_SLUREND) && e) {
+        MarkGet(s, e - 1, &m);
+        if (m.MK_expr & MX_SLUR) m.MK_expr &= ~MX_SLUR;
+        else m.MK_expr |= MX_SLUREND;
+        (void) MarkPut(s, e - 1, &m);
+    }
+}
+
+/* ---- Lautstaerke ---- */
+
+/* Ereignis vor e, dessen Gabel bei e noch laeuft */
+word HairFrom(word s, word e)
+{
+    byte f;
+
+    if (!g_markCount) return NO_EVENT;
+    while (e--) {
+        f = ExprOf(s, e);
+        if (!(f & (MX_DYN | MX_HAIR))) continue;
+        f &= MX_HAIR;
+        return (word) ((f == MX_CRESC || f == MX_DIM) ? e : NO_EVENT);
+    }
+    return NO_EVENT;
+}
+
+/***********************************************************************
+ *              HairStop
+ ***********************************************************************
+ * ZWECK:       Wo endet die Gabel, die bei Ereignis e beginnt?
+ * RUECKGABE:   Ereignis mit dem naechsten Lautstaerkezeichen oder
+ *              Gabelende, *t seine Zeit. NO_EVENT: Es kommt keins mehr,
+ *              dann endet sie mit dem Takt (*t).
+ ***********************************************************************/
+word HairStop(word s, word e, dword *t)
+{
+    word k;
+
+    for (k = e + 1; k < g_staffEventCount[s]; k++)
+        if (ExprOf(s, k) & (MX_DYN | MX_HAIR)) {
+            *t = ON(s, k);
+            return k;
+        }
+    *t = NextBar(ON(s, e));
+    return NO_EVENT;
+}
+
+/* Reicht ein Bogen oder eine Gabel ueber Ereignis e? Dann genuegt es
+ * nicht, nach einer Aenderung nur den Takt neu zu zeichnen. */
+Boolean ExprSpans(word s, word e)
+{
+    word a, b;
+
+    if (!g_markCount) return FALSE;
+    if (ExprOf(s, e)) return TRUE;
+    a = SlurBefore(s, e);
+    if (a == NO_EVENT) return FALSE;
+    b = SlurEnd(s, a);
+    return (Boolean) (b != NO_EVENT && b > e);
+}
+
+/***********************************************************************
+ *              DynStart
+ ***********************************************************************
+ * ZWECK:       Anschlagstaerken von Notenzeile s vorbereiten.
+ * PARAMETER:   base  Staerke, solange kein Zeichen steht
+ * VORGEHEN:    Hat die Zeile selbst keine Lautstaerkezeichen, gelten die
+ *              der naechsten Zeile darueber (Klavier: Zeichen zwischen
+ *              den Zeilen gelten fuer beide Haende).
+ ***********************************************************************/
+void DynStart(DynState *d, word s, byte base)
+{
+    word k, e;
+
+    d->DS_staff = s;
+    for (k = s + 1; k-- && g_markCount; ) {
+        for (e = 0; e < g_staffEventCount[k]; e++)
+            if (ExprOf(k, e) & (MX_DYN | MX_HAIR)) break;
+        if (e < g_staffEventCount[k]) {
+            d->DS_staff = k;
+            break;
+        }
+    }
+    d->DS_next = 0;
+    d->DS_base = d->DS_level = base;
+    d->DS_hair = FALSE;
+    d->DS_accent = NO_TIME;
+}
+
+/***********************************************************************
+ *              DynAt
+ ***********************************************************************
+ * ZWECK:       Anschlagstaerke (1..127) einer Note zur Zeit t.
+ * VORGEHEN:    Die Zeichen bis t der Reihe nach anwenden; die Zeiten
+ *              steigen meist, nach einem Ruecksprung (Wiederholung) von
+ *              vorn. In einer Gabel gleichmaessig zum naechsten Zeichen,
+ *              ohne Zeichen am Ende um HAIR_STEP.
+ ***********************************************************************/
+byte DynAt(DynState *d, dword t)
+{
+    static const byte level[7] = { 0, 40, 54, 68, 82, 98, 118 };
+    word  s = d->DS_staff, k;
+    dword on;
+    sword v;
+    byte  f, n;
+
+    if (!g_markCount) return d->DS_base;
+    if (d->DS_next && ON(s, d->DS_next - 1) > t) {
+        d->DS_next = 0;
+        d->DS_level = d->DS_base;
+        d->DS_hair = FALSE;
+        d->DS_accent = NO_TIME;
+    }
+    while (d->DS_next < g_staffEventCount[s] && ON(s, d->DS_next) <= t) {
+        f = ExprOf(s, d->DS_next);
+        on = ON(s, d->DS_next);
+        if (f & (MX_DYN | MX_HAIR)) {
+            if (d->DS_hair) d->DS_level = d->DS_v1;
+            d->DS_hair = FALSE;
+            n = (byte) (f >> MX_DYN_SHIFT);
+            if (n == DYN_SFZ) d->DS_accent = on;        /* nur diese Note */
+            else if (n) d->DS_level = level[n];
+            f &= MX_HAIR;
+            if (f == MX_CRESC || f == MX_DIM) {
+                k = HairStop(s, d->DS_next, &d->DS_t1);
+                n = (byte) ((k == NO_EVENT) ? 0 : ExprOf(s, k) >> MX_DYN_SHIFT);
+                d->DS_v0 = d->DS_level;
+                /* Ziel nur, wenn es in der Richtung der Gabel liegt; sonst
+                 * (leiser werden, dann f) springt es erst am Zeichen */
+                if (n && n != DYN_SFZ && (level[n] > d->DS_v0) == (f == MX_CRESC)) {
+                    v = level[n];
+                } else {
+                    v = (f == MX_CRESC) ? d->DS_level + HAIR_STEP : d->DS_level - HAIR_STEP;
+                    if (v > VEL_MAX) v = VEL_MAX;
+                    if (v < VEL_MIN) v = VEL_MIN;
+                }
+                d->DS_v1 = (byte) v;
+                d->DS_t0 = on;
+                d->DS_hair = TRUE;
+            }
+        }
+        d->DS_next++;
+    }
+    if (d->DS_accent == t) return VEL_SFZ;
+    if (!d->DS_hair) return d->DS_level;
+    if (t >= d->DS_t1) return d->DS_v1;
+    return (byte) ((sword) d->DS_v0 + (sword) (((sdword) ((sword) d->DS_v1 - (sword) d->DS_v0) *
+                   (sdword) (t - d->DS_t0)) / (sdword) (d->DS_t1 - d->DS_t0)));
+}
+
+/***********************************************************************
+ *              ExprRoom
+ ***********************************************************************
+ * ZWECK:       Platz ueber und unter den Notenzeilen von System y.
+ * AUFGERUFEN:  Layout, vor MarksRoom (Akkorde stehen darueber)
+ * PARAMETER:   above, below  Hoehe der Noten je Zeile; wachsen
+ *              Ergebnis in y->dy: Grundlinie der Lautstaerkezeichen ab
+ *              der obersten Notenlinie, 0 = keine
+ * VORGEHEN:    Boegen je 2 Linienabstaende, Fermate 2, Lautstaerke 5/2.
+ *              Lautstaerke steht unter der Zeile, bei Liedtext darueber.
+ ***********************************************************************/
+void ExprRoom(Sys *y, sword *above, sword *below)
+{
+    word    s, e, a, b;
+    byte    f, all;
+    Boolean up, down;
+    sword   d = g_staffLineSpacing;
+
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        y->dy[s] = 0;
+        if (!g_markCount) continue;
+        all = 0;
+        up = down = FALSE;
+        /* Bogen, der aus dem vorigen System kommt */
+        a = SlurBefore(s, y->e0[s]);
+        if (a != NO_EVENT) {
+            b = SlurEnd(s, a);
+            if (b != NO_EVENT && b >= y->e0[s]) {
+                if (SlurAbove(s, a, b)) up = TRUE;
+                else down = TRUE;
+            }
+        }
+        for (e = y->e0[s]; e < g_staffEventCount[s] && ON(s, e) < y->t1; e++) {
+            f = ExprOf(s, e);
+            all |= f;
+            if (f & MX_HAIREND) all |= MX_DYN;
+            if (!(f & MX_SLUR)) continue;
+            b = SlurEnd(s, e);
+            if (SlurAbove(s, e, (b == NO_EVENT) ? e : b)) up = TRUE;
+            else down = TRUE;
+        }
+        a = HairFrom(s, y->e0[s]);
+        if (a != NO_EVENT) all |= MX_DYN;
+        if (up) above[s] += d * 2;
+        if (down) below[s] += d * 2;
+        if (all & MX_FERMATA) above[s] += d * 2;
+        if (!(all & MX_DYN)) continue;
+        if (g_verseCountPerStaff[s]) {
+            y->dy[s] = -(above[s] + d / 2);
+            above[s] += d * 5 / 2;
+        } else {
+            if (below[s] < d) below[s] = d;
+            y->dy[s] = d * 4 + below[s] + d * 7 / 4;
+            below[s] += d * 5 / 2;
+        }
+    }
+}
+
+#pragma code_seg()

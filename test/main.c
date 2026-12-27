@@ -369,6 +369,96 @@ int main(void)
         LoopClear();
     }
 
+    /* ---------- 2c. Vortragszeichen (2.5, nexpr.goc) ---------- */
+    {
+        Mark m; DynState d; word i; dword tt;
+#define EX(s, e, f) (MarkGet(s, e, &m), m.MK_expr |= (byte) (f), MarkPut(s, e, &m))
+#define XP(s, e)    (MarkGet(s, e, &m), m.MK_expr)
+#define DY(n)       ((n) << MX_DYN_SHIFT)
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Vortrag", "");
+        type("4cdefgabccdefgabc");
+        /* Bogen mit S: Anfang, Ende, wieder weg; nie zwei ineinander */
+        CHECK(SlurToggle(0, 2) == SLT_STARTED && SlurOpen(0), "Bogen beginnt nicht");
+        CHECK(SlurToggle(0, 5) == SLT_CLOSED && !SlurOpen(0) && XP(0, 5) == MX_SLUREND, "Bogen endet nicht");
+        CHECK(SlurToggle(0, 7) == SLT_STARTED && SlurToggle(0, 9) == SLT_CLOSED, "zweiter Bogen");
+        LockAll();
+        CHECK(SlurEnd(0, 2) == 5 && SlurEnd(0, 7) == 9 && SlurBefore(0, 7) == 2, "Bogenenden");
+        UnlockAll();
+        /* Loeschen im Bogen, am Anfang, am Ende */
+        Changed(TRUE);
+        DeleteEvent(3); LockAll(); CHECK(SlurEnd(0, 2) == 4 && SlurEnd(0, 6) == 8, "Bogen nach Loeschen in der Mitte"); UnlockAll();
+        DeleteEvent(2); LockAll(); CHECK(SlurEnd(0, 2) == 3, "Bogen nach Loeschen am Anfang"); UnlockAll();
+        DeleteEvent(3);
+        CHECK(!(XP(0, 2) & (MX_SLUR | MX_SLUREND)), "Bogen ueber einer Note");
+        LockAll(); CHECK(SlurEnd(0, 4) == 6, "zweiter Bogen verschoben"); UnlockAll();
+        DoUndo(); Changed(FALSE);
+        LockAll(); CHECK(SlurEnd(0, 2) == 3, "Bogen nach Rueckgaengig"); UnlockAll();
+        CHECK(SlurToggle(0, 3) == SLT_REMOVED && !XP(0, 2) && !XP(0, 3), "Bogen entfernen");
+        /* Lautstaerke: p, Gabel bis f, sfz, ohne Zeichen davor */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Vortrag", "");
+        type("4cdefgabccdefgabc");
+        LockAll(); DynStart(&d, 0, 90); CHECK(DynAt(&d, 0) == 90, "ohne Zeichen"); UnlockAll();
+        EX(0, 2, DY(2)); EX(0, 4, MX_CRESC); EX(0, 8, DY(5)); EX(0, 10, DY(DYN_SFZ)); EX(0, 12, MX_DIM);
+        LockAll();
+        DynStart(&d, 0, 90);
+        { static const byte want[16] = { 90, 90, 54, 54, 54, 65, 76, 87, 98, 98, 118, 98, 98, 93, 88, 83 };
+          for (i = 0; i < 16; i++) CHECK(DynAt(&d, i * 48L) == want[i], "Staerke %d: %d statt %d", i, DynAt(&d, i * 48L), want[i]);
+          CHECK(DynAt(&d, 240) == 65, "Staerke nach Ruecksprung"); }
+        UnlockAll();
+        /* leiser werden, dann f: erst leiser, am Zeichen der Sprung */
+        EX(0, 4, 0); MarkGet(0, 4, &m); m.MK_expr = MX_DIM; MarkPut(0, 4, &m);
+        LockAll(); DynStart(&d, 0, 90);
+        CHECK(DynAt(&d, 7 * 48L) == 39 && DynAt(&d, 8 * 48L) == 98, "Gabel gegen die Richtung: %d", DynAt(&d, 7 * 48L));
+        UnlockAll();
+        MarkGet(0, 4, &m); m.MK_expr = MX_CRESC; MarkPut(0, 4, &m);
+        LockAll();
+        UnlockAll();
+        /* Abspielliste und MIDI tragen die Staerke; Rundreise */
+        BuildPlay(0, 0);
+        { PEvent *p = (PEvent *) MemLock(g_playListHandle); word on = 0; byte v[16];
+          for (i = 0; i < g_playEventCount; i++) if (p[i].st == EV_ON && on < 16) v[on++] = p[i].d3;
+          MemUnlock(g_playListHandle);
+          CHECK(on == 16 && v[0] == 90 && v[2] == 54 && v[8] == 98 && v[10] == 118, "Abspielliste: Staerke"); }
+        { FileHandle fh; char before[8000], after[8000];
+          DumpScore(before, sizeof(before));
+          fh = FileCreate("VORTRAG.MID", 0, 0); CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "MIDI"); FileClose(fh, 0);
+          NContentClass_MSG_NC_NEW();
+          fh = FileOpen("VORTRAG.MID", 0); CHECK(NContentClass_MSG_NC_IMPORT_MIDI(fh) == FERR_OK, "MIDI lesen"); FileClose(fh, 0);
+          DumpScore(after, sizeof(after));
+          CHECK(XP(0, 2) == DY(2) && XP(0, 4) == MX_CRESC && XP(0, 10) == DY(7), "MIDI-Rundreise der Zeichen");
+          fh = FileCreate("VORTRAG.NOT", 0, 0); CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "NOT"); FileClose(fh, 0);
+          NContentClass_MSG_NC_NEW(); CHECK(!g_markCount, "Neu");
+          fh = FileOpen("VORTRAG.NOT", 0); CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "NOT lesen"); FileClose(fh, 0);
+          CHECK(XP(0, 2) == DY(2) && XP(0, 4) == MX_CRESC && XP(0, 8) == DY(5), "NOT-Rundreise der Zeichen"); }
+        /* Klavier: linke Hand ohne eigene Zeichen folgt der rechten */
+        newScore(PR_PIANO, 1, 4, 4, 0, "Vortragszeichen", "Probe");
+        type("4gahcdefg2gdb8gahcdcha1g8gahcdefg4edch4agfe");
+        ctl(VC_NEXT, 0);
+        type("2gd2eh1g2cd1g2gd1c2dg");
+        for (i = 0; i < 2; i++) {
+            word n = g_staffEventCount[i], k;
+            for (k = 0; k + 3 < n; k += 5 - i) { SlurToggle(i, k); SlurToggle(i, k + 3 - i); }
+        }
+        EX(0, 0, DY(2)); EX(0, 2, MX_CRESC); EX(0, 6, DY(5)); EX(0, 10, MX_FERMATA); EX(0, 13, MX_DIM); EX(0, 21, DY(1));
+        EX(0, 24, MX_CRESC); EX(0, 28, DY(7)); EX(0, g_staffEventCount[0] - 1, MX_FERMATA | DY(6));
+        strcpy(m.MK_chord, "Am7"); MarkGet(0, 10, &m); strcpy(m.MK_chord, "Am7"); MarkPut(0, 10, &m);
+        Relayout();
+        LockAll();
+        DynStart(&d, 1, 90); CHECK(d.DS_staff == 0 && DynAt(&d, 0) == 54, "linke Hand folgt nicht");
+        for (tt = 0; tt < 2000; tt += 24) { byte v = DynAt(&d, tt); CHECK(v >= 30 && v <= 120, "Staerke %d", v); }
+        UnlockAll();
+        snap("02d-vortrag-klavier", 0, 2, TRUE);
+        /* Lied mit Text: Lautstaerke ueber der Zeile, Bogen ueber mehrere Zeilen */
+        newScore(PR_TREBLE, -1, 4, 4, 0, "Lied mit Boegen", "Probe");
+        for (i = 0; i < 6; i++) type("4fgab8cdef4fc2a4gf");
+        LyricsSet(0, "Al le Vo gel sind schon da al le Vo gel al le", 45);
+        for (i = 0; i + 4 < g_staffEventCount[0]; i += 6) { SlurToggle(0, i); SlurToggle(0, i + 3 + (i == 24 ? 2 : 0)); }
+        EX(0, 1, DY(4)); EX(0, 5, MX_CRESC); EX(0, 9, MX_FERMATA); EX(0, 20, DY(5)); EX(0, 22, MX_DIM); EX(0, 50, DY(3)); EX(0, 3, MX_FERMATA);
+        SlurToggle(0, 60);
+        Relayout();
+        snap("02e-vortrag-lied", 0, 2, TRUE);
+    }
+
     /* ---------- 3. Choral, F-Dur, Auftakt, Chor SATB ---------- */
     newScore(PR_CHOIR, -1, 4, 4, 2, "Lobe den Herren", "Stralsund 1665");
     g_scoreHeader.tsNum = 3;  g_scoreHeader.pickup = 0;          /* 3/4 ohne Auftakt */

@@ -1,0 +1,12 @@
+[
+ [
+  "Partitur einrichten",
+  "",
+  "\nBindebogen: Cursor vor die erste Note stellen und S drücken, dann vor die letzte Note und noch einmal S. S an einer Note unter einem Bogen entfernt ihn. Bis zum Ende steht ein roter Ansatz.\n\nVortragszeichen: V (oder Menü Partitur, \"Vortragszeichen\") öffnet für die Note am Cursor Fermate, Lautstärke (pp bis ff, sfz) und lauter oder leiser werden. Die Gabel reicht bis zum nächsten Lautstärkezeichen, sonst bis zum Taktende. Beim Abspielen und in der MIDI-Datei wird die Lautstärke beachtet; eine Notenzeile ohne eigene Zeichen folgt der Zeile darüber. Eine Fermate wird nicht länger gespielt.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- l: Takt als Schleife markieren",
+  "- s: Bindebogen beginnen, beenden, entfernen\n- v: Vortragszeichen (Fermate, Lautstärke)\n"
+ ]
+]

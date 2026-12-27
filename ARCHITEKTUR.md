@@ -1,6 +1,6 @@
-# Notensatz 2.4.1 – Architektur (27. Dezember 2026)
+# Notensatz 2.5 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.4.1 (Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.5 (Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -37,7 +37,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 |---|---|
 | `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
-| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
@@ -757,3 +757,14 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - `BuildPlay(from, to)` baut einen Durchgang (`PlanRange`). `SequenceTick`
   stellt am Ende die Startzeit um einen Durchgang weiter und nimmt den Rest
   unter einem Uhr-Tick mit, damit der Takt nicht wegläuft.
+
+## Vortragszeichen (seit 2.5)
+
+- Ein Byte je Eintrag der Zeichentabelle: `Mark.MK_expr` (`MX_...` in
+  `Score/nexpr.goh`), bis 2.4 frei. Dateiformat und MIDI-Block „NM“ bleiben.
+- `nexpr.goc` (`ExprCode`): Bogenenden suchen, `SlurToggle`, `ExprRoom` (Platz,
+  vor `MarksRoom`), `DynStart`/`DynAt` (Anschlagstärke). Bögen sind nur zwei
+  Merkmale an Noten, das Ende wird gesucht, nichts muss mitgezählt werden.
+- `ndraw.goc` (`SlurCode`): `DrawExpression` nach Hälsen und Balken,
+  `DrawDynamics` mit der Grundlinie `Sys.dy`.
+- `PEvent.d3` trägt die Anschlagstärke; ohne Zeichen wie bisher 90 (MIDI 80).

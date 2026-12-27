@@ -42,6 +42,7 @@
 @include "Sound/nsound.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/nexpr.goh"           /* Vortragszeichen */
 @include "Score/ndraw.goh"
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
@@ -599,6 +600,9 @@ static void DrawTie(sword x1, sword x2, sword y, Boolean down)
 
 #pragma code_seg()
 
+/* siehe SlurCode; Aufruf aus DrawStaffEvents */
+static void DrawExpression(word si, word s, sword top, sword bot);
+
 #pragma code_seg("DrawCode")
 
 /***********************************************************************
@@ -986,11 +990,250 @@ static void DrawStaffEvents(word si, word s)
     }
 
     /* 5. Triolen; beim Abspielen aendert sich daran nichts */
-    if (!g_playClipActive || g_cursorClip) DrawTriplets(s, top, bot);
+    if (!g_playClipActive || g_cursorClip) {
+        DrawTriplets(s, top, bot);
+        DrawExpression(si, s, top, bot);        /* Boegen, Fermaten */
+    }
 }
 
 #pragma code_seg()
 
+#pragma code_seg("SlurCode")
+
+/***********************************************************************
+ *              EventEdge
+ ***********************************************************************
+ * ZWECK:       Aeusserste Hoehe von it[i] oben (up) oder unten: Hals-
+ *              ende oder Notenkopf, bei Pausen der Rand der Zeile.
+ ***********************************************************************/
+static sword EventEdge(word s, word i, sword top, sword bot, Boolean up)
+{
+    const NEvent *p = &g_lockedStaffEvents[s][it[i].e];
+
+    if ((p->fl & EF_REST) || !p->n) return up ? top : top + g_staffLineSpacing * 4;
+    if (up) return (it[i].dir > 0) ? it[i].yEnd
+                                   : StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing / 2;
+    return (it[i].dir < 0) ? it[i].yEnd : StepY(top, bot, p->st[0]) + g_staffLineSpacing / 2;
+}
+
+/***********************************************************************
+ *              SlurShape
+ ***********************************************************************
+ * ZWECK:       Bogen von (x1, y1) nach (x2, y2) malen.
+ * PARAMETER:   h     Woelbung in der Mitte
+ *              up    nach oben gewoelbt
+ * VORGEHEN:    Wie DrawTie: aeussere und innere Kurve als ein Vieleck,
+ *              in der Mitte dick, an den Enden spitz.
+ ***********************************************************************/
+static void SlurShape(sword x1, sword y1, sword x2, sword y2, sword h, Boolean up)
+{
+    sword  i, n = 20, d = up ? -1 : 1, y, in = h - g_staffLineSpacing / 4;
+    sdword f;
+
+    for (i = 0; i <= n; i++) {
+        f = (sdword) 4 * i * (n - i);           /* 0 .. n * n */
+        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / n);
+        y = y1 + (sword) (((sdword) (y2 - y1) * i) / n);
+        glyphPointBuffer[i].P_y = y + d * (sword) (f * h / (n * n));
+        glyphPointBuffer[2 * n + 1 - i].P_x = glyphPointBuffer[i].P_x;
+        glyphPointBuffer[2 * n + 1 - i].P_y = y + d * (sword) (f * in / (n * n));
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * n + 2);
+}
+
+/***********************************************************************
+ *              DrawSlur
+ ***********************************************************************
+ * ZWECK:       Der Teil eines Bindebogens, der in diesem System liegt.
+ * PARAMETER:   a, b  Ereignisse, an denen er beginnt und endet
+ *              VORAUSSETZUNG: it[] ist fuer diese Zeile gefuellt
+ * VORGEHEN:    Enden ueber (unter) der ersten und letzten Note; laeuft
+ *              er weiter, bis zum Rand des Systems. Woelbung so gross,
+ *              dass auch die Noten dazwischen frei bleiben.
+ ***********************************************************************/
+static void DrawSlur(word si, word s, word a, word b, sword top, sword bot)
+{
+    Sys    *q = &g_layoutSystems[si];
+    Boolean up = SlurAbove(s, a, b);
+    word    i, i0 = 0, i1 = nIt - 1;
+    sword   d = g_staffLineSpacing, sg = up ? -1 : 1, x1, y1, x2, y2, h, y, u;
+    sdword  need, k;
+
+    while (i0 < nIt && it[i0].e < a) i0++;
+    while (i1 > 0 && it[i1].e > b) i1--;
+    if (i0 >= nIt || i1 < i0) return;
+    x1 = it[i0].x;
+    y1 = EventEdge(s, i0, top, bot, up) + sg * d / 2;
+    x2 = it[i1].x;
+    y2 = EventEdge(s, i1, top, bot, up) + sg * d / 2;
+    if (it[i0].e > a) x1 = q->xL + HeaderWidth((Boolean) (si == 0)) - d;     /* von vorher */
+    if (it[i1].e < b) x2 = g_layoutColumns[q->c1].x - d / 3;                 /* geht weiter */
+    if (x2 < x1 + d) x2 = x1 + d;
+    /* nicht zu steil: das Ende naeher an den Noten nach aussen */
+    if (sg * (y1 - y2) > 3 * d) y2 = y1 - sg * 3 * d;
+    if (sg * (y2 - y1) > 3 * d) y1 = y2 - sg * 3 * d;
+    h = (x2 - x1) / 10;
+    if (h < d * 4 / 5) h = d * 4 / 5;
+    if (h > d * 8 / 5) h = d * 8 / 5;
+    for (i = i0 + 1; i < i1; i++) {
+        u = (sword) (((sdword) (it[i].x - x1) * 64) / (x2 - x1));
+        k = (sdword) u * (64 - u);              /* 1024 in der Mitte */
+        if (k < 200) k = 200;
+        y = y1 + (sword) (((sdword) (y2 - y1) * u) / 64);
+        need = (sdword) sg * (EventEdge(s, i, top, bot, up) - y) + d / 3;
+        need = need * 1024 / k;
+        if (need > d * 4) need = d * 4;
+        if (need > h) h = (sword) need;
+    }
+    SlurShape(x1, y1, x2, y2, h, up);
+}
+
+/* Fermate mit der Mitte x, Unterkante y */
+static void DrawFermata(sword x, sword y)
+{
+    /* Halbkreis in 1/32: Kosinus und Sinus von 0 bis 180 Grad */
+    static const sbyte co[9] = { 32, 30, 23, 12, 0, -12, -23, -30, -32 };
+    static const sbyte si[9] = { 0, 12, 23, 30, 32, 30, 23, 12, 0 };
+    sword i, d = g_staffLineSpacing, r = d / 5;
+
+    for (i = 0; i < 9; i++) {
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) co[i] * d * 5 / 4) / 32);
+        glyphPointBuffer[i].P_y = y - (sword) (((sdword) si[i] * d * 5 / 4) / 32);
+        glyphPointBuffer[17 - i].P_x = x + (sword) (((sdword) co[i] * d * 9 / 8) / 32);
+        glyphPointBuffer[17 - i].P_y = y - (sword) (((sdword) si[i] * d * 7 / 8) / 32);
+    }
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 18);
+    GrFillEllipse(currentGState, x - r, y - d / 4 - r, x + r, y - d / 4 + r);
+}
+
+/***********************************************************************
+ *              DrawExpression
+ ***********************************************************************
+ * ZWECK:       Bindeboegen und Fermaten von Notenzeile s in System si.
+ * AUFGERUFEN:  DrawStaffEvents, wenn Haelse und Balken feststehen
+ * VORGEHEN:    Ein Bogen kann in einem frueheren System beginnen, darum
+ *              erst dort nachsehen. Ein Bogen ohne Ende ist ein kurzer
+ *              roter Ansatz (nur am Bildschirm).
+ ***********************************************************************/
+static void DrawExpression(word si, word s, sword top, sword bot)
+{
+    word    i, a, b, over = NO_EVENT;
+    sword   y, d = g_staffLineSpacing;
+    byte    f;
+    Boolean up;
+
+    if (!g_markCount || !nIt) return;
+    Ink(INK_BLACK);
+    a = SlurBefore(s, it[0].e);
+    if (a != NO_EVENT) {
+        b = SlurEnd(s, a);
+        if (b != NO_EVENT && b >= it[0].e) {
+            DrawSlur(si, s, a, b, top, bot);
+            if (SlurAbove(s, a, b)) over = b;
+        }
+    }
+    for (i = 0; i < nIt; i++) {
+        f = ExprOf(s, it[i].e);
+        if (f & MX_SLUR) {
+            b = SlurEnd(s, it[i].e);
+            if (b != NO_EVENT) {
+                DrawSlur(si, s, it[i].e, b, top, bot);
+                if (SlurAbove(s, it[i].e, b)) over = b;
+            } else if (onScreen) {
+                up = SlurAbove(s, it[i].e, it[i].e);
+                y = EventEdge(s, i, top, bot, up) + (up ? -d / 2 : d / 2);
+                Ink(INK_WARN);
+                SlurShape(it[i].x, y, it[i].x + d * 5 / 2, y, d * 4 / 5, up);
+                Ink(INK_BLACK);
+            }
+        }
+        if (f & MX_FERMATA) {
+            y = EventEdge(s, i, top, bot, TRUE);
+            if (y > top) y = top;
+            y -= d * 2 / 3;
+            /* ueber den Bogen bzw. die "3" der Triole */
+            if (over != NO_EVENT && it[i].e <= over) y -= d * 2;
+            else if (g_lockedStaffEvents[s][it[i].e].fl & EF_TRI) y -= d * 2;
+            DrawFermata(it[i].x, y);
+        }
+    }
+}
+
+/***********************************************************************
+ *              DrawHairpin
+ ***********************************************************************
+ * ZWECK:       Der Teil einer Gabel (lauter/leiser), der in System si
+ *              liegt.
+ * PARAMETER:   e  Ereignis, an dem sie beginnt, y  Mitte
+ ***********************************************************************/
+static void DrawHairpin(word si, word s, word e, sword y)
+{
+    Sys    *q = &g_layoutSystems[si];
+    dword   t0 = ON(s, e), t1;
+    word    k = HairStop(s, e, &t1);
+    sword   d = g_staffLineSpacing, x0, x1, w = d * 7 / 10, h0 = 0, h1 = w;
+    sdword  len = (sdword) (t1 - t0);
+
+    if (t1 <= q->t0 || t0 >= q->t1 || len <= 0) return;
+    if (t0 < q->t0) {                   /* kommt aus dem vorigen System */
+        x0 = q->xL + HeaderWidth((Boolean) (si == 0));
+        h0 = (sword) (((sdword) w * (sdword) (q->t0 - t0)) / len);
+    } else {
+        x0 = ColumnX(si, t0) - d / 2;
+        if (ExprOf(s, e) & MX_DYN) x0 += d * 5 / 2;
+    }
+    if (t1 >= q->t1) {                  /* geht weiter oder endet am Strich */
+        x1 = g_layoutColumns[q->c1].x - d;
+        h1 = (sword) (((sdword) w * (sdword) (q->t1 - t0)) / len);
+        if (h1 > w) h1 = w;
+    } else {
+        x1 = ColumnX(si, t1);
+        if (k == NO_EVENT || (ExprOf(s, k) & MX_DYN)) x1 -= d * 3 / 2;
+        else x1 += d / 2;
+    }
+    if (x1 < x0 + d) x1 = x0 + d;
+    if ((ExprOf(s, e) & MX_HAIR) == MX_DIM) {
+        h0 = w - h0;
+        h1 = w - h1;
+    }
+    LineW(d / 8);
+    Line(x0, y - h0, x1, y - h1);
+    Line(x0, y + h0, x1, y + h1);
+}
+
+/***********************************************************************
+ *              DrawDynamics
+ ***********************************************************************
+ * ZWECK:       Lautstaerkezeichen (p, mf ...) und Gabeln der Notenzeile.
+ * VORAUSSETZUNG: Lage aus ExprRoom (Sys.dy)
+ ***********************************************************************/
+static void DrawDynamics(word si, word s)
+{
+    static const char names[8][4] = { "", "pp", "p", "mp", "mf", "f", "ff", "sfz" };
+    Sys  *q = &g_layoutSystems[si];
+    sword y, d = g_staffLineSpacing;
+    word  e;
+    byte  f;
+    const char *t;
+
+    if (!g_markCount || !q->dy[s]) return;
+    y = q->sy[s] + q->dy[s];
+    Ink(INK_BLACK);
+    e = HairFrom(s, q->e0[s]);
+    if (e != NO_EVENT) DrawHairpin(si, s, e, y - d / 2);
+    for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
+        f = ExprOf(s, e);
+        if (f & MX_DYN) {
+            t = names[f >> MX_DYN_SHIFT];
+            Font(FID_DTC_URW_ROMAN, d * 5 / 2, TS_BOLD | TS_ITALIC);
+            TextBase(ColumnX(si, ON(s, e)) - d * 4 / 5, y, t, strlen(t));
+        }
+        f &= MX_HAIR;
+        if (f == MX_CRESC || f == MX_DIM) DrawHairpin(si, s, e, y - d / 2);
+    }
+}
+
+#pragma code_seg()
 #pragma code_seg("LyricCode")
 
 /* Silbe zeichnen; "~" wird zum Leerzeichen */
@@ -1329,6 +1572,7 @@ static void DrawSystem(word si)
      * liest die Strophe je Aufruf von vorn - bei Maria
      * 3 Strophen mal 4 Zeilen je Notenwechsel. */
     for (s = 0; s <= last; s++) {
+        if (!g_playClipActive || g_cursorClip) DrawDynamics(si, s);
         DrawStaffEvents(si, s);
         if (g_verseCountPerStaff[s] && !g_playClipActive) DrawLyrics(si, s);
     }

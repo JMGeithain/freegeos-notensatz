@@ -1,0 +1,12 @@
+[
+ [
+  "Score Setup",
+  "",
+  "\nSlur: Put the cursor before the first note and press S, then before the last note and press S again. S at a note below a slur removes it. Until it is closed, a short red stub is shown.\n\nExpression marks: V (or Score menu, \"Expression Marks\") offers fermata, volume (pp to ff, sfz) and getting louder or softer for the note at the cursor. The hairpin reaches to the next volume mark, otherwise to the end of the bar. Playback and MIDI files follow the volume; a staff without marks of its own follows the staff above. A fermata is not played longer.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- l: mark bar as a loop",
+  "- s: start, end or remove a slur\n- v: expression marks (fermata, volume)\n"
+ ]
+]

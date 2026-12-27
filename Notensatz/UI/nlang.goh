@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.4.1 (English)"
+@define M_NABOUTVERSION          "Version 2.5 (English)"
 @define M_NABOUTPROG             "Programming: Claude (AI by Anthropic)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -134,6 +134,29 @@
 @define K_NCHORDPREV             'P'
 @define M_NCHORDDONE             "Done"
 @define K_NCHORDDONE             'D'
+@define M_NSLURTRIGGER           "Slur: Start / End (S)"
+@define K_NSLURTRIGGER           'S'
+@define M_NEXPRTRIGGER           "Expression Marks"
+@define K_NEXPRTRIGGER           'x'
+@define M_NEXFERM                "Fermata"
+@define K_NEXFERM                'F'
+@define M_NEXSLUR                "Slur starts here"
+@define K_NEXSLUR                's'
+@define M_NEXSLUREND             "Slur ends here"
+@define K_NEXSLUREND             'e'
+@define M_NEXDYN                 "Volume:"
+@define M_NEXHAIR                "Change:"
+@define M_NEXNONE                "none"
+@define M_NEXPP                  "pp  very soft"
+@define M_NEXP                   "p  soft"
+@define M_NEXMP                  "mp  medium soft"
+@define M_NEXMF                  "mf  medium loud"
+@define M_NEXF                   "f  loud"
+@define M_NEXFF                  "ff  very loud"
+@define M_NEXSFZ                 "sfz  accent"
+@define M_NEXCRESC               "getting louder from here"
+@define M_NEXDIM                 "getting softer from here"
+@define M_NEXHEND                "change ends here"
 @define M_NREPEATTRIGGER         "Repeat Signs"
 @define K_NREPEATTRIGGER         'R'
 @define M_NLOOPTRIGGER           "Mark Bar as Loop (L)"
@@ -389,7 +412,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.4.1 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.5 (Deutsch)"
 @define M_NABOUTPROG             "Programmierung: Claude (KI von Anthropic)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -472,6 +495,29 @@
 @define K_NCHORDPREV             'V'
 @define M_NCHORDDONE             "Fertig"
 @define K_NCHORDDONE             'F'
+@define M_NSLURTRIGGER           "Bindebogen: Anfang / Ende (S)"
+@define K_NSLURTRIGGER           'B'
+@define M_NEXPRTRIGGER           "Vortragszeichen"
+@define K_NEXPRTRIGGER           'V'
+@define M_NEXFERM                "Fermate"
+@define K_NEXFERM                'F'
+@define M_NEXSLUR                "Bindebogen beginnt hier"
+@define K_NEXSLUR                'b'
+@define M_NEXSLUREND             "Bindebogen endet hier"
+@define K_NEXSLUREND             'e'
+@define M_NEXDYN                 "Lautst\212rke:"
+@define M_NEXHAIR                "Ver\212nderung:"
+@define M_NEXNONE                "keine"
+@define M_NEXPP                  "pp  sehr leise"
+@define M_NEXP                   "p  leise"
+@define M_NEXMP                  "mp  halbleise"
+@define M_NEXMF                  "mf  halblaut"
+@define M_NEXF                   "f  laut"
+@define M_NEXFF                  "ff  sehr laut"
+@define M_NEXSFZ                 "sfz  betont"
+@define M_NEXCRESC               "ab hier lauter werden"
+@define M_NEXDIM                 "ab hier leiser werden"
+@define M_NEXHEND                "endet hier"
 @define M_NREPEATTRIGGER         "Wiederholungszeichen"
 @define K_NREPEATTRIGGER         'd'
 @define M_NLOOPTRIGGER           "Takt als Schleife markieren (L)"

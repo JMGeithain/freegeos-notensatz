@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.4.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
  *  DATEI:     nsound.goh - Schnittstelle: Klang: Synthesizer, FM, Wiedergabe-Steuerung (Prozess-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):

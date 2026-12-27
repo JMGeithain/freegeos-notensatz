@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.4.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.res), das in allen
@@ -32,6 +32,7 @@
 @include "nstate.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"
+@include "Score/nexpr.goh"
 
 #pragma code_seg("MarkCode")
 
@@ -155,8 +156,9 @@ Boolean MarkPut(word s, word e, const Mark *m)
     if (e >= g_staffEventCount[s]) return FALSE;
     memset(&x, 0, sizeof(x));           /* hinter der 0 kein Muell: memcmp */
     x.MK_bar = m->MK_bar & MB_ALL;
+    x.MK_expr = m->MK_expr;
     for (i = 0; i < CHORD_MAX && m->MK_chord[i]; i++) x.MK_chord[i] = m->MK_chord[i];
-    if (x.MK_bar || x.MK_chord[0]) {
+    if (x.MK_bar || x.MK_expr || x.MK_chord[0]) {
         p = (Mark *) MemLock(g_marksHandle);
         for (i = 0; i < g_markCount && !k; i++)
             if (!memcmp(p + i, &x, sizeof(x))) k = i + 1;
@@ -185,7 +187,9 @@ void MarkKeepBar(word s, word e)
     word to;
 
     MarkGet(s, e, &m);
-    if (!m.MK_bar || g_staffEventCount[s] < 2) return;
+    if (g_staffEventCount[s] < 2) return;
+    if (m.MK_expr) ExprKeep(s, e, m.MK_expr);   /* Bogen, Lautstaerke */
+    if (!m.MK_bar) return;
     to = (e + 1 < g_staffEventCount[s]) ? e + 1 : e - 1;
     MarkGet(s, to, &x);
     x.MK_bar |= m.MK_bar;
