@@ -1,6 +1,6 @@
-# Notensatz 2.1.3 – Architektur (27. Dezember 2026)
+# Notensatz 2.1.4 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.1.3 (KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.1.4 (KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -689,3 +689,9 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   Klang rechnet in einem auslagerbaren Block (`SynthMem`, nsound.goc).
 - Der Zustand der Grafikschicht liegt in `GfxState` im Hauptmodul, daher
   darf `ngrobj.goc` eigene Segmente haben (anders als in 2.0 vermutet).
+
+## Ansicht beim Rückgängig (seit 2.1.4)
+
+- `UndoMark`/`UndoPlace` (nscore.goc) vergleichen die Noten vor und nach
+  dem Einlesen eines Schnappschusses, setzen den Cursor an die geänderte
+  Stelle und melden mit `undoKeepView` an `Changed`, ob gerollt werden darf.

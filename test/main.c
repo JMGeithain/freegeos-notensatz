@@ -1596,6 +1596,31 @@ int main(void)
               staffEventCount[0]);
         Changed(TRUE);
 
+        /* 4b. Rueckgaengig bleibt am Ort der Aenderung (2.1.4) */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Ort", "");
+        for (i = 0; i < 10; i++) type("4cdefgabc");
+        CleanSnapshotRefresh();                 /* Cursor am Ende: 80 */
+        curPos = 5;
+        type("8e");                             /* vorn einfuegen */
+        CHECK(staffEventCount[0] == 81, "Ort: Einfuegen (%d)", staffEventCount[0]);
+        DoUndo();
+        CHECK(staffEventCount[0] == 80 && curPos == 5 && !undoKeepView,
+              "Ort: Rueckgaengig, Cursor %d statt 5", curPos);
+        Changed(TRUE);
+        curPos = 70;
+        DoRedo();
+        CHECK(staffEventCount[0] == 81 && curPos == 6 && !undoKeepView,
+              "Ort: Wiederholen, Cursor %d statt 6", curPos);
+        Changed(TRUE);
+        CHECK(!undoKeepView, "Ort: Merker nicht zurueckgesetzt");
+        /* nur Grafik: Cursor und Ansicht bleiben */
+        curPos = 80; CleanSnapshotRefresh(); curPos = 9;
+        UndoPush(); CleanSnapshotRefresh();
+        DoUndo();
+        CHECK(curPos == 9 && undoKeepView, "Ort: Grafik, Cursor %d, Merker %d",
+              curPos, undoKeepView);
+        Changed(TRUE);
+
         /* 5. Klick auf Note: nur die alte und neue Stelle */
         settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;

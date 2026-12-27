@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.1.3** (KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.1.4** (Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.1.3 (English)" / "Version 2.1.3 (Deutsch)"). Note
+("Version 2.1.4 (English)" / "Version 2.1.4 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -1003,3 +1003,12 @@ Auch beim Rückgängig und beim Abschließen eines Vielecks trat der Fehler auf.
 - **Messung** (Basebox, künstlich weggenommener Speicher, gleicher Ablauf):
   Mit 176 KB weniger stürzte 2.1.2 jedes Mal ab, 2.1.3 läuft durch.
   Mit 192 KB weniger kommt KR-16 auch in 2.1.3 noch vor.
+
+## Version 2.1.4 (27. Dezember 2026)
+
+- **Rückgängig und Wiederholen bleiben am Ort des Geschehens.** Bis 2.1.3
+  sprang die Ansicht über das Menü Bearbeiten zum gemerkten Notencursor,
+  meist ans Ende der Partitur. Jetzt steht der Cursor an der geänderten
+  Stelle, und gerollt wird nur, wenn sie nicht zu sehen ist. Bei Grafik,
+  Text und großen Bereichen (Transponieren) bleibt die Ansicht stehen.
+- Menü und Tasten (Strg+Z, Strg+Y) verhalten sich dabei gleich.
