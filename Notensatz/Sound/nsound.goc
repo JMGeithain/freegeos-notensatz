@@ -248,14 +248,21 @@ void SilenceAll(void)
  ***********************************************************************/
 void SetInstrument(word i)
 {
+    const byte *harm;                   /* gesperrte Obertontabelle */
+
     if (i >= NINSTR) i = 0;
     SilenceAll();
     g_settingInstrument = (byte) i;
     if (!SynthLock()) return;
-    BuildWave((const byte *) MemLockFixedOrMovable((void *) harmA[i]), waveA);
-    MemUnlockFixedOrMovable((void *) harmA[i]);
-    BuildWave((const byte *) MemLockFixedOrMovable((void *) harmB[i]), waveB);
-    MemUnlockFixedOrMovable((void *) harmB[i]);
+    /* Immer die ganze Tabelle sperren und erst danach zur Zeile i gehen:
+     * Bei harmA[i] als Argument nimmt der Watcom-Compiler das Segment
+     * des festen Datenblocks statt der Ressource (27.12.2026). */
+    harm = (const byte *) MemLockFixedOrMovable((void *) harmA);
+    BuildWave(harm + i * NH, waveA);
+    MemUnlockFixedOrMovable((void *) harmA);
+    harm = (const byte *) MemLockFixedOrMovable((void *) harmB);
+    BuildWave(harm + i * NH, waveB);
+    MemUnlockFixedOrMovable((void *) harmB);
     SynthUnlock();
 }
 

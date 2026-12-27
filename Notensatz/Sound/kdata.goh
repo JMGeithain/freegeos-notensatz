@@ -5,8 +5,10 @@
 #define NCLEFG 121
 #define NCLEFF 77
 
+/* Klangtabellen nur im Klangmodul, Schluessel nur im Zeichenmodul:
+ * sonst meldet der Uebersetzer unbenutzte Tabellen. */
 #ifndef KDATA_CLEF_ONLY
-static const dword IN_DATA("SynthData") incTab[12] = {
+static const dword incTab[12] = {
     1630727614UL, 1727695724UL, 1830429858UL, 1939272882UL,
     2054588048UL, 2176760211UL, 2306197109UL, 2443330725UL,
     2588618730UL, 2742546010UL, 2905626283UL, 3078403812UL,

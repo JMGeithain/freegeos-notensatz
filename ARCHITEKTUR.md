@@ -1,6 +1,6 @@
-# Notensatz 2.4 – Architektur (27. Dezember 2026)
+# Notensatz 2.4.1 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.4 (Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.4.1 (Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -51,6 +51,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 - **`g_`** steht vor jeder Variablen, die mehrere Module benutzen.
 - **Große Tabellen** (`IN_DATA` in `ntypes.goh`) liegen in `SynthData` und
   `GlyphData`. Der Zeiger ist virtuell: erst `MemLockFixedOrMovable()`.
+  `test/tabellen_pruefen.py` meldet ungesperrte Zugriffe.
 - **Griffe der hinteren Ebene:** `NScore` malt das weiße Blatt über den Body.
   Darum zeichnet `GfxDrawBackHandles()` die Griffe am Ende von
   `MSG_VIS_DRAW` nach (nur `..._RAW`, die Bibliothek invertiert).

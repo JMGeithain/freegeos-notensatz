@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.4** (Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.4.1** (Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.4 (English)" / "Version 2.4 (Deutsch)"). Note
+("Version 2.4.1 (English)" / "Version 2.4.1 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -1078,3 +1078,11 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 - Umschließt der Rahmen ein Grafikobjekt, wird wie bisher dieses markiert.
 - Wiederholungszeichen gelten in der Schleife nicht. F6 spielt wie sonst.
   Die Schleife wird nicht gespeichert.
+
+## Version 2.4.1 (27. Dezember 2026)
+
+- **Klang repariert** (Johannes): In 2.3.1 und 2.4 kam beim Abspielen nur
+  Knistern. Die Tabelle der Tonhöhen lag versehentlich mit in der
+  verschiebbaren Ressource, wurde aber ungesperrt gelesen. Dazu sperrte
+  `MemLockFixedOrMovable(harmA[i])` den falschen Block (Compiler-Eigenheit).
+  `test/tabellen_pruefen.py` meldet solche Zugriffe jetzt.

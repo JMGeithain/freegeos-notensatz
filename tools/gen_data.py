@@ -193,8 +193,12 @@ def clef_points():
 clefs = clef_points()
 
 
-def table(f, ctype, name, vals, per=12, w=6):
-    f.write('static const %s IN_DATA("SynthData") %s[%d] = {\n' % (ctype, name, len(vals)))
+SYNTH = 'IN_DATA("SynthData") '
+
+
+# where: IN_DATA(...) nur fuer Tabellen, die nsound.goc vor dem Lesen sperrt
+def table(f, ctype, name, vals, per=12, w=6, where=''):
+    f.write('static const %s %s%s[%d] = {\n' % (ctype, where, name, len(vals)))
     for i in range(0, len(vals), per):
         f.write('    ' + ', '.join(('%' + str(w) + 's') % v for v in vals[i:i + per]) + ',\n')
     f.write('};\n\n')
@@ -204,10 +208,12 @@ with open(OUT, 'w') as f:
     f.write('/* Erzeugt von tools/gen_data.py - nicht von Hand aendern. */\n\n')
     f.write('#define NINSTR %d\n#define NH %d\n#define NCLEFG %d\n#define NCLEFF %d\n\n'
             % (len(INSTR), NH, len(clefs['G']), len(clefs['F'])))
+    f.write('/* Klangtabellen nur im Klangmodul, Schluessel nur im Zeichenmodul:\n'
+            ' * sonst meldet der Uebersetzer unbenutzte Tabellen. */\n')
     f.write('#ifndef KDATA_CLEF_ONLY\n')
     table(f, 'dword', 'incTab', ['%dUL' % v for v in inc], 4, 12)
-    table(f, 'sword', 'sin256', sin256, 12, 5)
-    table(f, 'byte', 'clipTab', clip, 16, 3)
+    table(f, 'sword', 'sin256', sin256, 12, 5, SYNTH)
+    table(f, 'byte', 'clipTab', clip, 16, 3, SYNTH)
     f.write('static const byte IN_DATA("SynthData") harmA[NINSTR][NH] = {\n')
     for ins in INSTR:
         f.write('    { %s },\n' % ', '.join(str(v) for v in harm_row(ins['A'])))

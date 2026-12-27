@@ -1,4 +1,4 @@
-NOTENSATZ 2.4 FöR FREEGEOS (27.12.2026)
+NOTENSATZ 2.4.1 FöR FREEGEOS (27.12.2026)
 ============================================================
 Neu in 2.4: Schleife zum öben. Takte mit dem Zeiger
 Åberstreichen (oder Taste L), F5 spielt sie immer
