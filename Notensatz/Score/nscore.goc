@@ -139,7 +139,7 @@ void ScoreInit(void)
     }
     g_curStaff = 0;
     g_curPos = 0;
-    g_selectedEvent = 0xffff;
+    SelectNone();
     g_activeChordStep = 127;
     g_textEditingActive = FALSE;
     g_textUndoSaved = FALSE;
@@ -175,7 +175,7 @@ void ApplyPreset(byte p)
         g_curStaff = g_scoreHeader.nStaff - 1;
         g_curPos = g_staffEventCount[g_curStaff];
     }
-    g_selectedEvent = 0xffff;
+    SelectNone();
 }
 
 /***********************************************************************

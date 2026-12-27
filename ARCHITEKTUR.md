@@ -37,7 +37,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 |---|---|
 | `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
-| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
@@ -49,9 +49,13 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
   Hauptordner. `@include` nennt den Ordner mit (`"Score/nlayout.goh"`).
 - `pmake depend` meldet für `Bridge` „parse error“. Das ist ohne Folgen.
 - **`g_`** steht vor jeder Variablen, die mehrere Module benutzen.
-- **Große Tabellen** (`IN_DATA` in `ntypes.goh`) liegen in `SynthData` und
-  `GlyphData`. Der Zeiger ist virtuell: erst `MemLockFixedOrMovable()`.
-  `test/tabellen_pruefen.py` meldet ungesperrte Zugriffe.
+- **Große Tabellen** (`kdata.goh`, `nglyph.goh`) sind Chunks in den
+  LMem-Resourcen `SynthData` und `GlyphData`: `MemLock(OptrToHandle(@X))`,
+  `LMemDeref(@X)`, danach `MemUnlock()`. Der Prüfstand meldet einen
+  fehlenden Lock.
+- **Begriffe** wie in der SDK-Dokumentation (bluewaysw.github.io/pcgeos):
+  Blöcke werden gelockt, nicht „gesperrt“; Chunk und Block haben nur ihre
+  GEOS-Bedeutung.
 - **Griffe der hinteren Ebene:** `NScore` malt das weiße Blatt über den Body.
   Darum zeichnet `GfxDrawBackHandles()` die Griffe am Ende von
   `MSG_VIS_DRAW` nach (nur `..._RAW`, die Bibliothek invertiert).
@@ -768,3 +772,16 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - `ndraw.goc` (`SlurCode`): `DrawExpression` nach Hälsen und Balken,
   `DrawDynamics` mit der Grundlinie `Sys.dy`.
 - `PEvent.d3` trägt die Anschlagstärke; ohne Zeichen wie bisher 90 (MIDI 80).
+
+## Mehrere Noten markieren (2.6)
+
+- Markierung = `g_selectionAnchor` bis `g_selectedEvent` in `g_curStaff`.
+  Immer über `SelectNone`, `SelectNote`, `SelectTo` setzen und mit
+  `SelectionGet` lesen (`nselect.goc`, Resource `SelectCode`).
+- Cursor bewegen: `CursorSave`, ändern, `CursorChanged`. Neu gezeichnet wird
+  nur, was sich unterscheidet (`EventsInvalidate`).
+- Zwischenablage: `NOTE_FORMAT` (Hersteller 16506, Nr. 2), siehe
+  `NoteClipHeader`. Halbe Bögen und Gabeln entfernt `PasteExpr`.
+- Maus mit Umschalt: `ngrobj.goc` (`gPressExtend`) ruft `NoteMouseDown` oder
+  `NoteDrag`, wenn keine Grafik getroffen oder markiert ist.
+- `ShiftedNavKey` macht aus der Ziffernblock-Ziffer wieder Umschalt+Pfeil.

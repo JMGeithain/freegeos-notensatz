@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.5.1** (Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.6** (mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.5.1 (English)" / "Version 2.5.1 (Deutsch)"). Note
+("Version 2.6 (English)" / "Version 2.6 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -81,7 +81,7 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | `r` | Triole an/aus (siehe unten) |
 | Leertaste oder `p` | Pause |
 | Pfeil ↑ / ↓ | Note eine Stufe höher/tiefer, mit Umschalt eine Oktave |
-| Pfeil ← / → | Cursor; mit Umschalt Noten markieren |
+| Pfeil ← / → | Cursor; mit Umschalt mehrere Noten markieren (auch Pos1, Ende) |
 | Bild ↑ / Bild ↓ | Notenzeile darüber/darunter (der Cursor bleibt an derselben Stelle im Stück) |
 | Pos1 / Ende | Anfang/Ende der Notenzeile |
 | Rückschritt / Entf | Note vor bzw. hinter dem Cursor (oder die markierte) löschen |
@@ -1112,3 +1112,24 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   nach Notenwerten (1 Achtel, 1 Viertel, ...). Das Zahlenfeld zählte Achtel;
   „1“ für eine Viertel ergab rote Noten. Ist der Auftakt so lang wie ein
   Takt oder länger, sagt das Programm es, statt ihn still wegzulassen.
+
+## Version 2.6 (28. Dezember 2026)
+
+- **Mehrere Noten markieren:** Umschalt mit Pfeil, Pos1 oder Ende, Klick mit
+  Umschalt, Ziehen mit Umschalt, Strg+A (ganze Notenzeile). Pfeil hoch/runter,
+  Vorzeichen, Notenwert, Punkt, Triole, Haltebogen und Entf wirken auf alle,
+  jeweils als ein Rückgängig-Schritt.
+- **Ausschneiden, Kopieren, Einfügen** von Noten mit Akkorden, Bögen und
+  Lautstärke, auch in eine andere Notenzeile oder Partitur. Liedtext und
+  Wiederholungszeichen bleiben, wo sie sind.
+- **S** setzt den Bogen über die markierten Noten, **L** ihre Takte als
+  Schleife, „Transponieren“ kann nur die markierten Noten.
+- **Umschalt+Pfeil unter Basebox:** GEOS meldet dort die Ziffer des
+  Ziffernblocks ohne Umschalt. Markieren und „Oktave höher/tiefer“ gingen
+  darum mit der Tastatur bisher nicht.
+- **Quelltext** (RainerB): Tabellen als `@chunk` in den Resourcen `SynthData`
+  und `GlyphData`, gelesen mit `MemLock()` und `LMemDeref()` wie im PDFViewer
+  (`crypt.goc`). Kommentare benutzen die Begriffe der SDK-Dokumentation
+  (locken statt sperren). `BLOCK`, `CHUNK`, `NH` und andere Konstanten haben
+  sprechende Namen.
+- Grenze: Markiert wird immer in einer Notenzeile.

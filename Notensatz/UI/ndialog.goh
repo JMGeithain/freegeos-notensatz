@@ -507,11 +507,13 @@
     GI_comp = @NTWhat;
 }
 @object GenItemGroupClass NTWhat = {
-    GI_comp = @NTWhat0, @NTWhat1;
+    GI_comp = @NTWhat0, @NTWhat1, @NTWhat2;
     GIGI_selection = TW_SCORE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
 }
 @object GenItemClass NTWhat0 = { GI_visMoniker = @M_NTWHAT0; GII_identifier = TW_SCORE; }
 @object GenItemClass NTWhat1 = { GI_visMoniker = @M_NTWHAT1; GII_identifier = TW_STAFF; }
+@object GenItemClass NTWhat2 = { GI_visMoniker = @M_NTWHAT2; GII_identifier = TW_SELECTION; }
 @object GenTriggerClass NTransOK = {
     GI_visMoniker = "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;

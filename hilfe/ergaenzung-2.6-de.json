@@ -1,0 +1,12 @@
+[
+ [
+  "Noten ändern",
+  "Pfeil links und rechts bewegen den Cursor. Mit Umschalt + Pfeil markieren Sie eine Note (sie wird blau). Eine markierte Note können Sie ändern: Ziffer = neuer Notenwert, Punkt, Vorzeichen, Pfeil hoch/runter, Haltebogen. Entf löscht sie.",
+  "\nMehrere Noten: Jeder weitere Druck auf Umschalt + Pfeil markiert eine Note mehr, Umschalt + Pos1 oder Ende geht bis zum Anfang oder Ende der Notenzeile, Strg+A nimmt die ganze Notenzeile. Mit der Maus: erste Note anklicken, dann die letzte mit Umschalt anklicken, oder mit gedrückter Umschalttaste über die Noten ziehen.\n\nAlle Tasten wirken dann auf alle markierten Noten. S setzt einen Bindebogen von der ersten bis zur letzten. \"Transponieren\" im Menü Partitur bietet \"nur die markierten Noten\" an.\n\nKopieren (Strg+C), Ausschneiden (Strg+X) und Einfügen (Strg+V) nehmen Akkorde, Bögen und Lautstärke mit. Eingefügt wird am Cursor oder hinter der Markierung. Noch einmal Strg+V wiederholt die Stelle. Liedtext wird nicht mitkopiert.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- Pfeil links/rechts Cursor; mit Umschalt: Note markieren",
+  "- Umschalt + Pfeil mehrmals, Umschalt + Pos1/Ende: mehrere Noten markieren\n- Strg+A: ganze Notenzeile markieren\n"
+ ]
+]

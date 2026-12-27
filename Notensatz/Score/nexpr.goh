@@ -1,11 +1,14 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     nexpr.goh - Schnittstelle des Moduls nexpr.goc
  *
  *  Vortragszeichen an einer Note: Bindebogen, Fermate, Lautstaerke,
  *  lauter/leiser werden. Sie stehen als ein Byte (Mark.MK_expr) in der
  *  Tabelle der Zeichen, siehe nmarks.goh.
  ***********************************************************************/
+
+#ifndef NEXPR_GOH
+#define NEXPR_GOH
 
 /* Bits von Mark.MK_expr */
 #define MX_FERMATA   0x01       /* Fermate ueber der Note */
@@ -53,9 +56,12 @@ Boolean  ExprSpans(word s, word e);             /* reicht etwas ueber den Takt? 
 
 /* Aendern (nichts gelockt) */
 byte     SlurToggle(word s, word e);            /* Taste S */
+byte     SlurRange(word s, word a, word b);      /* ... mehrere markiert */
 void     ExprKeep(word s, word e, byte f);      /* e wird geloescht */
 
 /* Satz und Klang */
 void     ExprRoom(Sys *y, sword *above, sword *below);
 void     DynStart(DynState *d, word s, byte base);
 byte     DynAt(DynState *d, dword t);
+
+#endif

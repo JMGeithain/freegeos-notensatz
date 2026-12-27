@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  HERKUNFT:  MIDI-Import aus Pull Request #5 (Branch
  *             midi-import-1.5, Stand 269542c, auf 1.4-Basis),
  *             fuer 2.0 (grobj.geo) portiert. Die Datei bleibt
@@ -1319,7 +1319,7 @@ word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileH
     }
     g_curStaff = 0;
     g_curPos = 0;
-    g_selectedEvent = 0xffff;
+    SelectNone();
     g_textEditingActive = FALSE;
     @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
     /* Wie *.NOT-Import: geaendert melden. Changed(TRUE) setzt

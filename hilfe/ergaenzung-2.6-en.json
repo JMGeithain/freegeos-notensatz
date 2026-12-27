@@ -1,0 +1,12 @@
+[
+ [
+  "Changing notes",
+  "The Left and Right arrows move the cursor. With Shift + arrow you select a note (it turns blue). You can change a selected note: digit = new note value, dot, accidental, Up/Down arrow, tie. Del deletes it.",
+  "\nSeveral notes: Each further Shift + arrow selects one more note, Shift + Home or End goes to the start or end of the staff, Ctrl+A takes the whole staff. With the mouse: click the first note, then click the last one with Shift, or drag across the notes while holding Shift.\n\nAll keys then work on all selected notes. S puts a slur from the first to the last. \"Transpose\" in the Score menu offers \"only the selected notes\".\n\nCopy (Ctrl+C), Cut (Ctrl+X) and Paste (Ctrl+V) include chords, slurs and volume. Notes are pasted at the cursor or behind the selection. Pressing Ctrl+V again repeats the passage. Lyrics are not copied.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- Left/Right arrow: cursor; with Shift: select a note",
+  "- Shift + arrow several times, Shift + Home/End: select several notes\n- Ctrl+A: select the whole staff\n"
+ ]
+]

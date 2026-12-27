@@ -52,6 +52,11 @@ typedef struct { word flags; } MouseReturnParams;
 #define VC_F6 0x85
 #define VC_HOME 0x94
 #define VC_END 0x95
+#define VC_LSHIFT 0xe4
+#define VC_RSHIFT 0xe5
+#define VC_NUMPAD_1 '1'
+#define VC_NUMPAD_9 '9'
+
 #define VC_PREVIOUS 0x96
 #define VC_NEXT 0x97
 #define VC_DEL 0x9a
@@ -441,6 +446,7 @@ static inline void mock_notify(word type, MemHandle h)
 typedef dword ClipboardItemFormatID;
 typedef dword TransferBlockID;
 typedef dword VMChain;
+typedef struct { VMBlockHandle VMC_next; } VMChainLink;
 #define TIF_NORMAL 0
 #define CIF_TEXT 0
 #define FormatIDFromManufacturerAndType(m, t) (((dword) (m) << 16) | (t))
@@ -463,6 +469,7 @@ static char mockClipText[2048];
 static word mockClipLen;
 static int  mockClipKind;            /* 0 leer, 1 Text, 2 Grafik */
 static VMBlockHandle mockClipHdr;
+static dword mockClipFormat;         /* Format des angemeldeten Inhalts */
 static inline FileHandle ClipboardGetClipboardFile(void) { return 7; }
 static inline optr TextAllocClipboardObject(FileHandle f, word a, word b) { return (optr) "C"; }
 static inline void TextFinishWithClipboardObject(optr o, word how, optr owner, const char *n)
@@ -494,7 +501,7 @@ static inline void ClipboardQueryItem(word fl, ClipboardQueryArgs *q)
 static inline Boolean ClipboardTestItemFormat(TransferBlockID h, ClipboardItemFormatID f)
 {
     return (h == 1 && f == FormatIDFromManufacturerAndType(MANUFACTURER_ID_GEOWORKS, CIF_TEXT)) ||
-           (h == 2 && f == FormatIDFromManufacturerAndType(16506, 1));
+           (h == 2 && f == mockClipFormat);
 }
 static inline void ClipboardRequestItemFormat(ClipboardItemFormatID f, TransferBlockID h, ClipboardRequestArgs *r)
 {
@@ -511,7 +518,16 @@ static inline void ClipboardRequestItemFormat(ClipboardItemFormatID f, TransferB
 static inline void ClipboardDoneWithItem(TransferBlockID h) {}
 static inline void ClipboardRegisterItem(TransferBlockID b, word fl)
 {
+    MemHandle mh;
+    if (mockClipHdr) {                  /* der alte Inhalt wird frei, wie in GEOS */
+        VMChain c = ((ClipboardItemHeader *) VMLock(7, mockClipHdr, &mh))->CIH_formats[0].CIFI_vmChain;
+        VMUnlock(mh);
+        VMFree(7, (VMBlockHandle) (c >> 16));
+        VMFree(7, mockClipHdr);
+    }
     mockClipHdr = (VMBlockHandle) b;
+    mockClipFormat = ((ClipboardItemHeader *) VMLock(7, mockClipHdr, &mh))->CIH_formats[0].CIFI_format;
+    VMUnlock(mh);
     mockClipKind = 2;
 }
 static inline void ClipboardAddToNotificationList(optr o) {}

@@ -718,7 +718,7 @@ Boolean SnapshotRestore(MemHandle h)
     g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
     g_lyricSyllableIndex = sh.lyricSyllableIndex;
     g_activeTextElement = (sh.activeTextElement < NUM_TEXT_ELEMENTS) ? sh.activeTextElement : TE_LYRICS;
-    g_selectedEvent = 0xffff;
+    SelectNone();
     /* Grafik: alte Objekte konvertieren oder Ebenen aus den
      * Transferketten des Schnappschusses wiederherstellen. */
     if (g_oldGfxPending) {
@@ -1777,7 +1777,7 @@ word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHan
     if (err) ScoreInit();
     g_curStaff = 0;
     g_curPos = 0;
-    g_selectedEvent = 0xffff;
+    SelectNone();
     UndoClear();
     g_scoreDirty = FALSE;
     @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
@@ -1938,7 +1938,7 @@ word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileH
     }
     g_curStaff = 0;
     g_curPos = 0;
-    g_selectedEvent = 0xffff;
+    SelectNone();
     g_textEditingActive = FALSE;
     @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
     Changed(TRUE);

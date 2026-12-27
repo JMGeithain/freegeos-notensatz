@@ -2488,6 +2488,186 @@ int main(void)
         printf("   Transponieren: 360 Faelle geprueft, %d falsch\n", bad);
     }
 
+    /* ---- mehrere Noten markieren (2.6) ---- */
+    {
+        static char a[20000], b[20000];
+        word first, n, i, undo;
+        Mark m;
+
+        newScore(PR_PIANO, 1, 4, 4, 0, "Markieren", "");
+        type("4gahc|dcha|2g4pg");
+        g_curStaff = 0;
+        ctl(VC_HOME, 0);
+        CHECK(!SelectionGet(&first), "am Anfang schon markiert");
+        ctl(VC_RIGHT, 0);
+        for (i = 0; i < 3; i++) ctl(VC_RIGHT, 1);
+        n = SelectionGet(&first);
+        CHECK(n == 3 && first == 1 && g_curPos == 4, "Umschalt+rechts: %d ab %d", n, first);
+        ctl(VC_LEFT, 1);
+        CHECK(SelectionGet(&first) == 2 && first == 1, "Umschalt+links verkleinert nicht");
+        for (i = 0; i < 2; i++) ctl(VC_LEFT, 1);
+        CHECK(SelectionGet(&first) == 2 && first == 0, "Umschalt+links ueber den Anker: %d ab %d", SelectionGet(&first), first);
+        ctl(VC_RIGHT, 0);
+        CHECK(!SelectionGet(&first) && g_curPos == 2, "Pfeil hebt nicht auf");
+        ctl(VC_END, 1);
+        CHECK(SelectionGet(&first) == 9 && first == 2, "Umschalt+Ende: %d ab %d", SelectionGet(&first), first);
+        ctl(VC_LEFT, 0);
+        CHECK(!SelectionGet(&first) && g_curPos == 2, "Pfeil links: Anfang");
+        ctl(VC_HOME, 1);
+        CHECK(SelectionGet(&first) == 2 && first == 0, "Umschalt+Pos1");
+
+        /* so meldet GEOS unter Basebox Umschalt+Pfeil: Ziffernblock */
+        ctl(VC_END, 0);
+        NContentClass_MSG_META_KBD_CHAR((CS_CONTROL << 8) | VC_LSHIFT, CF_FIRST_PRESS | CF_STATE_KEY | (SS_LSHIFT << 8), 0);
+        ctl('4', 0); ctl('4', 0);
+        CHECK(SelectionGet(&first) == 2 && first == 9, "Umschalt+Pfeil als Ziffer");
+        ctl('7', 0);
+        CHECK(SelectionGet(&first) == 11, "Umschalt+Pos1 als Ziffer");
+        NContentClass_MSG_META_KBD_CHAR((CS_CONTROL << 8) | VC_LSHIFT, CF_RELEASE | CF_STATE_KEY, 0);
+        ctl('6', 0);
+        CHECK(SelectionGet(&first) == 11, "Ziffernblock ohne Umschalt");
+        SelectNone(); g_curPos = 0; SelectTo(1);
+
+        /* Pfeil hoch, zurueck; Kreuz; ein Rueckgaengig-Schritt */
+        DumpScore(a, sizeof a);
+        undo = g_undoCount;
+        ctl(VC_UP, 0);
+        CHECK(E(0, 0)->st[0] == 5 && E(0, 1)->st[0] == 6 && E(0, 2)->st[0] == 6 && SelectionGet(&first) == 2, "Pfeil hoch");
+        CHECK(g_undoCount == undo + 1, "Pfeil hoch: Undo-Schritte");
+        ctl(VC_DOWN, 0);
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b), "hoch und runter ungleich");
+        key('#');
+        CHECK(E(0, 0)->al[0] == 1 && E(0, 1)->al[0] == 1 && !E(0, 2)->al[0], "Kreuz");
+        key('=');
+        CHECK(!E(0, 0)->al[0] && !E(0, 1)->al[0], "Aufloesung");
+        key('8');
+        CHECK(E(0, 0)->dur == DU_8 && E(0, 1)->dur == DU_8 && E(0, 2)->dur == DU_4, "Notenwert");
+        key('4'); key('.');
+        CHECK((E(0, 0)->fl & EF_DOT) && (E(0, 1)->fl & EF_DOT) && !(E(0, 2)->fl & EF_DOT), "Punkt");
+        key('.');
+        CHECK(!(E(0, 0)->fl & EF_DOT) && !(E(0, 1)->fl & EF_DOT), "Punkt weg");
+        for (i = 0; i < 9; i++) ctl(VC_UP, 1);
+        CHECK(E(0, 0)->st[0] <= ST_MAX && E(0, 1)->st[0] == E(0, 0)->st[0] + 1, "Tonumfang");
+        while (E(0, 0)->st[0] > 4) ctl(VC_DOWN, 1);
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b), "nach allem ungleich\n%s\n%s", a, b);
+
+        /* Kopieren, zweimal einfuegen, mit Akkord und Bogen */
+        memset(&m, 0, sizeof m); strcpy(m.MK_chord, "Am7"); m.MK_bar = MB_START;
+        MarkPut(0, 1, &m);
+        CHECK(SlurRange(0, 0, 1) == SLT_CLOSED, "Bogen aus Markierung");
+        Changed(TRUE);
+        ClipCopy(FALSE);
+        n = g_staffEventCount[0];
+        ClipPaste();
+        CHECK(g_staffEventCount[0] == n + 2 && g_curPos == 4 && !SelectionGet(&first), "Einfuegen: %d", g_staffEventCount[0]);
+        ClipPaste();
+        CHECK(g_staffEventCount[0] == n + 4 && g_curPos == 6, "zweimal einfuegen");
+        for (i = 0; i < 6; i++) CHECK(E(0, i)->st[0] == 4 + (sword) (i & 1), "eingefuegte Note %d", i);
+        MarkGet(0, 5, &m);
+        CHECK(!strcmp(m.MK_chord, "Am7") && !m.MK_bar, "Akkord kopiert, Wiederholung nicht: %s %d", m.MK_chord, m.MK_bar);
+        LockAll();
+        CHECK(SlurEnd(0, 2) == 3 && SlurEnd(0, 4) == 5, "Boegen der Kopien");
+        UnlockAll();
+        /* halber Bogen kopiert: Rest faellt weg */
+        SelectNote(0); ClipCopy(FALSE); g_curPos = 11; SelectNone(); ClipPaste();
+        MarkGet(0, 11, &m);
+        CHECK(!m.MK_expr, "halber Bogen blieb: %x", m.MK_expr);
+        NProcessClass_MSG_NC_UNDO(); NProcessClass_MSG_NC_UNDO(); NProcessClass_MSG_NC_UNDO();
+        CHECK(g_staffEventCount[0] == n, "Rueckgaengig: %d statt %d", g_staffEventCount[0], n);
+
+        /* in die andere Zeile verschieben: ausschneiden, einfuegen */
+        SelectNone(); g_curPos = 0;
+        ctl(VC_RIGHT, 1); ctl(VC_RIGHT, 1);
+        ClipCopy(TRUE);
+        CHECK(g_staffEventCount[0] == n - 2 && g_curPos == 0, "Ausschneiden");
+        MarkGet(0, 0, &m);
+        CHECK(m.MK_bar == MB_START, "Wiederholung beim Loeschen verloren");
+        ctl(VC_NEXT, 0);
+        ClipPaste();
+        CHECK(g_staffEventCount[1] == 2 && E(1, 1)->st[0] == 5, "in andere Zeile eingefuegt");
+
+        /* Haltebogen nur zwischen gleichen Toenen */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4ccde|eepp");
+        ctl(VC_HOME, 1);
+        key('t');
+        CHECK((E(0, 0)->fl & EF_TIE) && !(E(0, 1)->fl & EF_TIE) && !(E(0, 2)->fl & EF_TIE) &&
+              (E(0, 3)->fl & EF_TIE) && (E(0, 4)->fl & EF_TIE) && !(E(0, 5)->fl & EF_TIE), "Haltebogen bei Markierung");
+        key('t');
+        for (i = 0; i < 8; i++) CHECK(!(E(0, i)->fl & EF_TIE), "Haltebogen weg %d", i);
+
+        /* zwei Triolen auf einmal, wieder weg */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("8cdefgahc");
+        ctl(VC_HOME, 0);
+        for (i = 0; i < 6; i++) ctl(VC_RIGHT, 1);
+        key('r');
+        for (i = 0; i < 8; i++) CHECK(!(E(0, i)->fl & EF_TRI) == (i >= 6), "Triole %d", i);
+        key('r');
+        for (i = 0; i < 8; i++) CHECK(!(E(0, i)->fl & EF_TRI), "Triole weg %d", i);
+        /* nur Markiertes transponieren */
+        SelectNote(1); SelectTo(2);
+        CHECK(Transpose(TI_OCT, FALSE, TW_SELECTION) && !E(0, 0)->st[0] && E(0, 1)->st[0] == 8 &&
+              E(0, 2)->st[0] == 9 && E(0, 3)->st[0] == 3, "Markiertes transponieren");
+        snap("28-markiert", 0, 2.0, TRUE);
+
+        /* Bogen-Umbau: Ueberschneidungen ergeben immer ganze Boegen */
+        srand(7);
+        for (i = 0; i < 400; i++) {
+            word x = rand() % 8, y = rand() % 8, k, open = 0;
+            if (x == y) continue;
+            if (x > y) { word z = x; x = y; y = z; }
+            n = SlurRange(0, x, y);
+            for (k = 0; k < 8; k++) {
+                MarkGet(0, k, &m);
+                if (m.MK_expr & MX_SLUREND) { CHECK(open, "Bogenende ohne Anfang (%d..%d)", x, y); open = 0; }
+                if (m.MK_expr & MX_SLUR) { CHECK(!open, "Bogen im Bogen (%d..%d)", x, y); open = 1; }
+            }
+            CHECK(!open, "Bogen ohne Ende (%d..%d)", x, y);
+            LockAll();
+            CHECK((n == SLT_REMOVED) == !((ExprOf(0, x) & MX_SLUR) && SlurEnd(0, x) == y), "Bogen %d..%d", x, y);
+            UnlockAll();
+        }
+
+        /* Zufall: markieren, kopieren, einfuegen, loeschen; jeder Schritt
+         * laesst sich zuruecknehmen. Bloecke wandern dabei. */
+        mockMove = 1;
+        for (i = 0; i < 600; i++) {
+            word u, c0 = g_staffEventCount[0];
+            DumpScore(a, sizeof a);
+            if (g_staffEventCount[0]) { SelectNote(rand() % g_staffEventCount[0]); SelectTo(rand() % g_staffEventCount[0]); }
+            n = SelectionGet(&first);
+            UndoClear();
+            switch (rand() % 6) {
+            case 0: ClipCopy(FALSE); ClipPaste(); if (g_staffEventCount[0] != c0 + n) CHECK(0, "Einfuegen %d", i); break;
+            case 1: ClipCopy(TRUE); if (g_staffEventCount[0] != c0 - n) CHECK(0, "Ausschneiden %d", i); break;
+            case 2: ClipPaste(); break;
+            case 3: ctl(VC_UP, 0); break;
+            case 4: key('r'); break;
+            case 5: if (n) SlurRange(0, first, first + n - 1); Changed(TRUE); break;
+            }
+            u = g_undoCount;
+            if (u > 1) CHECK(0, "%d Undo-Schritte", u);
+            if (u) { NProcessClass_MSG_NC_UNDO(); DumpScore(b, sizeof b); if (strcmp(a, b)) CHECK(0, "Undo %d", i); NProcessClass_MSG_NC_REDO(); }
+            if (g_staffEventCount[0] > 60) { SelectNote(0); SelectTo(40); DeleteSelection(); }
+            if (!g_staffEventCount[0]) type("8cde4fg");
+        }
+        mockMove = 0;
+
+        /* volle Zeile: nichts passiert */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4cdef");
+        while (g_staffEventCount[0] * 2 <= MAX_STAFF_EVENTS) { SelectNote(0); SelectTo(g_staffEventCount[0] - 1); ClipCopy(FALSE); ClipPaste(); }
+        n = g_staffEventCount[0];
+        SelectNote(0); SelectTo(n - 1); ClipCopy(FALSE); ClipPaste();
+        CHECK(g_staffEventCount[0] == n, "ueber 1500 Noten eingefuegt");
+        SelectNote(0); SelectTo(n - 1); ctl(VC_DEL, 0);
+        CHECK(!g_staffEventCount[0] && !g_curPos, "alles loeschen");
+        printf("   Markieren: geprueft\n");
+    }
+
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */
     newScore(PR_TREBLE, 0, 4, 4, 2, "", "");
     type("4gcdef");

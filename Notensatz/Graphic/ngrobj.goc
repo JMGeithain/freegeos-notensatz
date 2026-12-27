@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
  *
  *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
@@ -75,6 +75,7 @@ static GfxState *St(void) { return GfxStatePtr(); }
 #define gDragOffset  (St()->dragOffset)
 #define gGesture     (St()->gesture)
 #define gPressEmpty  (St()->pressEmpty)
+#define gPressExtend (St()->pressExtend)
 #define gGestureKey  (St()->gestureKey)
 #define gPressX      (St()->pressX)
 #define gPressY      (St()->pressY)
@@ -1084,7 +1085,7 @@ static Boolean IsSelected(optr body, optr obj)
     word count;
     optr hit = NullOptr;        /* angefasstes Objekt */
     Boolean pointer = GfxIsPointerTool();
-    gDragOffset = gPressEmpty = FALSE;
+    gDragOffset = gPressEmpty = gPressExtend = FALSE;
     gGesture = TRUE;
     if (GfxPolyActive()) {      /* naechster Punkt des Vielecks */
         gRedrawDone = TRUE;
@@ -1166,6 +1167,21 @@ static Boolean IsSelected(optr body, optr obj)
             return;
         }
     }
+    /* Umschalt gedrueckt, aber keine Grafik im Spiel: Noten markieren.
+     * Auch hier fuehrt die Bibliothek den Rahmen bis zum Loslassen. */
+    if (gOpen && pointer && !GfxEditing() && !GfxSelCount() &&
+        (largeMouseDataStruct->LMD_uiFunctionsActive & UIFA_EXTEND)) {
+        PointDWFixed pt = largeMouseDataStruct->LMD_location;
+
+        if (!BodyHit(gFront, &pt) && !BodyHit(gBack, &pt)) {
+            gPressEmpty = gPressExtend = TRUE;
+            gPressX = x;
+            gPressY = y;
+            UseRuler(oself, TRUE);
+            @callsuper();
+            return;
+        }
+    }
     GfxTouch();                 /* ab hier kann die Geste Grafik aendern */
     if (gOpen && pointer &&
         !(largeMouseDataStruct->LMD_uiFunctionsActive &
@@ -1225,7 +1241,6 @@ static Boolean IsSelected(optr body, optr obj)
     if (gPressEmpty) {          /* Klick daneben oder Auswahlrahmen */
         sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
         sdword y = largeMouseDataStruct->LMD_location.PDF_y.DWF_int;
-        word  fn = largeMouseDataStruct->LMD_uiFunctionsActive;
 
         @callsuper();           /* Rahmen weg, Umrahmtes markieren */
         UseRuler(oself, FALSE);
@@ -1235,8 +1250,13 @@ static Boolean IsSelected(optr body, optr obj)
         gRedrawDone = TRUE;
         if (x > gPressX - 4 && x < gPressX + 4 &&
             y > gPressY - 4 && y < gPressY + 4)
-            NoteMouseDown((sword)gPressX, (sword)gPressY, fn);
-        else {
+            NoteMouseDown((sword)gPressX, (sword)gPressY,
+                          gPressExtend ? UIFA_EXTEND : 0);
+        else if (gPressExtend) {
+            /* Umrahmtes hat die Bibliothek markiert: hier zaehlen Noten */
+            GfxSelNone();
+            (void) NoteDrag((sword) gPressX, (sword) gPressY, (sword) x, (sword) y);
+        } else {
             /* in dieser Ebene nichts umrahmt: die andere versuchen */
             if (!GfxSelCount())
                 SelectInRect(pself->NBI_layer ^ 1, gPressX, gPressY, x, y);

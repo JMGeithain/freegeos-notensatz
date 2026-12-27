@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     nops.goh - Schnittstelle des Moduls nops.goc
  *
  *  Nur Deklarationen: Triolen-Gruppen und Transponieren. Das Modul
@@ -31,6 +31,7 @@ extern word    TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full);
 /* Worauf es wirkt (Kennungen im Dialog) */
 #define TW_SCORE    0           /* ganze Partitur mit Tonart */
 #define TW_STAFF    1           /* nur Notenzeile mit dem Cursor */
+#define TW_SELECTION 2          /* nur die markierten Noten */
 
 extern sbyte   TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
                          sword *steps, sword *semis);

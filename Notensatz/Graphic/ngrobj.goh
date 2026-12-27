@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     ngrobj.goh - Schnittstelle der Grafikschicht (grobj)
  *
  *  Nur Deklarationen. Die Implementierung steht in ngrobj.goc als
@@ -76,7 +76,8 @@ void UndoPush(void);                /* Stand vor Aenderung sichern */
 void StopPlay(void);                /* Wiedergabe anhalten */
 void UpdateStatus(void);            /* Statuszeile auffrischen */
 void GfxToolChanged(Boolean pointerTool); /* Werkzeugwechsel melden */
-Boolean NoteMouseDown(sword x, sword y, word inputState);
+Boolean NoteMouseDown(sword x, sword y, word uiFunctions);
+Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1);
                                     /* Zeiger-Klick ohne Grafiktreffer:
                                      * Note/Cursor wie bisher */
 void GfxChangedNotify(void);        /* Grafik geaendert (Undo/Dirty) */
@@ -112,6 +113,7 @@ typedef struct {
     Boolean    dragOffset;
     Boolean    gesture;     /* Mausgeste laeuft (Ziehen) */
     Boolean    pressEmpty;  /* Geste begann neben allen Objekten */
+    Boolean    pressExtend; /* ... mit Umschalt: Noten markieren */
     Boolean    gestureKey;  /* Zusatztaste der Geste noch gedrueckt */
     sdword     pressX;      /* ... und zwar hier (Dokumentpunkte) */
     sdword     pressY;

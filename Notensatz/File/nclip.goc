@@ -57,6 +57,7 @@
 @include "File/nmidi.goh"
 @include "File/nclip.goh"
 @extern object NApp;
+@extern chunk StrFull;
 @extern object NCopyTrigger;
 @extern object NCutTrigger;
 @extern object NDeleteTrigger;
@@ -66,6 +67,7 @@
 #pragma code_seg("ClipCode")
 
 #define TEXT_FORMAT FormatIDFromManufacturerAndType(MANUFACTURER_ID_GEOWORKS, CIF_TEXT)
+#define NOTE_FORMAT FormatIDFromManufacturerAndType(16506, 2)   /* NoteClipHeader */
 #define NGFX_FORMAT FormatIDFromManufacturerAndType(16506, 1)
 
 /* Wo steht die Schreibmarke? */
@@ -114,6 +116,7 @@ static Boolean ClipPasteable(void)
     ClipboardQueryItem(TIF_NORMAL, &q);
     if (q.CQA_numFormats) {
         ok = ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT) ||
+             ClipboardTestItemFormat(q.CQA_header, NOTE_FORMAT) ||
              ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT) ||
              ClipboardTestItemFormat(q.CQA_header,
                  FormatIDFromManufacturerAndType(
@@ -136,7 +139,7 @@ void SendSelectNotify(Boolean force)
 {
     NotifySelectStateChange n;
     byte ct = TxContext(), st;
-    word sel = GfxSelCount();
+    word first, sel = GfxSelCount() || SelectionGet(&first);
 
     n.NSSC_selectionType = ct ? SDT_TEXT : SDT_GRAPHICS;
     n.NSSC_clipboardableSelection = (ct != CT_NONE) || sel;
@@ -243,12 +246,114 @@ static word VerseText(word s, word v, char *buf, word max)
     return n;
 }
 
+/* ---- Noten ---- */
+
+/***********************************************************************
+ *              ClipCopyNotes
+ ***********************************************************************
+ * ZWECK:       Die markierten Noten in die Zwischenablage kopieren.
+ * RUECKGABE:   FALSE: nichts markiert
+ * VORGEHEN:    Ein VM-Block mit Kopf, Ereignissen und der Tabelle der
+ *              Zeichen (Akkorde, Boegen, Lautstaerke; siehe
+ *              NoteClipHeader in nselect.goh).
+ ***********************************************************************/
+static Boolean ClipCopyNotes(void)
+{
+    VMFileHandle         file = ClipboardGetClipboardFile();
+    VMBlockHandle        block, headerBlock;
+    MemHandle            mem;
+    NoteClipHeader      *clip;
+    ClipboardItemHeader *header;
+    NEvent              *events;
+    word                 first, count = SelectionGet(&first), bytes;
+
+    if (!count) return FALSE;
+    bytes = count * sizeof(NEvent);
+    block = VMAlloc(file, sizeof(NoteClipHeader) + bytes + g_markCount * sizeof(Mark), 0);
+    clip = (NoteClipHeader *) VMLock(file, block, &mem);
+    clip->NC_link.VMC_next = 0;
+    clip->NC_version = NOTE_CLIP_VERSION;
+    clip->NC_eventCount = count;
+    clip->NC_markCount = g_markCount;
+    events = (NEvent *) (clip + 1);
+    memcpy(events, (NEvent *) MemLock(g_staffEventsHandle[g_curStaff]) + first, bytes);
+    MemUnlock(g_staffEventsHandle[g_curStaff]);
+    events[count - 1].fl &= ~EF_TIE;    /* die Note dahinter fehlt */
+    if (g_markCount) {
+        memcpy(events + count, MemLock(g_marksHandle), g_markCount * sizeof(Mark));
+        MemUnlock(g_marksHandle);
+    }
+    VMDirty(mem);
+    VMUnlock(mem);
+
+    headerBlock = VMAlloc(file, sizeof(ClipboardItemHeader), 0);
+    header = (ClipboardItemHeader *) VMLock(file, headerBlock, &mem);
+    memset(header, 0, sizeof(ClipboardItemHeader));
+    header->CIH_owner = @NApp;
+    strcpy(header->CIH_name, T("Notensatz-Noten", "Notensatz notes"));
+    header->CIH_formatCount = 1;
+    header->CIH_formats[0].CIFI_format = NOTE_FORMAT;
+    header->CIH_formats[0].CIFI_vmChain = VMCHAIN_MAKE_FROM_VM_BLOCK(block);
+    VMDirty(mem);
+    VMUnlock(mem);
+    ClipboardRegisterItem(BlockIDFromFileAndBlock(file, headerBlock), TIF_NORMAL);
+    return TRUE;
+}
+
+/***********************************************************************
+ *              ClipPasteNotes
+ ***********************************************************************
+ * ZWECK:       Noten aus der Zwischenablage am Cursor einfuegen (hinter
+ *              der Markierung, wenn Noten markiert sind). Der Cursor
+ *              steht danach dahinter; noch einmal einfuegen wiederholt
+ *              die Stelle also.
+ * RUECKGABE:   FALSE: In der Zwischenablage sind keine Noten
+ ***********************************************************************/
+static Boolean ClipPasteNotes(void)
+{
+    ClipboardQueryArgs   q;
+    ClipboardRequestArgs r;
+    MemHandle            mem;
+    NoteClipHeader      *clip;
+    const NEvent        *events;
+    word                 first, count;
+    Boolean              found = FALSE;
+
+    ClipboardQueryItem(TIF_NORMAL, &q);
+    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, NOTE_FORMAT)) {
+        found = TRUE;
+        ClipboardRequestItemFormat(NOTE_FORMAT, q.CQA_header, &r);
+        clip = (NoteClipHeader *) VMLock(r.CRA_file, VMCHAIN_GET_VM_BLOCK(r.CRA_data), &mem);
+        events = (const NEvent *) (clip + 1);
+        count = SelectionGet(&first);
+        if (count) g_curPos = first + count;
+        count = clip->NC_eventCount;
+        if (clip->NC_version != NOTE_CLIP_VERSION) {
+            ;                           /* neuere Fassung: nichts tun */
+        } else if (count > MAX_STAFF_EVENTS ||
+                   !StaffEnsure(g_curStaff, g_staffEventCount[g_curStaff] + count)) {
+            @send process::MSG_NP_NOTIFY(@StrFull);
+        } else {
+            UndoPush();
+            if (!EventsInsert(g_curStaff, g_curPos, events, count,
+                              (const Mark *) (events + count), clip->NC_markCount))
+                @send process::MSG_NP_NOTIFY(@StrFull);
+            g_curPos += count;
+            SelectNone();
+            Changed(TRUE);
+        }
+        VMUnlock(mem);
+    }
+    ClipboardDoneWithItem(q.CQA_header);
+    return found;
+}
+
 /***********************************************************************
  *              ClipCopy
  ***********************************************************************
  * ZWECK:       Kopieren (cut: Ausschneiden) - je nach Schreibmarke die
  *              Kopfzeile, der Textrahmen, die Strophe; sonst die
- *              markierte Grafik.
+ *              markierte Grafik oder die markierten Noten.
  ***********************************************************************/
 static void ClipCopyGfx(void);
 
@@ -284,20 +389,21 @@ void ClipCopy(Boolean cut)
         }
         break;
     default:
-        if (!GfxSelCount()) return;
-        GfxClipboardCopy(cut);
+        if (GfxSelCount()) GfxClipboardCopy(cut);
+        else if (ClipCopyNotes() && cut) (void) DeleteSelection();
         break;
     }
     SendSelectNotify(TRUE);
 }
 
-/* Loeschen (Bearbeiten-Steuerung): im Text wie Entf, sonst die Grafik */
+/* Loeschen (Bearbeiten-Steuerung): im Text wie Entf, sonst die markierte
+ * Grafik oder die markierten Noten */
 void ClipDelete(void)
 {
     byte ct = TxContext();
 
     if (ct != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
-    else GfxDeleteSel();
+    else if (GfxSelCount() || !DeleteSelection()) GfxDeleteSel();
     SendSelectNotify(TRUE);
 }
 
@@ -366,6 +472,10 @@ void ClipPaste(void)
     word      len, i, n, max;
     byte      ct = TxContext(), c;
 
+    if (ct == CT_NONE && ClipPasteNotes()) {
+        SendSelectNotify(TRUE);
+        return;
+    }
     if (ct == CT_NONE && GfxClipboardPaste()) {
         SendSelectNotify(TRUE);
         return;

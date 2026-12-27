@@ -1,6 +1,10 @@
-NOTENSATZ 2.5.1 FšR FREEGEOS (27.12.2026)
+NOTENSATZ 2.6 FšR FREEGEOS (28.12.2026)
 ============================================================
-Neu in 2.5: Bindeb”gen (Taste S an der ersten und an
+Neu in 2.6: Mehrere Noten markieren mit Umschalt+Pfeil,
+Klick oder Ziehen mit Umschalt oder Strg+A. Alle Tasten
+wirken dann auf alle markierten Noten. Strg+X, Strg+C und
+Strg+V schneiden aus, kopieren und fgen ein.
+Seit 2.5: Bindeb”gen (Taste S an der ersten und an
 der letzten Note), Fermaten und Lautst„rkezeichen mit
 Gabeln (Taste V). Abspielen und MIDI beachten die
 Lautst„rke.

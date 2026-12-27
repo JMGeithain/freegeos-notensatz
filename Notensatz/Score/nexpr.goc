@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     nexpr.goc - Vortragszeichen: Boegen, Fermaten, Lautstaerke
  *
  *  Hier steht, was die Zeichen bedeuten: Wo endet ein Bogen, wie weit
@@ -143,6 +143,54 @@ byte SlurToggle(word s, word e)
     (void) ExprChange(s, a, MX_SLUR, 0);
     if (b != NO_EVENT) (void) ExprChange(s, b, MX_SLUREND, 0);
     return SLT_REMOVED;
+}
+
+/***********************************************************************
+ *              SlurRange
+ ***********************************************************************
+ * ZWECK:       Taste S bei mehreren markierten Noten: Bogen von a bis b.
+ *              Gibt es genau den schon, wird er entfernt.
+ * RUECKGABE:   SLT_...
+ * VORGEHEN:    Boegen, die sich mit dem neuen ueberschneiden, fallen weg.
+ *              Ein Bogen, der bei a endet oder bei b beginnt, bleibt.
+ ***********************************************************************/
+byte SlurRange(word s, word a, word b)
+{
+    word    k, end, before, beforeEnd = NO_EVENT, after = NO_EVENT;
+    Boolean same;
+    byte    f, clear;
+
+    LockAll();
+    end = SlurEnd(s, a);
+    same = (Boolean) ((ExprOf(s, a) & MX_SLUR) && end == b);
+    before = SlurBefore(s, a);
+    if (before != NO_EVENT) {
+        beforeEnd = SlurEnd(s, before);
+        if (beforeEnd != NO_EVENT && beforeEnd <= a) before = NO_EVENT;
+    }
+    for (k = a; k < b; k++)             /* beginnt darin, endet dahinter */
+        if (ExprOf(s, k) & MX_SLUR) {
+            end = SlurEnd(s, k);
+            if (end != NO_EVENT && end > b) after = end;
+        }
+    UnlockAll();
+    if (before != NO_EVENT) {           /* laeuft von vorn herein */
+        (void) ExprChange(s, before, MX_SLUR, 0);
+        if (beforeEnd != NO_EVENT && beforeEnd > b) after = beforeEnd;
+    }
+    if (after != NO_EVENT) (void) ExprChange(s, after, MX_SLUREND, 0);
+    for (k = a; k <= b; k++) {
+        clear = MX_SLUR | MX_SLUREND;
+        if (k == a && before == NO_EVENT) clear = MX_SLUR;
+        if (k == b && after == NO_EVENT) clear = MX_SLUREND;
+        LockAll();
+        f = ExprOf(s, k);
+        UnlockAll();
+        if (f & clear) (void) ExprChange(s, k, clear, 0);
+    }
+    if (same) return SLT_REMOVED;
+    if (!ExprChange(s, a, 0, MX_SLUR) || !ExprChange(s, b, 0, MX_SLUREND)) return SLT_FULL;
+    return SLT_CLOSED;
 }
 
 /***********************************************************************

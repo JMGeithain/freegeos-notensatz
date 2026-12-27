@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -66,7 +66,6 @@ extern Boolean g_gfxDirtyPending;
 extern char    g_docName[FILE_LONGNAME_BUFFER_SIZE];
 extern byte    g_curStaff;
 extern word    g_curPos;
-extern word    g_selectedEvent;
 extern byte    g_inputDuration;
 extern byte    g_inputDotted;
 extern byte    g_inputTriplet;               /* neue Noten als Triole */
@@ -132,5 +131,10 @@ void TxSetFont(FontID fid);
 void TxSetSize(word pt);
 void TxSetStyle(TextStyle st);
 void TxSetEl(byte el);
+
+/* Markierte Noten (nselect.goc) */
+@include "Score/nmarks.goh"
+@include "Score/nselect.goh"
+Boolean DeleteSelection(void);         /* notensat.goc */
 
 #endif

@@ -718,7 +718,7 @@ static void DrawStaffEvents(word si, word s)
     sword   hw = g_staffLineSpacing * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
     sword   ys[MAX_CHORD_TONES], xs[MAX_CHORD_TONES], ax, lw = g_staffLineSpacing / 8;
     sdword  dy, dx, shift, lineY, need, minLen;
-    word    e, n;
+    word    e, n, selFirst = 0, selCount;
     byte    accs[MAX_CHORD_TONES], accCol[MAX_CHORD_TONES], c;
     dword   t, nb;
     Boolean disp[MAX_CHORD_TONES], any;
@@ -726,6 +726,7 @@ static void DrawStaffEvents(word si, word s)
     Item   *a, *b;
 
     /* 1. sammeln */
+    selCount = SelectionGet(&selFirst);
     nIt = 0;
     AccidentalReset();
     nb = NextBar(q->t0);
@@ -741,7 +742,7 @@ static void DrawStaffEvents(word si, word s)
         a->ink = INK_BLACK;
         if (t + EventTicks(p) > NextBar(t) && t + EventTicks(p) <= ON(s, g_staffEventCount[s])) a->ink = INK_WARN;
         if (g_playing && g_playingEventPerStaff[s] == e) a->ink = INK_PLAY;
-        if (s == g_curStaff && e == g_selectedEvent) a->ink = INK_SEL;
+        if (s == g_curStaff && e >= selFirst && e < selFirst + selCount) a->ink = INK_SEL;
     }
 
     /* 2. Halsrichtung, Balkengruppen */

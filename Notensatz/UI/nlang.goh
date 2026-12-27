@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.5.1 (English)"
+@define M_NABOUTVERSION          "Version 2.6 (English)"
 @define M_NABOUTPROG             "Programming: Claude (AI by Anthropic)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -186,6 +186,7 @@
 @define K_NTWHATBOX              'A'
 @define M_NTWHAT0                "whole score, including the key"
 @define M_NTWHAT1                "only the staff with the cursor, key stays"
+@define M_NTWHAT2                "only the selected notes, key stays"
 @define M_NMENUPLAY              "Play (F5)"
 @define K_NMENUPLAY              'P'
 @define M_NMENUPLAYCUR           "Play from cursor (F6)"
@@ -424,7 +425,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.5.1 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.6 (Deutsch)"
 @define M_NABOUTPROG             "Programmierung: Claude (KI von Anthropic)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -559,6 +560,7 @@
 @define K_NTWHATBOX              'U'
 @define M_NTWHAT0                "ganze Partitur, Tonart wandert mit"
 @define M_NTWHAT1                "nur Notenzeile mit dem Cursor, Tonart bleibt"
+@define M_NTWHAT2                "nur die markierten Noten, Tonart bleibt"
 @define M_NMENUPLAY              "Abspielen (F5)"
 @define K_NMENUPLAY              'A'
 @define M_NMENUPLAYCUR           "Ab Cursor abspielen (F6)"

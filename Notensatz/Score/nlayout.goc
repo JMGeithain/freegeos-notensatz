@@ -1466,9 +1466,9 @@ void ShowCursor(void)
 /***********************************************************************
  *              CursorInvalidate
  ***********************************************************************
- * ZWECK:       Nur die Stelle neu zeichnen lassen, an der Cursor und
- *              markierte Note gerade stehen. Die Ansicht malt darin
- *              alle Schichten in der richtigen Reihenfolge.
+ * ZWECK:       Nur die Stelle neu zeichnen lassen, an der der Cursor
+ *              gerade steht. Die Ansicht malt darin alle Schichten in der
+ *              richtigen Reihenfolge.
  ***********************************************************************/
 void CursorInvalidate(void)
 {
@@ -1488,18 +1488,40 @@ void CursorInvalidate(void)
                 top + (y - g_staffLineSpacing * 2) / UNITS_PER_POINT,
                 left + x / UNITS_PER_POINT + 3,
                 top + (y + g_staffLineSpacing * 6) / UNITS_PER_POINT);
-    if (g_selectedEvent != 0xffff && g_selectedEvent < g_staffEventCount[g_curStaff]) {
-        /* markierte Note mit Vorzeichen, Hals, Hilfslinien */
-        dword t = ON(g_curStaff, g_selectedEvent);
+    UnlockAll();
+    GrDestroyState(gs);
+}
 
-        i = SystemAt(t);
-        x = ColumnX(i, t);
-        y = g_layoutSystems[i].sy[g_curStaff];
+/***********************************************************************
+ *              EventsInvalidate
+ ***********************************************************************
+ * ZWECK:       Die Ereignisse first .. end - 1 einer Notenzeile neu
+ *              zeichnen lassen, mit Vorzeichen, Hals und Hilfslinien.
+ * AUFGERUFEN:  CursorChanged, wenn sich die Markierung aendert
+ * VORGEHEN:    Je System ein Rechteck.
+ ***********************************************************************/
+void EventsInvalidate(word staff, word first, word end)
+{
+    GStateHandle gs;
+    word  i;
+    sword x0, x1, y, left, top;
+
+    if (end > g_staffEventCount[staff]) end = g_staffEventCount[staff];
+    if (!g_layoutSystemCount || first >= end) return;
+    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gs) return;
+    LockAll();
+    while (first < end) {
+        i = SystemAt(ON(staff, first));
+        x0 = x1 = ColumnX(i, ON(staff, first));
+        for (first++; first < end && SystemAt(ON(staff, first)) == i; first++)
+            x1 = ColumnX(i, ON(staff, first));
+        y = g_layoutSystems[i].sy[staff];
         left = PageLeft(g_layoutSystems[i].page);
         top = PageTop(g_layoutSystems[i].page);
-        GrInvalRect(gs, left + (x - g_staffLineSpacing * 4) / UNITS_PER_POINT,
+        GrInvalRect(gs, left + (x0 - g_staffLineSpacing * 4) / UNITS_PER_POINT,
                     top + (y - g_staffLineSpacing * 8) / UNITS_PER_POINT,
-                    left + (x + g_staffLineSpacing * 5) / UNITS_PER_POINT,
+                    left + (x1 + g_staffLineSpacing * 5) / UNITS_PER_POINT,
                     top + (y + g_staffLineSpacing * 12) / UNITS_PER_POINT);
     }
     UnlockAll();
@@ -1674,7 +1696,7 @@ Boolean HitTest(sword x, sword y, HitInfo *h)
 /* Text der Statuszeile, nur wenn er sich geaendert hat */
 static void StatusText(const char *text)
 {
-    static char shown[160];
+    static char shown[200];
 
     if (!strcmp(text, shown)) return;
     strcpy(shown, text);
@@ -1689,7 +1711,8 @@ static void StatusText(const char *text)
  ***********************************************************************/
 void UpdateStatus(void)
 {
-    char  buf[160], *p;
+    char  buf[200], *p;
+    word  first, count;
 
     /* Bearbeiten-Steuerung immer frisch melden, nicht nur bei
      * geaendertem Kennwert: Die grobj-Bodies melden ihren eigenen
@@ -1792,10 +1815,15 @@ void UpdateStatus(void)
         p += 2;
         p = AppendStringField(p, @StrStatus, 6);
     }
-    if (g_selectedEvent != 0xffff) {
+    count = SelectionGet(&first);
+    if (count) {
         strcpy(p, "  |  ");
         p += strlen(p);
-        p = AppendStringField(p, @StrStatus, 5);
+        if (count > 1) {
+            p = AppendNumber(p, count, 1);
+            *p++ = ' ';
+        }
+        p = AppendStringField(p, @StrStatus, (count > 1) ? 8 : 5);
     }
     if (SlurOpen(g_curStaff)) {
         strcpy(p, "  |  ");

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
  *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -84,6 +84,7 @@ word SystemAt(dword t);
 sword CursorX(word *si);
 void ShowCursor(void);
 void CursorInvalidate(void);
+void EventsInvalidate(word staff, word first, word end);
 void MeasureInvalidate(void);
 dword LayoutChecksum(void);
 Boolean HitTest(sword x, sword y, HitInfo *h);

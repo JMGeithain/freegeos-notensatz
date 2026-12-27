@@ -1,0 +1,46 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.6 fuer FreeGEOS
+ *  DATEI:     nselect.goh - Schnittstelle des Moduls nselect.goc
+ *
+ *  Markierte Noten: aufeinander folgende Ereignisse einer Notenzeile
+ *  (g_curStaff), und was sich mit ihnen gemeinsam tun laesst.
+ ***********************************************************************/
+
+#ifndef NSELECT_GOH
+#define NSELECT_GOH
+
+/* Die Markierung reicht von g_selectionAnchor bis g_selectedEvent (beide
+ * eingeschlossen, Reihenfolge beliebig). g_selectedEvent ist das Ende, das
+ * mit Umschalt+Pfeil wandert; 0xffff = nichts markiert. */
+extern word g_selectedEvent;
+extern word g_selectionAnchor;
+
+/* Markieren (nur die Variablen, gezeichnet wird mit CursorChanged) */
+void     SelectNone(void);
+void     SelectNote(word event);
+void     SelectTo(word event);                  /* Markierung erweitern */
+word     SelectionGet(word *first);             /* Anzahl, 0 = nichts */
+
+/* Aendern. Der Aufrufer sichert vorher fuer Rueckgaengig und ruft danach
+ * Changed(TRUE). Kein Block der Partitur darf gelockt sein. */
+void     EventsDelete(word staff, word first, word count);
+Boolean  EventsInsert(word staff, word pos, const NEvent *source, word count,
+                      const Mark *marks, word markCount);
+Boolean  EventsShift(word staff, word first, word count, sword steps,
+                     sword alteration, Boolean natural, Boolean write);
+void     EventsSetFlags(word staff, word first, word count, byte duration,
+                        byte set, byte clear, byte toggle);
+
+/* Inhalt der Zwischenablage (Format NOTE_FORMAT): dieser Kopf, dann
+ * NC_eventCount NEvents, dann NC_markCount Marks, auf die sie verweisen.
+ * Der Block ist eine VM-Kette aus einem Glied, darum zuerst der
+ * VMChainLink. */
+typedef struct {
+    VMChainLink NC_link;                /* VMC_next = 0: letztes Glied */
+    word        NC_version;             /* NOTE_CLIP_VERSION */
+    word        NC_eventCount;
+    word        NC_markCount;
+} NoteClipHeader;
+#define NOTE_CLIP_VERSION 1
+
+#endif
