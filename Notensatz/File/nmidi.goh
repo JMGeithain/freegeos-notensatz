@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
  *  DATEI:     nmidi.goh - Schnittstelle: MIDI-Import (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):

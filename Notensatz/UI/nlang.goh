@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.5 (English)"
+@define M_NABOUTVERSION          "Version 2.5.1 (English)"
 @define M_NABOUTPROG             "Programming: Claude (AI by Anthropic)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -231,7 +231,19 @@
 @define M_NPK14                  "C-sharp major / A-sharp minor (7 #)"
 @define M_NPMETER                "Time signature:"
 @define K_NPMETER                'i'
-@define M_NPPICKUP               "Pickup (eighth notes, 0 = none):"
+@define M_NPPICKUP               "Pickup:"
+@define M_NPPU0                  "none"
+@define M_NPPU1                  "1 eighth"
+@define M_NPPU2                  "1 quarter"
+@define M_NPPU3                  "3 eighths (dotted quarter)"
+@define M_NPPU4                  "2 quarters (half)"
+@define M_NPPU5                  "5 eighths"
+@define M_NPPU6                  "3 quarters"
+@define M_NPPU7                  "7 eighths"
+@define M_NPPU8                  "4 quarters"
+@define M_NPPU9                  "9 eighths"
+@define M_NPPU10                 "5 quarters"
+@define M_NPPU11                 "11 eighths"
 @define K_NPPICKUP               'P'
 @define M_NPTEMPO                "Tempo (quarter notes per minute):"
 @define K_NPTEMPO                'm'
@@ -412,7 +424,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.5 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.5.1 (Deutsch)"
 @define M_NABOUTPROG             "Programmierung: Claude (KI von Anthropic)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -592,7 +604,19 @@
 @define M_NPK14                  "Cis-Dur / ais-Moll (7 #)"
 @define M_NPMETER                "Taktart:"
 @define K_NPMETER                'a'
-@define M_NPPICKUP               "Auftakt (Achtel, 0 = keiner):"
+@define M_NPPICKUP               "Auftakt:"
+@define M_NPPU0                  "keiner"
+@define M_NPPU1                  "1 Achtel"
+@define M_NPPU2                  "1 Viertel"
+@define M_NPPU3                  "3 Achtel (punktierte Viertel)"
+@define M_NPPU4                  "2 Viertel (Halbe)"
+@define M_NPPU5                  "5 Achtel"
+@define M_NPPU6                  "3 Viertel"
+@define M_NPPU7                  "7 Achtel"
+@define M_NPPU8                  "4 Viertel"
+@define M_NPPU9                  "9 Achtel"
+@define M_NPPU10                 "5 Viertel"
+@define M_NPPU11                 "11 Achtel"
 @define K_NPPICKUP               'u'
 @define M_NPTEMPO                "Tempo (Viertel je Minute):"
 @define K_NPTEMPO                'm'

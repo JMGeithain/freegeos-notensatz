@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.5 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.5.1 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -246,6 +246,8 @@
                             "The verses now overlap the notes; please drag them "
                             "to a free spot.";
 @chunk char StrNoNote[]   = "There is no note here yet. Please enter notes first.";
+@chunk char StrPickup[]   = "The pickup must be shorter than a whole bar. "
+                            "There is no pickup now.";
 @chunk char StrRange[]    = "Some notes would become too high or too low. "
                             "Nothing was changed.";
 @chunk char StrTooLong[]  = "only the first 200 pages are shown|"
@@ -298,6 +300,8 @@
                             "bitte an eine freie Stelle ziehen.";
 @chunk char StrNoNote[]   = "Hier steht noch keine Note. Bitte zuerst Noten "
                             "eingeben.";
+@chunk char StrPickup[]   = "Der Auftakt muss k\237rzer sein als ein ganzer "
+                            "Takt. Jetzt ist kein Auftakt eingestellt.";
 @chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
                             "Es wurde nichts ge\212ndert.";
 @chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
@@ -2879,7 +2883,7 @@ static Boolean HandleKey(word character, word flags)
     @call NPKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.key + 7, FALSE);
     @call NPTsNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.tsNum, FALSE);
     @call NPTsDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.tsDen, FALSE);
-    @call NPPickup::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.pickup, FALSE);
+    @call NPPickup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.pickup, FALSE);
     @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.tempo, FALSE);
     @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.instr, FALSE);
     @call NPFmt::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
@@ -2917,8 +2921,12 @@ static Boolean HandleKey(word character, word flags)
     if (v >= 1 && v <= 12) g_scoreHeader.tsNum = (byte) v;
     v = @call NPTsDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v == 2 || v == 4 || v == 8) g_scoreHeader.tsDen = (byte) v;
-    v = (word) (@call NPPickup::MSG_GEN_VALUE_GET_VALUE() >> 16);
-    if (v * 24 >= MeasureTicks()) v = 0;
+    v = @call NPPickup::MSG_GEN_ITEM_GROUP_GET_SELECTION();     /* in Achteln */
+    if (v > 23) v = g_scoreHeader.pickup;       /* nichts gewaehlt: wie bisher */
+    if (v && v * 24 >= MeasureTicks()) {        /* muss kuerzer als ein Takt sein */
+        v = 0;
+        @send process::MSG_NP_NOTIFY(@StrPickup);
+    }
     g_scoreHeader.pickup = (byte) v;
     v = (word) (@call NPTempo::MSG_GEN_VALUE_GET_VALUE() >> 16);
     if (v >= 30 && v <= 240) g_scoreHeader.tempo = v;

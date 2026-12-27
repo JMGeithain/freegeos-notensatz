@@ -24,7 +24,7 @@
     GI_visMoniker = @M_NPROPSDIALOG;
     GI_comp = @NPTitle, @NPSubtitle, @NPLyricist, @NPComposer, @NPRights,
               @NPPresetBox, @NPKeyBox, @NPMeter,
-              @NPPickup, @NPTempo, @NPInstrBox, @NPFmtBox, @NPSizeBox,
+              @NPPickupBox, @NPTempo, @NPInstrBox, @NPFmtBox, @NPSizeBox,
               @NPOK, @NPCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -133,13 +133,33 @@
 @object GenItemClass NPDen4 = { GI_visMoniker = "/4"; GII_identifier = 4; }
 @object GenItemClass NPDen8 = { GI_visMoniker = "/8"; GII_identifier = 8; }
 
-@object GenValueClass NPPickup = {
+/* Auftakt: Auswahl nach Notenwerten. Die Kennung ist die Zahl der Achtel
+ * (ScoreHdr.pickup). Bis 2.5 stand hier ein Zahlenfeld in Achteln; wer
+ * fuer eine Viertel "1" eintrug, bekam rote Noten (Johannes, 27.12.2026). */
+@object GenInteractionClass NPPickupBox = {
     GI_visMoniker = @K_NPPICKUP, @M_NPPICKUP;
-    GVLI_value = MakeWWFixed(0);
-    GVLI_minimum = MakeWWFixed(0);
-    GVLI_maximum = MakeWWFixed(23);
-    GVLI_increment = MakeWWFixed(1);
+    GI_comp = @NPPickup;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
 }
+@object GenItemGroupClass NPPickup = {
+    GI_comp = @NPPu0, @NPPu1, @NPPu2, @NPPu3, @NPPu4, @NPPu5,
+              @NPPu6, @NPPu7, @NPPu8, @NPPu9, @NPPu10, @NPPu11;
+    GIGI_selection = 0;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NPPu0 = { GI_visMoniker = @M_NPPU0; GII_identifier = 0; }
+@object GenItemClass NPPu1 = { GI_visMoniker = @M_NPPU1; GII_identifier = 1; }
+@object GenItemClass NPPu2 = { GI_visMoniker = @M_NPPU2; GII_identifier = 2; }
+@object GenItemClass NPPu3 = { GI_visMoniker = @M_NPPU3; GII_identifier = 3; }
+@object GenItemClass NPPu4 = { GI_visMoniker = @M_NPPU4; GII_identifier = 4; }
+@object GenItemClass NPPu5 = { GI_visMoniker = @M_NPPU5; GII_identifier = 5; }
+@object GenItemClass NPPu6 = { GI_visMoniker = @M_NPPU6; GII_identifier = 6; }
+@object GenItemClass NPPu7 = { GI_visMoniker = @M_NPPU7; GII_identifier = 7; }
+@object GenItemClass NPPu8 = { GI_visMoniker = @M_NPPU8; GII_identifier = 8; }
+@object GenItemClass NPPu9 = { GI_visMoniker = @M_NPPU9; GII_identifier = 9; }
+@object GenItemClass NPPu10 = { GI_visMoniker = @M_NPPU10; GII_identifier = 10; }
+@object GenItemClass NPPu11 = { GI_visMoniker = @M_NPPU11; GII_identifier = 11; }
 @object GenValueClass NPTempo = {
     GI_visMoniker = @K_NPTEMPO, @M_NPTEMPO;
     GVLI_value = MakeWWFixed(100);
