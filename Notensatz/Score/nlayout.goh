@@ -1,0 +1,101 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in nlayout.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen werden im
+ *  Hauptmodul definiert (eine Kopie, siehe nstate.goh)
+ *  und stehen hier als extern.
+ ***********************************************************************/
+
+#ifndef NLAYOUT_GOH
+#define NLAYOUT_GOH
+
+#define ON(s, e)   (g_onsetTimes[g_onsetOffsets[s] + (e)])
+#define SY_HYPH     1           /* Silbe mit Bindestrich zur naechsten */
+#define SY_SKIP     2           /* "_": diese Note bekommt keine Silbe */
+#define SlotCount(s)    SlotIndex(s, g_staffEventCount[s])
+#define LyrPt()     TextElementPointSize(TE_LYRICS)
+#define LyrLineH()  ((sword) (LyrPt() * UPP * 13 / 10))
+#define HdShowAll() (g_mouseMode == MM_TEXT && !g_printing)
+#define HdShow(t)   ((t)[0] || HdShowAll())
+#define RIGHTS_Y    (PG_H - 30 * UPP)
+
+typedef struct {
+    byte    staff;                  /* Notenzeile */
+    word    eventIndex;                     /* getroffenes Ereignis oder 0xffff */
+    word    pos;                    /* Einfuegestelle */
+    sword   step;                   /* Stufe unter dem Mauszeiger */
+    Boolean isNote;                 /* getroffenes Ereignis ist eine Note */
+} HitInfo;
+
+/* Gemeinsame Variablen (Definition in notensat.goc) */
+extern word    g_layoutColumnCount, g_layoutSystemCount;
+extern word    g_pageCount;
+extern Col    *g_layoutColumns;
+extern Sys    *g_layoutSystems;
+extern dword  *g_onsetTimes;
+extern NEvent *g_lockedStaffEvents[MAXSTAFF];
+extern char   *g_lockedLyrics[MAXSTAFF];
+extern byte    g_verseCountPerStaff[MAXSTAFF];
+extern sword   g_staffLineSpacing;
+extern word    g_onsetOffsets[MAXSTAFF];
+
+/* Dienste dieses Moduls */
+char * AppendStringField(char *buf, optr o, word n);
+char * AppendNumber(char *p, word v, word digits);
+word PageWidthPt(void);
+word PageHeightPt(void);
+word PageColumns(void);
+void LayoutAlloc(void);
+void LockAll(void);
+void UnlockAll(void);
+dword MeasureStart(dword t);
+dword NextBar(dword t);
+word MeasNum(dword t);
+Boolean BeamedWithNext(word s, word e);
+void KeySignatureTableInit(void);
+void AccidentalReset(void);
+byte AccidentalShow(sword st, sword al, Boolean tied);
+Boolean TiedFromPrev(word s, word e, sword st);
+void TextElementFormat(byte el, FontID *fid, sword *pt, TextStyle *st);
+sword TextElementPointSize(byte el);
+char * TextElementText(byte el, word *max);
+sword TextWidth(GStateHandle g, byte el, const char *p, word len);
+const char * VerseStart(word s, word v);
+const char * NextSyl(const char **pp, word *len, byte *fl);
+Boolean LyricSlot(word s, word e);
+sword TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo);
+word SlotEvent(word s, word k);
+word SlotIndex(word s, word e);
+void Layout(void);
+sword DocumentWidth(void);
+sword DocumentHeight(void);
+sword PageLeft(word p);
+sword PageTop(word p);
+word PageAt(sword x, sword y, sword *px, sword *py);
+Boolean PageInRect(word p, sword l, sword t, sword r, sword b);
+void Relayout(void);
+dword EventOnset(word s, word e);
+word EventAtTime(word s, dword t);
+sword ColumnX(word i, dword t);
+word SystemAt(dword t);
+sword CursorX(word *si);
+void ShowCursor(void);
+void CursorInvalidate(void);
+void MeasureInvalidate(void);
+dword LayoutChecksum(void);
+Boolean HitTest(sword x, sword y, HitInfo *h);
+void UpdateStatus(void);
+void LayerMenuUpdate(void);         /* Haken "Aktive Ebene", notensat.goc */
+
+byte BarFlagsAfter(word c);         /* Zeichen des Takts hinter Spalte c */
+sword HeaderWidth(Boolean first);
+
+/* Segmentuebergreifend (LyricCode -> LayoutCode): nicht static. */
+word VerseCount(word s);
+sword LyricWidth(GStateHandle g, const char *p, word len);
+sword SyllableWidth(const char *p, word len, sword pt);
+
+#endif

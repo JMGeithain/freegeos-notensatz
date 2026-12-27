@@ -1,0 +1,26 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  DATEI:     nverse.goh - Schnittstelle des Moduls nverse.goc
+ *
+ *  Weitere Strophen als frei verschiebbare Textrahmen unter den Noten
+ *  (Menue Partitur, "Weitere Strophen").
+ ***********************************************************************/
+
+#define VERSES_MAX      4000    /* Zeichen im Dialog "Weitere Strophen" */
+#define VERSE_FRAMES    24      /* so viele Rahmen auf einmal */
+
+/* Lage eines Rahmens; Masse intern (1/8 Punkt), y ab dem ersten Rahmen */
+typedef struct {
+    word    VB_start, VB_len;   /* Stueck des Texts */
+    sword   VB_x, VB_y, VB_w, VB_h;
+} VerseBox;
+
+/* Ergebnis von VersesPlace */
+#define VP_NONE     0           /* kein Text, nichts angelegt */
+#define VP_OK       1
+#define VP_FULL     2           /* angelegt, aber unter den Noten war
+                                 * auf der letzten Seite kein Platz */
+
+extern word VersesSplit(const char *t, word len, VerseBox *v);
+extern sword VersesArrange(const char *t, VerseBox *v, word n);
+extern byte VersesPlace(char *t, word len);

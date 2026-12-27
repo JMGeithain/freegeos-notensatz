@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.3** (Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.3.1** (Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.3 (English)" / "Version 2.3 (Deutsch)"). Note
+("Version 2.3.1 (English)" / "Version 2.3.1 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -391,13 +391,11 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 
 ## Technik
 
-- **Quelltext:** `notensat.goc` (Klassen, Oberfläche, Eingabe), `nlayout.goh`
-  (Satz), `ndraw.goh` (Zeichnen), `nfile.goh` (Dateien, MIDI-Export,
-  Abspielen), `nmidi.goh` (MIDI-Import, 1084 Zeilen aus PR #5 – ehrlich:
-  das bleibt eine `.goh`-Implementierung und wird nicht vermehrt; neue
-  Logik gehört in eigene Module, Kritik von RainerB/Jirka),
-  `nsound.goh` (Klangerzeugung aus dem Klavier). Jede Funktion und Methode hat
-  einen Kopfkommentar (Zweck, Aufrufer, Parameter, Rückgabe, Vorgehen).
+- **Quelltext** in Ordnern: `Main` (Hauptprogramm), `Score` (Partitur, Satz,
+  Zeichnen, Akkorde), `File` (Dateien, MIDI, Zwischenablage), `Graphic`
+  (Grafik auf grobj), `Sound` (Klang), `UI` (Menüs, Dialoge, Texte), `Art`
+  (Symbole), `Bridge` (Assembler). Näheres in `ARCHITEKTUR.md`. Jede Funktion
+  hat einen Kopfkommentar (Zweck, Aufrufer, Parameter, Rückgabe, Vorgehen).
 - **Gezeichnet wird in 1/8 Punkt** (GrApplyScale), damit auch der Drucker
   genau genug angesteuert wird; dieselbe Routine zeichnet Bildschirm und
   Druckseite. Weil FreeGEOS Strichstärke und Schriftgröße nicht mit
@@ -435,8 +433,9 @@ und `notensen.gp`):
 
 ```
 mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
-cp Notensatz/*.goc Notensatz/*.goh $LOCAL_ROOT/Appl/NotensatzEN/
-cp NotensatzEN/local.mk NotensatzEN/notensen.gp $LOCAL_ROOT/Appl/NotensatzEN/
+cp -r Notensatz/. $LOCAL_ROOT/Appl/NotensatzEN/
+rm $LOCAL_ROOT/Appl/NotensatzEN/notensat.gp $LOCAL_ROOT/Appl/NotensatzEN/notensat.rev
+cp NotensatzEN/* $LOCAL_ROOT/Appl/NotensatzEN/
 cd $LOCAL_ROOT/Appl/NotensatzEN
 mkmf && pmake depend
 pmake notensen.geo notensenec.geo
@@ -1050,3 +1049,19 @@ Auch beim Rückgängig und beim Abschließen eines Vielecks trat der Fehler auf.
   nicht und verlieren sie beim Speichern.
 - Grenzen: Akkorde klingen beim Abspielen nicht mit. Dal Segno, Coda und
   mehr als zwei Schlüsse gibt es noch nicht.
+
+## Version 2.3.1 (27. Dezember 2026)
+
+Rückmeldungen von Wilfried und RainerB zu 2.1.4:
+
+- **Markierung hinter den Noten** (Wilfried): Lagen Objekte hinter den Noten,
+  waren die Griffe vertauscht. Das markierte Objekt zeigte keine, das vorige
+  zeigte welche. Behoben.
+- **Aktive Ebene:** Der Haken im Menü Grafik folgt jetzt, wenn ein Klick oder
+  „Hinter die Noten legen“ die Ebene wechselt.
+- **Impressum** nennt, wer programmiert hat.
+- **Fester Speicher** (RainerB): 4608 statt 7264 Byte. Die großen Klang- und
+  Notenzeichen-Tabellen liegen in eigenen, verschiebbaren Ressourcen.
+- **Quelltext** (RainerB): Ordner nach `pmultiplesource.md`, `.rev`-Dateien,
+  globale Variablen mit `g_` und klareren Namen (`hdr` heißt jetzt
+  `g_scoreHeader`), Rückgabetyp und Funktionsname in einer Zeile.

@@ -1,0 +1,624 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     nscore.goc  -  Partiturdaten und Rueckgaengig (UI-Thread)
+ *
+ *  Speicher der Notenzeilen und Liedtexte, Tonhoehen und Taktlaengen,
+ *  Schnappschuesse fuer Rueckgaengig und Wiederholen.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+/* Sprache auch fuer den C-Uebersetzer (wie im Hauptmodul) */
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@endif
+
+@include <stdapp.goh>
+@include <Objects/helpCC.goh>
+@include <spool.goh>
+@include <Objects/Text/tCtrlC.goh>
+@include <Objects/clipbrd.goh>
+@include <Objects/colorC.goh>
+@include <grobj.goh>
+#include <timer.h>
+#include <string.h>
+#include <input.h>
+#include <initfile.h>
+#include <sound.h>
+#include <geode.h>
+#include <file.h>
+#include <token.h>
+#include <uDialog.h>
+
+@include "ntypes.goh"
+@include "Main/nclasses.goh"
+@include "Graphic/ngrobj.goh"
+@include "nstate.goh"
+@include "Sound/nsound.goh"
+@include "Score/nlayout.goh"
+@include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/ndraw.goh"
+@include "File/nfile.goh"
+@include "File/nmidi.goh"
+@include "File/nclip.goh"
+@extern object NUndoTrigger;
+@extern object NRedoTrigger;
+
+/***********************************************************************
+ *              Partiturdaten (UI-Thread)
+ ***********************************************************************/
+
+#pragma code_seg("NotesCode")
+
+/***********************************************************************
+ *              StaffEnsure
+ ***********************************************************************
+ * ZWECK:       Sorgt dafuer, dass in Notenzeile s Platz fuer "need"
+ *              Ereignisse ist; vergroessert den Block bei Bedarf.
+ * AUFGERUFEN:  Einfuegen, Datei lesen
+ * PARAMETER:   s     Notenzeile
+ *              need  gewuenschte Zahl der Ereignisse
+ * RUECKGABE:   TRUE, wenn genug Platz da ist
+ * VORGEHEN:    Der Block darf dabei nicht gesperrt sein (MemReAlloc);
+ *              darum wird das vor LockAll() aufgerufen.
+ ***********************************************************************/
+Boolean StaffEnsure(word s, word need)
+{
+    word cap;
+
+    if (need > MAXEV) return FALSE;
+    if (need <= g_staffEventCapacity[s]) return TRUE;
+    cap = (need + EV_STEP - 1) / EV_STEP * EV_STEP;
+    if (cap > MAXEV) cap = MAXEV;
+    if (!MemReAlloc(g_staffEventsHandle[s], cap * sizeof(NEvent), 0)) return FALSE;
+    g_staffEventCapacity[s] = cap;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              LyricsSet
+ ***********************************************************************
+ * ZWECK:       Liedtext von Notenzeile s ersetzen.
+ * AUFGERUFEN:  Dialog "Liedtext", Datei lesen, neue Partitur
+ * PARAMETER:   text, len  neuer Text (len Zeichen, ohne 0)
+ * RUECKGABE:   FALSE, wenn kein Speicher da war (Text bleibt leer)
+ * VORGEHEN:    Block auf len + 1 Byte bringen (nicht gesperrt, also
+ *              vor LockAll), Text hinein, 0 dahinter.
+ ***********************************************************************/
+Boolean LyricsSet(word s, const char *text, word len)
+{
+    char *p;
+
+    if (s >= MAXSTAFF || !g_lyricsHandle[s]) return FALSE;
+    if (len > LYR_MAX) len = LYR_MAX;
+    if (!MemReAlloc(g_lyricsHandle[s], len + 1, 0)) {
+        len = 0;
+        g_lyricsLength[s] = 0;
+        p = (char *) MemLock(g_lyricsHandle[s]);
+        *p = 0;
+        MemUnlock(g_lyricsHandle[s]);
+        return FALSE;
+    }
+    p = (char *) MemLock(g_lyricsHandle[s]);
+    if (len) memcpy(p, text, len);
+    p[len] = 0;
+    MemUnlock(g_lyricsHandle[s]);
+    g_lyricsLength[s] = len;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              ScoreInit
+ ***********************************************************************
+ * ZWECK:       Legt eine leere Partitur an (Violinschluessel, C-Dur,
+ *              4/4-Takt, Tempo 100).
+ * AUFGERUFEN:  Programmstart, "Neu"
+ ***********************************************************************/
+void ScoreInit(void)
+{
+    word s;
+
+    memset(&g_scoreHeader, 0, sizeof(g_scoreHeader));
+    memset(&g_scoreText, 0, sizeof(g_scoreText));
+    GfxClearAll();
+    for (s = 0; s < MAXSTAFF; s++) LyricsSet(s, "", 0);
+    MarksClear();
+    g_scoreHeader.tempo = 100;
+    g_scoreHeader.tsNum = 4;
+    g_scoreHeader.tsDen = 4;
+    g_scoreHeader.instr = g_settingInstrument;
+    g_scoreHeader.nStaff = 1;
+    g_scoreHeader.preset = PR_TREBLE;
+    g_scoreHeader.size = 7;
+    for (s = 0; s < MAXSTAFF; s++) {
+        g_scoreHeader.clef[s] = CLEF_G;
+        g_staffEventCount[s] = 0;
+    }
+    g_curStaff = 0;
+    g_curPos = 0;
+    g_selectedEvent = 0xffff;
+    g_activeChordStep = 127;
+    g_textEditingActive = FALSE;
+    g_textUndoSaved = FALSE;
+    g_activeTextElement = TE_LYRICS;
+    g_lyricStaff = g_lyricVerse = 0;
+    g_lyricSyllableIndex = 0;
+    g_scoreDirty = FALSE;
+}
+
+/***********************************************************************
+ *              ApplyPreset
+ ***********************************************************************
+ * ZWECK:       Stellt Zahl und Schluessel der Notenzeilen nach einer
+ *              Besetzung ein. Noten in Zeilen, die wegfallen, bleiben
+ *              im Speicher (nicht in der Datei), bis eine andere
+ *              Besetzung sie wieder zeigt.
+ ***********************************************************************/
+void ApplyPreset(byte p)
+{
+    static const byte pn[NPRESET] = { 1, 1, 1, 2, 2, 4, 3 };
+    static const byte pc[NPRESET][MAXSTAFF] = {
+        { CLEF_G }, { CLEF_F }, { CLEF_C }, { CLEF_G, CLEF_F },
+        { CLEF_G, CLEF_G }, { CLEF_G, CLEF_G, CLEF_G8, CLEF_F },
+        { CLEF_G, CLEF_G, CLEF_F }
+    };
+    word s;
+
+    if (p >= NPRESET) p = PR_TREBLE;
+    g_scoreHeader.preset = p;
+    g_scoreHeader.nStaff = pn[p];
+    for (s = 0; s < MAXSTAFF; s++) g_scoreHeader.clef[s] = pc[p][s];
+    if (g_curStaff >= g_scoreHeader.nStaff) {
+        g_curStaff = g_scoreHeader.nStaff - 1;
+        g_curPos = g_staffEventCount[g_curStaff];
+    }
+    g_selectedEvent = 0xffff;
+}
+
+/***********************************************************************
+ *              KeyAlt
+ ***********************************************************************
+ * ZWECK:       Alteration, die die Tonart fuer einen Stammton vorgibt.
+ * PARAMETER:   deg   Stammton 0 = c .. 6 = h
+ * RUECKGABE:   +1 (Kreuz), -1 (Be) oder 0
+ * VORGEHEN:    Kreuze kommen in der Folge f c g d a e h dazu, Be in
+ *              der Folge h e a d g c f.
+ ***********************************************************************/
+sbyte KeyAlt(word deg)
+{
+    static const byte sharpOrder[7] = { 3, 0, 4, 1, 5, 2, 6 };
+    static const byte flatOrder[7] = { 6, 2, 5, 1, 4, 0, 3 };
+    sword i;
+
+    for (i = 0; i < g_scoreHeader.key; i++) if (sharpOrder[i] == deg) return 1;
+    for (i = 0; i < -g_scoreHeader.key; i++) if (flatOrder[i] == deg) return -1;
+    return 0;
+}
+
+/* Stammton (0..6) einer Stufe, auch fuer negative Stufen */
+word StepDeg(sword st)
+{
+    return (word) ((st + 70) % 7);
+}
+
+/***********************************************************************
+ *              StepMidi
+ ***********************************************************************
+ * ZWECK:       MIDI-Tonnummer einer Stufe mit Alteration (c' = 60).
+ ***********************************************************************/
+byte StepMidi(sword st, sword al)
+{
+    sword oct = (st + 70) / 7 - 10;
+    sword m = 60 + oct * 12 + g_diatonicSemitones[StepDeg(st)] + al;
+
+    if (m < 0) m = 0;
+    if (m > 127) m = 127;
+    return (byte) m;
+}
+
+/* Dauer eines Ereignisses in Ticks. Eine Triolennote klingt 2/3 so lang;
+ * das geht bei allen Notenwerten auf (TPQ = 48: Achteltriole 16, bis zum
+ * punktierten Zweiunddreissigstel 6), es wird also nie gerundet. */
+word EventTicks(const NEvent *e)
+{
+    word t = g_durationTicks[e->dur];
+    if (e->fl & EF_DOT) t += t / 2;
+    if (e->fl & EF_TRI) t = t / 3 * 2;
+    return t;
+}
+
+/* Laenge eines Takts in Ticks */
+word MeasureTicks(void)
+{
+    return (word) g_scoreHeader.tsNum * (4 * TPQ / g_scoreHeader.tsDen);
+}
+
+
+/* Eigener kleiner Codeblock fuer alles um das Rueckgaengig: Waehrend
+ * die Grafikbibliothek die Ebenen einpackt oder einfuegt, bleibt jeder
+ * Codeblock auf dem Aufrufweg gesperrt und zerteilt den Heap. Frueher
+ * waren das UICode, EditCode, ScoreCode und FileCode, zusammen rund
+ * 23 KB (KR-16 bei Strg+Z/Strg+Y, 27.12.2026). Dazu gehoeren
+ * SnapCode (nfile.goc) und ChangeCode (notensat.goc); derselbe Name in
+ * zwei Modulen geht nicht, glue findet dann static-Routinen nicht. */
+#pragma code_seg()
+#pragma code_seg("UndoCode")
+/* Summe aller Schnappschuesse im Heap: sauberer Stand plus
+ * beide Stapel (siehe SNAP_BYTES oben). */
+static dword SnapTotal(void)
+{
+    dword sum = g_cleanSnapshot ? SnapshotSize(g_cleanSnapshot) : 0;
+    word  i;
+
+    for (i = 0; i < g_undoCount; i++) sum += SnapshotSize(g_undoStack[i]);
+    for (i = 0; i < g_redoCount; i++) sum += SnapshotSize(g_redoStack[i]);
+    return sum;
+}
+
+/* Dasselbe fuer die Grafikketten, in KB. Jeder Schritt haelt alle
+ * Grafiken der Partitur; ohne Grenze waren das bei 50 Schritten und
+ * vielen Vielecken mehrere hundert KB im Auslagerungsspeicher. */
+static word SnapGfxTotal(void)
+{
+    word sum = g_cleanSnapshot ? SnapshotGfxKB(g_cleanSnapshot) : 0;
+    word i;
+
+    for (i = 0; i < g_undoCount; i++) sum += SnapshotGfxKB(g_undoStack[i]);
+    for (i = 0; i < g_redoCount; i++) sum += SnapshotGfxKB(g_redoStack[i]);
+    return sum;
+}
+
+/* Liegen die Schnappschuesse ueber einer der beiden Grenzen? */
+static Boolean SnapTooBig(void)
+{
+    return SnapTotal() > SNAP_BYTES || SnapGfxTotal() > SNAP_GFX_KB;
+}
+
+/* Aeltesten Schritt eines Stapels hergeben (Platz fuer den
+ * sauberen Stand bzw. einen juengeren Schritt). */
+static void SnapDropOldest(MemHandle *st, word *n)
+{
+    word i;
+
+    if (!*n) return;
+    SnapshotFree(st[0]);
+    for (i = 1; i < *n; i++) st[i - 1] = st[i];
+    (*n)--;
+}
+
+/* Stapel so weit leeren, dass die Gesamtsumme unter
+ * SNAP_BYTES bleibt. Weg faellt zuerst der aelteste
+ * Rueckgaengig-Schritt, dann der aelteste Wiederholen-
+ * Schritt; der saubere Stand bleibt immer. */
+void SnapTrimStacks(void)
+{
+    while (SnapTooBig() && (g_undoCount + g_redoCount > 1 ||
+           (SnapTotal() > SNAP_BYTES && (g_undoCount || g_redoCount)))) {
+        if (g_undoCount) SnapDropOldest(g_undoStack, &g_undoCount);
+        else SnapDropOldest(g_redoStack, &g_redoCount);
+    }
+}
+
+void CleanSnapshotClear(void)
+{
+    if (g_cleanSnapshot) SnapshotFree(g_cleanSnapshot);
+    g_cleanSnapshot = NullHandle;
+}
+void CleanSnapshotRefresh(void)
+{
+    /* Waehrend des Dokument-Ladens keinen Schnappschuss mit
+     * Transferketten erzeugen: Attach ist noch nicht fertig,
+     * die Bodies sind nicht geoeffnet, das Wiedereroeffnen
+     * einer gespeicherten Maria mit Linie blieb grau stehen
+     * (21.12.2026). Der Font-Sync-Timer holt den Stand nach. */
+    if (g_deferCleanSnapshot) { g_gfxDirtyPending = TRUE; return; }
+    CleanSnapshotClear();
+    /* Alte Schritte schon VOR dem Belegen hergeben, wenn
+     * sauberer Stand plus Stapel ueber SNAP_BYTES kaemen:
+     * Sonst laege der Heap kurzzeitig bei Stapel plus neuem
+     * Block, und genau diese Spitze traf der Klick bei
+     * Johannes (KR-16 mit GeoWecker parallel). SnapshotNeed
+     * rechnet die Groesse ohne Belegung aus; zu grosse
+     * Partitur (ueber IO_MAX) braucht gar keinen Platz. */
+    {
+        dword need = SnapshotNeed();
+        if (need <= IO_MAX) {
+            while ((g_undoCount || g_redoCount) &&
+                   SnapTotal() + need > SNAP_BYTES) {
+                if (g_undoCount) SnapDropOldest(g_undoStack, &g_undoCount);
+                else SnapDropOldest(g_redoStack, &g_redoCount);
+            }
+        }
+    }
+    g_cleanSnapshot = SnapshotTake();
+    g_gfxDirtyPending = FALSE;
+    SnapTrimStacks();                   /* Grenze sicher halten */
+    UndoUpdateUI();
+    if (!g_cleanSnapshot && (g_undoCount || g_redoCount)) {
+        /* Kein sauberer Stand moeglich: Partitur groesser als
+         * der 64-KB-Block oder Heap voll. Dann die alten
+         * Rueckgaengig-Schritte hergeben, statt sie im
+         * knappen Heap liegen zu lassen, bis die naechste
+         * Belegung einer Bibliothek mit KR-16 endet
+         * (30 Seiten plus zweites Programm, 22.12.2026).
+         * Rueckgaengig gibt es bei so grosser Partitur dann
+         * ehrlich nicht, aber die Arbeit geht weiter. */
+        while (g_undoCount) SnapshotFree(g_undoStack[--g_undoCount]);
+        while (g_redoCount) SnapshotFree(g_redoStack[--g_redoCount]);
+        UndoUpdateUI();
+    }
+}
+
+/* Stapel leeren (Schnappschuss samt Transferketten freigeben) */
+void UndoFree(MemHandle *st, word *n)
+{
+    while (*n) SnapshotFree(st[--*n]);
+}
+
+/* auf einen Stapel legen; ist er voll, faellt der aelteste weg.
+ * Gezaehlt wird alles zusammen (SNAP_BYTES, siehe oben):
+ * sauberer Stand plus beide Stapel duerfen den Heap nicht
+ * mit Kopien fuellen. Der neue Schritt bleibt immer, weg
+ * fallen aeltere Schritte dieses Stapels (der andere Stapel
+ * wird bei einer neuen Aenderung ohnehin geleert). */
+void UndoPut(MemHandle *st, word *n, MemHandle h)
+{
+    while (*n >= UNDO_MAX) SnapDropOldest(st, n);
+    st[(*n)++] = h;
+    /* Grenze halten, aber den eben gelegten Schritt nicht
+     * gleich wieder hergeben: Er ist der juengste, weg
+     * fallen aeltere Schritte beider Stapel. Bleibt nur er
+     * plus sauberer Stand ueber der Grenze, entscheidet
+     * CleanSnapshotRefresh beim naechsten sauberen Stand. */
+    while (SnapTooBig() &&
+           (g_undoCount + g_redoCount > 1)) {
+        if (st == g_undoStack && g_undoCount > 1)
+            SnapDropOldest(g_undoStack, &g_undoCount);
+        else if (st == g_redoStack && g_redoCount > 1)
+            SnapDropOldest(g_redoStack, &g_redoCount);
+        else if (g_undoCount && st != g_undoStack)
+            SnapDropOldest(g_undoStack, &g_undoCount);
+        else if (g_redoCount && st != g_redoStack)
+            SnapDropOldest(g_redoStack, &g_redoCount);
+        else break;
+    }
+}
+
+/* Menue Bearbeiten: Rueckgaengig/Wiederholen nur, wenn es etwas gibt */
+void UndoUpdateUI(void)
+{
+    if (g_undoCount) @send NUndoTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else @send NUndoTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    if (g_redoCount) @send NRedoTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    else @send NRedoTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/***********************************************************************
+ *              UndoPush
+ ***********************************************************************
+ * ZWECK:       Vor einer Aenderung: jetzigen Stand fuer Rueckgaengig
+ *              sichern; Wiederholen verfaellt.
+ * AUFGERUFEN:  vor jeder Aenderung an Noten, Text, Einstellungen, Grafik
+ ***********************************************************************/
+void UndoPush(void)
+{
+    MemHandle h = g_cleanSnapshot;
+
+    g_cleanSnapshot = NullHandle;
+    if (!h) h = SnapshotTake();
+    if (!h) return;
+    UndoPut(g_undoStack, &g_undoCount, h);
+    UndoFree(g_redoStack, &g_redoCount);
+    g_gfxDirtyPending = FALSE;
+    UndoUpdateUI();
+}
+
+/* Alles vergessen (neue oder geladene Partitur) */
+void UndoClear(void)
+{
+    UndoFree(g_undoStack, &g_undoCount);
+    UndoFree(g_redoStack, &g_redoCount);
+    CleanSnapshotClear();
+    g_gfxDirtyPending = FALSE;
+    UndoUpdateUI();
+}
+
+/***********************************************************************
+ *              Stelle der Aenderung (Rueckgaengig, Wiederholen)
+ ***********************************************************************
+ * Jeder Schnappschuss kennt den Notencursor vom Ende der Aktion DAVOR.
+ * Bis 2.1.3 galt er nach dem Rueckgaengig wieder, und die Ansicht
+ * rollte vom Ort des Geschehens weg, meist ans Partiturende.
+ * Jetzt merkt sich UndoMark vor dem Einlesen je Ereignis eine
+ * Pruefsumme, und UndoPlace sucht danach die geaenderte Stelle:
+ *   Noten geaendert     Cursor dorthin; gerollt wird nur, wenn die
+ *                       Stelle nicht zu sehen ist (ShowCursor)
+ *   nur Grafik, Text    Cursor und Ansicht bleiben stehen
+ *   grosser Bereich     (Transponieren usw.) Ansicht bleibt stehen
+ ***********************************************************************/
+#define UNDO_VIEW_MAX 16        /* bis so viele Ereignisse zaehlt es als Stelle */
+
+Boolean g_undoKeepView;           /* Changed: Ansicht nicht rollen */
+static word markStaff, markPos; /* Cursor vor dem Rueckgaengig */
+static word undoCounts[MAXSTAFF];
+
+/* Pruefsumme eines Ereignisses; nur die belegten Toene zaehlen */
+static word EventSum(NEvent *e)
+{
+    word sum = e->dur * 7 + e->fl * 263 + e->n * 4099 + e->res * 517;
+    word i;
+
+    for (i = 0; i < e->n && i < MAXCH; i++)
+        sum = sum * 31 + (byte) e->st[i] * 8 + (byte) (e->al[i] + 3);
+    return sum;
+}
+
+/* Stand vor dem Rueckgaengig festhalten; 0, wenn kein Speicher da ist */
+static MemHandle UndoMark(void)
+{
+    MemHandle h;
+    word     *w;
+    NEvent   *e;
+    word      s, i, total = 0;
+
+    markStaff = g_curStaff;
+    markPos = g_curPos;
+    for (s = 0; s < MAXSTAFF; s++) {
+        undoCounts[s] = (s < g_scoreHeader.nStaff) ? g_staffEventCount[s] : 0;
+        total += undoCounts[s];
+    }
+    if (!total || total > 30000) return NullHandle;
+    h = MemAlloc(total * sizeof(word), HF_SWAPABLE, 0);
+    if (!h) return NullHandle;
+    w = (word *) MemLock(h);
+    for (s = 0; s < MAXSTAFF; s++) {
+        if (!undoCounts[s]) continue;
+        e = (NEvent *) MemLock(g_staffEventsHandle[s]);
+        for (i = 0; i < undoCounts[s]; i++) *w++ = EventSum(e + i);
+        MemUnlock(g_staffEventsHandle[s]);
+    }
+    MemUnlock(h);
+    return h;
+}
+
+/* Eine Notenzeile vergleichen. old: Pruefsummen vorher (nOld Stueck).
+ * TRUE: geaendert; *pos ist die neue Cursorstelle, *len die Laenge
+ * des geaenderten Bereichs. */
+static Boolean UndoDiff(word s, word *old, word *pos, word *len)
+{
+    word    nOld = undoCounts[s], nNew = g_staffEventCount[s];
+    word    least = (nOld < nNew) ? nOld : nNew;
+    word    want = (s == markStaff) ? markPos : 0;
+    word    pre = 0, post = 0, low, at;
+    NEvent *e;
+
+    e = (NEvent *) MemLock(g_staffEventsHandle[s]);
+    while (pre < least && old[pre] == EventSum(e + pre)) pre++;
+    while (post < least && old[nOld - 1 - post] == EventSum(e + nNew - 1 - post))
+        post++;
+    MemUnlock(g_staffEventsHandle[s]);
+    if (pre == nOld && nOld == nNew) return FALSE;
+    if (pre + post >= least) {
+        /* Nur eingefuegt oder nur geloescht. Bei gleichen Noten
+         * nebeneinander passen mehrere Stellen (low bis pre): die
+         * naechste am alten Cursor nehmen. */
+        low = least - post;
+        if (nNew < nOld) {                      /* wieder weg */
+            *len = nOld - nNew;
+            at = (want > *len) ? want - *len : 0;
+        } else {                                /* wieder da */
+            *len = nNew - nOld;
+            at = want;
+        }
+        if (at < low) at = low;
+        if (at > pre) at = pre;
+        *pos = (nNew > nOld) ? at + *len : at;
+    } else {
+        /* Noten an Ort und Stelle geaendert */
+        *len = nNew - post - pre;
+        at = want;
+        if (at <= pre) at = pre + 1;
+        if (at > nNew - post) at = nNew - post;
+        *pos = at;
+    }
+    return TRUE;
+}
+
+/* Nach dem Einlesen: Cursor an die geaenderte Stelle, g_undoKeepView
+ * setzen. Gibt den Block von UndoMark frei. */
+static void UndoPlace(MemHandle h)
+{
+    word   *w, *mine;
+    word    s, pos, len;
+    Boolean found = FALSE;
+
+    g_undoKeepView = TRUE;
+    g_curStaff = (markStaff < g_scoreHeader.nStaff) ? markStaff : 0;
+    g_curPos = markPos;                   /* zu gross: kuerzt Changed */
+    if (!h) return;
+    w = (word *) MemLock(h);
+    /* Zuerst die Zeile mit dem Cursor, dann die uebrigen von oben */
+    mine = w;
+    for (s = 0; s < g_curStaff; s++) mine += undoCounts[s];
+    if (UndoDiff(g_curStaff, mine, &pos, &len)) found = TRUE;
+    for (s = 0; !found && s < g_scoreHeader.nStaff; w += undoCounts[s], s++) {
+        if (UndoDiff(s, w, &pos, &len)) {
+            found = TRUE;
+            g_curStaff = s;
+        }
+    }
+    MemUnlock(h);
+    MemFree(h);
+    if (found) {
+        g_curPos = pos;
+        if (len <= UNDO_VIEW_MAX) g_undoKeepView = FALSE;
+    }
+}
+
+/* alter Name: vor dem Aendern einer Notenzeile */
+
+/***********************************************************************
+ *              DoUndo / DoRedo
+ ***********************************************************************
+ * ZWECK:       Einen Schritt zurueck bzw. wieder vor.
+ * VORGEHEN:    Jetzigen Stand auf den anderen Stapel legen, dann den
+ *              obersten Schnappschuss dieses Stapels einlesen.
+ ***********************************************************************/
+void DoUndo(void)
+{
+    MemHandle cur, h, mark;
+
+    if (!g_undoCount) return;
+    cur = g_cleanSnapshot;
+    g_cleanSnapshot = NullHandle;
+    if (!cur) cur = SnapshotTake();
+    h = g_undoStack[--g_undoCount];
+    mark = UndoMark();
+    if (SnapshotRestore(h)) {
+        UndoPlace(mark);
+        SnapshotFree(h);
+        if (cur) UndoPut(g_redoStack, &g_redoCount, cur);
+    } else {
+        g_undoStack[g_undoCount++] = h;
+        if (mark) MemFree(mark);
+        if (cur) SnapshotFree(cur);
+    }
+    g_gfxDirtyPending = FALSE;
+    g_textUndoSaved = FALSE;
+    g_textEditingActive = FALSE;
+    g_scoreDirty = TRUE;
+    UndoUpdateUI();
+}
+
+/* Wiederholen (Strg+Y): den zuletzt zurueckgenommenen Schritt wieder
+ * herstellen; der jetzige Stand wandert dafuer auf den Rueckgaengig-Stapel. */
+void DoRedo(void)
+{
+    MemHandle cur, h, mark;
+
+    if (!g_redoCount) return;
+    cur = g_cleanSnapshot;
+    g_cleanSnapshot = NullHandle;
+    if (!cur) cur = SnapshotTake();
+    h = g_redoStack[--g_redoCount];
+    mark = UndoMark();
+    if (SnapshotRestore(h)) {
+        UndoPlace(mark);
+        SnapshotFree(h);
+        if (cur) UndoPut(g_undoStack, &g_undoCount, cur);
+    } else {
+        g_redoStack[g_redoCount++] = h;
+        if (mark) MemFree(mark);
+        if (cur) SnapshotFree(cur);
+    }
+    g_gfxDirtyPending = FALSE;
+    g_textUndoSaved = FALSE;
+    g_textEditingActive = FALSE;
+    g_scoreDirty = TRUE;
+    UndoUpdateUI();
+}
+
+#pragma code_seg()

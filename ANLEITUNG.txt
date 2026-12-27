@@ -1,4 +1,4 @@
-NOTENSATZ 2.3 FöR FREEGEOS (27.12.2026)
+NOTENSATZ 2.3.1 FöR FREEGEOS (27.12.2026)
 ============================================================
 Neu in 2.3: Akkordsymbole Åber den Noten (Taste K) und
 Wiederholungszeichen mit 1./2. Schluss, Fine und D.C.

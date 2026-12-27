@@ -1,0 +1,481 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     ndialog.goh  -  Dialoge (Oberflaeche)
+ *
+ *  Eingebunden nur von notensat.goc.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+@include "UI/nlang.goh"
+@include "Score/nops.goh"
+
+/* Die beiden Dialoge in einem eigenen Block, damit "Interface" nicht zu
+ * gross wird */
+@start DialogUI;
+
+/* Dialog "Partitur einrichten": der Inhalt fuellt ihn beim Oeffnen
+ * (MSG_NC_PROPS_LOAD) und liest ihn bei "OK" (MSG_NC_PROPS_APPLY). */
+@object GenInteractionClass NPropsDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NPROPSDIALOG;
+    GI_comp = @NPTitle, @NPSubtitle, @NPLyricist, @NPComposer, @NPRights,
+              @NPPresetBox, @NPKeyBox, @NPMeter,
+              @NPPickup, @NPTempo, @NPInstrBox, @NPFmtBox, @NPSizeBox,
+              @NPOK, @NPCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+    HINT_LEFT_JUSTIFY_MONIKERS;
+    HINT_CENTER_CHILDREN_ON_MONIKERS;
+}
+@object NTextClass NPTitle = {
+    GI_visMoniker = @K_NPTITLE, @M_NPTITLE;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 63;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object NTextClass NPSubtitle = {
+    GI_visMoniker = @K_NPSUBTITLE, @M_NPSUBTITLE;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 63;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+/* Texter steht links, Komponist rechts ueber den Noten - so, wie sie
+ * eingegeben sind (z.B. "Text: Paul Gerhardt 1653") */
+@object NTextClass NPLyricist = {
+    GI_visMoniker = @K_NPLYRICIST, @M_NPLYRICIST;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 63;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+@object NTextClass NPComposer = {
+    GI_visMoniker = @K_NPCOMPOSER, @M_NPCOMPOSER;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 39;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+/* Rechte: klein unten auf der ersten Seite */
+@object NTextClass NPRights = {
+    GI_visMoniker = @K_NPRIGHTS, @M_NPRIGHTS;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 95;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 36, 0, 0 };
+}
+@object GenInteractionClass NPPresetBox = {
+    GI_visMoniker = @K_NPPRESETBOX, @M_NPPRESETBOX;
+    GI_comp = @NPPreset;
+}
+@object GenItemGroupClass NPPreset = {
+    GI_comp = @NPr0, @NPr1, @NPr2, @NPr3, @NPr4, @NPr5, @NPr6;
+    GIGI_selection = PR_TREBLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NPr0 = { GI_visMoniker = @M_NPR0; GII_identifier = PR_TREBLE; }
+@object GenItemClass NPr1 = { GI_visMoniker = @M_NPR1; GII_identifier = PR_BASS; }
+@object GenItemClass NPr2 = { GI_visMoniker = @M_NPR2; GII_identifier = PR_ALTO; }
+@object GenItemClass NPr3 = { GI_visMoniker = @M_NPR3; GII_identifier = PR_PIANO; }
+@object GenItemClass NPr4 = { GI_visMoniker = @M_NPR4; GII_identifier = PR_DUO; }
+@object GenItemClass NPr5 = { GI_visMoniker = @M_NPR5; GII_identifier = PR_CHOIR; }
+@object GenItemClass NPr6 = { GI_visMoniker = @M_NPR6; GII_identifier = PR_SOLO_PNO; }
+
+@object GenInteractionClass NPKeyBox = {
+    GI_visMoniker = @K_NPKEYBOX, @M_NPKEYBOX;
+    GI_comp = @NPKey;
+}
+/* Kennung = Zahl der Vorzeichen + 7 (0 = 7 Be, 7 = C-Dur, 14 = 7 Kreuze) */
+@object GenItemGroupClass NPKey = {
+    GI_comp = @NPK0, @NPK1, @NPK2, @NPK3, @NPK4, @NPK5, @NPK6, @NPK7,
+              @NPK8, @NPK9, @NPK10, @NPK11, @NPK12, @NPK13, @NPK14;
+    GIGI_selection = 7;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NPK0  = { GI_visMoniker = @M_NPK0; GII_identifier = 0; }
+@object GenItemClass NPK1  = { GI_visMoniker = @M_NPK1; GII_identifier = 1; }
+@object GenItemClass NPK2  = { GI_visMoniker = @M_NPK2;  GII_identifier = 2; }
+@object GenItemClass NPK3  = { GI_visMoniker = @M_NPK3;   GII_identifier = 3; }
+@object GenItemClass NPK4  = { GI_visMoniker = @M_NPK4;   GII_identifier = 4; }
+@object GenItemClass NPK5  = { GI_visMoniker = @M_NPK5;    GII_identifier = 5; }
+@object GenItemClass NPK6  = { GI_visMoniker = @M_NPK6;    GII_identifier = 6; }
+@object GenItemClass NPK7  = { GI_visMoniker = @M_NPK7;          GII_identifier = 7; }
+@object GenItemClass NPK8  = { GI_visMoniker = @M_NPK8;    GII_identifier = 8; }
+@object GenItemClass NPK9  = { GI_visMoniker = @M_NPK9;    GII_identifier = 9; }
+@object GenItemClass NPK10 = { GI_visMoniker = @M_NPK10;  GII_identifier = 10; }
+@object GenItemClass NPK11 = { GI_visMoniker = @M_NPK11;  GII_identifier = 11; }
+@object GenItemClass NPK12 = { GI_visMoniker = @M_NPK12;  GII_identifier = 12; }
+@object GenItemClass NPK13 = { GI_visMoniker = @M_NPK13; GII_identifier = 13; }
+@object GenItemClass NPK14 = { GI_visMoniker = @M_NPK14; GII_identifier = 14; }
+
+@object GenInteractionClass NPMeter = {
+    GI_visMoniker = @K_NPMETER, @M_NPMETER;
+    GI_comp = @NPTsNum, @NPTsDen;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_CHILDREN_VERTICALLY;
+}
+@object GenValueClass NPTsNum = {
+    GVLI_value = MakeWWFixed(4);
+    GVLI_minimum = MakeWWFixed(1);
+    GVLI_maximum = MakeWWFixed(12);
+    GVLI_increment = MakeWWFixed(1);
+}
+@object GenItemGroupClass NPTsDen = {
+    GI_comp = @NPDen2, @NPDen4, @NPDen8;
+    GIGI_selection = 4;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenItemClass NPDen2 = { GI_visMoniker = "/2"; GII_identifier = 2; }
+@object GenItemClass NPDen4 = { GI_visMoniker = "/4"; GII_identifier = 4; }
+@object GenItemClass NPDen8 = { GI_visMoniker = "/8"; GII_identifier = 8; }
+
+@object GenValueClass NPPickup = {
+    GI_visMoniker = @K_NPPICKUP, @M_NPPICKUP;
+    GVLI_value = MakeWWFixed(0);
+    GVLI_minimum = MakeWWFixed(0);
+    GVLI_maximum = MakeWWFixed(23);
+    GVLI_increment = MakeWWFixed(1);
+}
+@object GenValueClass NPTempo = {
+    GI_visMoniker = @K_NPTEMPO, @M_NPTEMPO;
+    GVLI_value = MakeWWFixed(100);
+    GVLI_minimum = MakeWWFixed(30);
+    GVLI_maximum = MakeWWFixed(240);
+    GVLI_increment = MakeWWFixed(5);
+}
+@object GenInteractionClass NPInstrBox = {
+    GI_visMoniker = @K_NPINSTRBOX, @M_NPINSTRBOX;
+    GI_comp = @NPInstr;
+}
+@object GenItemGroupClass NPInstr = {
+    GI_comp = @NIn0, @NIn1, @NIn2, @NIn3, @NIn4, @NIn5, @NIn6, @NIn7,
+              @NIn8, @NIn9, @NIn10, @NIn11;
+    GIGI_selection = 0;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NIn0  = { GI_visMoniker = @M_NIN0;       GII_identifier = 0; }
+@object GenItemClass NIn1  = { GI_visMoniker = "E-Piano";         GII_identifier = 1; }
+@object GenItemClass NIn2  = { GI_visMoniker = @M_NIN2;         GII_identifier = 2; }
+@object GenItemClass NIn3  = { GI_visMoniker = @M_NIN3;    GII_identifier = 3; }
+@object GenItemClass NIn4  = { GI_visMoniker = @M_NIN4;      GII_identifier = 4; }
+@object GenItemClass NIn5  = { GI_visMoniker = "Harmonium";       GII_identifier = 5; }
+@object GenItemClass NIn6  = { GI_visMoniker = @M_NIN6;       GII_identifier = 6; }
+@object GenItemClass NIn7  = { GI_visMoniker = "Celesta";         GII_identifier = 7; }
+@object GenItemClass NIn8  = { GI_visMoniker = @M_NIN8;       GII_identifier = 8; }
+@object GenItemClass NIn9  = { GI_visMoniker = @M_NIN9;        GII_identifier = 9; }
+@object GenItemClass NIn10 = { GI_visMoniker = @M_NIN10;       GII_identifier = 10; }
+@object GenItemClass NIn11 = { GI_visMoniker = @M_NIN11;           GII_identifier = 11; }
+
+/* Seitenformat der Partitur: gehoert zum Dokument und wird mit ihm
+ * gespeichert; der Satz und der Druck richten sich danach. */
+@object GenInteractionClass NPFmtBox = {
+    GI_visMoniker = @K_NPFMTBOX, @M_NPFMTBOX;
+    GI_comp = @NPFmt;
+}
+@object GenItemGroupClass NPFmt = {
+    GI_comp = @NPFmtA4P, @NPFmtA4L, @NPFmtA3P, @NPFmtA3L;
+    GIGI_selection = PF_A4P;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NPFmtA4P = { GI_visMoniker = @M_NPFMTA4P; GII_identifier = PF_A4P; }
+@object GenItemClass NPFmtA4L = { GI_visMoniker = @M_NPFMTA4L; GII_identifier = PF_A4L; }
+@object GenItemClass NPFmtA3P = { GI_visMoniker = @M_NPFMTA3P; GII_identifier = PF_A3P; }
+@object GenItemClass NPFmtA3L = { GI_visMoniker = @M_NPFMTA3L; GII_identifier = PF_A3L; }
+
+@object GenInteractionClass NPSizeBox = {
+    GI_visMoniker = @K_NPSIZEBOX, @M_NPSIZEBOX;
+    GI_comp = @NPSize;
+}
+@object GenItemGroupClass NPSize = {
+    GI_comp = @NPSz4, @NPSz5, @NPSz6, @NPSz7, @NPSz8;
+    GIGI_selection = 7;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+/* Kennung = Linienabstand in Punkten: mikro und tiny sind neu dazu
+ * gekommen, damit auch auf A4 quer oder mit vielen Notenzeilen noch
+ * alles auf die Seite passt. */
+@object GenItemClass NPSz4 = { GI_visMoniker = @M_NPSZ4; GII_identifier = 4; }
+@object GenItemClass NPSz5 = { GI_visMoniker = "tiny"; GII_identifier = 5; }
+@object GenItemClass NPSz6 = { GI_visMoniker = @M_NPSZ6; GII_identifier = 6; }
+@object GenItemClass NPSz7 = { GI_visMoniker = @M_NPSZ7; GII_identifier = 7; }
+@object GenItemClass NPSz8 = { GI_visMoniker = @M_NPSZ8; GII_identifier = 8; }
+
+@object GenTriggerClass NPOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_PROPS_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NPCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Dialog "Liedtext": Text fuer die Notenzeile mit dem Cursor; jede
+ * Zeile ist eine Strophe (MSG_NC_LYR_LOAD / MSG_NC_LYR_APPLY). */
+@object GenInteractionClass NLyrDialog = {
+    ATTR_GEN_HELP_CONTEXT = "LIEDTEXT";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NLYRDIALOG;
+    GI_comp = @NLyrStaff, @NLyrText, @NLyrHelp1, @NLyrHelp2, @NLyrHelp3,
+              @NLyrOK, @NLyrCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NLyrStaff = {
+    GI_visMoniker = @M_NLYRSTAFF;
+}
+@object NTextClass NLyrText = {
+    GTXI_attrs = @default | GTA_INIT_SCROLLING;
+    GTXI_maxLength = LYR_MAX;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 64, SST_LINES_OF_TEXT | 9, 9 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenGlyphClass NLyrHelp1 = {
+    GI_visMoniker = @M_NLYRHELP1;
+}
+@object GenGlyphClass NLyrHelp2 = {
+    GI_visMoniker = @M_NLYRHELP2;
+}
+@object GenGlyphClass NLyrHelp3 = {
+    GI_visMoniker = @M_NLYRHELP3;
+}
+@object GenTriggerClass NLyrOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_LYR_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NLyrCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Dialog "Weitere Strophen": Eine Leerzeile trennt die Strophen; "OK"
+ * schickt MSG_NC_VERSE_APPLY, jede wird ein Rahmen (nverse.goc). */
+@object GenInteractionClass NVerseDialog = {
+    ATTR_GEN_HELP_CONTEXT = "LIEDTEXT";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NVERSETRIGGER;
+    GI_comp = @NVerseText, @NVerseHelp1, @NVerseHelp2, @NVerseHelp3,
+              @NVerseOK, @NVerseCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object NTextClass NVerseText = {
+    GTXI_attrs = @default | GTA_INIT_SCROLLING;
+    GTXI_maxLength = VERSES_MAX;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 64, SST_LINES_OF_TEXT | 10, 10 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenGlyphClass NVerseHelp1 = { GI_visMoniker = @M_NVERSEHELP1; }
+@object GenGlyphClass NVerseHelp2 = { GI_visMoniker = @M_NVERSEHELP2; }
+@object GenGlyphClass NVerseHelp3 = { GI_visMoniker = @M_NVERSEHELP3; }
+@object GenTriggerClass NVerseOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_VERSE_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NVerseCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Dialog "Akkordsymbole": bleibt offen und geht Note fuer Note weiter
+ * (Eingabetaste). Die Note, um die es geht, ist in der Partitur
+ * markiert. Leer = kein Akkord. */
+@object GenInteractionClass NChordDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NCHORDTRIGGER;
+    GI_comp = @NChordWhere, @NChordText, @NChordHelp,
+              @NChordNext, @NChordPrev, @NChordDone;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NChordWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object NTextClass NChordText = {
+    GI_visMoniker = @M_NCHORDTEXT;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = CHORD_MAX;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 16, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenGlyphClass NChordHelp = { GI_visMoniker = @M_NCHORDHELP; }
+@object GenTriggerClass NChordNext = {
+    GI_visMoniker = @K_NCHORDNEXT, @M_NCHORDNEXT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_NEXT;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NChordPrev = {
+    GI_visMoniker = @K_NCHORDPREV, @M_NCHORDPREV;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_PREV;
+    HINT_SEEK_REPLY_BAR;
+}
+@object GenTriggerClass NChordDone = {
+    GI_visMoniker = @K_NCHORDDONE, @M_NCHORDDONE;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_DONE;  /* kein IC_DISMISS: Das ersetzte die
+                                         * Nachricht, der letzte Akkord fiele weg */
+    HINT_SEEK_REPLY_BAR;
+}
+
+/* Dialog "Wiederholung": Zeichen des Takts, in dem der Cursor steht */
+@object GenInteractionClass NRepeatDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NREPEATTRIGGER;
+    GI_comp = @NRepeatWhere, @NRepeatList, @NRepeatOK, @NRepeatCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NRepeatWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object GenBooleanGroupClass NRepeatList = {
+    GI_comp = @NRpStart, @NRpEnd, @NRpV1, @NRpV2, @NRpFine, @NRpDC;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenBooleanClass NRpStart = { GI_visMoniker = @K_NRPSTART, @M_NRPSTART; GBI_identifier = MB_START; }
+@object GenBooleanClass NRpEnd = { GI_visMoniker = @K_NRPEND, @M_NRPEND; GBI_identifier = MB_END; }
+@object GenBooleanClass NRpV1 = { GI_visMoniker = @K_NRPV1, @M_NRPV1; GBI_identifier = MB_VOLTA1; }
+@object GenBooleanClass NRpV2 = { GI_visMoniker = @K_NRPV2, @M_NRPV2; GBI_identifier = MB_VOLTA2; }
+@object GenBooleanClass NRpFine = { GI_visMoniker = @K_NRPFINE, @M_NRPFINE; GBI_identifier = MB_FINE; }
+@object GenBooleanClass NRpDC = { GI_visMoniker = @K_NRPDC, @M_NRPDC; GBI_identifier = MB_DC; }
+@object GenTriggerClass NRepeatOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REPEAT_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NRepeatCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Dialog "Transponieren": Intervall, Richtung und Umfang; "OK" schickt
+ * MSG_NC_TRANS_APPLY. Die letzte Wahl bleibt bis zum Beenden stehen. */
+@object GenInteractionClass NTransDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NTRANSDIALOG;
+    GI_comp = @NTIvBox, @NTDirBox, @NTWhatBox, @NTransOK, @NTransCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+    HINT_LEFT_JUSTIFY_MONIKERS;
+}
+@object GenInteractionClass NTIvBox = {
+    GI_visMoniker = @K_NTIVBOX, @M_NTIVBOX;
+    GI_comp = @NTIv;
+}
+@object GenItemGroupClass NTIv = {
+    GI_comp = @NTi0, @NTi1, @NTi2, @NTi3, @NTi4, @NTi5,
+              @NTi6, @NTi7, @NTi8, @NTi9, @NTi10, @NTi11;
+    GIGI_selection = TI_MAJ2;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NTi0 = { GI_visMoniker = @M_NTI0; GII_identifier = TI_MIN2; }
+@object GenItemClass NTi1 = { GI_visMoniker = @M_NTI1; GII_identifier = TI_MAJ2; }
+@object GenItemClass NTi2 = { GI_visMoniker = @M_NTI2; GII_identifier = TI_MIN3; }
+@object GenItemClass NTi3 = { GI_visMoniker = @M_NTI3; GII_identifier = TI_MAJ3; }
+@object GenItemClass NTi4 = { GI_visMoniker = @M_NTI4; GII_identifier = TI_P4; }
+@object GenItemClass NTi5 = { GI_visMoniker = @M_NTI5; GII_identifier = TI_A4; }
+@object GenItemClass NTi6 = { GI_visMoniker = @M_NTI6; GII_identifier = TI_P5; }
+@object GenItemClass NTi7 = { GI_visMoniker = @M_NTI7; GII_identifier = TI_MIN6; }
+@object GenItemClass NTi8 = { GI_visMoniker = @M_NTI8; GII_identifier = TI_MAJ6; }
+@object GenItemClass NTi9 = { GI_visMoniker = @M_NTI9; GII_identifier = TI_MIN7; }
+@object GenItemClass NTi10 = { GI_visMoniker = @M_NTI10; GII_identifier = TI_MAJ7; }
+@object GenItemClass NTi11 = { GI_visMoniker = @M_NTI11; GII_identifier = TI_OCT; }
+@object GenInteractionClass NTDirBox = {
+    GI_visMoniker = @K_NTDIRBOX, @M_NTDIRBOX;
+    GI_comp = @NTDir;
+}
+@object GenItemGroupClass NTDir = {
+    GI_comp = @NTDirUp, @NTDirDown;
+    GIGI_selection = 0;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenItemClass NTDirUp = { GI_visMoniker = @M_NTDIRUP; GII_identifier = 0; }
+@object GenItemClass NTDirDown = { GI_visMoniker = @M_NTDIRDOWN; GII_identifier = 1; }
+@object GenInteractionClass NTWhatBox = {
+    GI_visMoniker = @K_NTWHATBOX, @M_NTWHATBOX;
+    GI_comp = @NTWhat;
+}
+@object GenItemGroupClass NTWhat = {
+    GI_comp = @NTWhat0, @NTWhat1;
+    GIGI_selection = TW_SCORE;
+}
+@object GenItemClass NTWhat0 = { GI_visMoniker = @M_NTWHAT0; GII_identifier = TW_SCORE; }
+@object GenItemClass NTWhat1 = { GI_visMoniker = @M_NTWHAT1; GII_identifier = TW_STAFF; }
+@object GenTriggerClass NTransOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TRANS_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NTransCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Benutzerebene: wie viel von Notensatz zu sehen ist (auch ueber den
+ * Knopf "Benutzerebene" im Startdialog der Dokumentsteuerung) */
+/* steht im Menue Optionen und wird auch vom Startdialog benutzt */
+@object GenInteractionClass NLevelDialog = {
+    ATTR_GEN_HELP_CONTEXT = "EBENE";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @K_NLEVELDIALOG, @M_NLEVELDIALOG;
+    GI_comp = @NLevelText, @NLevelList;
+    GII_type = GIT_PROPERTIES;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_MODAL;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenGlyphClass NLevelText = {
+    GI_visMoniker = @M_NLEVELTEXT;
+}
+@object GenItemGroupClass NLevelList = {
+    GI_comp = @NLv0, @NLv1, @NLv2;
+    GIGI_selection = 2;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_SET_LEVEL;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NLv0 = {
+    GI_visMoniker = @K_NLV0, @M_NLV0;
+    GII_identifier = 0;
+}
+@object GenItemClass NLv1 = {
+    GI_visMoniker = @K_NLV1, @M_NLV1;
+    GII_identifier = 1;
+}
+@object GenItemClass NLv2 = {
+    GI_visMoniker = @K_NLV2, @M_NLV2;
+    GII_identifier = 2;
+}
+
+@end DialogUI;

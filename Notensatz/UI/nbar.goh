@@ -1,0 +1,450 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     nbar.goh  -  Werkzeugleisten (Oberflaeche)
+ *
+ *  Eingebunden nur von notensat.goc.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+@include "UI/nlang.goh"
+
+/* ---------- Werkzeugleisten wie in den GEOS-Programmen ---------- */
+
+@start ToolUI;
+
+/* Optionen: Werkzeugleisten einrichten, Benutzerebene */
+@object GenInteractionClass NOptMenu = {
+    GI_comp = @NToolCtrlBox, @NShowToolsBox, @NLevelDialog, @NFloatBox,
+              @NSaveOptTrigger,
+              /* unsichtbare Steuerungen der eigenen Werkzeuge:
+               * Sie muessen im Oberflaechen-Baum haengen, sonst
+               * werden ihre Werkzeug-Gruppen nie aufgebaut
+               * (Vorbild IconEd: Steuerungen im Grafikmenue) */
+              @NNoteControl, @NSignControl, @NMouseControl,
+              @NDrawControl, @NPlayControl, @NLineControl;
+    GII_visibility = GIV_POPUP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
+}
+@object GenInteractionClass NToolCtrlBox = {
+    ATTR_GEN_HELP_CONTEXT = "WERKZEUGE";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @K_NTOOLCTRLBOX, @M_NTOOLCTRLBOX;
+    GI_comp = @NToolControl;
+    GII_visibility = GIV_DIALOG;
+}
+/* GEOS-Steuerung, mit der man die Werkzeuge der Steuerungen auf die
+ * Leisten verteilt oder ausblendet */
+@object GenToolControlClass NToolControl = {
+    GTCI_toolboxList = @NToolboxList;
+    GTCI_toolGroupList = @NToolGroupList;
+    HINT_SAME_CATEGORY_AS_PARENT;
+}
+@chunk ToolboxInfo NToolboxList[] = {
+    { @NTopBar, @NTopBarName },
+    { @NToolbar, @NNoteBarName },
+    { @NFloatBox, @NFloatBoxName },
+    { @NGfxBar, @NGfxBarName }
+};
+@chunk char NGfxBarName[] = @M_NGFXBARNAME;
+@chunk char NTopBarName[] = @M_NTOPBARNAME;
+@chunk char NNoteBarName[] = @M_NNOTEBARNAME;
+@chunk char NFloatBoxName[] = @M_NFLOATBOXNAME;
+/* Die Reihenfolge dieser Liste ist zugleich die Nummer,
+ * unter der die Werkzeugsteuerung die Einrichtung in der
+ * GEOS.INI speichert (toolLayout, Nummern statt Namen).
+ * Die vier neuen Notensatz-Gruppen stehen darum am Ende:
+ * So behalten alle bisherigen Gruppen ihre Nummer und eine
+ * gespeicherte Einrichtung legt nicht ploetzlich eine
+ * andere Gruppe auf eine Leiste. Die neuen Gruppen starten
+ * auf der Notenleiste (siehe @NToolbar) und lassen sich von
+ * dort wie gewohnt verschieben. */
+@chunk ToolGroupInfo NToolGroupList[] = {
+    { @NDocTools }, { @NEditTools }, { @NPrintTools },
+    { @NFontTools }, { @NSizeTools }, { @NStyleTools },
+    { @NNoteTools },
+    { @NGToolTools }, { @NGAreaTools }, { @NGLineTools },
+    { @NSignTools }, { @NMouseTools }, { @NDrawTools },
+    { @NPlayTools }, { @NLineTools }
+};
+/* Steuerungen der eigenen Werkzeuge: kein eigener Dialog,
+ * nur je eine kleine Werkzeug-Gruppe (siehe MSG_GEN_CONTROL_
+ * GET_INFO unten). Der Name muss in derselben Ressource
+ * stehen wie das Objekt. Beim Start ist noch kein Dokument
+ * offen, also sind die Werkzeuge erst einmal gesperrt. Die
+ * Dokumentsteuerung schaltet die Steuerungen ueber die
+ * NEnableList frei, sobald ein Dokument offen ist (und
+ * sperrt sie beim Schliessen wieder). Die Bibliothek
+ * uebernimmt diesen Stand beim Aufbau der Werkzeuge auf die
+ * Werkzeug-Gruppe und haelt ihn danach bei jedem Wechsel
+ * aktuell - auch im schwebenden Kasten, der immer vorn
+ * bleibt (siehe @NFloatBox). */
+@object NNoteControlClass NNoteControl = {
+    NNCI_name = @NNoteCtrlName;
+    NNCI_group = 0;                     /* Notenwerte + Punktiert */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NNoteCtrlName[] = @M_NNOTECTRLNAME;
+@object NNoteControlClass NSignControl = {
+    NNCI_name = @NSignCtrlName;
+    NNCI_group = 1;                     /* Kreuz, b, Aufloesung, Bogen, Pause */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NSignCtrlName[] = @M_NSIGNCTRLNAME;
+@object NNoteControlClass NMouseControl = {
+    NNCI_name = @NMouseCtrlName;
+    NNCI_group = 2;                     /* Zeiger, Noten, Text */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NMouseCtrlName[] = @M_NMOUSECTRLNAME;
+@object NNoteControlClass NDrawControl = {
+    NNCI_name = @NDrawCtrlName;
+    NNCI_group = 3;                     /* Linie bis Textrahmen */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NDrawCtrlName[] = @M_NDRAWCTRLNAME;
+@object NNoteControlClass NPlayControl = {
+    NNCI_name = @NPlayCtrlName;
+    NNCI_group = 4;                     /* Abspielen + Stopp */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NPlayCtrlName[] = @M_NPLAYCTRLNAME;
+/* Linienstaerke, Linienart, Pfeilspitzen: Frueher lagen die drei Listen
+ * fest auf der Grafikleiste, liessen sich also nicht wie die anderen
+ * Werkzeuge verschieben (Johannes, 26.12.2026). */
+@object NNoteControlClass NLineControl = {
+    NNCI_name = @NLineCtrlName;
+    NNCI_group = 5;                     /* Staerke, Art, Pfeilspitzen */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
+}
+@chunk char NLineCtrlName[] = @M_NLINECTRLNAME;
+/* "Werkzeuge zeigen" wie in GeoWrite: welche Leisten sichtbar
+ * sind. Die Auswahl steht in der GEOS.INI (showBars) und wird
+ * beim Start wieder angewendet; zusaetzlich schreibt sie
+ * WriteSettings beim Beenden wie die uebrigen Einstellungen. */
+@object GenInteractionClass NShowToolsBox = {
+    GI_visMoniker = @K_NSHOWTOOLS, @M_NSHOWTOOLS;
+    GI_comp = @NShowBarList;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenBooleanGroupClass NShowBarList = {
+    GI_comp = @NShowTop, @NShowNote, @NShowGfx;
+    GBGI_selectedBooleans = 7;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_SHOW_BARS;
+    ATTR_GEN_INIT_FILE_KEY = "showBars";
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenBooleanClass NShowTop = {
+    GI_visMoniker = @K_NSHOWTOP, @M_NSHOWTOP;
+    GBI_identifier = 1;
+}
+@object GenBooleanClass NShowNote = {
+    GI_visMoniker = @K_NSHOWNOTE, @M_NSHOWNOTE;
+    GBI_identifier = 2;
+}
+@object GenBooleanClass NShowGfx = {
+    GI_visMoniker = @K_NSHOWGFX, @M_NSHOWGFX;
+    GBI_identifier = 4;
+}
+/* "Einstellungen speichern" wie in GeoWrite: schreibt die
+ * Werkzeugleisten-Einrichtung (welche Werkzeuge auf welcher
+ * Leiste liegen) und alle Steuerungs-Einstellungen in die
+ * GEOS.INI; beim naechsten Start ist alles wieder so. */
+@object GenTriggerClass NSaveOptTrigger = {
+    GI_visMoniker = @K_NSAVEOPT, @M_NSAVEOPT;
+    GTI_destination = @NApp;
+    GTI_actionMsg = MSG_META_SAVE_OPTIONS;
+}
+/* obere Leiste: die Werkzeuge der GEOS-Steuerungen */
+@object GenInteractionClass NTopBar = {
+    GI_comp = @NDocTools, @NEditTools, @NPrintTools, @NFontTools, @NSizeTools, @NStyleTools;
+    HINT_TOOLBOX;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenToolGroupClass NDocTools = {
+    GTGI_controller = @NDocControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NEditTools = {
+    GTGI_controller = @NEditControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NPrintTools = {
+    GTGI_controller = @NPrintControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NFontTools = {
+    GTGI_controller = @NFontControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NSizeTools = {
+    GTGI_controller = @NSizeControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NStyleTools = {
+    GTGI_controller = @NStyleControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+/* Schwebender Werkzeugkasten (die Steuerung kann Werkzeuge
+ * hierher legen). Er muss immer vor dem Hauptfenster bleiben:
+ * Als GIT_ORGANIZATIONAL bekam er dieselbe Fensterprioritaet
+ * wie das Hauptfenster, und ein Klick in die Partitur legte
+ * das Hauptfenster darueber. Wie der schwebende Kasten in
+ * IconEd ist er darum ein Befehlsfenster (GIT_COMMAND) und
+ * bekommt zusaetzlich ausdruecklich die Prioritaet
+ * WIN_PRIO_ON_TOP ("vor dem Rest des Programms", win.def).
+ * Modale Dialoge (WIN_PRIO_MODAL) bleiben trotzdem darueber,
+ * wie es sich gehoert. */
+@object GenInteractionClass NFloatBox = {
+    GI_visMoniker = @K_NFLOATBOX, @M_NFLOATBOX;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_COMMAND;
+    ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY = WIN_PRIO_ON_TOP;
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_WINDOW;
+    HINT_INTERACTION_MAKE_RESIZABLE;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+
+@end ToolUI;
+
+/* ---------- Grafik wie in GeoDraw: Menue und Bedienleiste ---------- */
+
+@start GfxUI;
+
+/* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
+@object GenInteractionClass NGfxMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
+    /* Eigene deutsche Punkte fuer alle Bibliotheks-Befehle:
+     * Die grobj-Steuerungen bringen englische Eintraege mit und
+     * bleiben ohne Target ausgraut, darum rufen die Punkte hier
+     * dieselben Bibliotheks-Nachrichten auf (GfxArrange).
+     * Attribute (Farben/Linie) kommen aus der Bibliothek. */
+    GI_comp = @NGEditGroup, @NGOrderGroup, @NGAlignMenu,
+              @NGGroupGroup, @NGLayerGroup, @NGAttrGroup;
+    GII_visibility = GIV_POPUP;
+}
+@object GrObjGroupControlClass NGGroupControl = {}
+@object GrObjDuplicateControlClass NGDuplicateControl = {}
+@object GrObjDepthControlClass NGDepthControl = {}
+@object GrObjRotateControlClass NGRotateControl = {}
+@object GrObjFlipControlClass NGFlipControl = {}
+@object GrObjAlignDistributeControlClass NGAlignDistControl = {}
+/* Aktive Ebene: neue Objekte landen dort, Klicks waehlen aber
+ * immer das oberste Objekt beider Ebenen. */
+@object GenItemGroupClass NGLayerGroup = {
+    GI_visMoniker = @M_NLAYER;
+    GI_comp = @NGLayerBack, @NGLayerFront;
+    GIGI_selection = 1;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_LAYER;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NGLayerBack = {
+    GI_visMoniker = @K_NLAYERBACK, @M_NLAYERBACK;
+    GII_identifier = 0;
+}
+@object GenItemClass NGLayerFront = {
+    GI_visMoniker = @K_NLAYERFRONT, @M_NLAYERFRONT;
+    GII_identifier = 1;
+}
+@object GenInteractionClass NGEditGroup = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GI_comp = @NGSelall, @NGDup, @NGDel;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenInteractionClass NGOrderGroup = {
+    GI_comp = @NGFront, @NGBack, @NGTofront, @NGToback, @NGBehind, @NGBefore;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenInteractionClass NGAlignMenu = {
+    GI_visMoniker = @K_NGALIGNMENU, @M_NGALIGNMENU;
+    GI_comp = @NGAlLeft, @NGAlHcenter, @NGAlRight, @NGAlTop, @NGAlVcenter, @NGAlBottom;
+    GII_visibility = GIV_POPUP;
+}
+@object GenInteractionClass NGAttrGroup = {
+    GI_comp = @NGAreaColor, @NGLineColor, @NGLineAttr;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenInteractionClass NGGroupGroup = {
+    GI_comp = @NGGroup, @NGUngroup, @NGRotLeft, @NGRotRight;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenTriggerClass NGSelall = {
+    GI_visMoniker = @K_NGSELALL, @M_NGSELALL;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_SELALL;
+}
+@object GenTriggerClass NGDup = {
+    GI_visMoniker = @K_NGDUP, @M_NGDUP;
+    GI_kbdAccelerator = control 'd';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_DUP;
+}
+@object GenTriggerClass NGDel = {
+    GI_visMoniker = @K_NGDEL, @M_NGDEL;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_DEL;
+}
+@object GenTriggerClass NGFront = {
+    GI_visMoniker = @K_NGFRONT, @M_NGFRONT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_FRONT;
+}
+@object GenTriggerClass NGBack = {
+    GI_visMoniker = @K_NGBACK, @M_NGBACK;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_BACK;
+}
+@object GenTriggerClass NGTofront = {
+    GI_visMoniker = @K_NGTOFRONT, @M_NGTOFRONT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_TOFRONT;
+}
+@object GenTriggerClass NGToback = {
+    GI_visMoniker = @K_NGTOBACK, @M_NGTOBACK;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_TOBACK;
+}
+@object GenTriggerClass NGBehind = {
+    GI_visMoniker = @K_NGBEHIND, @M_NGBEHIND;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_BEHIND;
+}
+@object GenTriggerClass NGBefore = {
+    GI_visMoniker = @K_NGBEFORE, @M_NGBEFORE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_BEFORE;
+}
+@object GenTriggerClass NGGroup = {
+    GI_visMoniker = @K_NGGROUP, @M_NGGROUP;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_GROUP;
+}
+@object GenTriggerClass NGUngroup = {
+    GI_visMoniker = @K_NGUNGROUP, @M_NGUNGROUP;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_UNGROUP;
+}
+@object GenTriggerClass NGRotLeft = {
+    GI_visMoniker = @K_NGROTLEFT, @M_NGROTLEFT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_ROT_LEFT;
+}
+@object GenTriggerClass NGRotRight = {
+    GI_visMoniker = @K_NGROTRIGHT, @M_NGROTRIGHT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_ROT_RIGHT;
+}
+@object GenTriggerClass NGAlLeft = {
+    GI_visMoniker = @K_NGALLEFT, @M_NGALLEFT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_LEFT;
+}
+@object GenTriggerClass NGAlHcenter = {
+    GI_visMoniker = @K_NGALHCENTER, @M_NGALHCENTER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_HCENTER;
+}
+@object GenTriggerClass NGAlRight = {
+    GI_visMoniker = @K_NGALRIGHT, @M_NGALRIGHT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_RIGHT;
+}
+@object GenTriggerClass NGAlTop = {
+    GI_visMoniker = @K_NGALTOP, @M_NGALTOP;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_TOP;
+}
+@object GenTriggerClass NGAlVcenter = {
+    GI_visMoniker = @K_NGALVCENTER, @M_NGALVCENTER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_VCENTER;
+}
+@object GenTriggerClass NGAlBottom = {
+    GI_visMoniker = @K_NGALBOTTOM, @M_NGALBOTTOM;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_G_AL_BOTTOM;
+}
+
+/* grobj-Werkzeuge und Farbsteuerungen der Bibliothek */
+@object GenToolGroupClass NGToolTools = {
+    GTGI_controller = @NGToolControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GrObjToolControlClass NGToolControl = {
+    ATTR_GEN_CONTROL_REQUIRE_TOOLBOX_UI =
+        GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
+        GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
+        GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE;
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI =
+        ~(GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
+          GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
+          GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE);
+}
+@object GenToolGroupClass NGAreaTools = {
+    GTGI_controller = @NGAreaColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NLineTools = {
+    GTGI_controller = @NLineControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NGLineTools = {
+    GTGI_controller = @NGLineColor;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GrObjAreaColorSelectorClass NGAreaColor = {
+    GI_visMoniker = @K_NGAREACOLMENU, @M_NGAREACOLMENU;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+}
+@object GrObjLineColorSelectorClass NGLineColor = {
+    GI_visMoniker = @K_NGLINECOLMENU, @M_NGLINECOLMENU;
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+}
+@object GrObjLineAttrControlClass NGLineAttr = {
+    GII_visibility = GIV_DIALOG;
+    GII_type = GIT_PROPERTIES;
+}
+
+/* Bedienleiste Grafik wie in GeoDraw: Linienstaerke und Linienart als
+ * aufklappende Bildknoepfe (Symbole aus GeoDraw/GrObj), Pfeilspitzen,
+ * dazu die GEOS-Farbsteuerungen fuer Linie und Flaeche (Farbe, Raster,
+ * keine Flaeche). Gilt fuer die markierten Objekte und alle neuen. */
+@object GenInteractionClass NGfxBar = {
+    GI_comp = @NLineTools, @NGToolTools, @NGAreaTools, @NGLineTools;
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_CHILDREN_VERTICALLY;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+@end GfxUI;

@@ -1,0 +1,82 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  DATEI:     nmarks.goh - Schnittstelle des Moduls nmarks.goc
+ *
+ *  Zeichen an den Noten: Akkordsymbole (C, G7, Am) und die Zeichen
+ *  eines Takts (Wiederholung, 1./2. Schluss, Fine, D.C.).
+ ***********************************************************************/
+
+#ifndef NMARKS_GOH
+#define NMARKS_GOH
+
+#define CHORD_MAX   13          /* Zeichen eines Akkordsymbols */
+#define MAXMARK     255         /* verschiedene Eintraege der Tabelle */
+
+/* Ein Eintrag der Tabelle (16 Byte, so auch in der Datei). Die Note
+ * verweist mit NEvent.res darauf: 0 = keiner, sonst Nummer ab 1. */
+typedef struct {
+    byte    MK_bar;             /* Zeichen des Takts, MB_... */
+    byte    MK_res;             /* frei (0) */
+    char    MK_chord[CHORD_MAX + 1];    /* Akkordsymbol, mit 0 am Ende */
+} Mark;
+
+/* Zeichen eines Takts. Sie haengen an einer Note, die darin beginnt,
+ * und wandern beim Einfuegen und Loeschen mit ihr mit. */
+#define MB_START    1           /* Wiederholung beginnt mit diesem Takt */
+#define MB_END      2           /* Wiederholung endet mit diesem Takt */
+#define MB_VOLTA1   4           /* 1. Schluss */
+#define MB_VOLTA2   8           /* 2. Schluss */
+#define MB_FINE     16          /* Fine am Taktende */
+#define MB_DC       32          /* Da capo (al Fine) am Taktende */
+#define MB_ALL      63
+#define MB_VOLTA    (MB_VOLTA1 | MB_VOLTA2)
+#define MB_TOP      (MB_VOLTA | MB_FINE | MB_DC)    /* stehen ueber der Zeile */
+
+/* Ein Stueck des Ablaufs: Partiturzeit from .. to erklingt ab at */
+typedef struct {
+    dword   PS_from, PS_to;     /* Ticks in der Partitur */
+    dword   PS_at;              /* Ticks seit Beginn des Abspielens */
+    byte    PS_pass;            /* 0 = erstes Mal, 1 = Wiederholung */
+} PlaySeg;
+#define MAXSEG      48
+
+/* Kopie der Tabelle fuer MIDI (Spur 0, Block 7D "NM"): je Eintrag */
+#define MIDI_MARKS_MAX 1500     /* hoechstens so viele Zeichen (Block < 32 KB) */
+#define MIDI_MARK   (1 + 4 + sizeof(Mark))  /* Zeile, Zeit, Eintrag */
+
+extern MemHandle g_marksHandle;   /* Tabelle, immer vorhanden */
+extern Mark     *g_lockedMarks;   /* gueltig nach LockAll() */
+extern word      g_markCount;
+extern PlaySeg   g_playSegs[MAXSEG];
+extern word      g_playSegCount;
+
+/* Tabelle */
+void     MarksAlloc(void);
+void     MarksClear(void);
+Boolean  MarksSet(const Mark *m, word n);       /* ganze Tabelle ersetzen */
+void     MarksCheck(void);                      /* Verweise der Noten pruefen */
+void     MarkGet(word s, word e, Mark *m);
+Boolean  MarkPut(word s, word e, const Mark *m);
+void     MarkKeepBar(word s, word e);           /* vor dem Loeschen von e */
+
+/* Takt am Cursor */
+byte     BarMarksGet(dword t0, dword t1);
+Boolean  BarMarksPut(dword t0, dword t1, byte flags);
+Boolean  MarksAny(byte flags);
+
+/* Satz */
+void     MarksToColumns(void);
+void     ChordSpacing(GStateHandle g);
+void     MarksRoom(Sys *y, sword *above);
+sword    ChordPt(void);
+
+/* Transponieren */
+void     ChordTranspose(char *chord, sword steps, sword semis, Boolean german);
+void     MarksTranspose(sword steps, sword semis);
+
+/* Ablauf mit Wiederholungen */
+void     PlanBuild(dword from);
+dword    PlanScoreTime(dword at);
+Boolean  PlanComplete(void);
+
+#endif

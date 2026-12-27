@@ -1,6 +1,6 @@
-# Notensatz 2.3 – Architektur (27. Dezember 2026)
+# Notensatz 2.3.1 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.3 (Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.3.1 (Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -29,6 +29,32 @@
   sahen sonst eine andere Kopie statischer Variablen als direkte
   Aufrufe. Zugriff nur über `GfxStatePtr()`.
 
+## Ordner und Namen (seit 2.3.1)
+
+Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
+
+| Ordner | Inhalt |
+|---|---|
+| `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
+| `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse` |
+| `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
+| `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
+| `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
+| `UI/` | Menüs, Dialoge, Leisten, Texte (`nlang.goh`) |
+| `Art/` | Symbole und Notenzeichen (`nicon`, `ntool`, `klogo`, `nglyph`) |
+| `Bridge/` | `bridgeManager.asm`; `Asm` darf der Ordner nicht heißen, `mkmf` überschriebe damit die Variable `ASM` |
+
+- In Unterordnern liegender Code verträgt keine Code-Dateien im
+  Hauptordner. `@include` nennt den Ordner mit (`"Score/nlayout.goh"`).
+- `pmake depend` meldet für `Bridge` „parse error“. Das ist ohne Folgen.
+- **`g_`** steht vor jeder Variablen, die mehrere Module benutzen.
+- **Große Tabellen** (`IN_DATA` in `ntypes.goh`) liegen in `SynthData` und
+  `GlyphData`. Der Zeiger ist virtuell: erst `MemLockFixedOrMovable()`.
+- **Griffe der hinteren Ebene:** `NScore` malt das weiße Blatt über den Body.
+  Darum zeichnet `GfxDrawBackHandles()` die Griffe am Ende von
+  `MSG_VIS_DRAW` nach (nur `..._RAW`, die Bibliothek invertiert).
+
 ## Module (Musterumbau 2.0.1, 25. Dezember 2026)
 
 Jede Implementierung ist eine eigene `.goc`-Übersetzungseinheit;
@@ -43,9 +69,9 @@ Code in `.goc` statt `.goh`, sprechende Variablennamen).
 - Jedes Modul braucht ein **eigenes Code-Segment**: Zwei Module im
   selben Segment (`DocCode`) ließen den Linker die `static`-Funktionen
   des zweiten nicht finden.
-- `Notensatz/notensat.goc` – Hauptprogramm,
+- `Notensatz/Main/notensat.goc` – Hauptprogramm,
   Eingabe, gemeinsamer Zustand, **alle `@method`-Einträge**.
-- `Notensatz/nclasses.goh` – nur Klassendeklarationen (mit
+- `Notensatz/Main/nclasses.goh` – nur Klassendeklarationen (mit
   `@ifndef`-Schutz; `#ifndef` macht Klassen für den
   GOC-Präprozessor unsichtbar).
 - `Notensatz/nstate.goh` – `extern`-Deklarationen des gemeinsamen
@@ -56,9 +82,9 @@ Code in `.goc` statt `.goh`, sprechende Variablennamen).
   `.goh`. Exportiert wird nur, was ein anderes Modul ruft; der Rest
   bleibt `static`. Segmentübergreifend gerufene Funktionen dürfen
   nicht `static` sein (Linker meldet sonst „undefined“).
-- `Notensatz/ngrobj.goc` / `ngrobj.goh` – Grafikschicht (Klassen,
+- `Notensatz/Graphic/ngrobj.goc` / `ngrobj.goh` – Grafikschicht (Klassen,
   Bodies, Ebenen, Werkzeuge, Transfer), schon vorher eigenes Modul.
-- `Notensatz/ngrobjtr.asm` – kleine Assembler-Brücke für
+- `Notensatz/Bridge/bridgeManager.asm` – kleine Assembler-Brücke für
   `MSG_GB_CREATE_GROBJ_TRANSFER_FORMAT` (falsche C-Signatur in
   `grobj.goh`), nach dem Muster von VConvert.
 - `Notensatz/ntypes.goh` – gemeinsame Typen, u. a. das alte

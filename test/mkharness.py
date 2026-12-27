@@ -8,8 +8,15 @@ here = os.path.dirname(os.path.abspath(__file__))
 src = os.path.join(here, '..', 'Notensatz')
 
 
+# Seit 2.3.1 liegen die Quellen in Unterordnern (Main, Score, File ...).
+# Der Pruefstand sucht sie nach Namen und nimmt die Ordner aus den
+# @include-Zeilen heraus.
+where = {f: os.path.join(d, f) for d, _, fs in os.walk(src) for f in fs}
+
+
 def load(name):
-    return open(os.path.join(src, name), encoding='latin-1').read()
+    text = open(where[name], encoding='latin-1').read()
+    return re.sub(r'^(@include ")\w+/', r'\1', text, flags=re.M)
 
 
 s = load('notensat.goc')
@@ -33,7 +40,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
         elif '@include "%s"' % data in body:
             seen_data.add(data)
             body = body.replace('@include "%s"' % data,
-                                '#include "../Notensatz/%s"' % data)
+                                '#include "%s"' % os.path.relpath(where[data], here))
     body = re.sub(r'^@(include|extern|classdecl) .*\n', '', body, flags=re.M)
     body = re.sub(r'^#include <[^>]*>\n', '', body, flags=re.M)
     body = re.sub(r'^#define KDATA_\w+ 1\n', '', body, flags=re.M)
@@ -61,8 +68,8 @@ s = re.sub(r'^@define ', '#define ', s, flags=re.M)
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
 s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
 s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)
-s = s.replace('@include "kdata.goh"', '#include "../Notensatz/kdata.goh"')
-s = s.replace('@include "nglyph.goh"', '#include "../Notensatz/nglyph.goh"')
+s = s.replace('@include "kdata.goh"', '#include "../Notensatz/Sound/kdata.goh"')
+s = s.replace('@include "nglyph.goh"', '#include "../Notensatz/Art/nglyph.goh"')
 s = re.sub(r'^@class .*?^@endc;\n', '', s, flags=re.M | re.S)
 s = re.sub(r'^@classdecl .*\n', '', s, flags=re.M)
 s = re.sub(r'^@start (\w+).*?^@end \1;\n', '', s, flags=re.M | re.S)

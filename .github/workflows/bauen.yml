@@ -52,8 +52,9 @@ jobs:
       - name: Englische Fassung bauen (notensen.geo)
         run: |
           mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
-          cp Notensatz/*.goc Notensatz/*.goh Notensatz/*.asm $LOCAL_ROOT/Appl/NotensatzEN/
-          cp NotensatzEN/local.mk NotensatzEN/notensen.gp $LOCAL_ROOT/Appl/NotensatzEN/
+          cp -r Notensatz/. $LOCAL_ROOT/Appl/NotensatzEN/
+          rm $LOCAL_ROOT/Appl/NotensatzEN/notensat.gp $LOCAL_ROOT/Appl/NotensatzEN/notensat.rev
+          cp NotensatzEN/* $LOCAL_ROOT/Appl/NotensatzEN/
           cd $LOCAL_ROOT/Appl/NotensatzEN
           mkmf
           pmake depend

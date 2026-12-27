@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt Notensatz/nglyph.goh: die Notenzeichen als Vielecke.
+"""Erzeugt Notensatz/Art/nglyph.goh: die Notenzeichen als Vielecke.
 
 Einheit: 1/32 Linienabstand (sp), x nach rechts, y nach unten.
 Ein Zeichen mit Loch (halbe/ganze Note, b) besteht aus Aussen- und
@@ -101,7 +101,7 @@ for i in range(0, len(BRACE), 6):
     out.append('    ' + ' '.join('{%d,%d},' % xy for xy in BRACE[i:i + 6]))
 out.append('};')
 here = os.path.dirname(os.path.abspath(__file__))
-open(os.path.join(here, '..', 'Notensatz', 'nglyph.goh'), 'w').write('\n'.join(out) + '\n')
+open(os.path.join(here, '..', 'Notensatz', 'Art', 'nglyph.goh'), 'w').write('\n'.join(out) + '\n')
 for k, v in G.items():
     assert all(-128 <= a <= 127 and -128 <= b <= 127 for a, b in q(v)), k
 print('nglyph.goh:', {k: len(v) for k, v in G.items()}, 'brace', len(BRACE))

@@ -1,0 +1,109 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  DATEI:     nfile.goh - Schnittstelle: Dateien, Schnappschuesse, Abspielen, Dokument (UI-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in nfile.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen werden im
+ *  Hauptmodul definiert (eine Kopie, siehe nstate.goh)
+ *  und stehen hier als extern.
+ ***********************************************************************/
+
+#ifndef NFILE_GOH
+#define NFILE_GOH
+
+#define IO_MAX      65000       /* groesster Speicherblock */
+
+typedef struct {
+    char magic[8];              /* "NSMAP2\0\0" */
+    word scoreBlock;
+    word bodyBlock;
+    word chain[2];
+    sword cx[2], cy[2];
+    word version;               /* 2 */
+} DocMap;
+
+/* Gemeinsame Variablen (Definition in notensat.goc) */
+extern const byte g_generalMidiProgram[NINSTR];
+extern FileHandle g_midiFileHandle;
+extern byte    g_fileBuffer[512];
+extern word    g_fileBufferPos;
+extern Boolean g_fileError;
+extern dword   g_bytesWritten;
+extern MemHandle g_ioBlockHandle;
+extern word    g_ioBlockPos, g_ioBlockLength, g_ioBlockCapacity;
+extern Boolean g_ioBlockError;
+extern MemHandle g_oldGfxHandle;
+extern word g_oldGfxCount, g_oldGfxDataLength;
+extern Boolean g_oldGfxPending;
+extern Boolean g_scoreOnly;
+extern FileHandle g_docLoadFile;
+extern MemHandle g_docLoadScore;
+extern word g_docLoadBodyBlock;
+extern word g_docLoadChain[2];
+extern sword g_docLoadCx[2], g_docLoadCy[2];
+extern Boolean g_docLoadRestore;
+extern Boolean g_docLoadNew;
+extern Boolean g_docLoadSave;
+extern Boolean g_docLoadRepaired;
+extern word g_docChain[2];
+extern sword g_docCx[2], g_docCy[2];
+extern word g_runStart[MAXSTAFF + 1];
+extern char g_fileSelectorPath[PATH_BUFFER_SIZE];
+extern char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6];
+extern Boolean g_docRepaired;
+extern DocMap g_curMap;
+extern Boolean g_curMapValid;
+
+/* Dienste dieses Moduls */
+void HeaderCheck(ScoreHdr *h);
+dword SnapshotNeed(void);
+MemHandle SnapshotTake(void);
+Boolean SnapshotEqual(MemHandle a, MemHandle b);
+Boolean SnapshotSameGfx(MemHandle h);
+word SnapshotSize(MemHandle h);
+word SnapshotGfxKB(MemHandle h);     /* Groesse der Grafikketten in KB */
+void SnapshotFree(MemHandle h);
+Boolean SnapshotRestore(MemHandle h);
+void StopPlay(void);
+void StartPlay(Boolean fromCursor);
+void SequenceTick(void);
+
+void KMessage(optr text, word type);   /* Meldungsdialog */
+
+
+/* Methoden-Koerper der Dokument-/Prozess-Klasse als
+ * normale Funktionen dieses Moduls. Die @method-
+ * Eintraege selbst stehen im Hauptmodul (notensat.goc):
+ * Methoden einer Klasse duerfen nur in einer
+ * Uebersetzungseinheit stehen, sonst gewinnt eine
+ * ClassStruct-Kopie und die Methoden der anderen
+ * Kopie werden nie gerufen (graues Blatt, 25.12.2026). */
+void FileNC_NEW(NContentInstance *pself, optr oself, word message);
+Boolean FileNC_IS_MODIFIED(NContentInstance *pself, optr oself, word message);
+Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
+word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
+MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, FileHandle file);
+Boolean FileNC_DOC_ATTACH(NContentInstance *pself, optr oself, word message, FileHandle file, word bodyBlock);
+void FileNC_DOC_DETACH(NContentInstance *pself, optr oself, word message);
+Boolean FileNC_DOC_UNPACK(NContentInstance *pself, optr oself, word message, MemHandle h);
+void FileNC_DOC_LOAD_UI(NContentInstance *pself, optr oself, word message);
+word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
+Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle fh);
+void FileNP_OPEN(optr oself, word message);
+void FileNP_OPEN_SELECTED(optr oself, word message, word entryNum, GenFileSelectorEntryFlags entryFlags);
+void FileNP_MIDI_OPEN(optr oself, word message);
+void FileNP_MIDI_OPEN_SELECTED(optr oself, word message, word entryNum, GenFileSelectorEntryFlags entryFlags);
+void FileNP_INIT_SAVE_AS(optr oself, word message);
+void FileNP_SAVE_AS(optr oself, word message);
+void FileNP_INIT_SAVE_MIDI(optr oself, word message);
+void FileNP_SAVE_MIDI(optr oself, word message);
+void FileNP_NOTIFY(optr oself, word message, optr text);
+void FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(NContentInstance *pself, optr oself, word message, Boolean isSave);
+void FileNP_DOC_SAVE(optr oself, word message, FileHandle file);
+void FileGEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE(NContentInstance *pself, optr oself, word message);
+
+Boolean DocLoad(FileHandle file, Boolean restoreGfx);
+Boolean DocSave(FileHandle file);
+
+#endif

@@ -1,0 +1,712 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz fuer FreeGEOS
+ *  DATEI:     ntext.goc  -  Text-Werkzeug und Schrift (UI-Thread)
+ *
+ *  Liedtext und Kopfzeilen direkt in der Partitur schreiben;
+ *  Schriftart, Groesse und Stil der aktiven Textart.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+/* Sprache auch fuer den C-Uebersetzer (wie im Hauptmodul) */
+@ifdef NS_LANG_EN
+#define NS_LANG_EN 1
+@endif
+
+@include <stdapp.goh>
+@include <Objects/helpCC.goh>
+@include <spool.goh>
+@include <Objects/Text/tCtrlC.goh>
+@include <Objects/clipbrd.goh>
+@include <Objects/colorC.goh>
+@include <grobj.goh>
+#include <timer.h>
+#include <string.h>
+#include <input.h>
+#include <initfile.h>
+#include <sound.h>
+#include <geode.h>
+#include <file.h>
+#include <token.h>
+#include <uDialog.h>
+
+@include "ntypes.goh"
+@include "Main/nclasses.goh"
+@include "Graphic/ngrobj.goh"
+@include "nstate.goh"
+@include "Sound/nsound.goh"
+@include "Score/nlayout.goh"
+@include "Score/ndraw.goh"
+@include "File/nfile.goh"
+@include "File/nmidi.goh"
+@include "File/nclip.goh"
+
+/***********************************************************************
+ *              Text-Werkzeug (UI-Thread)
+ ***********************************************************************
+ * Mit dem Text-Werkzeug (Bedienleiste, drittes Symbol) klickt man unter
+ * eine Note oder auf eine Kopfzeile; dann gehen die Tasten in diesen
+ * Text, bis Esc oder Eingabe. Der Liedtext bleibt dabei ein Text je
+ * Notenzeile (siehe nlayout.goh); hier wird nur die k-te Silbe einer
+ * Strophe darin ersetzt.
+ ***********************************************************************/
+
+#pragma code_seg("TextCode")
+
+
+#define LYR_WORK    (LYR_MAX + 64)  /* Arbeitsblock: etwas Luft */
+
+/* Ausgabe in den Arbeitsblock (mit Grenze) */
+static char *woP;
+static word  woN;
+static Boolean woFull;
+
+/* Ein Zeichen an den Liedtext anhaengen, der gerade neu zusammen-
+ * gesetzt wird (merkt sich, wenn der Platz nicht reicht). */
+static void WoPut(char c)
+{
+    if (woN >= LYR_MAX) {
+        woFull = TRUE;
+        return;
+    }
+    woP[woN++] = c;
+}
+
+/***********************************************************************
+ *              WoToken
+ ***********************************************************************
+ * ZWECK:       Eine Silbe an die neue Strophe haengen: vor ihr ein
+ *              Leerzeichen (ausser nach einem Bindestrich oder am
+ *              Anfang), "_" fuer eine Note ohne Silbe, "-" dahinter,
+ *              wenn getrennt.
+ * PARAMETER:   prevFl  Merkmale der vorigen Silbe (0xff: keine)
+ ***********************************************************************/
+static void WoToken(const char *t, word len, byte fl, byte *prevFl)
+{
+    word i;
+
+    if (*prevFl != 0xff && !(*prevFl & SY_HYPH)) WoPut(' ');
+    if (!len || (fl & SY_SKIP)) {
+        WoPut('_');
+        *prevFl = SY_SKIP;
+        return;
+    }
+    for (i = 0; i < len; i++) WoPut(t[i]);
+    if (fl & SY_HYPH) WoPut('-');
+    *prevFl = fl & SY_HYPH;
+}
+
+/***********************************************************************
+ *              LyricsEdit
+ ***********************************************************************
+ * ZWECK:       Silbe k von Strophe v in Notenzeile s aendern (LE_...).
+ * RUECKGABE:   FALSE, wenn der Text zu lang wuerde oder kein Speicher
+ *              da war
+ * VORGEHEN:    Neuen Text in einen Arbeitsblock schreiben: alles vor
+ *              der Strophe unveraendert (fehlende Zeilen anhaengen),
+ *              die Strophe Silbe fuer Silbe neu (bis k mit "_"
+ *              aufgefuellt, angehaengte "_" am Ende wieder weg), alles
+ *              danach unveraendert; dann mit LyricsSet uebernehmen.
+ ***********************************************************************/
+Boolean LyricsEdit(word s, word v, word k, word op, char ch)
+{
+    MemHandle   hb;
+    char       *src, cur[64];
+    const char *a, *b, *p, *sy;
+    word        n, i, len, lines, keep, curLen;
+    byte        sf, curFl, prevFl = 0xff;
+    Boolean     more = TRUE, ok;
+
+    hb = MemAlloc(LYR_WORK, HF_SWAPABLE, 0);
+    if (!hb) return FALSE;
+    woP = (char *) MemLock(hb);
+    woN = 0;
+    woFull = FALSE;
+    src = (char *) MemLock(g_lyricsHandle[s]);
+    n = g_lyricsLength[s];
+
+    /* Anfang a und Ende b der Strophe */
+    a = src;
+    lines = 0;
+    while (lines < v && a < src + n) {
+        if (*a++ == '\r') lines++;
+    }
+    for (p = src; p < a; p++) WoPut(*p);
+    while (lines < v) {                 /* Strophe gibt es noch nicht */
+        WoPut('\r');
+        lines++;
+    }
+    b = a;
+    while (b < src + n && *b != '\r') b++;
+
+    /* Strophe Silbe fuer Silbe */
+    p = a;
+    keep = woN;
+    for (i = 0; more || i <= k; i++) {
+        sy = more ? NextSyl(&p, &len, &sf) : NULL;
+        if (!sy) {
+            more = FALSE;
+            if (i > k) break;
+            sy = "";
+            len = 0;
+            sf = SY_SKIP;
+        }
+        if (i == k) {
+            if (op == LE_DEL) {
+                continue;
+            }
+            if (op == LE_INS) {
+                WoToken("", 0, SY_SKIP, &prevFl);
+                if (more) keep = woN;
+                WoToken(sy, len, sf, &prevFl);
+                if (more || !(sf & SY_SKIP)) keep = woN;
+                continue;
+            }
+            /* Silbe k bearbeiten */
+            curLen = (sf & SY_SKIP) ? 0 : ((len > 62) ? 62 : len);
+            memcpy(cur, sy, curLen);
+            curFl = (byte) (curLen ? (sf & SY_HYPH) : 0);
+            switch (op) {
+            case LE_CHAR:
+                if (curLen < 62) cur[curLen++] = ch;
+                break;
+            case LE_BACK:
+                if (curFl & SY_HYPH) curFl = 0;
+                else if (curLen) curLen--;
+                break;
+            case LE_HYPH:
+                curFl = (byte) ((ch && curLen) ? SY_HYPH : 0);
+                break;
+            case LE_SKIP:
+                curLen = 0;
+                curFl = 0;
+                break;
+            }
+            WoToken(cur, curLen, curLen ? curFl : SY_SKIP, &prevFl);
+            if (more || curLen) keep = woN;
+            continue;
+        }
+        WoToken(sy, len, sf, &prevFl);
+        if (more) keep = woN;           /* vorhandene Silben bleiben */
+    }
+    woN = keep;                         /* angehaengte "_" am Ende weg */
+    for (p = b; p < src + n; p++) WoPut(*p);
+    MemUnlock(g_lyricsHandle[s]);
+
+    ok = !woFull;
+    if (ok) ok = LyricsSet(s, woP, woN);
+    MemUnlock(hb);
+    MemFree(hb);
+    return ok;
+}
+
+/***********************************************************************
+ *              SylAt
+ ***********************************************************************
+ * ZWECK:       Silbe k von Strophe v in Notenzeile s: Laenge und
+ *              Merkmale (len 0: keine Silbe).
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static void SylAt(word s, word v, word k, word *len, byte *fl)
+{
+    const char *p = VerseStart(s, v), *sy = NULL;
+
+    *len = 0;
+    *fl = SY_SKIP;
+    while (p) {
+        sy = NextSyl(&p, len, fl);
+        if (!sy) {
+            *len = 0;
+            *fl = SY_SKIP;
+            return;
+        }
+        if (!k--) return;
+    }
+}
+
+/* Vor der ersten Aenderung einer Text-Eingabe sichern (eine Eingabe =
+ * ein Schritt Rueckgaengig, nicht jedes Zeichen) */
+void TextUndoSave(void)
+{
+    if (g_textUndoSaved) return;
+    UndoPush();
+    g_textUndoSaved = TRUE;
+}
+
+/***********************************************************************
+ *              ShowTextCaret
+ ***********************************************************************
+ * ZWECK:       Die Ansicht so rollen, dass die Text-Schreibmarke zu
+ *              sehen ist (wie ShowCursor fuer die Noten).
+ ***********************************************************************/
+void ShowTextCaret(void)
+{
+    word  e, i;
+    sword x = PG_W / 2, y, top, left, yT, yS, yN, yM;
+
+    LockAll();
+    if (g_activeTextElement == TE_LYRICS) {
+        e = SlotEvent(g_lyricStaff, g_lyricSyllableIndex);
+        if (e == 0xffff || !g_layoutSystemCount) {
+            UnlockAll();
+            return;
+        }
+        for (i = 0; i + 1 < g_layoutSystemCount && ON(g_lyricStaff, e) >= g_layoutSystems[i].t1; i++) ;
+        x = ColumnX(i, ON(g_lyricStaff, e));
+        y = g_layoutSystems[i].ly[g_lyricStaff] + g_lyricVerse * LyrLineH();
+        top = PageTop(g_layoutSystems[i].page);
+        left = PageLeft(g_layoutSystems[i].page);
+    } else {
+        TitleRows(&yT, &yS, &yN, &yM);
+        y = (g_activeTextElement == TE_TITLE) ? yT : (g_activeTextElement == TE_SUBTITLE) ? yS :
+            (g_activeTextElement == TE_RIGHTS) ? RIGHTS_Y : yN;
+        y -= TextElementPointSize(g_activeTextElement) * UPP;
+        if (g_activeTextElement == TE_LYRICIST) x = MG_L;
+        if (g_activeTextElement == TE_COMPOSER) x = PG_W - MG_R;
+        top = PageTop(0);
+        left = PageLeft(0);
+    }
+    UnlockAll();
+    x = left + x / UPP;
+    @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+                                                0, MRVM_50_PERCENT,
+                                                top + y / UPP + 40, x + 40,
+                                                top + y / UPP - 10, x - 40);
+}
+
+/* Nach einer Aenderung am Text: neu setzen, zeichnen, Menues */
+static void TxChanged(Boolean dirty)
+{
+    if (g_textBatchInsert) return;                /* Einfuegen: Changed kommt am Ende */
+    if (dirty) {
+        Changed(TRUE);
+    } else {
+        Relayout();
+        @send g_curDoc::MSG_NC_REDRAW();
+        ShowCursor();
+        UpdateStatus();
+    }
+}
+
+/***********************************************************************
+ *              TxSetEl
+ ***********************************************************************
+ * ZWECK:       Andere Textart waehlen (fuer die Schrift-Menues und die
+ *              Eingabe); Rueckgaengig beginnt neu.
+ ***********************************************************************/
+void TxSetEl(byte el)
+{
+    g_activeTextElement = el;
+    g_textUndoSaved = FALSE;
+    UpdateTextMenus();
+}
+
+/***********************************************************************
+ *              TextKey
+ ***********************************************************************
+ * ZWECK:       Taste bei aktiver Text-Schreibmarke.
+ * RUECKGABE:   TRUE, wenn die Taste verbraucht ist (sonst normal: F5,
+ *              Strg+Z ...)
+ * VORGEHEN:    Liedtext: Buchstaben haengen an die Silbe; Leertaste
+ *              (Wortende) und "-" (Silbe getrennt) gehen zur naechsten
+ *              Note, "_" laesst eine Note ohne Silbe; Pfeile links/
+ *              rechts, Tab: Note; hoch/runter: Strophe; Rueckschritt:
+ *              Zeichen weg, am Silbenanfang zurueck zur vorigen Note;
+ *              Entf: Silbe raus (die folgenden ruecken vor); Einfg:
+ *              leere Silbe davor. Kopfzeilen: wie ein Textfeld;
+ *              hoch/runter, Tab: andere Kopfzeile. Esc, Eingabe: fertig.
+ ***********************************************************************/
+Boolean TextKey(word character, word flags)
+{
+    byte    lo8 = (byte) character, fl;
+    Boolean ctrl = ((character >> 8) == CS_CONTROL);
+    Boolean shift = ((flags >> 8) & (SS_LSHIFT | SS_RSHIFT)) != 0;
+    word    n, len, max;
+    char   *t;
+    static const byte order[5] = { TE_TITLE, TE_SUBTITLE, TE_LYRICIST, TE_COMPOSER, TE_RIGHTS };
+    word    i;
+
+    if (flags & CF_RELEASE) return TRUE;
+    if (ctrl && (lo8 == VC_ESCAPE || lo8 == VC_ENTER)) {
+        g_textEditingActive = FALSE;
+        TxChanged(FALSE);
+        return TRUE;
+    }
+    if (g_activeTextElement == TE_LYRICS) {
+        LockAll();
+        n = SlotCount(g_lyricStaff);
+        SylAt(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, &len, &fl);
+        UnlockAll();
+        if (!n) return FALSE;
+        if (ctrl) {
+            switch (lo8) {
+            case VC_LEFT:
+                if (g_lyricSyllableIndex) g_lyricSyllableIndex--;
+                break;
+            case VC_TAB:
+                if (shift) {
+                    if (g_lyricSyllableIndex) g_lyricSyllableIndex--;
+                    break;
+                }
+                /* durch */
+            case VC_RIGHT:
+                if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
+                break;
+            case VC_HOME:
+                g_lyricSyllableIndex = 0;
+                break;
+            case VC_END:
+                g_lyricSyllableIndex = n - 1;
+                break;
+            case VC_UP:
+                if (g_lyricVerse) g_lyricVerse--;
+                g_textUndoSaved = FALSE;
+                break;
+            case VC_DOWN:
+                if (g_lyricVerse + 1 < MAXVERSE) g_lyricVerse++;
+                g_textUndoSaved = FALSE;
+                break;
+            case VC_BACKSPACE:
+                TextUndoSave();
+                if (len || (fl & SY_HYPH)) {
+                    LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_BACK, 0);
+                } else if (g_lyricSyllableIndex) {
+                    g_lyricSyllableIndex--;
+                    LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
+                }
+                TxChanged(TRUE);
+                return TRUE;
+            case VC_DEL:
+                TextUndoSave();
+                LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_DEL, 0);
+                TxChanged(TRUE);
+                return TRUE;
+            case VC_INS:
+                TextUndoSave();
+                LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_INS, 0);
+                TxChanged(TRUE);
+                return TRUE;
+            default:
+                return FALSE;
+            }
+            TxChanged(FALSE);
+            return TRUE;
+        }
+        TextUndoSave();
+        switch (lo8) {
+        case ' ':
+            /* Wortende; auf einer Note ohne Silbe bleibt die Marke stehen
+             * (so darf nach "_" ein Leerzeichen folgen) */
+            if (!len) return TRUE;
+            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
+            if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
+            break;
+        case '-':
+            if (!len) return TRUE;
+            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 1);
+            if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
+            break;
+        case '_':
+            if (len && g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
+            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_SKIP, 0);
+            if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
+            break;
+        default:
+            if (lo8 < ' ' || lo8 == '\r') return TRUE;
+            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_CHAR, (char) lo8);   /* zu lang: bleibt */
+            break;
+        }
+        TxChanged(TRUE);
+        return TRUE;
+    }
+
+    /* Kopfzeile */
+    t = TextElementText(g_activeTextElement, &max);
+    if (!t) return FALSE;
+    len = strlen(t);
+    if (g_headerCaret > len) g_headerCaret = len;
+    if (ctrl) {
+        switch (lo8) {
+        case VC_LEFT:
+            if (g_headerCaret) g_headerCaret--;
+            break;
+        case VC_RIGHT:
+            if (g_headerCaret < len) g_headerCaret++;
+            break;
+        case VC_HOME:
+            g_headerCaret = 0;
+            break;
+        case VC_END:
+            g_headerCaret = len;
+            break;
+        case VC_UP:
+        case VC_DOWN:
+        case VC_TAB:
+            /* andere Kopfzeile: Titel - Untertitel - Texter - Komponist - Rechte */
+            for (i = 0; i < 5 && order[i] != g_activeTextElement; i++) ;
+            if (lo8 == VC_UP || (lo8 == VC_TAB && shift)) i = (i + 4) % 5;
+            else i = (i + 1) % 5;
+            TxSetEl(order[i]);
+            t = TextElementText(g_activeTextElement, &max);
+            g_headerCaret = strlen(t);
+            break;
+        case VC_BACKSPACE:
+            if (!g_headerCaret) return TRUE;
+            TextUndoSave();
+            memmove(t + g_headerCaret - 1, t + g_headerCaret, len - g_headerCaret + 1);
+            g_headerCaret--;
+            TxChanged(TRUE);
+            return TRUE;
+        case VC_DEL:
+            if (g_headerCaret >= len) return TRUE;
+            TextUndoSave();
+            memmove(t + g_headerCaret, t + g_headerCaret + 1, len - g_headerCaret);
+            TxChanged(TRUE);
+            return TRUE;
+        default:
+            return FALSE;
+        }
+        TxChanged(FALSE);
+        return TRUE;
+    }
+    if (lo8 < ' ') return TRUE;
+    if (len + 1 >= max) return TRUE;            /* Zeile voll */
+    TextUndoSave();
+    memmove(t + g_headerCaret + 1, t + g_headerCaret, len - g_headerCaret + 1);
+    t[g_headerCaret++] = (char) lo8;
+    TxChanged(TRUE);
+    return TRUE;
+}
+
+/***********************************************************************
+ *              HdCaretAt
+ ***********************************************************************
+ * ZWECK:       Schreibmarke in einer Kopfzeile an die geklickte Stelle:
+ *              das Zeichen, dessen Mitte der Klickstelle am naechsten
+ *              liegt (Breiten mit einem GState ohne Fenster gemessen).
+ ***********************************************************************/
+static word HdCaretAt(byte el, sword px, word align)
+{
+    GStateHandle g = GrCreateState(NullHandle);
+    word   max, len, i, best;
+    sword  w, x0, d, bd;
+    char  *t = TextElementText(el, &max);
+
+    len = strlen(t);
+    w = TextWidth(g, el, t, len);
+    x0 = (align == 0) ? MG_L : (align == 1) ? (PG_W - w) / 2 : PG_W - MG_R - w;
+    best = len;
+    bd = 0x7fff;
+    for (i = 0; i <= len; i++) {
+        d = x0 + TextWidth(g, el, t, i) - px;
+        if (d < 0) d = -d;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    }
+    if (g) GrDestroyState(g);
+    return best;
+}
+
+/***********************************************************************
+ *              TextClick
+ ***********************************************************************
+ * ZWECK:       Mausklick mit dem Text-Werkzeug.
+ * PARAMETER:   x, y  Lage in der Partitur (Punkte)
+ * RUECKGABE:   TRUE: Schreibmarke gesetzt
+ * VORGEHEN:    Seite 1: Kopfzeilen (nach den Grundlinien aus TitleRows,
+ *              Texter links, Komponist rechts der Mitte) und Rechte.
+ *              Sonst: System unter der Maus, Notenzeile (die letzte,
+ *              deren Oberkante darueber liegt), Strophe nach der Hoehe
+ *              im Liedtext-Bereich (darueber: 1. Strophe), Note mit
+ *              Silbe, die waagrecht am naechsten liegt.
+ ***********************************************************************/
+Boolean TextClick(sword x, sword y)
+{
+    word   p, i, s, e, best = 0xffff, v;
+    sword  px, py, yT, yS, yN, yM, d, bd, h;
+    byte   el = TE_NONE;
+    word   align = 1;
+    Sys   *q;
+
+    p = PageAt(x, y, &px, &py);
+    if (p == 0xffff) return FALSE;
+    if (p == 0) {
+        TitleRows(&yT, &yS, &yN, &yM);
+#define HIT(yy, el_)  ((yy) && py >= (yy) - TextElementPointSize(el_) * UPP * 11 / 10 && py <= (yy) + TextElementPointSize(el_) * UPP * 4 / 10)
+        if (HIT(yT, TE_TITLE)) el = TE_TITLE;
+        else if (HIT(yS, TE_SUBTITLE)) el = TE_SUBTITLE;
+        else if (HIT(yN, TE_LYRICIST) || HIT(yN, TE_COMPOSER)) {
+            el = (px < PG_W / 2) ? TE_LYRICIST : TE_COMPOSER;
+            align = (el == TE_LYRICIST) ? 0 : 2;
+        } else if (HIT(RIGHTS_Y, TE_RIGHTS) && HdShow(g_scoreText.rights)) el = TE_RIGHTS;
+#undef HIT
+        if (el != TE_NONE) {
+            TxSetEl(el);
+            g_headerCaret = HdCaretAt(el, px, align);
+            g_textEditingActive = TRUE;
+            return TRUE;
+        }
+    }
+    if (!g_layoutSystemCount) return FALSE;
+    LockAll();
+    for (i = 0; i < g_layoutSystemCount; i++) {
+        q = &g_layoutSystems[i];
+        if (q->page == p && py >= q->yTop - g_staffLineSpacing && py <= q->yBot + g_staffLineSpacing) break;
+    }
+    if (i >= g_layoutSystemCount) {
+        UnlockAll();
+        return FALSE;
+    }
+    q = &g_layoutSystems[i];
+    s = 0;
+    while (s + 1 < g_scoreHeader.nStaff && py >= q->sy[s + 1] - g_staffLineSpacing * 2) s++;
+    v = 0;
+    h = LyrLineH();
+    if (py >= q->ly[s] - h / 4) {
+        v = (word) ((py - q->ly[s] + h / 4) / h);
+        if (v > g_verseCountPerStaff[s]) v = g_verseCountPerStaff[s];       /* eine neue Strophe darunter */
+        if (v >= MAXVERSE) v = MAXVERSE - 1;
+    }
+    bd = 0x7fff;
+    for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
+        if (!LyricSlot(s, e)) continue;
+        d = px - ColumnX(i, ON(s, e));
+        if (d < 0) d = -d;
+        if (d < bd) {
+            bd = d;
+            best = e;
+        }
+    }
+    if (best != 0xffff) {
+        g_lyricSyllableIndex = SlotIndex(s, best);
+    }
+    UnlockAll();
+    if (best == 0xffff) return FALSE;
+    TxSetEl(TE_LYRICS);
+    g_lyricStaff = (byte) s;
+    g_lyricVerse = (byte) v;
+    g_curStaff = (byte) s;
+    g_textEditingActive = TRUE;
+    return TRUE;
+}
+
+#pragma code_seg()
+
+/***********************************************************************
+ *              Schrift-Menues (UI-Thread)
+ ***********************************************************************
+ * Schriftart, Groesse und Stil gelten fuer die aktive Textart g_activeTextElement
+ * (zuletzt mit dem Text-Werkzeug angeklickt; sonst der Liedtext). Die
+ * Schriftarten sind die installierten Outline-Schriften (GrEnumFonts,
+ * beim Start gelesen), gezeigt in einer dynamischen Liste.
+ ***********************************************************************/
+
+#pragma code_seg("TextCode")
+
+#pragma code_seg()
+#pragma code_seg("TextCode")
+
+/***********************************************************************
+ *              UpdateTextMenus
+ ***********************************************************************
+ * ZWECK:       Die Steuerungen Schriftart, Groesse und Stil zeigen die
+ *              Schrift der aktiven Textart an (Meldung wie ein Text-
+ *              objekt sie schickt, siehe SendFontNotify in nclip.goh).
+ ***********************************************************************/
+void UpdateTextMenus(void)
+{
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
+
+    if (g_activeTextElement > TE_GOBJ) g_activeTextElement = TE_LYRICS;
+    TextElementFormat(g_activeTextElement, &fid, &pt, &st);
+    SendFontNotify(fid, pt, st & (TS_BOLD | TS_ITALIC | TS_UNDERLINE));
+    SendSelectNotify(FALSE);
+}
+
+/***********************************************************************
+ *              FmtFor
+ ***********************************************************************
+ * ZWECK:       Schrift der aktiven Textart zum Aendern holen. Steht sie
+ *              noch ganz auf Vorgabe, werden erst Schrift und Stil der
+ *              Vorgabe eingetragen (sonst verloere der Titel beim
+ *              Aendern der Groesse sein Fett).
+ ***********************************************************************/
+static TextFmt *FmtFor(void)
+{
+    TextFmt  *f = &g_scoreText.fmt[g_activeTextElement];
+    FontID    fid;
+    sword     pt;
+    TextStyle st;
+
+    if (!f->fid && !f->size && !f->style) {
+        TextElementFormat(g_activeTextElement, &fid, &pt, &st);
+        f->fid = fid;
+        f->style = st;
+    }
+    return f;
+}
+
+/***********************************************************************
+ *              TxSetFont / TxSetSize / TxSetStyle
+ ***********************************************************************
+ * ZWECK:       Schrift der aktiven Textart aendern (aus den GEOS-
+ *              Steuerungen Schriftart, Groesse, Stil); Textrahmen der
+ *              Grafik haben ihre eigene Schrift.
+ ***********************************************************************/
+void TxSetFont(FontID fid)
+{
+    StopPlay();
+    if (g_activeTextElement == TE_GOBJ && GfxActiveBody()) {
+        @call GfxActiveBody()::MSG_VIS_TEXT_SET_FONT_ID(fid, TEXT_ADDRESS_PAST_END, 0);
+    } else if (g_activeTextElement != TE_GOBJ) {
+        g_textUndoSaved = FALSE;
+        TextUndoSave();
+        FmtFor()->fid = fid;
+        Changed(TRUE);
+    }
+    UpdateTextMenus();
+}
+
+/* Schriftgroesse der aktiven Textart setzen (4 bis 127 Punkt). */
+void TxSetSize(word pt)
+{
+    if (pt < 4) pt = 4;
+    if (pt > 127) pt = 127;
+    StopPlay();
+    if (g_activeTextElement == TE_GOBJ && GfxActiveBody()) {
+        { WWFixed ps; ps.WWF_int = pt; ps.WWF_frac = 0;
+          @call GfxActiveBody()::MSG_VIS_TEXT_SET_POINT_SIZE(
+              ps, TEXT_ADDRESS_PAST_END, 0); }
+    } else if (g_activeTextElement != TE_GOBJ) {
+        g_textUndoSaved = FALSE;
+        TextUndoSave();
+        FmtFor()->size = (byte) pt;
+        Changed(TRUE);
+    }
+    UpdateTextMenus();
+}
+
+/* Schriftstil der aktiven Textart setzen (fett, kursiv, unterstrichen). */
+void TxSetStyle(TextStyle st)
+{
+    st &= (TS_BOLD | TS_ITALIC | TS_UNDERLINE);
+    StopPlay();
+    if (g_activeTextElement == TE_GOBJ && GfxActiveBody()) {
+        @call GfxActiveBody()::MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, (TextStyle)~st, st, TEXT_ADDRESS_PAST_END, 0);
+    } else if (g_activeTextElement != TE_GOBJ) {
+        g_textUndoSaved = FALSE;
+        TextUndoSave();
+        FmtFor()->style = (byte) st;
+        Changed(TRUE);
+    }
+    UpdateTextMenus();
+}
+
+#pragma code_seg()

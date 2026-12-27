@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -22,7 +22,7 @@
 #define T(de, en) de
 #endif
 
-@include "nops.goh"         /* Triolen, Transponieren, EventTicks */
+@include "Score/nops.goh"         /* Triolen, Transponieren, EventTicks */
 
 #define STR(o)  ((char *) LMemDeref(o))
 #define UNDO_MAX    50
