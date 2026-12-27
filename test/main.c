@@ -1668,6 +1668,176 @@ int main(void)
             mockLowest = 0;
         }
 
+        /* 4d. Akkorde und Wiederholungen (2.3, nmarks.goc) */
+        {
+            /* Ablauf: je Fall Takte mit Zeichen und erwartete Folge */
+            static const struct { byte f[6]; const char *want; } pl[] = {
+                { { 0, 0, 0, 0 }, "0123" },
+                { { 0, MB_END, 0, 0 }, "010123" },
+                { { 0, MB_START, MB_END, 0 }, "012123" },
+                { { MB_START, MB_VOLTA1 | MB_END, MB_VOLTA2, 0 }, "01023" },
+                { { MB_START, MB_VOLTA1, MB_VOLTA1 | MB_END, MB_VOLTA2 }, "01203" },
+                { { MB_START | MB_END, MB_START | MB_END, 0, MB_END }, "001123" "23" },
+                { { 0, MB_FINE, 0, MB_DC }, "012301" },
+                { { 0, 0, 0, MB_DC }, "01230123" },
+                { { MB_START, MB_END | MB_FINE, 0, MB_DC }, "01012301" },
+                { { MB_START, MB_VOLTA1 | MB_END, MB_VOLTA2 | MB_FINE, MB_DC }, "0102302" },
+                { { 0, 0, MB_VOLTA1 | MB_END, MB_VOLTA2 | MB_END }, "012013" },
+            };
+            char got[64], names[80];
+            word c, b, g, x, n2;
+            Mark m;
+            for (c = 0; c < sizeof(pl) / sizeof(pl[0]); c++) {
+                newScore(PR_TREBLE, 0, 4, 4, 0, "Plan", "");
+                type("4cdefgabccdefgabc");      /* 4 Takte */
+                for (b = 0; b < 4; b++)
+                    if (pl[c].f[b]) BarMarksPut(b * 192, b * 192 + 192, pl[c].f[b]);
+                Relayout();
+                PlanBuild(0);
+                for (g = 0, x = 0; g < playSegCount; g++) {
+                    dword t = playSegs[g].PS_from;
+                    CHECK(playSegs[g].PS_at == (dword) x * 192, "Plan %d: Zeit", c);
+                    for (; t < playSegs[g].PS_to; t += 192) got[x++] = (char) ('0' + t / 192);
+                }
+                got[x] = 0;
+                CHECK(!strcmp(got, pl[c].want), "Plan %d: %s statt %s", c, got, pl[c].want);
+                for (b = 0; b < 4; b++)
+                    CHECK(BarMarksGet(b * 192, b * 192 + 192) == pl[c].f[b], "Plan %d: Takt %d", c, b);
+                /* MIDI ausschreiben und wieder einlesen */
+                {
+                    char before[8000], after[8000];
+                    FileHandle fh;
+                    if (c == 3) { strcpy(m.MK_chord, "Am7"); m.MK_bar = 0; MarkPut(0, 6, &m); Relayout(); }
+                    DumpScore(before, sizeof(before));
+                    fh = FileCreate("WDH.MID", 0, 0);
+                    CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "Plan %d: MIDI schreiben", c);
+                    FileClose(fh, 0);
+                    fh = FileOpen("WDH.MID", 0);
+                    CHECK(!NContentClass_MSG_NC_IMPORT_MIDI(fh), "Plan %d: MIDI lesen", c);
+                    FileClose(fh, 0);
+                    DumpScore(after, sizeof(after));
+                    CHECK(!strcmp(before, after), "Plan %d: MIDI-Rundlauf\n%s\n%s", c, before, after);
+                    for (b = 0; b < 4; b++)
+                        CHECK(BarMarksGet(b * 192, b * 192 + 192) == pl[c].f[b], "Plan %d: MIDI Takt %d", c, b);
+                    if (c == 3) { MarkGet(0, 6, &m); CHECK(!strcmp(m.MK_chord, "Am7"), "MIDI: Akkord weg"); }
+                }
+            }
+            /* Akkorde transponieren */
+            {
+                static const struct { const char *a; sbyte st, se; Boolean de; const char *b; } tr[] = {
+                    { "C", 1, 2, TRUE, "D" }, { "Am7", 1, 2, TRUE, "Hm7" }, { "Am7", 1, 2, FALSE, "Bm7" },
+                    { "F", 1, 2, TRUE, "G" }, { "B", 1, 2, TRUE, "C" }, { "H7", 1, 1, TRUE, "C7" },
+                    { "G/H", 1, 2, TRUE, "A/C#" }, { "Fis", 1, 1, TRUE, "G" }, { "Es", 1, 2, TRUE, "F" },
+                    { "Esus4", 1, 2, TRUE, "F#sus4" }, { "Asus2", 1, 1, TRUE, "Bsus2" }, { "am", -1, -2, TRUE, "gm" },
+                    { "Bb", 1, 2, FALSE, "C" }, { "F", 3, 5, FALSE, "Bb" }, { "F", 3, 5, TRUE, "B" },
+                    { "D/F#", -1, -2, TRUE, "C/E" }, { "As", 1, 1, TRUE, "A" }, { "Cis", 0, 0, TRUE, "Cis" },
+                    { "N.C.", 1, 2, TRUE, "N.C." }, { "Dm", 6, 11, TRUE, "C#m" }, { "Dim", 1, 2, TRUE, "Eim" },
+                    { "Gmaj7", 7, 12, TRUE, "Gmaj7" }, { "", 1, 2, TRUE, "" },
+                };
+                char ch[CHORD_MAX + 1];
+                for (c = 0; c < sizeof(tr) / sizeof(tr[0]); c++) {
+                    memset(ch, 0, sizeof(ch)); strcpy(ch, tr[c].a);
+                    ChordTranspose(ch, tr[c].st, tr[c].se, tr[c].de);
+                    CHECK(!strcmp(ch, tr[c].b), "Akkord %s: %s statt %s", tr[c].a, ch, tr[c].b);
+                }
+                /* alle Toene durch alle Intervalle und zurueck: gleicher Klang */
+                for (c = 0; c < 7; c++) for (b = 0; b < NTI; b++) for (g = 0; g < 2; g++) {
+                    static const char *rn[7] = { "C", "Dm", "E7", "F", "G", "A", "H" };
+                    sword st1, se1; sbyte ky;
+                    memset(ch, 0, sizeof(ch)); strcpy(ch, rn[c]);
+                    ky = TransPlan((byte) b, (Boolean) g, 0, TRUE, &st1, &se1); (void) ky;
+                    ChordTranspose(ch, st1, se1, TRUE);
+                    ChordTranspose(ch, -st1, -se1, TRUE);
+                    CHECK(!strcmp(ch, rn[c]) || strlen(ch) > strlen(rn[c]), "Akkord hin/zurueck %s: %s", rn[c], ch);
+                }
+            }
+            /* Tabelle: gleiche Eintraege nur einmal, Rundlauf im Dokument */
+            newScore(PR_TREBLE, 0, 4, 4, 0, "Akkorde", "");
+            for (b = 0; b < 40; b++) type("4cdefgabc");
+            for (b = 0; b < 320; b++) {
+                memset(&m, 0, sizeof(m)); sprintf(m.MK_chord, "%c%d", 'C' + b % 4, b % 5);
+                CHECK(MarkPut(0, b, &m), "Tabelle: Platz");
+            }
+            CHECK(markCount == 20, "Tabelle: %d Eintraege statt 20", markCount);
+            for (b = 0; b < 230; b++) {
+                memset(&m, 0, sizeof(m)); sprintf(m.MK_chord, "X%d", b);
+                CHECK(MarkPut(0, b, &m), "Tabelle: Aufraeumen bei %d (%d)", b, markCount);
+            }
+            for (b = 0; b < 230; b++) {
+                MarkGet(0, b, &m); sprintf(names, "X%d", b);
+                CHECK(!strcmp(m.MK_chord, names), "Tabelle: %s statt %s", m.MK_chord, names);
+            }
+            {
+                MemHandle h; word old = markCount;
+                Relayout();
+                h = NContentClass_MSG_NC_DOC_PACK(0);
+                ScoreInit(); Relayout();
+                CHECK(markCount == 0, "Neu: Tabelle nicht leer");
+                CHECK(NContentClass_MSG_NC_DOC_UNPACK(h), "Dokument lesen");
+                MarkGet(0, 17, &m);
+                CHECK(markCount == old && !strcmp(m.MK_chord, "X17"), "Dokument: %d, %s", markCount, m.MK_chord);
+                MemFree(h);
+            }
+            {
+                FileHandle fh = FileCreate("AKK.NOT", 0, 0); word old = markCount;
+                CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "NOT schreiben"); FileClose(fh, 0);
+                ScoreInit(); Relayout();
+                fh = FileOpen("AKK.NOT", 0);
+                CHECK(!NContentClass_MSG_NC_READ_FILE(fh), "NOT lesen"); FileClose(fh, 0);
+                MarkGet(0, 200, &m);
+                CHECK(markCount == old && !strcmp(m.MK_chord, "X200"), "NOT: %d, %s", markCount, m.MK_chord);
+            }
+            /* Einfuegen, Loeschen, Rueckgaengig: Zeichen wandern mit */
+            newScore(PR_TREBLE, 0, 4, 4, 0, "Wandern", "");
+            type("4cdefgabccdef");
+            strcpy(m.MK_chord, "G7"); m.MK_bar = 0; MarkPut(0, 5, &m);
+            BarMarksPut(192, 384, MB_START); Relayout(); CleanSnapshotRefresh();
+            curPos = 2; type("8e");
+            MarkGet(0, 6, &m); CHECK(!strcmp(m.MK_chord, "G7"), "Wandern: Einfuegen");
+            DoUndo(); Changed(TRUE);
+            MarkGet(0, 5, &m); CHECK(!strcmp(m.MK_chord, "G7") && BarMarksGet(192, 384) == MB_START, "Wandern: Rueckgaengig");
+            DeleteEvent(4);
+            CHECK(BarMarksGet(192, 384) == MB_START, "Wandern: Loeschen nimmt Wiederholung mit");
+            n2 = layoutSystemCount;
+            Transpose(TI_MAJ2, FALSE, TW_SCORE);
+            MarkGet(0, 4, &m); CHECK(!strcmp(m.MK_chord, "A7"), "Transponieren: %s", m.MK_chord);
+            /* Akkorde nebeneinander laufen nicht ineinander */
+            newScore(PR_TREBLE, 0, 4, 4, 0, "Eng", "");
+            type("8cdefgabc");
+            for (b = 0; b < 8; b++) { memset(&m, 0, sizeof(m)); strcpy(m.MK_chord, "Gsus4/Fis"); MarkPut(0, b, &m); }
+            Relayout(); LockAll();
+            for (b = 1; b < 8; b++) {
+                sword w = ColumnX(SystemAt(ON(0, b)), ON(0, b)) - ColumnX(SystemAt(ON(0, b - 1)), ON(0, b - 1));
+                CHECK(w >= SyllableWidth("Gsus4/Fis", 9, ChordPt()) * 9 / 10 || SystemAt(ON(0, b)) != SystemAt(ON(0, b - 1)),
+                      "Akkorde zu eng: %d", w);
+            }
+            UnlockAll();
+            /* Seiten zum Ansehen: out/wdh_klavier, out/wdh_chor */
+            {
+                static const byte pr[2] = { PR_PIANO, PR_CHOIR };
+                static const char *cn[8] = { "C", "G7", "Am", "F", "Dm7", "G/H", "Esus4", "Fis" };
+                for (c = 0; c < 2; c++) {
+                    newScore(pr[c], 2, 4, 4, 0, c ? "Chor" : "Klavier", "");
+                    for (x = 0; x < hdr.nStaff; x++) {
+                        curStaff = (byte) x; curPos = 0;
+                        for (b = 0; b < 12; b++) type(b % 3 ? "4cdef" : "8gagfedcd");
+                    }
+                    for (b = 0; b < staffEventCount[0]; b += 3) {
+                        memset(&m, 0, sizeof(m)); strcpy(m.MK_chord, cn[b / 3 % 8]); MarkPut(0, b, &m);
+                    }
+                    for (b = 0; b < 12; b++) {
+                        static const byte ff[12] = { MB_START, 0, MB_VOLTA1 | MB_END, MB_VOLTA2, MB_START, MB_END,
+                                                     MB_START, MB_END | MB_FINE, MB_START, MB_VOLTA1, MB_VOLTA1 | MB_END, MB_VOLTA2 | MB_DC };
+                        if (ff[b]) BarMarksPut(b * 192, b * 192 + 192, ff[b]);
+                    }
+                    curStaff = 0; curPos = 0;
+                    Changed(TRUE);
+                    snap(c ? "wdh_chor" : "wdh_klavier", 0, 1.6, FALSE);
+                }
+            }
+            printf("   Akkorde und Wiederholungen: geprueft\n");
+        }
+
         /* 5. Klick auf Note: nur die alte und neue Stelle */
         settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;

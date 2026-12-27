@@ -1,0 +1,12 @@
+[
+ [
+  "Partitur einrichten",
+  "",
+  "\nAkkordsymbole: Note markieren und K drücken (oder Menü Partitur, \"Akkordsymbole\"). Akkord schreiben, zum Beispiel C, G7, Am oder D/Fis; die Eingabetaste geht zur nächsten Note. Leer heißt kein Akkord. Transponieren ändert sie mit.\n\nWiederholungszeichen: Cursor in den Takt stellen und W drücken (oder Menü Partitur, \"Wiederholungszeichen\"). Zur Wahl stehen Anfang und Ende einer Wiederholung, 1. und 2. Schluss, Fine und D.C. Ohne Anfangszeichen geht es an den Anfang des Stücks zurück. Abspielen und MIDI machen die Wiederholungen mit.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- r: Triole",
+  "- k: Akkordsymbol zur Note\n- w: Wiederholungszeichen im Takt\n"
+ ]
+]

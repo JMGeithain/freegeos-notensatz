@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
  *  HERKUNFT:  MIDI-Import aus Pull Request #5 (Branch
  *             midi-import-1.5, Stand 269542c, auf 1.4-Basis),
  *             fuer 2.0 (grobj.geo) portiert. Die Datei bleibt
@@ -72,6 +72,7 @@
 @include "nstate.goh"
 @include "nsound.goh"
 @include "nlayout.goh"
+@include "nmarks.goh"          /* Akkorde und Wiederholungen */
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
@@ -83,6 +84,10 @@
 
 
 #pragma code_seg("MidiInCode")
+
+/* Notensatz-Block "NM" (Ablauf und Zeichen, siehe WrMarks) */
+static MemHandle midiMarksHandle;
+static word      midiMarksSize;
 
 
 /* Rueckmeldungen MIW_... (zusaetzlich zu FERR_...): siehe notensat.goc */
@@ -287,6 +292,17 @@ MetaEvent(byte type, dword len, dword t, byte trk)
                 for (i = 0; i < (word) len; i++) dst[i] = TrByte();
                 dst[len] = 0;
                 MemUnlock(midiLyricsHandle[trk]);
+                len = 0;
+            }
+        }
+        if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'M' &&
+            len >= 3 && len < 0x7ff0 && !midiMarksHandle) {
+            midiMarksHandle = MemAlloc((word) len, HF_SWAPABLE, HAF_ZERO_INIT);
+            if (midiMarksHandle) {
+                midiMarksSize = (word) len;
+                dst = (byte *) MemLock(midiMarksHandle);
+                for (i = 0; i < midiMarksSize; i++) dst[i] = TrByte();
+                MemUnlock(midiMarksHandle);
                 len = 0;
             }
         }
@@ -1051,6 +1067,84 @@ MiLyrics(word s, byte trk, word grid, dword shift)
     MemFree(h);
 }
 
+/* Zahl mit n Bytes aus dem Block "NM", hoechstes zuerst */
+static dword
+MiBig(const byte *p, word n)
+{
+    dword v = 0;
+    while (n--) v = (v << 8) | *p++;
+    return v;
+}
+
+/***********************************************************************
+ *              MiFold
+ ***********************************************************************
+ * ZWECK:       Ausgeschriebene Wiederholungen wieder zusammenfalten:
+ *              Jede Note kommt an ihre Stelle in der Partitur; was dort
+ *              schon einmal erklang, faellt weg.
+ * VORAUSSETZUNG: Block "NM" von WrMarks, Toene noch in MIDI-Ticks
+ ***********************************************************************/
+static void
+MiFold(void)
+{
+    const byte *d = (const byte *) MemLock(midiMarksHandle);
+    word    nSeg = d[0], i, k, j, n = 0;
+    dword   t, from, to, at, dur;
+    Boolean keep;
+
+    if (nSeg > 1 && 1 + nSeg * 12 <= midiMarksSize) {
+        for (i = 0; i < midiNoteCount; i++) {
+            t = MiTicks(midiNotes[i].s);
+            for (k = nSeg - 1; k && t < MiBig(d + 1 + k * 12 + 8, 4); k--) ;
+            from = MiBig(d + 1 + k * 12, 4);
+            at = MiBig(d + 1 + k * 12 + 8, 4);
+            t = from + (t - at);                /* Stelle in der Partitur */
+            keep = TRUE;
+            for (j = 0; j < k; j++) {
+                to = MiBig(d + 1 + j * 12 + 4, 4);
+                if (t >= MiBig(d + 1 + j * 12, 4) && t < to) keep = FALSE;
+            }
+            if (!keep) continue;
+            dur = midiNotes[i].e - midiNotes[i].s;
+            midiNotes[n] = midiNotes[i];
+            /* genau verschieben: 10 MIDI-Ticks je Tick (WriteMidi) */
+            midiNotes[n].s = midiNotes[i].s - at * 10 + from * 10;
+            midiNotes[n].e = midiNotes[n].s + dur;
+            n++;
+        }
+        midiNoteCount = n;
+    }
+    MemUnlock(midiMarksHandle);
+}
+
+/* Zeichen aus dem Block "NM" wieder an die Noten haengen: an die Note,
+ * die zur gemerkten Zeit (oder als naechste) beginnt */
+static void
+MiMarks(void)
+{
+    const byte *d = (const byte *) MemLock(midiMarksHandle);
+    word    pos = 1 + d[0] * 12, n, s, e;
+    dword   t, on;
+    NEvent *ev;
+    Mark    m;
+
+    if (pos + 2 <= midiMarksSize) {
+        n = (word) MiBig(d + pos, 2);
+        for (pos += 2; n && pos + MIDI_MARK <= midiMarksSize; n--, pos += MIDI_MARK) {
+            s = d[pos];
+            if (s >= hdr.nStaff) continue;
+            t = MiBig(d + pos + 1, 4);
+            ev = (NEvent *) MemLock(staffEventsHandle[s]);
+            for (e = 0, on = 0; e < staffEventCount[s] && on < t; e++) on += EventTicks(&ev[e]);
+            MemUnlock(staffEventsHandle[s]);
+            memcpy(&m, d + pos + 5, sizeof(m));
+            m.MK_chord[CHORD_MAX] = 0;
+            (void) MarkPut(s, e, &m);
+        }
+    }
+    MemUnlock(midiMarksHandle);
+}
+
 /* Klang aus einer Program-Change-Nummer (General MIDI): gleicher oder
  * aehnlicher Klang aus unserer Liste */
 static byte
@@ -1088,6 +1182,7 @@ ImportMidi(void)
 
     midiImportWarning = 0;
     midiNoteCount = midiSyllableCount = 0;
+    midiMarksHandle = NullHandle;
     for (i = 0; i < MI_MAXGRP; i++) midiLyricsHandle[i] = NullHandle;
     midiNotesHandle = MemAlloc(MI_MAXNOTE * sizeof(MNote), HF_SWAPABLE, 0);
     midiSyllablesHandle = MemAlloc(MI_MAXSYL * sizeof(MSyl), HF_SWAPABLE, 0);
@@ -1141,6 +1236,7 @@ ImportMidi(void)
     }
     meas = (dword) MeasureTicks();
 
+    if (midiMarksHandle && midiWork->haveNS) MiFold();
     /* Stimmen verteilen, Zeiten runden, Auftakt */
     nSt = AssignStaves(&split);
     mbPhase = midiWork->haveNS ? hdr.pickup * (TPQ / 2) % TPQ : 0;
@@ -1179,6 +1275,7 @@ ImportMidi(void)
 
     /* Noten bilden */
     for (s = 0; s < hdr.nStaff; s++) MiBuildStaff(s, p, meas);
+    if (midiMarksHandle && midiWork->haveNS) MiMarks();
 
     /* Liedtext: aus dem Notensatz-Block, sonst aus den Silben (je Spur
      * nur fuer die erste ihrer Notenzeilen) */
@@ -1218,6 +1315,8 @@ done:
     if (midiSyllablesHandle) MemFree(midiSyllablesHandle);
     if (midiWorkHandle) MemFree(midiWorkHandle);
     midiNotesHandle = midiSyllablesHandle = midiWorkHandle = NullHandle;
+    if (midiMarksHandle) MemFree(midiMarksHandle);
+    midiMarksHandle = NullHandle;
     for (i = 0; i < MI_MAXGRP; i++) {
         if (midiLyricsHandle[i]) MemFree(midiLyricsHandle[i]);
         midiLyricsHandle[i] = NullHandle;

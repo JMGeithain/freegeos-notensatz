@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -62,6 +62,12 @@
     @message void MSG_NC_LYR_APPLY();
     @message void MSG_NC_VERSE_LOAD();
     @message void MSG_NC_VERSE_APPLY();
+    @message void MSG_NC_CHORD_LOAD();
+    @message void MSG_NC_CHORD_NEXT();
+    @message void MSG_NC_CHORD_PREV();
+    @message void MSG_NC_CHORD_DONE();
+    @message void MSG_NC_REPEAT_LOAD();
+    @message void MSG_NC_REPEAT_APPLY();
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
     @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_NC_SET_SHOW_BARS;
     @message void MSG_NC_G_SELALL();

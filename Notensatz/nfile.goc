@@ -54,6 +54,7 @@
 @include "nstate.goh"
 @include "nsound.goh"
 @include "nlayout.goh"
+@include "nmarks.goh"          /* Akkorde und Wiederholungen */
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
@@ -83,7 +84,7 @@
 @extern chunk StrMidiParts;
 
 
-#pragma code_seg("FileCode")
+#pragma code_seg("MidiOutCode")
 
 /* GM-Programm je Klang (wie im Klavier) */
 const byte generalMidiProgram[NINSTR] = { 0, 4, 6, 19, 16, 20, 21, 8, 11, 10, 48, 46 };
@@ -190,13 +191,53 @@ WrMeta0(byte type, const char *txt)
     for (j = 0; txt[j]; j++) WrByte(MidiCh(txt[j]));
 }
 
+/***********************************************************************
+ *              WrMarks
+ ***********************************************************************
+ * ZWECK:       Block 7D "NM" (Spur 0): Ablauf und Zeichen, damit der
+ *              Import Wiederholungen und Akkorde zurueckholt.
+ * AUFBAU:      Zahl der Stuecke (1 Byte), je Stueck from, to, at (je 4
+ *              Byte, Ticks); Zahl der Zeichen (2 Byte), je Zeichen
+ *              Notenzeile (1), Zeit (4) und der Eintrag (Mark)
+ ***********************************************************************/
+static void
+WrMarks(void)
+{
+    word s, e, j, n = 0;
+    byte r;
+
+    for (s = 0; s < hdr.nStaff; s++)
+        for (e = 0; e < staffEventCount[s]; e++) if (lockedStaffEvents[s][e].res) n++;
+    if (n > MIDI_MARKS_MAX) n = MIDI_MARKS_MAX;
+    WrVlq(0); WrByte(0xff); WrByte(0x7f);
+    WrVlq(3 + 1 + (dword) playSegCount * 12 + 2 + (dword) n * MIDI_MARK);
+    WrByte(0x7d); WrByte('N'); WrByte('M');
+    WrByte((byte) playSegCount);
+    for (j = 0; j < playSegCount; j++) {
+        WrBig(playSegs[j].PS_from, 4);
+        WrBig(playSegs[j].PS_to, 4);
+        WrBig(playSegs[j].PS_at, 4);
+    }
+    WrBig(n, 2);
+    for (s = 0; s < hdr.nStaff; s++)
+        for (e = 0; e < staffEventCount[s] && n; e++) {
+            r = lockedStaffEvents[s][e].res;
+            if (!r) continue;
+            WrByte((byte) s);
+            WrBig(ON(s, e), 4);
+            for (j = 0; j < sizeof(Mark); j++)
+                WrByte((r <= markCount) ? ((const byte *) &lockedMarks[r - 1])[j] : 0);
+            n--;
+        }
+}
+
 /* Die Partitur als Standard-MIDI-Datei (Format 1) schreiben: eine Spur
  * fuer Tempo, Taktart, Titel und Liedtext, dann je Notenzeile eine Spur
  * mit den Noten (angebundene Noten klingen als ein Ton weiter). */
 static Boolean
 WriteMidi(void)
 {
-    word   s, e, j, k, ch;
+    word   s, e, j, k, ch, i;
     dword  t, last, lenPos, start, d;
     dword  us = 60000000UL / hdr.tempo;
     byte   den = 0, m;
@@ -209,6 +250,16 @@ WriteMidi(void)
     fileBufferPos = 0;
     fileError = FALSE;
     nWritten = 0;
+    /* Wiederholungen ausschreiben, damit jedes Programm sie spielt. Der
+     * Block "NM" unten sagt dem Import, wie er sie wieder faltet. Ginge
+     * dabei Musik verloren (D.C. mitten im Stueck), alles nur einmal. */
+    PlanBuild(0);
+    if (!PlanComplete()) {
+        playSegCount = 1;
+        playSegs[0].PS_from = playSegs[0].PS_at = 0;
+        playSegs[0].PS_to = 0xffffffUL;
+        playSegs[0].PS_pass = 0;
+    }
     LockAll();
     for (d = hdr.tsDen; d > 1; d >>= 1) den++;
 
@@ -241,6 +292,7 @@ WriteMidi(void)
     WrByte(0x7d); WrByte('N'); WrByte('S'); WrByte(1);
     for (j = 0; j < sizeof(ScoreHdr); j++) WrByte(((const byte *) &hdr)[j]);
     for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &scoreText)[j]);
+    if (markCount) WrMarks();
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, nWritten - start);
 
@@ -261,49 +313,61 @@ WriteMidi(void)
             for (j = 0; j < lyricsLength[s]; j++) WrByte((byte) lockedLyrics[s][j]);
         }
         last = 0;
-        lp = VerseStart(s, 0);                  /* 1. Strophe als Liedtext */
-        for (e = 0; e < staffEventCount[s]; e++) {
-            p = &lockedStaffEvents[s][e];
-            if ((p->fl & EF_REST) || !p->n) continue;
-            t = ON(s, e) * 10;
-            if (lp && LyricSlot(s, e)) {
-                sy = NextSyl(&lp, &len, &sf);
-                if (!sy) {
-                    lp = NULL;
-                } else if (!(sf & SY_SKIP)) {
-                    /* Silbe (FF 05), mit "-" bzw. " " dahinter */
-                    WrVlq(t - last);
-                    last = t;
-                    WrByte(0xff); WrByte(0x05);
-                    WrVlq(len + 1);
-                    for (j = 0; j < len; j++) WrByte(MidiCh(sy[j]));
-                    WrByte((sf & SY_HYPH) ? '-' : ' ');
-                }
-            }
-            for (j = 0; j < p->n; j++) {
-                if (TiedFromPrev(s, e, p->st[j])) continue;
-                WrVlq(t - last);
-                last = t;
-                WrByte((byte) (0x90 | ch));
-                WrByte(StepMidi(p->st[j], p->al[j]));
-                WrByte(80);
-            }
-            t = ON(s, e + 1) * 10;
-            for (j = 0; j < p->n; j++) {
-                tiedNext = FALSE;
-                if ((p->fl & EF_TIE) && e + 1 < staffEventCount[s]) {
-                    q = &lockedStaffEvents[s][e + 1];
-                    for (k = 0; k < q->n; k++) {
-                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+        for (i = 0; i < playSegCount; i++) {
+            const PlaySeg *g = &playSegs[i];
+            word skip;
+            /* Liedtext: beim zweiten Mal die 2. Strophe, wenn es sie gibt.
+             * Silben vor diesem Stueck ueberlesen. */
+            lp = g->PS_pass ? VerseStart(s, 1) : NULL;
+            if (!lp) lp = VerseStart(s, 0);
+            skip = 0;
+            while (skip < staffEventCount[s] && ON(s, skip) < g->PS_from) skip++;
+            for (k = SlotIndex(s, skip); k && lp; k--)
+                if (!NextSyl(&lp, &len, &sf)) lp = NULL;
+            for (e = 0; e < staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
+                p = &lockedStaffEvents[s][e];
+                if ((p->fl & EF_REST) || !p->n || ON(s, e) < g->PS_from) continue;
+                t = (g->PS_at + ON(s, e) - g->PS_from) * 10;
+                if (lp && LyricSlot(s, e)) {
+                    sy = NextSyl(&lp, &len, &sf);
+                    if (!sy) {
+                        lp = NULL;
+                    } else if (!(sf & SY_SKIP)) {
+                        /* Silbe (FF 05), mit "-" bzw. " " dahinter */
+                        WrVlq(t - last);
+                        last = t;
+                        WrByte(0xff); WrByte(0x05);
+                        WrVlq(len + 1);
+                        for (j = 0; j < len; j++) WrByte(MidiCh(sy[j]));
+                        WrByte((sf & SY_HYPH) ? '-' : ' ');
                     }
                 }
-                if (tiedNext) continue;
-                m = StepMidi(p->st[j], p->al[j]);
-                WrVlq(t - last);
-                last = t;
-                WrByte((byte) (0x80 | ch));
-                WrByte(m);
-                WrByte(64);
+                for (j = 0; j < p->n; j++) {
+                    if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
+                    WrVlq(t - last);
+                    last = t;
+                    WrByte((byte) (0x90 | ch));
+                    WrByte(StepMidi(p->st[j], p->al[j]));
+                    WrByte(80);
+                }
+                d = ON(s, e + 1);
+                t = (g->PS_at + ((d < g->PS_to) ? d : g->PS_to) - g->PS_from) * 10;
+                for (j = 0; j < p->n; j++) {
+                    tiedNext = FALSE;
+                    if ((p->fl & EF_TIE) && e + 1 < staffEventCount[s] && d < g->PS_to) {
+                        q = &lockedStaffEvents[s][e + 1];
+                        for (k = 0; k < q->n; k++) {
+                            if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                        }
+                    }
+                    if (tiedNext) continue;
+                    m = StepMidi(p->st[j], p->al[j]);
+                    WrVlq(t - last);
+                    last = t;
+                    WrByte((byte) (0x80 | ch));
+                    WrByte(m);
+                    WrByte(64);
+                }
             }
         }
         WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
@@ -315,6 +379,8 @@ WriteMidi(void)
 }
 
 
+#pragma code_seg()
+#pragma code_seg("FileCode")
 /***********************************************************************
  *              HeaderCheck
  ***********************************************************************
@@ -476,7 +542,8 @@ ConvertOldGfx(void)
  dword
 SnapshotNeed(void)
 {
-    dword need = sizeof(SnapHead) + 8 + sizeof(hdr) + sizeof(scoreText);
+    dword need = sizeof(SnapHead) + 8 + sizeof(hdr) + sizeof(scoreText) +
+                 4 + markCount * sizeof(Mark);
     word  s;
 
     for (s = 0; s < hdr.nStaff; s++)
@@ -691,6 +758,8 @@ SnapshotRestore(MemHandle h)
  *              Ereignisse (je 16 Byte), Laenge des Liedtexts (word),
  *              der Liedtext.
  ***********************************************************************/
+#define MARKS_TAG   0x4b4d      /* "MK": Tabelle der Zeichen folgt */
+
 static Boolean
 WriteScore(void)
 {
@@ -714,6 +783,18 @@ WriteScore(void)
         if (ok && n) {
             if (IoWrite(MemLock(lyricsHandle[s]), n) != n) ok = FALSE;
             MemUnlock(lyricsHandle[s]);
+        }
+    }
+    /* Akkorde und Taktzeichen (2.3) hinten an: Aeltere Fassungen hoeren
+     * vorher auf zu lesen. In der *.NOT-Datei folgt hier die Grafik,
+     * dort steht die Tabelle darum in deren Anhang (WriteNotFile). */
+    if (ok && ioBlockHandle && markCount) {
+        n = MARKS_TAG;
+        if (IoWrite(&n, 2) != 2 || IoWrite(&markCount, 2) != 2) ok = FALSE;
+        n = markCount * sizeof(Mark);
+        if (ok) {
+            if (IoWrite(MemLock(marksHandle), n) != n) ok = FALSE;
+            MemUnlock(marksHandle);
         }
     }
     /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
@@ -757,6 +838,7 @@ ReadScore(void)
     x.rights[sizeof(x.rights) - 1] = 0;
     if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
     HeaderCheck(&h);
+    MarksClear();
     for (s = 0; s < MAXSTAFF; s++) {
         staffEventCount[s] = 0;
         LyricsSet(s, "", 0);
@@ -844,6 +926,22 @@ ReadScore(void)
     }
     hdr = h;
     scoreText = x;
+    /* Akkorde und Taktzeichen (nur im Speicherblock, siehe WriteScore) */
+    if (v4 && ioBlockHandle) {
+        if (IoRead(&n, 2) == 2 && n == MARKS_TAG && IoRead(&n, 2) == 2 && n && n <= MAXMARK) {
+            tb = MemAlloc(n * sizeof(Mark), HF_SWAPABLE, 0);
+            if (tb) {
+                tp = (char *) MemLock(tb);
+                k = IoRead(tp, n * sizeof(Mark));
+                if (k == n * sizeof(Mark)) (void) MarksSet((Mark *) tp, n);
+                MemUnlock(tb);
+                MemFree(tb);
+            }
+        }
+        MarksCheck();
+    } else if (!v4) {
+        MarksCheck();                   /* alte Datei: hat keine */
+    }
     return FERR_OK;
 }
 
@@ -861,6 +959,9 @@ ReadScore(void)
 typedef struct {
     word chain[2];
     sword cx[2], cy[2];
+    word marks;                 /* Block mit der Tabelle der Zeichen (2.3) */
+    word markN;                 /* Zahl der Eintraege; der Kartenblock
+                                 * frueherer Fassungen endet davor */
 } NotMap;
 
 static Boolean
@@ -891,6 +992,20 @@ WriteNotFile(void)
         nm = (NotMap *) VMLock(vf, mb, &mh);
         nm->chain[0] = c0; nm->cx[0] = cx0; nm->cy[0] = cy0;
         nm->chain[1] = c1; nm->cx[1] = cx1; nm->cy[1] = cy1;
+        VMDirty(mh);
+        VMUnlock(mh);
+    }
+    if (markCount) {
+        VMBlockHandle kb = VMAlloc(vf, markCount * sizeof(Mark), 0);
+        MemHandle km;
+        byte *kp = (byte *) VMLock(vf, kb, &km);
+        memcpy(kp, MemLock(marksHandle), markCount * sizeof(Mark));
+        MemUnlock(marksHandle);
+        VMDirty(km);
+        VMUnlock(km);
+        nm = (NotMap *) VMLock(vf, mb, &mh);
+        nm->marks = kb;
+        nm->markN = markCount;
         VMDirty(mh);
         VMUnlock(mh);
     }
@@ -953,8 +1068,20 @@ ReadNotTail(void)
     if (!vf) return FERR_FORMAT;
     mb = VMGetMapBlock(vf);
     if (!mb) { VMClose(vf, FALSE); return FERR_FORMAT; }
-    nm = *(NotMap *) VMLock(vf, mb, &mh);
-    VMUnlock(mh);
+    memset(&nm, 0, sizeof(nm));
+    {
+        byte *mp = (byte *) VMLock(vf, mb, &mh);
+        word size = (word) MemGetInfo(mh, MGIT_SIZE);
+        memcpy(&nm, mp, (size < sizeof(nm)) ? size : sizeof(nm));
+        VMUnlock(mh);
+    }
+    if (nm.marks && nm.markN && nm.markN <= MAXMARK) {
+        Mark *kp = (Mark *) VMLock(vf, nm.marks, &mh);
+        if ((word) MemGetInfo(mh, MGIT_SIZE) >= nm.markN * sizeof(Mark))
+            (void) MarksSet(kp, nm.markN);
+        VMUnlock(mh);
+    }
+    MarksCheck();
     GfxTransferRestoreFrom(0, vf, nm.chain[0], nm.cx[0], nm.cy[0]);
     GfxTransferRestoreFrom(1, vf, nm.chain[1], nm.cx[1], nm.cy[1]);
     VMClose(vf, FALSE);
@@ -1094,6 +1221,59 @@ PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
 }
 
 /***********************************************************************
+ *              PlayStaff
+ ***********************************************************************
+ * ZWECK:       "an"/"aus" der Notenzeile s in Zeitfolge erzeugen.
+ * PARAMETER:   write  FALSE: nur zaehlen, TRUE: in die Liste schreiben
+ * RUECKGABE:   Zahl der Eintraege
+ * VORGEHEN:    Stueck fuer Stueck durch den Ablauf (playSegs, siehe
+ *              nmarks.goc). Ein Haltebogen gilt nur innerhalb eines
+ *              Stuecks: Beim Sprung klingt der Ton aus und wird am
+ *              Ziel neu angeschlagen.
+ * VORAUSSETZUNG: LockAll()
+ ***********************************************************************/
+static dword
+PlayStaff(word s, Boolean write)
+{
+    const NEvent  *p, *q;
+    const PlaySeg *g;
+    word    e, j, k, i;
+    dword   t, off, n = 0;
+    Boolean tiedNext;
+
+    for (i = 0; i < playSegCount; i++) {
+        g = &playSegs[i];
+        for (e = 0; e < staffEventCount[s]; e++) {
+            p = &lockedStaffEvents[s][e];
+            t = ON(s, e);
+            if (t >= g->PS_to) break;
+            if ((p->fl & EF_REST) || !p->n || t < g->PS_from) continue;
+            for (j = 0; j < p->n; j++) {
+                if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
+                n++;
+                if (write) PlayAdd(g->PS_at + t - g->PS_from, EV_ON,
+                                   StepMidi(p->st[j], p->al[j]), (byte) s);
+            }
+            off = ON(s, e + 1);
+            for (j = 0; j < p->n; j++) {
+                tiedNext = FALSE;
+                if ((p->fl & EF_TIE) && e + 1 < staffEventCount[s] && off < g->PS_to) {
+                    q = &lockedStaffEvents[s][e + 1];
+                    for (k = 0; k < q->n; k++) {
+                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                    }
+                }
+                if (tiedNext) continue;
+                n++;
+                if (write) PlayAdd(g->PS_at + ((off < g->PS_to) ? off : g->PS_to) - g->PS_from,
+                                   EV_OFF, StepMidi(p->st[j], p->al[j]), (byte) s);
+            }
+        }
+    }
+    return n;
+}
+
+/***********************************************************************
  *              BuildPlay
  ***********************************************************************
  * ZWECK:       Abspielliste ab Zeitpunkt from (Ticks) aufbauen.
@@ -1106,15 +1286,13 @@ PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
 static void
 BuildPlay(dword from)
 {
-    word    s, e, j, k, i;
-    dword   t;
-    const NEvent *p, *q;
-    Boolean tiedNext;
+    word    s, i;
     PEvent *src;
-    dword     capEv = 0;
+    dword   capEv = 0;
 
     if (playListHandle) MemFree(playListHandle);
     playListHandle = NullHandle;
+    PlanBuild(from);                    /* Ablauf mit Wiederholungen */
     /* Abspielliste nur so gross holen, wie sie ab "from"
      * wirklich wird: exakt zaehlen wie unten erzeugt (Pausen,
      * schon gespielte und angebundene Toene zaehlen nicht).
@@ -1124,27 +1302,7 @@ BuildPlay(dword from)
      * Liste im Heap, und das Mischen holte einen zweiten
      * Block dazu (siehe PlayMergeRuns). */
     LockAll();
-    for (s = 0; s < hdr.nStaff; s++) {
-        for (e = 0; e < staffEventCount[s]; e++) {
-            p = &lockedStaffEvents[s][e];
-            t = ON(s, e);
-            if ((p->fl & EF_REST) || !p->n || t < from) continue;
-            for (j = 0; j < p->n; j++) {
-                if (!(TiedFromPrev(s, e, p->st[j]) && e &&
-                      ON(s, e - 1) >= from))
-                    capEv++;            /* "an" */
-                tiedNext = FALSE;
-                if ((p->fl & EF_TIE) && e + 1 < staffEventCount[s]) {
-                    q = &lockedStaffEvents[s][e + 1];
-                    for (k = 0; k < q->n; k++) {
-                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j])
-                            tiedNext = TRUE;
-                    }
-                }
-                if (!tiedNext) capEv++; /* "aus" */
-            }
-        }
-    }
+    for (s = 0; s < hdr.nStaff; s++) capEv += PlayStaff(s, FALSE);
     UnlockAll();
     if (capEv > MAXPEV) capEv = MAXPEV;
     playListCapacity = (word) capEv;
@@ -1156,28 +1314,7 @@ BuildPlay(dword from)
     LockAll();
     for (s = 0; s < hdr.nStaff; s++) {
         runStart[s] = playEventCount;
-        for (e = 0; e < staffEventCount[s]; e++) {
-            p = &lockedStaffEvents[s][e];
-            t = ON(s, e);
-            if ((p->fl & EF_REST) || !p->n || t < from) continue;
-            for (j = 0; j < p->n; j++) {
-                if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= from) continue;
-                PlayAdd(t - from, EV_ON, StepMidi(p->st[j], p->al[j]), (byte) s);
-            }
-            for (j = 0; j < p->n; j++) {
-                tiedNext = FALSE;
-                if ((p->fl & EF_TIE) && e + 1 < staffEventCount[s]) {
-                    q = &lockedStaffEvents[s][e + 1];
-                    for (k = 0; k < q->n; k++) {
-                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
-                    }
-                }
-                if (!tiedNext) {
-                    PlayAdd(ON(s, e + 1) - from, EV_OFF, StepMidi(p->st[j], p->al[j]),
-                            (byte) s);
-                }
-            }
-        }
+        (void) PlayStaff(s, TRUE);
     }
     runStart[hdr.nStaff] = playEventCount;
     UnlockAll();
@@ -1214,7 +1351,7 @@ static dword
 PlayTicks(void)
 {
     dword elapsedMs = ((TimerGetCount() - playStartTimerCount) * 50UL) / 3;
-    return playStartScoreTick + (elapsedMs * hdr.tempo) / 1250;
+    return PlanScoreTime((elapsedMs * hdr.tempo) / 1250);
 }
 
 /***********************************************************************
@@ -1510,6 +1647,8 @@ SequenceTick(void)
         Boolean any = FALSE;
         for (s = 0; s < hdr.nStaff; s++) {
             e = (playingEventPerStaff[s] == 0xffff) ? 0 : playingEventPerStaff[s];
+            /* Ruecksprung (Wiederholung): von vorn suchen */
+            if (e < staffEventCount[s] && ON(s, e) > tk) e = 0;
             while (e < staffEventCount[s] && ON(s, e + 1) <= tk) e++;
             if (e < staffEventCount[s] && ON(s, e) > tk) e = 0xffff;
             if (e >= staffEventCount[s]) e = 0xffff;
@@ -1660,7 +1799,10 @@ MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, Fil
 {
     MemHandle h;
 
-    StopPlay();
+    /* Das automatische Sichern liest die Partitur nur; die Musik laeuft
+     * weiter (bis 2.2 brach sie jedes Mal ab). Nur bei grossen Stuecken
+     * nicht: Liste und Block zusammen sind fuer den Heap zu viel. */
+    if (playEventCount > 2000) StopPlay();
     /* Nur die Partitur in den Block: Die Grafik lebt in den
      * Bodies der Dokumentdatei. Ihre Transferketten holen wir
      * hier im UI-Faden (Bodies!) in dieselbe Datei; DocSave im
@@ -1801,6 +1943,7 @@ word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileH
 /* Partitur als MIDI-Datei in fh schreiben. */
 Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle fh)
 {
+    StopPlay();                         /* beide benutzen playSegs */
     midiFileHandle = fh;
     return WriteMidi();
 }

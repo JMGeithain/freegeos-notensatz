@@ -297,6 +297,83 @@
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
 
+/* Dialog "Akkordsymbole": bleibt offen und geht Note fuer Note weiter
+ * (Eingabetaste). Die Note, um die es geht, ist in der Partitur
+ * markiert. Leer = kein Akkord. */
+@object GenInteractionClass NChordDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NCHORDTRIGGER;
+    GI_comp = @NChordWhere, @NChordText, @NChordHelp,
+              @NChordNext, @NChordPrev, @NChordDone;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NChordWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object NTextClass NChordText = {
+    GI_visMoniker = @M_NCHORDTEXT;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = CHORD_MAX;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 16, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenGlyphClass NChordHelp = { GI_visMoniker = @M_NCHORDHELP; }
+@object GenTriggerClass NChordNext = {
+    GI_visMoniker = @K_NCHORDNEXT, @M_NCHORDNEXT;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_NEXT;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NChordPrev = {
+    GI_visMoniker = @K_NCHORDPREV, @M_NCHORDPREV;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_PREV;
+    HINT_SEEK_REPLY_BAR;
+}
+@object GenTriggerClass NChordDone = {
+    GI_visMoniker = @K_NCHORDDONE, @M_NCHORDDONE;
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_DONE;  /* kein IC_DISMISS: Das ersetzte die
+                                         * Nachricht, der letzte Akkord fiele weg */
+    HINT_SEEK_REPLY_BAR;
+}
+
+/* Dialog "Wiederholung": Zeichen des Takts, in dem der Cursor steht */
+@object GenInteractionClass NRepeatDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NREPEATTRIGGER;
+    GI_comp = @NRepeatWhere, @NRepeatList, @NRepeatOK, @NRepeatCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NRepeatWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object GenBooleanGroupClass NRepeatList = {
+    GI_comp = @NRpStart, @NRpEnd, @NRpV1, @NRpV2, @NRpFine, @NRpDC;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenBooleanClass NRpStart = { GI_visMoniker = @K_NRPSTART, @M_NRPSTART; GBI_identifier = MB_START; }
+@object GenBooleanClass NRpEnd = { GI_visMoniker = @K_NRPEND, @M_NRPEND; GBI_identifier = MB_END; }
+@object GenBooleanClass NRpV1 = { GI_visMoniker = @K_NRPV1, @M_NRPV1; GBI_identifier = MB_VOLTA1; }
+@object GenBooleanClass NRpV2 = { GI_visMoniker = @K_NRPV2, @M_NRPV2; GBI_identifier = MB_VOLTA2; }
+@object GenBooleanClass NRpFine = { GI_visMoniker = @K_NRPFINE, @M_NRPFINE; GBI_identifier = MB_FINE; }
+@object GenBooleanClass NRpDC = { GI_visMoniker = @K_NRPDC, @M_NRPDC; GBI_identifier = MB_DC; }
+@object GenTriggerClass NRepeatOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REPEAT_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NRepeatCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
 /* Dialog "Transponieren": Intervall, Richtung und Umfang; "OK" schickt
  * MSG_NC_TRANS_APPLY. Die letzte Wahl bleibt bis zum Beenden stehen. */
 @object GenInteractionClass NTransDialog = {

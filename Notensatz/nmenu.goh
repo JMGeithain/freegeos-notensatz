@@ -23,7 +23,8 @@
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
               @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
-              @NPropsDialog, @NLyrDialog, @NVerseDialog, @NTransDialog;
+              @NPropsDialog, @NLyrDialog, @NVerseDialog, @NChordDialog,
+              @NRepeatDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
     HINT_CENTER_WINDOW;
@@ -458,7 +459,8 @@
 
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
-    GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NTransTrigger, @NPlayGroup;
+    GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NChordTrigger,
+              @NRepeatTrigger, @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
@@ -478,6 +480,20 @@
     GI_visMoniker = @K_NVERSETRIGGER, @M_NVERSETRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_VERSE_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* Akkordsymbole ueber die Noten (Taste K, nmarks.goc) */
+@object GenTriggerClass NChordTrigger = {
+    GI_visMoniker = @K_NCHORDTRIGGER, @M_NCHORDTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CHORD_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* Wiederholungszeichen im Takt mit dem Cursor (Taste W) */
+@object GenTriggerClass NRepeatTrigger = {
+    GI_visMoniker = @K_NREPEATTRIGGER, @M_NREPEATTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REPEAT_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NTransTrigger = {

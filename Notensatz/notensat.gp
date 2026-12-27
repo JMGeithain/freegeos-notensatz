@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -73,6 +73,10 @@ resource UICode code read-only shared
 # Undo liefen ins Leere.
 resource ClipCode code read-only shared
 resource VerseCode code read-only shared
+resource MarkCode code read-only shared
+resource ChordCode code read-only shared
+resource PlanCode code read-only shared
+resource MidiOutCode code read-only shared
 resource PlayCode code read-only shared
 resource LayoutCode code read-only shared
 resource QueryCode code read-only shared

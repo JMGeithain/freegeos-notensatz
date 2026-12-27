@@ -41,6 +41,7 @@
 @include "nstate.goh"
 @include "nsound.goh"
 @include "nlayout.goh"
+@include "nmarks.goh"          /* Akkorde und Wiederholungen */
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
@@ -1133,6 +1134,105 @@ DrawLyrics(word si, word s)
 #pragma code_seg("PageCode")
 
 /***********************************************************************
+ *              DrawRepeat
+ ***********************************************************************
+ * ZWECK:       Wiederholungsstrich bei x: Punkte, duenn, dick (Ende)
+ *              und dick, duenn, Punkte (Anfang); beides zugleich teilt
+ *              sich den dicken Strich.
+ * PARAMETER:   vocal  im Chor je Notenzeile ein eigener Strich
+ ***********************************************************************/
+static void
+DrawRepeat(const Sys *q, sword x, Boolean end, Boolean start, Boolean vocal)
+{
+    word  s, k, last = hdr.nStaff - 1;
+    sword d = staffLineSpacing, y0, y1, y, r = staffLineSpacing / 4, dx;
+
+    for (s = 0; s <= last; s++) {
+        y0 = q->sy[s];
+        y1 = (vocal || s == last) ? y0 + d * 4 : q->sy[s + 1];
+        GrFillRect(currentGState, x - d / 2, y0, x, y1);
+        if (end) Line(x - d * 9 / 10, y0, x - d * 9 / 10, y1);
+        if (start) Line(x + d * 2 / 5, y0, x + d * 2 / 5, y1);
+        for (k = 0; k < 2; k++) {       /* Punkte im 2. und 3. Zwischenraum */
+            y = y0 + d * 3 / 2 + k * d;
+            if (end) {
+                dx = x - d * 7 / 5;
+                GrFillEllipse(currentGState, dx - r, y - r, dx + r, y + r);
+            }
+            if (start) {
+                dx = x + d * 9 / 10;
+                GrFillEllipse(currentGState, dx - r, y - r, dx + r, y + r);
+            }
+        }
+    }
+}
+
+/***********************************************************************
+ *              DrawMarks
+ ***********************************************************************
+ * ZWECK:       Akkordsymbole und, ueber der obersten Zeile, Klammern
+ *              fuer 1./2. Schluss, "Fine" und "D.C. al Fine".
+ * VORAUSSETZUNG: LockAll(); Lage aus MarksRoom (Sys.cy, Sys.vy)
+ ***********************************************************************/
+static void
+DrawMarks(word si)
+{
+    Sys   *q = &layoutSystems[si];
+    word   s, e, c, n;
+    sword  x0, x1, y, w;
+    byte   r, f, prev, next;
+    const char *t;
+
+    if (!markCount) return;
+    Ink(INK_BLACK);
+    for (s = 0; s < hdr.nStaff; s++) {
+        if (!q->cy[s]) continue;
+        Font(FID_DTC_URW_SANS, ChordPt() * UPP, 0);
+        for (e = q->e0[s]; e < staffEventCount[s] && ON(s, e) < q->t1; e++) {
+            r = lockedStaffEvents[s][e].res;
+            if (!r || r > markCount) continue;
+            t = lockedMarks[r - 1].MK_chord;
+            if (*t) TextBase(ColumnX(si, ON(s, e)) - staffLineSpacing * 3 / 5,
+                             q->sy[s] - q->cy[s], t, strlen(t));
+        }
+    }
+    if (!q->vy) return;
+    y = q->sy[0] - q->vy;
+    LineW(staffLineSpacing / 8);
+    x0 = q->xL + HeaderWidth((Boolean) (si == 0));
+    prev = 0;
+    if (q->c0 && layoutColumns[q->c0 - 1].kind != COL_NOTE) prev = layoutColumns[q->c0 - 1].fl;
+    for (c = q->c0; c <= q->c1; c++) {
+        if (layoutColumns[c].kind == COL_NOTE) continue;
+        f = layoutColumns[c].fl;
+        x1 = layoutColumns[c].x;
+        next = BarFlagsAfter(c);
+        if (f & MB_VOLTA) {
+            Line(x0, y, x1 - staffLineSpacing / 4, y);
+            if ((prev & MB_VOLTA) != (f & MB_VOLTA)) {
+                Line(x0, y, x0, y + staffLineSpacing * 9 / 5);
+                Font(FID_DTC_URW_ROMAN, staffLineSpacing * 3 / 2, 0);
+                t = ((f & MB_VOLTA) == MB_VOLTA1) ? "1." :
+                    ((f & MB_VOLTA) == MB_VOLTA2) ? "2." : "1. 2.";
+                TextBase(x0 + staffLineSpacing / 2, y + staffLineSpacing * 8 / 5, t, strlen(t));
+            }
+            /* rechts geschlossen, wo zurueckgesprungen wird */
+            if ((f & (MB_VOLTA1 | MB_END)) && (next & MB_VOLTA) != (f & MB_VOLTA))
+                Line(x1 - staffLineSpacing / 4, y, x1 - staffLineSpacing / 4, y + staffLineSpacing * 9 / 5);
+        }
+        if (f & (MB_FINE | MB_DC)) {
+            Font(FID_DTC_URW_ROMAN, staffLineSpacing * 7 / 4, TS_BOLD | TS_ITALIC);
+            t = !(f & MB_DC) ? "Fine" : MarksAny(MB_FINE) ? "D.C. al Fine" : "D.C.";
+            n = strlen(t);
+            w = TextW(t, n);
+            TextBase(x1 - w - staffLineSpacing / 2, y + staffLineSpacing * 8 / 5, t, n);
+        }
+        prev = f;
+        x0 = x1;
+    }
+}
+
+/***********************************************************************
  *              DrawSystem
  ***********************************************************************
  * ZWECK:       Zeichnet System si: Linien, Klammern, Zeilenanfang,
@@ -1196,6 +1296,14 @@ DrawSystem(word si)
         if (layoutColumns[c].kind == COL_NOTE) continue;
         x = layoutColumns[c].x;
         if (x < clipX0 - staffLineSpacing || x > clipX1 + staffLineSpacing) continue;
+        /* Wiederholung: Ende dieses, Anfang des naechsten Takts. Am
+         * Zeilenende steht der Anfang erst vorn in der neuen Zeile. */
+        k = (sword) (layoutColumns[c].fl & MB_END);
+        if (c < q->c1 && (BarFlagsAfter(c) & MB_START)) k |= MB_START;
+        if (k) {
+            DrawRepeat(q, x, (Boolean) ((k & MB_END) != 0), (Boolean) ((k & MB_START) != 0), vocal);
+            continue;
+        }
         if (layoutColumns[c].kind == COL_END && c == q->c1) {
             GrFillRect(currentGState, x - staffLineSpacing / 2, y0, x, y1);
             x -= staffLineSpacing;
@@ -1206,6 +1314,13 @@ DrawSystem(word si)
             Line(x, y0, x, y1);
         }
     }
+    /* Wiederholung am Zeilenanfang */
+    if (!empty && (BarFlagsAfter(q->c0 ? q->c0 - 1 : 0xffff) & MB_START)) {
+        x = xL + HeaderWidth((Boolean) (si == 0)) + staffLineSpacing / 2;
+        if (x >= clipX0 - staffLineSpacing && x <= clipX1 + staffLineSpacing)
+            DrawRepeat(q, x, FALSE, TRUE, vocal);
+    }
+    if (!playClipActive) DrawMarks(si);
     /* Noten und Liedtext. Liedtext beim Abspielen nicht:
      * Er steht schon da, nichts loescht ihn, und DrawLyrics
      * liest die Strophe je Aufruf von vorn - bei Maria

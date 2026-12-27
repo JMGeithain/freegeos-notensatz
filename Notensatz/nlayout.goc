@@ -60,6 +60,7 @@
 @include "nstate.goh"
 @include "nsound.goh"
 @include "nlayout.goh"
+@include "nmarks.goh"          /* Akkorde und Wiederholungen */
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
@@ -210,6 +211,7 @@ LayoutAlloc(void)
     layoutSystemsHandle = MemAlloc(layoutSystemCapacity * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
     onsetTimesHandle = MemAlloc(onsetCapacity * sizeof(dword), HF_SWAPABLE, HAF_ZERO_INIT);
     lyricWidthsHandle = MemAlloc(layoutColumnCapacity, HF_SWAPABLE, HAF_ZERO_INIT);
+    MarksAlloc();
 }
 
 /* Kein LayoutFree: Beim Programmende bleibt der Speicher stehen,
@@ -334,6 +336,7 @@ LockAll(void)
         lockedStaffEvents[s] = (NEvent *) MemLock(staffEventsHandle[s]);
         lockedLyrics[s] = lyricsHandle[s] ? (char *) MemLock(lyricsHandle[s]) : NULL;
     }
+    lockedMarks = (Mark *) MemLock(marksHandle);
     layoutColumns = (Col *) MemLock(layoutColumnsHandle);
     lyricHalfWidths = (byte *) MemLock(lyricWidthsHandle);
     layoutSystems = (Sys *) MemLock(layoutSystemsHandle);
@@ -353,6 +356,7 @@ UnlockAll(void)
         if (lyricsHandle[s]) MemUnlock(lyricsHandle[s]);
         lockedLyrics[s] = NULL;
     }
+    MemUnlock(marksHandle);
     MemUnlock(layoutColumnsHandle);
     MemUnlock(lyricWidthsHandle);
     MemUnlock(layoutSystemsHandle);
@@ -388,7 +392,7 @@ NextBar(dword t)
 }
 
 /* Nummer des Takts von t (Auftakt = 0) */
-static word
+ word
 MeasNum(dword t)
 {
     dword p = PickupTicks();
@@ -554,7 +558,7 @@ BraceWidth(void)
  * ZWECK:       Breite des Zeilenanfangs: Schluessel, Tonart und (nur in
  *              der ersten Zeile) Taktart.
  ***********************************************************************/
-static sword
+sword
 HeaderWidth(Boolean first)
 {
     sword w = staffLineSpacing * 4;                           /* Schluessel */
@@ -891,6 +895,16 @@ SlotIndex(word s, word e)
 
 #pragma code_seg("LayoutCode")
 
+/* Zeichen (MB_...) des Takts, der hinter Spalte c beginnt; 0xffff: des
+ * ersten Takts. Sie stehen in der Spalte seines Taktstrichs. */
+byte
+BarFlagsAfter(word c)
+{
+    for (c = (word) (c + 1); c < layoutColumnCount; c++)
+        if (layoutColumns[c].kind != COL_NOTE) return layoutColumns[c].fl;
+    return 0;
+}
+
 /* Spalte anfuegen */
 static void
 AddCol(dword t, byte kind)
@@ -1036,6 +1050,8 @@ Layout(void)
         }
     }
 
+    MarksToColumns();                   /* Wiederholungen an die Striche */
+
     /* 3c. Liedtext: halbe Breite der Silben je Spalte (in Punkten,
      *     Bit 7 = Bindestrich zur naechsten Silbe); gemessen mit einem
      *     GState ohne Fenster */
@@ -1067,7 +1083,6 @@ Layout(void)
         }
     }
 
-    if (mg) GrDestroyState(mg);
 
     /* 3b. Breite je Spalte (vorlaeufig in layoutColumns[].x) */
     for (c = 0; c < layoutColumnCount; c++) {
@@ -1078,6 +1093,9 @@ Layout(void)
             if (layoutColumns[c].fl & CF_FLAG) minimumColumnWidth += staffLineSpacing * 2 / 3;
             if (layoutColumns[c].fl & CF_SEC) minimumColumnWidth += staffLineSpacing;
             /* Platz fuer die Silben bis zur naechsten Spalte */
+            /* Punkte vor dem Wiederholungsstrich */
+            if (c + 1 < layoutColumnCount && layoutColumns[c + 1].kind != COL_NOTE &&
+                (layoutColumns[c + 1].fl & MB_END)) minimumColumnWidth += staffLineSpacing * 6 / 5;
             if (lyricHalfWidths[c]) {
                 need = (lyricHalfWidths[c] & 0x7f) * UPP + ((lyricHalfWidths[c] & 0x80) ? staffLineSpacing * 2 : staffLineSpacing * 3 / 4);
                 if (c + 1 < layoutColumnCount && layoutColumns[c + 1].kind == COL_NOTE) need += (lyricHalfWidths[c + 1] & 0x7f) * UPP;
@@ -1091,6 +1109,7 @@ Layout(void)
                 need = (lyricHalfWidths[c + 1] & 0x7f) * UPP + staffLineSpacing / 2;
                 if (minimumColumnWidth < need) minimumColumnWidth = need;
             }
+            if (BarFlagsAfter(c) & MB_START) minimumColumnWidth += staffLineSpacing * 3 / 2;
             break;
         default:
             minimumColumnWidth = 0;
@@ -1098,6 +1117,9 @@ Layout(void)
         }
         layoutColumns[c].x = minimumColumnWidth + AccidentalWidth(c + 1);
     }
+
+    ChordSpacing(mg);                   /* Akkordsymbole nebeneinander */
+    if (mg) GrDestroyState(mg);
 
     /* 4. Zeilenumbruch und Blocksatz */
     avail0 = PG_W - MG_L - MG_R - BraceWidth();
@@ -1110,6 +1132,8 @@ Layout(void)
         hw = HeaderWidth(layoutSystemCount == 0);
         avail = avail0 - hw;
         lead = staffLineSpacing + AccidentalWidth(c);
+        /* Wiederholung am Zeilenanfang: Striche und Punkte */
+        if (BarFlagsAfter(c ? c - 1 : 0xffff) & MB_START) lead += staffLineSpacing * 2;
         used = lead;
         b = 0xffff;                             /* letzter Strich der Zeile */
         k = c;
@@ -1164,8 +1188,9 @@ Layout(void)
     minGap = (hdr.preset == PR_PIANO) ? staffLineSpacing * 4 : staffLineSpacing * 5;
     for (first = 0; first < layoutSystemCount; first++) {
         y = &layoutSystems[first];
+        for (s = 0; s < hdr.nStaff; s++) StaffExtent(s, y, &ab[s], &be[s]);
+        MarksRoom(y, ab);
         for (s = 0; s < hdr.nStaff; s++) {
-            StaffExtent(s, y, &ab[s], &be[s]);
             /* Liedtext unter der Notenzeile: Abstand nach den tiefsten
              * Noten, dann je Strophe eine Zeile */
             lo[s] = staffLineSpacing * 4 + ((be[s] > staffLineSpacing * 3 / 2) ? be[s] : staffLineSpacing * 3 / 2) + staffLineSpacing / 2;

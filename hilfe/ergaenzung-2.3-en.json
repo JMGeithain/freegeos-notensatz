@@ -1,0 +1,12 @@
+[
+ [
+  "Score Setup",
+  "",
+  "\nChord symbols: select a note and press K (or Score menu, \"Chord Symbols\"). Write the chord, for example C, G7, Am or D/F#; Enter goes on to the next note. Empty means no chord. Transposing changes them too.\n\nRepeat signs: put the cursor in the bar and press W (or Score menu, \"Repeat Signs\"). You can choose start and end of a repeat, 1st and 2nd ending, Fine and D.C. Without a start sign, the repeat goes back to the beginning. Playback and MIDI follow the repeats.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- r: triplet",
+  "- k: chord symbol at the note\n- w: repeat signs in this bar\n"
+ ]
+]

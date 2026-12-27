@@ -1,6 +1,9 @@
-NOTENSATZ 2.2 FöR FREEGEOS (27.12.2026)
+NOTENSATZ 2.3 FöR FREEGEOS (27.12.2026)
 ============================================================
-Neu in 2.2: Partitur, "Weitere Strophen" legt weitere
+Neu in 2.3: Akkordsymbole Åber den Noten (Taste K) und
+Wiederholungszeichen mit 1./2. Schluss, Fine und D.C.
+(Taste W); Abspielen und MIDI machen sie mit.
+Seit 2.2: Partitur, "Weitere Strophen" legt weitere
 Strophen als frei verschiebbare Textrahmen unter die
 Noten (Leerzeile = neue Strophe).
 Seit 2.1.4: RÅckgÑngig bleibt am Ort der énderung,

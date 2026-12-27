@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -259,7 +259,8 @@ typedef struct {
     byte  dur;                  /* Notenwert DU_... */
     byte  fl;                   /* EF_DOT | EF_REST | EF_TIE | EF_TRI */
     byte  n;                    /* Zahl der Toene (Pause: 0) */
-    byte  res;                  /* frei (0) */
+    byte  res;                  /* Zeichen an der Note: Nummer in der
+                                 * Tabelle (nmarks.goh), 0 = keine */
     sbyte st[MAXCH];            /* Stufen */
     sbyte al[MAXCH];            /* Alterationen */
 } NEvent;
@@ -326,7 +327,7 @@ typedef struct {
     dword t;                    /* Zeit in Ticks */
     sword x;                    /* waagrechte Lage auf der Seite (intern) */
     byte  kind;                 /* COL_NOTE, COL_BAR, COL_END */
-    byte  fl;                   /* CF_... */
+    byte  fl;                   /* CF_..., bei Strichen MB_... */
 } Col;
 
 /* Ein System (eine Zeile mit allen Notenzeilen) */
@@ -340,6 +341,9 @@ typedef struct {
     word  e0[MAXSTAFF];         /* erstes Ereignis je Notenzeile */
     sword ly[MAXSTAFF];         /* Oberkante des Liedtexts je Notenzeile */
     dword t0, t1;               /* Zeitspanne [t0, t1) */
+    sword cy[MAXSTAFF];         /* Akkorde: Grundlinie ueber der obersten
+                                 * Notenlinie, 0 = keine */
+    sword vy;                   /* Klammer der Schluesse, ebenso */
 } Sys;
 
 /* Abspielliste: ein Ereignis */

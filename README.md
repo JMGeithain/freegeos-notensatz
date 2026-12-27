@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.2** (weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.3** (Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.2 (English)" / "Version 2.2 (Deutsch)"). Note
+("Version 2.3 (English)" / "Version 2.3 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -1032,3 +1032,21 @@ Auch beim Rückgängig und beim Abschließen eines Vielecks trat der Fehler auf.
 - Beim Bearbeiten eingefügter Textrahmen ist der Hintergrund weiß statt
   schwarz.
 - Neues Modul `nverse.goc`; das Dateiformat ist unverändert.
+
+## Version 2.3 (27. Dezember 2026)
+
+- **Akkordsymbole** (Menü Partitur, Taste K): Der Dialog geht mit der
+  Eingabetaste Note für Note weiter. Beim Transponieren der ganzen Partitur
+  wandern sie mit, auch der Basston (D/Fis). In der deutschen Ausgabe ist B
+  der Ton unter H; in der englischen gilt B/Bb, außer es kommt ein H vor.
+- **Wiederholungszeichen** (Menü Partitur, Taste W) für den Takt mit dem
+  Cursor: Anfang, Ende, 1. und 2. Schluss, Fine, D.C. (al Fine).
+- **Abspielen und MIDI** folgen den Wiederholungen. Die MIDI-Datei schreibt
+  sie aus; beim Import in Notensatz werden sie wieder zusammengefaltet.
+  Beim zweiten Durchgang bekommt die MIDI-Datei die 2. Strophe.
+- **Automatisches Sichern** bricht die Wiedergabe nicht mehr ab (außer bei
+  sehr großen Stücken).
+- Ältere Fassungen können die Dateien lesen. Sie zeigen die neuen Zeichen
+  nicht und verlieren sie beim Speichern.
+- Grenzen: Akkorde klingen beim Abspielen nicht mit. Dal Segno, Coda und
+  mehr als zwei Schlüsse gibt es noch nicht.

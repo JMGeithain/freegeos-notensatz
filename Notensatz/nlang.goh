@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.2 (English)"
+@define M_NABOUTVERSION          "Version 2.3 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -122,6 +122,31 @@
 @define M_NVERSEHELP1            "One line of text per line. An empty line starts the next verse."
 @define M_NVERSEHELP2            "Each verse becomes a text frame of its own below the music."
 @define M_NVERSEHELP3            "Drag it anywhere with the pointer tool."
+@define M_NCHORDTRIGGER          "Chord Symbols"
+@define K_NCHORDTRIGGER          'C'
+@define M_NCHORDWHERE            "Bar 1, staff 1"
+@define M_NCHORDTEXT             "Chord at the marked note:"
+@define M_NCHORDHELP             "For example C, G7, Am, F#m, D/F#. Empty = no chord."
+@define M_NCHORDNEXT             "Next note"
+@define K_NCHORDNEXT             'N'
+@define M_NCHORDPREV             "Previous note"
+@define K_NCHORDPREV             'P'
+@define M_NCHORDDONE             "Done"
+@define K_NCHORDDONE             'D'
+@define M_NREPEATTRIGGER         "Repeat Signs"
+@define K_NREPEATTRIGGER         'R'
+@define M_NRPSTART               "Repeat starts here"
+@define K_NRPSTART               's'
+@define M_NRPEND                 "Repeat ends here"
+@define K_NRPEND                 'e'
+@define M_NRPV1                  "1st ending"
+@define K_NRPV1                  '1'
+@define M_NRPV2                  "2nd ending"
+@define K_NRPV2                  '2'
+@define M_NRPFINE                "Fine (end after D.C.)"
+@define K_NRPFINE                'F'
+@define M_NRPDC                  "D.C. (from the beginning again)"
+@define K_NRPDC                  'D'
 @define M_NTRANSTRIGGER          "Transpose"
 @define K_NTRANSTRIGGER          'T'
 @define M_NTRANSDIALOG           "Transpose"
@@ -361,7 +386,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.2 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.3 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -432,6 +457,31 @@
 @define M_NVERSEHELP1            "Zeile f\237r Zeile schreiben. Eine Leerzeile beginnt die n\212chste Strophe."
 @define M_NVERSEHELP2            "Jede Strophe wird ein eigener Textrahmen unter den Noten."
 @define M_NVERSEHELP3            "Mit dem Zeiger l\212sst er sich \237berall hin ziehen."
+@define M_NCHORDTRIGGER          "Akkordsymbole"
+@define K_NCHORDTRIGGER          'A'
+@define M_NCHORDWHERE            "Takt 1, Notenzeile 1"
+@define M_NCHORDTEXT             "Akkord an der markierten Note:"
+@define M_NCHORDHELP             "Zum Beispiel C, G7, Am, Fis, D/Fis. Leer = kein Akkord."
+@define M_NCHORDNEXT             "N\212chste Note"
+@define K_NCHORDNEXT             'N'
+@define M_NCHORDPREV             "Vorige Note"
+@define K_NCHORDPREV             'V'
+@define M_NCHORDDONE             "Fertig"
+@define K_NCHORDDONE             'F'
+@define M_NREPEATTRIGGER         "Wiederholungszeichen"
+@define K_NREPEATTRIGGER         'd'
+@define M_NRPSTART               "Wiederholung beginnt hier"
+@define K_NRPSTART               'b'
+@define M_NRPEND                 "Wiederholung endet hier"
+@define K_NRPEND                 'e'
+@define M_NRPV1                  "1. Schluss"
+@define K_NRPV1                  '1'
+@define M_NRPV2                  "2. Schluss"
+@define K_NRPV2                  '2'
+@define M_NRPFINE                "Fine (Schluss nach D.C.)"
+@define K_NRPFINE                'F'
+@define M_NRPDC                  "D.C. (noch einmal von vorn)"
+@define K_NRPDC                  'D'
 @define M_NTRANSTRIGGER          "Transponieren"
 @define K_NTRANSTRIGGER          'T'
 @define M_NTRANSDIALOG           "Transponieren"

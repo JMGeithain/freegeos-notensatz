@@ -1,6 +1,6 @@
-# Notensatz 2.2 – Architektur (27. Dezember 2026)
+# Notensatz 2.3 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.2 (weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.3 (Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -704,3 +704,17 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - Die Rahmen sind gewöhnliche Textobjekte der Grafikschicht
   (`GfxAddVerse`), daher gelten Verschieben, Drucken, Speichern und
   Rückgängig ohne eigenen Code. `GfxLowest` findet den freien Platz.
+
+## Akkorde und Wiederholungen (seit 2.3)
+
+- `nmarks.goc`: Das früher freie Byte `NEvent.res` ist die Nummer eines
+  Eintrags (`Mark`: Akkord, Taktzeichen `MB_...`) in einer Tabelle mit
+  höchstens 255 verschiedenen Einträgen. Taktzeichen gelten für den Takt, in
+  dem die Note beginnt.
+- Satz: `MarksToColumns` legt die Zeichen in `Col.fl` des Taktstrichs,
+  `ChordSpacing` macht Platz zwischen Akkorden, `MarksRoom` darüber.
+- Ablauf: `PlanBuild` zerlegt die Partitur in Stücke (`playSegs`), denen
+  `BuildPlay`, `PlayTicks` und `WriteMidi` folgen.
+- Datei: Im Dokument steht die Tabelle hinter der Partitur (Kennung "MK"),
+  in der *.NOT-Datei im Kartenblock des VM-Anhangs (`NotMap.marks`), in der
+  MIDI-Datei im Block 7D "NM". Ältere Fassungen überlesen alle drei.

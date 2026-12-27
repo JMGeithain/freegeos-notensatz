@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -123,6 +123,7 @@
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
+@include "nmarks.goh"         /* Akkorde und Wiederholungen */
 @include "nverse.goh"         /* weitere Strophen unter den Noten */
 @include "nclip.goh"
 @include "nops.goh"
@@ -239,6 +240,7 @@
 @chunk char StrVerse[]    = "There is no room left below the music on the last page. "
                             "The verses now overlap the notes; please drag them "
                             "to a free spot.";
+@chunk char StrNoNote[]   = "There is no note here yet. Please enter notes first.";
 @chunk char StrRange[]    = "Some notes would become too high or too low. "
                             "Nothing was changed.";
 @chunk char StrTooLong[]  = "only the first 200 pages are shown|"
@@ -286,6 +288,8 @@
 @chunk char StrVerse[]    = "Unter den Noten ist auf der letzten Seite kein Platz "
                             "mehr. Die Strophen liegen jetzt \237ber den Noten; "
                             "bitte an eine freie Stelle ziehen.";
+@chunk char StrNoNote[]   = "Hier steht noch keine Note. Bitte zuerst Noten "
+                            "eingeben.";
 @chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
                             "Es wurde nichts ge\212ndert.";
 @chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
@@ -2103,6 +2107,7 @@ DeleteEvent(word e)
 
     if (e >= staffEventCount[s]) return;
     UndoPush();
+    MarkKeepBar(s, e);                  /* Wiederholung bleibt im Stueck */
     localEvent = (NEvent *) MemLock(staffEventsHandle[s]);
     memmove(localEvent + e, localEvent + e + 1, (staffEventCount[s] - e - 1) * sizeof(NEvent));
     MemUnlock(staffEventsHandle[s]);
@@ -2591,6 +2596,7 @@ Transpose(byte iv, Boolean down, word what)
         }
         if (!ok) return FALSE;
     }
+    if (what != TW_STAFF) MarksTranspose(steps, semis);     /* Akkordsymbole */
     hdr.key = k;
     activeChordStep = 127;                        /* wieder der hoechste Akkordton */
     Changed(TRUE);
@@ -2632,6 +2638,8 @@ MoveStaff(sword d)
  *              # oder +          Kreuz,  -  Be,  =  Aufloesung
  *              t                 Haltebogen
  *              r                 Triole
+ *              k                 Akkordsymbol zur Note
+ *              w                 Wiederholungszeichen im Takt
  *              Leertaste / p     Pause
  *              Pfeil links/rechts  Cursor (mit Umschalt: markieren)
  *              Pfeil hoch/runter   Ton eine Stufe hoeher/tiefer
@@ -2769,6 +2777,12 @@ HandleKey(word character, word flags)
         return TRUE;
     case 'r': case 'R':
         SetTriplet((Boolean) !inTri);
+        return TRUE;
+    case 'k': case 'K':
+        @send process::MSG_NC_CHORD_LOAD();
+        return TRUE;
+    case 'w': case 'W':
+        @send process::MSG_NC_REPEAT_LOAD();
         return TRUE;
     case ' ': case 'p': case 'P':
         InsertEvent(TRUE, 0, 0);
@@ -3011,6 +3025,153 @@ HandleKey(word character, word flags)
     undoKeepView = TRUE;                /* nicht zum Notencursor rollen */
     Changed(TRUE);
     if (result == VP_FULL) @send process::MSG_NP_NOTIFY(@StrVerse);
+}
+
+/***********************************************************************
+ *              Akkordsymbole und Wiederholungszeichen (nmarks.goc)
+ ***********************************************************************/
+
+/* "Takt 5, Notenzeile 1" fuer Ereignis e der Cursor-Zeile */
+static void
+WhereText(char *buf, word e)
+{
+    char *p = AppendStringField(buf, @StrStatus, 0);
+
+    *p++ = ' ';
+    p = AppendNumber(p, MeasNum(EventOnset(curStaff, e)), 1);
+    strcpy(p, ", ");
+    p = AppendStringField(p + 2, @StrStatus, 1);
+    *p++ = ' ';
+    (void) AppendNumber(p, curStaff + 1, 1);
+}
+
+/* Note, um die es geht: die markierte, sonst die rechts vom Cursor,
+ * am Ende die letzte; 0xffff = Zeile leer */
+static word
+MarkTarget(void)
+{
+    word n = staffEventCount[curStaff];
+
+    if (!n) return 0xffff;
+    if (selectedEvent < n) return selectedEvent;
+    return (curPos < n) ? curPos : n - 1;
+}
+
+/* Note e markieren und ihren Akkord in den Dialog holen */
+static void
+ChordShow(word e)
+{
+    char buf[80];
+    word oldPos = curPos, oldSelected = selectedEvent;
+    Mark m;
+
+    selectedEvent = e;
+    curPos = e + 1;
+    CursorChanged(curStaff, oldPos, oldSelected);
+    WhereText(buf, e);
+    @call NChordWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    MarkGet(curStaff, e, &m);
+    @call NChordText::MSG_VIS_TEXT_REPLACE_ALL_PTR(m.MK_chord, 0);
+    @call NChordText::MSG_VIS_TEXT_SELECT_ALL();
+}
+
+/* Akkord aus dem Dialog an die markierte Note; unveraendert: nichts tun */
+static void
+ChordStore(void)
+{
+    char buf[CHORD_MAX + 2], *t = buf;
+    word e = selectedEvent, n;
+    Mark m;
+
+    if (e >= staffEventCount[curStaff]) return;
+    memset(buf, 0, sizeof(buf));
+    @call NChordText::MSG_VIS_TEXT_GET_ALL_PTR(buf);
+    while (*t == ' ') t++;
+    for (n = strlen(t); n && t[n - 1] == ' '; n--) t[n - 1] = 0;
+    MarkGet(curStaff, e, &m);
+    if (!strcmp(m.MK_chord, t)) return;
+    UndoPush();
+    strcpy(m.MK_chord, t);
+    if (!MarkPut(curStaff, e, &m)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Akkordsymbole (Taste K) */
+@method NProcessClass, MSG_NC_CHORD_LOAD
+{
+    word e = MarkTarget();
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    ChordShow(e);
+    @call NChordDialog::MSG_GEN_INTERACTION_INITIATE();
+    /* unten hinsetzen, damit die markierte Note zu sehen bleibt. Nicht mit
+     * HINT_POSITION_WINDOW_AT_RATIO_OF_PARENT: damit rechnet GEOS die Lage
+     * bei jedem Oeffnen noch einmal um, und der Dialog wird immer groesser */
+    @call NChordDialog::MSG_GEN_SET_WIN_POSITION(
+        GET_MM_AND_TYPE(VUM_NOW, WPT_AT_RATIO), SWSS_RATIO | PCT_20, SWSS_RATIO | PCT_65);
+}
+
+/* "Naechste Note" (Eingabetaste); hinter der letzten schliesst der Dialog */
+@method NProcessClass, MSG_NC_CHORD_NEXT
+{
+    ChordStore();
+    if (selectedEvent + 1 < staffEventCount[curStaff]) ChordShow(selectedEvent + 1);
+    else @call NChordDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+}
+
+@method NProcessClass, MSG_NC_CHORD_PREV
+{
+    ChordStore();
+    if (selectedEvent && selectedEvent < staffEventCount[curStaff]) ChordShow(selectedEvent - 1);
+}
+
+@method NProcessClass, MSG_NC_CHORD_DONE
+{
+    ChordStore();
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+}
+
+/* Menue Partitur, Wiederholungszeichen (Taste W) */
+@method NProcessClass, MSG_NC_REPEAT_LOAD
+{
+    char  buf[80], *p;
+    word  e = MarkTarget();
+    dword t;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    t = MeasureStart(EventOnset(curStaff, e));
+    p = AppendStringField(buf, @StrStatus, 0);
+    *p++ = ' ';
+    (void) AppendNumber(p, MeasNum(t), 1);
+    @call NRepeatWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(BarMarksGet(t, NextBar(t)), 0);
+    @call NRepeatDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+@method NProcessClass, MSG_NC_REPEAT_APPLY
+{
+    word  e = MarkTarget(), flags;
+    dword t;
+
+    if (e == 0xffff) return;
+    flags = @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
+    t = MeasureStart(EventOnset(curStaff, e));
+    if ((byte) flags == BarMarksGet(t, NextBar(t))) return;
+    UndoPush();
+    if (!BarMarksPut(t, NextBar(t), (byte) flags)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
 }
 
 /***********************************************************************

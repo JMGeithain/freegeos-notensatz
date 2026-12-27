@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.3 fuer FreeGEOS
  *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -53,6 +53,7 @@ void LockAll(void);
 void UnlockAll(void);
 dword MeasureStart(dword t);
 dword NextBar(dword t);
+word MeasNum(dword t);
 Boolean BeamedWithNext(word s, word e);
 void KeySignatureTableInit(void);
 void AccidentalReset(void);
@@ -87,6 +88,9 @@ void MeasureInvalidate(void);
 dword LayoutChecksum(void);
 Boolean HitTest(sword x, sword y, HitInfo *h);
 void UpdateStatus(void);
+
+byte BarFlagsAfter(word c);         /* Zeichen des Takts hinter Spalte c */
+sword HeaderWidth(Boolean first);
 
 /* Segmentuebergreifend (LyricCode -> LayoutCode): nicht static. */
 word VerseCount(word s);
