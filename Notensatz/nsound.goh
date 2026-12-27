@@ -28,11 +28,11 @@ typedef struct {
 } Voice;
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern Voice   voice[NVOICE];
-extern sword   lp1, lp2;
-extern word    hp1, hp2;
-extern MemHandle soundStreamHandle;
-extern Boolean   soundTimerPending;
+extern Voice   g_voices[NVOICE];
+extern sword   g_hallFilter1, g_hallFilter2;
+extern word    g_hallPos1, g_hallPos2;
+extern MemHandle g_soundStreamHandle;
+extern Boolean   g_soundTimerPending;
 
 /* Dienste dieses Moduls */
 void SilenceAll(void);

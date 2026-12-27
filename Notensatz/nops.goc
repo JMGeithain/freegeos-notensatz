@@ -42,8 +42,7 @@ static const byte opsSemi[7] = { 0, 2, 4, 5, 7, 9, 11 };
  *              Sechzehnteln + Achtel schon nach der zweiten Note
  *              Schluss.
  ***********************************************************************/
-word
-TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
+word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
 {
     word    i, sum = 0;
     Boolean same = TRUE;
@@ -84,8 +83,7 @@ TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
  *              Des-Dur): 12 Quinten zurueck, Notennamen eine Stufe
  *              weiter, die Halbtoene bleiben.
  ***********************************************************************/
-sbyte
-TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
+sbyte TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
           sword *steps, sword *semis)
 {
     static const sbyte st[NTI] = { 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7 };
@@ -117,8 +115,7 @@ TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
  *              an Halbtoenen noch fehlt. Mehr als ein Doppelkreuz oder
  *              Doppel-Be gibt es nicht: dann die Nachbarstufe nehmen.
  ***********************************************************************/
-static Boolean
-TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
+static Boolean TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
 {
     sword s = *st, d, want, a;
 
@@ -149,8 +146,7 @@ TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
  *              ordnen - das ist nur noetig, wenn TransTone bei einem
  *              Ton auf die Nachbarstufe ausweichen musste.
  ***********************************************************************/
-Boolean
-TransEvents(NEvent *e, word n, sword steps, sword semis, Boolean write)
+Boolean TransEvents(NEvent *e, word n, sword steps, sword semis, Boolean write)
 {
     word  i, j, k;
     sbyte st, al;

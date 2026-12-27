@@ -91,12 +91,12 @@ out = ['/* Erzeugt von tools/gen_glyphs.py - nicht von Hand aendern.',
 for k, v in G.items():
     p = q(v)
     out.append('#define N_%s %d' % (k.upper(), len(p)))
-    out.append('static const sbyte IN_DATA("GlyphData") g_%s[%d][2] = {' % (k, len(p)))
+    out.append('static const sbyte IN_DATA("GlyphData") glyph%s[%d][2] = {' % (k[0].upper() + k[1:], len(p)))
     for i in range(0, len(p), 6):
         out.append('    ' + ' '.join('{%d,%d},' % xy for xy in p[i:i + 6]))
     out.append('};')
 out.append('#define N_BRACE %d' % len(BRACE))
-out.append('static const sbyte IN_DATA("GlyphData") g_brace[%d][2] = {' % len(BRACE))
+out.append('static const sbyte IN_DATA("GlyphData") glyphBrace[%d][2] = {' % len(BRACE))
 for i in range(0, len(BRACE), 6):
     out.append('    ' + ' '.join('{%d,%d},' % xy for xy in BRACE[i:i + 6]))
 out.append('};')

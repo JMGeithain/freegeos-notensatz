@@ -42,8 +42,7 @@
  *              Rahmen (GTEXT_MAX), geht sie am Zeilenende im naechsten
  *              weiter, es faellt also kein Text weg.
  ***********************************************************************/
-word
-VersesSplit(const char *t, word len, VerseBox *v)
+word VersesSplit(const char *t, word len, VerseBox *v)
 {
     word    n = 0, pos = 0, end, i;
     Boolean open = FALSE, blank;
@@ -81,8 +80,7 @@ VersesSplit(const char *t, word len, VerseBox *v)
  *              genug ist, sonst in die naechste Reihe.
  * RUECKGABE:   Hoehe des ganzen Blocks (intern)
  ***********************************************************************/
-sword
-VersesArrange(const char *t, VerseBox *v, word n)
+sword VersesArrange(const char *t, VerseBox *v, word n)
 {
     GStateHandle g = GrCreateState(NullHandle);
     sword        full = PG_W - 2 * MG_L, line, x = 0, y = 0, row = 0, w;
@@ -126,8 +124,7 @@ VersesArrange(const char *t, VerseBox *v, word n)
  *              anfangen. Reicht die Seite nicht, rueckt der Block nach
  *              oben, damit er auf dem Papier bleibt.
  ***********************************************************************/
-byte
-VersesPlace(char *t, word len)
+byte VersesPlace(char *t, word len)
 {
     VerseBox  v[VERSE_FRAMES];
     TextFmt   tf;
@@ -144,10 +141,10 @@ VersesPlace(char *t, word len)
 
     page = 0;
     top = MG_T;
-    if (layoutSystemCount) {
+    if (g_layoutSystemCount) {
         LockAll();
-        page = layoutSystems[layoutSystemCount - 1].page;
-        top = layoutSystems[layoutSystemCount - 1].yBot;
+        page = g_layoutSystems[g_layoutSystemCount - 1].page;
+        top = g_layoutSystems[g_layoutSystemCount - 1].yBot;
         UnlockAll();
     }
     used = GfxLowest(PageLeft(page), PageTop(page) + top / UPP,
@@ -170,7 +167,7 @@ VersesPlace(char *t, word len)
                     v[i].VB_h, t + v[i].VB_start, v[i].VB_len, &tf);
 
     /* Ansicht zu den neuen Rahmen, sie sollen ja verschoben werden */
-    @send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+    @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                 0, MRVM_0_PERCENT,
                 PageTop(page) + (top + h) / UPP,
                 PageLeft(page) + (MG_L + v[0].VB_w) / UPP,

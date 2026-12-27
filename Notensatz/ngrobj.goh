@@ -56,9 +56,9 @@
 @endif
 
 /* ---- Was die Grafikschicht von der Partitur braucht ---- */
-extern ScoreHdr hdr;                /* Seitenformat steht im Kopf */
-extern byte     mouseMode;             /* MM_POINTER/MM_NOTE/MM_TEXT */
-extern word     nPages;             /* Seitenzahl aus dem Satz */
+extern ScoreHdr g_scoreHeader;                /* Seitenformat steht im Kopf */
+extern byte     g_mouseMode;             /* MM_POINTER/MM_NOTE/MM_TEXT */
+extern word     g_pageCount;             /* Seitenzahl aus dem Satz */
 word PageWidthPt(void);                   /* Seitenbreite in Punkten */
 word PageHeightPt(void);                   /* Seitenhoehe in Punkten */
 sword PageLeft(word p);             /* linke Kante Seite p (Punkte);

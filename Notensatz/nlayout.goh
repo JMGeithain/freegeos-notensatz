@@ -12,13 +12,13 @@
 #ifndef NLAYOUT_GOH
 #define NLAYOUT_GOH
 
-#define ON(s, e)   (onsetTimes[onsetOffsets[s] + (e)])
+#define ON(s, e)   (g_onsetTimes[g_onsetOffsets[s] + (e)])
 #define SY_HYPH     1           /* Silbe mit Bindestrich zur naechsten */
 #define SY_SKIP     2           /* "_": diese Note bekommt keine Silbe */
-#define SlotCount(s)    SlotIndex(s, staffEventCount[s])
+#define SlotCount(s)    SlotIndex(s, g_staffEventCount[s])
 #define LyrPt()     TextElementPointSize(TE_LYRICS)
 #define LyrLineH()  ((sword) (LyrPt() * UPP * 13 / 10))
-#define HdShowAll() (mouseMode == MM_TEXT && !printing)
+#define HdShowAll() (g_mouseMode == MM_TEXT && !g_printing)
 #define HdShow(t)   ((t)[0] || HdShowAll())
 #define RIGHTS_Y    (PG_H - 30 * UPP)
 
@@ -31,16 +31,16 @@ typedef struct {
 } HitInfo;
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern word    layoutColumnCount, layoutSystemCount;
-extern word    nPages;
-extern Col    *layoutColumns;
-extern Sys    *layoutSystems;
-extern dword  *onsetTimes;
-extern NEvent *lockedStaffEvents[MAXSTAFF];
-extern char   *lockedLyrics[MAXSTAFF];
-extern byte    verseCountPerStaff[MAXSTAFF];
-extern sword   staffLineSpacing;
-extern word    onsetOffsets[MAXSTAFF];
+extern word    g_layoutColumnCount, g_layoutSystemCount;
+extern word    g_pageCount;
+extern Col    *g_layoutColumns;
+extern Sys    *g_layoutSystems;
+extern dword  *g_onsetTimes;
+extern NEvent *g_lockedStaffEvents[MAXSTAFF];
+extern char   *g_lockedLyrics[MAXSTAFF];
+extern byte    g_verseCountPerStaff[MAXSTAFF];
+extern sword   g_staffLineSpacing;
+extern word    g_onsetOffsets[MAXSTAFF];
 
 /* Dienste dieses Moduls */
 char * AppendStringField(char *buf, optr o, word n);

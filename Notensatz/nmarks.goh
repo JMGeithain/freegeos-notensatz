@@ -44,11 +44,11 @@ typedef struct {
 #define MIDI_MARKS_MAX 1500     /* hoechstens so viele Zeichen (Block < 32 KB) */
 #define MIDI_MARK   (1 + 4 + sizeof(Mark))  /* Zeile, Zeit, Eintrag */
 
-extern MemHandle marksHandle;   /* Tabelle, immer vorhanden */
-extern Mark     *lockedMarks;   /* gueltig nach LockAll() */
-extern word      markCount;
-extern PlaySeg   playSegs[MAXSEG];
-extern word      playSegCount;
+extern MemHandle g_marksHandle;   /* Tabelle, immer vorhanden */
+extern Mark     *g_lockedMarks;   /* gueltig nach LockAll() */
+extern word      g_markCount;
+extern PlaySeg   g_playSegs[MAXSEG];
+extern word      g_playSegCount;
 
 /* Tabelle */
 void     MarksAlloc(void);

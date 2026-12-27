@@ -13,13 +13,13 @@
 #define NDRAW_GOH
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern Boolean drawHeader;
-extern Boolean drawGfxLayers;
-extern Boolean playClipActive;
+extern Boolean g_drawHeader;
+extern Boolean g_drawGfxLayers;
+extern Boolean g_playClipActive;
 /* Zusaetzlich beim Loeschen des Cursors (DrawCursorNow): Dort wird ein
  * Strich weiss uebermalt, der durch eine Triolenklammer gehen kann -
  * also muessen auch die Triolen neu gemalt werden. */
-extern Boolean cursorClip;
+extern Boolean g_cursorClip;
 
 /* Dienste dieses Moduls */
 void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1, sword cx0, sword cx1);

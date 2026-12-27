@@ -210,7 +210,7 @@ static void InvalidateAll(void);
     r.R_top -= oy;  r.R_bottom -= oy;
     GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
     GrFillRect(gstate, r.R_left, r.R_top, r.R_right, r.R_bottom);
-    for (p = 0; p < nPages; p++) {
+    for (p = 0; p < g_pageCount; p++) {
         sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
         if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
             continue;
@@ -304,7 +304,7 @@ void GfxSetTool(word mouse)
  * grobj-Steuerungen (Gruppe, Tiefe, Attribute) dort arbeiten. */
 void GfxActivateForMode(void)
 {
-    Boolean gfxMode = (mouseMode == MM_POINTER || IS_GFX_TOOL(mouseMode));
+    Boolean gfxMode = (g_mouseMode == MM_POINTER || IS_GFX_TOOL(g_mouseMode));
     optr active = BodyOf(gLayer), other = BodyOf(gLayer ^ 1);
 
     if (!gOpen) return;
@@ -1257,7 +1257,7 @@ static Boolean IsSelected(optr body, optr obj)
         return;
     }
     /* Pfeil-Werkzeug: Linie mit Spitze am Ende */
-    if (mouseMode == MM_G_ARROW && pself->NBI_layer == gLayer)
+    if (g_mouseMode == MM_G_ARROW && pself->NBI_layer == gLayer)
         ArrowOnNew(oself);
     /* Nicht hier invalidieren (Redraw-Fix 22.12.2026):
      * Das Gestenende (MSG_NP_GFX_END) zeichnet genau einmal,
@@ -1946,8 +1946,7 @@ Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy)
  * in neueren Kerneln, darum von Hand: Ein Block zeigt am Anfang auf den
  * naechsten; steht dort VM_CHAIN_TREE, folgt eine Liste von Ketten.
  * DB-Eintraege (untere Haelfte ungleich 0) zaehlen pauschal. */
-static dword
-ChainBytes(VMFileHandle file, VMBlockHandle block)
+static dword ChainBytes(VMFileHandle file, VMBlockHandle block)
 {
     dword         sum = 0;
     MemHandle     mh;

@@ -106,8 +106,8 @@ static void run(dword ticks)
     dword i;
     for (i = 0; i < ticks; i++) {
         mockTime++;
-        if (soundTimerPending) NProcessClass_MSG_NP_PUMP();
-        if (sequenceTimer) NContentClass_MSG_NC_TICK();
+        if (g_soundTimerPending) NProcessClass_MSG_NP_PUMP();
+        if (g_sequenceTimer) NContentClass_MSG_NC_TICK();
     }
 }
 
@@ -135,16 +135,16 @@ static void newScore(byte preset, sbyte key_, byte num, byte den, byte pickup,
 {
     NContentClass_MSG_NC_NEW();
     ApplyPreset(preset);
-    hdr.key = key_;
-    hdr.tsNum = num;
-    hdr.tsDen = den;
-    hdr.pickup = pickup;
-    strcpy(hdr.title, title);
-    strcpy(hdr.composer, comp);
+    g_scoreHeader.key = key_;
+    g_scoreHeader.tsNum = num;
+    g_scoreHeader.tsDen = den;
+    g_scoreHeader.pickup = pickup;
+    strcpy(g_scoreHeader.title, title);
+    strcpy(g_scoreHeader.composer, comp);
     Changed(TRUE);
 }
 
-static NEvent *E(word s, word e) { return (NEvent *) memTab[staffEventsHandle[s]] + e; }
+static NEvent *E(word s, word e) { return (NEvent *) memTab[g_staffEventsHandle[s]] + e; }
 
 /* Partitur als Text (fuer Vergleiche beim MIDI-Import) */
 static void
@@ -154,24 +154,24 @@ DumpScore(char *b, size_t max)
     size_t n = 0;
     const NEvent *p;
 
-    n += snprintf(b + n, max - n, "T%d K%d %d/%d A%d N%d P%d G%d F%d [%s|%s|%s] ", hdr.tempo, hdr.key,
-                  hdr.tsNum, hdr.tsDen, hdr.pickup, hdr.nStaff, hdr.preset, hdr.size, hdr.pageFmt,
-                  hdr.title, hdr.composer, scoreText.rights);
-    for (s = 0; s < hdr.nStaff && n < max - 200; s++) {
-        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, hdr.clef[s]);
-        p = (const NEvent *) MemLock(staffEventsHandle[s]);
-        for (e = 0; e < staffEventCount[s] && n < max - 100; e++, p++) {
+    n += snprintf(b + n, max - n, "T%d K%d %d/%d A%d N%d P%d G%d F%d [%s|%s|%s] ", g_scoreHeader.tempo, g_scoreHeader.key,
+                  g_scoreHeader.tsNum, g_scoreHeader.tsDen, g_scoreHeader.pickup, g_scoreHeader.nStaff, g_scoreHeader.preset, g_scoreHeader.size, g_scoreHeader.pageFmt,
+                  g_scoreHeader.title, g_scoreHeader.composer, g_scoreText.rights);
+    for (s = 0; s < g_scoreHeader.nStaff && n < max - 200; s++) {
+        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, g_scoreHeader.clef[s]);
+        p = (const NEvent *) MemLock(g_staffEventsHandle[s]);
+        for (e = 0; e < g_staffEventCount[s] && n < max - 100; e++, p++) {
             n += snprintf(b + n, max - n, "%d%s%s%s", p->dur, (p->fl & EF_DOT) ? "." : "",
                           (p->fl & EF_REST) ? "r" : "", (p->fl & EF_TIE) ? "~" : "");
             if (p->fl & EF_TRI) n += snprintf(b + n, max - n, "t");
             for (j = 0; j < p->n; j++) n += snprintf(b + n, max - n, ",%d%+d", p->st[j], p->al[j]);
             n += snprintf(b + n, max - n, " ");
         }
-        MemUnlock(staffEventsHandle[s]);
-        if (lyricsLength[s]) {
-            char *l = (char *) MemLock(lyricsHandle[s]);
-            n += snprintf(b + n, max - n, " L:%.*s", (int) (lyricsLength[s] < 300 ? lyricsLength[s] : 300), l);
-            MemUnlock(lyricsHandle[s]);
+        MemUnlock(g_staffEventsHandle[s]);
+        if (g_lyricsLength[s]) {
+            char *l = (char *) MemLock(g_lyricsHandle[s]);
+            n += snprintf(b + n, max - n, " L:%.*s", (int) (g_lyricsLength[s] < 300 ? g_lyricsLength[s] : 300), l);
+            MemUnlock(g_lyricsHandle[s]);
         }
     }
 }
@@ -196,7 +196,7 @@ int main(void)
 
     LOG = fopen("/dev/null", "w");
     NProcessClass_MSG_GEN_PROCESS_OPEN_APPLICATION();
-    settingPreview = 0;
+    g_settingPreview = 0;
     mockMove = getenv("NS_MOVE") != 0;
     if (getenv("NS_SNAP")) {            /* Dokument-Inhalt laden (Fehlersuche) */
         FILE *f = fopen(getenv("NS_SNAP"), "rb");
@@ -206,18 +206,18 @@ int main(void)
         fclose(f);
         printf("geladen %ld Byte: %d\n", n, NContentClass_MSG_NC_DOC_UNPACK(h));
         printf("Zeilen %d, Ereignisse %d %d, Grafik %d, Systeme %d, Seiten %d\n",
-               hdr.nStaff, staffEventCount[0], hdr.nStaff > 1 ? staffEventCount[1] : 0, mockGfxConverted, layoutSystemCount, nPages);
+               g_scoreHeader.nStaff, g_staffEventCount[0], g_scoreHeader.nStaff > 1 ? g_staffEventCount[1] : 0, mockGfxConverted, g_layoutSystemCount, g_pageCount);
         snap("99-dok", 0, 1.0, TRUE);
         snapScreen("99-dok-schirm");
         return 0;
     }
-    CHECK(layoutSystemCount == 1 && nPages == 1, "Start: leere Partitur nicht gesetzt (%d Systeme)", layoutSystemCount);
+    CHECK(g_layoutSystemCount == 1 && g_pageCount == 1, "Start: leere Partitur nicht gesetzt (%d Systeme)", g_layoutSystemCount);
     snap("00-start", 0, 1.0, TRUE);
 
     /* ---------- 1. Alle meine Entchen: Eingabe, Oktavwahl, Takte ---------- */
     newScore(PR_TREBLE, 0, 4, 4, 0, "Alle meine Entchen", "Volkslied");
     type("4cdef2gg|4aaaa1g|4aaaa1g|4ffff2ee|4dddd1c");
-    CHECK(staffEventCount[0] == 27, "Entchen: %d Ereignisse statt 27", staffEventCount[0]);
+    CHECK(g_staffEventCount[0] == 27, "Entchen: %d Ereignisse statt 27", g_staffEventCount[0]);
     CHECK(E(0, 0)->st[0] == 0 && E(0, 4)->st[0] == 4 && E(0, 6)->st[0] == 5,
           "Entchen: Tonhoehen c' g' a' falsch (%d %d %d)", E(0, 0)->st[0], E(0, 4)->st[0], E(0, 6)->st[0]);
     CHECK(E(0, 4)->dur == DU_2 && E(0, 10)->dur == DU_1, "Entchen: Notenwerte falsch");
@@ -225,7 +225,7 @@ int main(void)
     {
         int bars = 0;
         word c;
-        for (c = 0; c < layoutColumnCount; c++) if (layoutColumns[c].kind == COL_BAR) bars++;
+        for (c = 0; c < g_layoutColumnCount; c++) if (g_layoutColumns[c].kind == COL_BAR) bars++;
         CHECK(bars == 9, "Entchen: %d Taktstriche statt 9", bars);
     }
     UnlockAll();
@@ -240,7 +240,7 @@ int main(void)
     CHECK(E(0, 0)->st[0] == 8 && E(0, 1)->st[0] == 4, "Menuett: d'' g' falsch (%d %d)",
           E(0, 0)->st[0], E(0, 1)->st[0]);
     CHECK(E(0, 12)->st[0] == 10 && E(0, 12)->al[0] == 1, "Menuett: fis'' falsch");
-    CHECK(E(0, staffEventCount[0] - 1)->dur == DU_2 && (E(0, staffEventCount[0] - 1)->fl & EF_DOT), "Menuett: a' nicht punktiert");
+    CHECK(E(0, g_staffEventCount[0] - 1)->dur == DU_2 && (E(0, g_staffEventCount[0] - 1)->fl & EF_DOT), "Menuett: a' nicht punktiert");
     type(">2g^4a|2h.|2c.|2h.|2a.|2g.|4d^hg|2d^.");
     ctl(VC_LEFT, 1);                        /* letzte Note markieren */
     key('G');                               /* Akkordton (Umschalt) dazu */
@@ -250,20 +250,20 @@ int main(void)
     CHECK(E(1, 0)->st[0] == -3 && E(1, 2)->st[0] == -1, "Bass: erstes g falsch (%d)", E(1, 0)->st[0]);
     {
         word t = 0;
-        for (e = 0; e < staffEventCount[1]; e++) if (E(1, e)->n == 2) t++;
+        for (e = 0; e < g_staffEventCount[1]; e++) if (E(1, e)->n == 2) t++;
         CHECK(t == 1, "Menuett: %d Akkorde statt 1", t);
     }
-    CHECK(curStaff == 0, "Bild hoch: Cursor nicht oben");
+    CHECK(g_curStaff == 0, "Bild hoch: Cursor nicht oben");
 
     /* Maus: auf die erste Note der oberen Zeile klicken -> markiert */
     LockAll();
     {
         sword x = DOC_M + ColumnX(0, 0) / UPP;
-        sword y = PageTop(0) + (layoutSystems[0].sy[0] + staffLineSpacing * 4 - (2 - 2) * staffLineSpacing / 2 - staffLineSpacing) / UPP;
+        sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 4 - (2 - 2) * g_staffLineSpacing / 2 - g_staffLineSpacing) / UPP;
         MouseReturnParams r;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-        CHECK(curStaff == 0 && selectedEvent == 0, "Maus: erste Note nicht markiert (Zeile %d, sel %d)", curStaff, selectedEvent);
+        CHECK(g_curStaff == 0 && g_selectedEvent == 0, "Maus: erste Note nicht markiert (Zeile %d, sel %d)", g_curStaff, g_selectedEvent);
         key('2');                           /* markierte Note wird Halbe */
         CHECK(E(0, 0)->dur == DU_2, "Maus+2: Notenwert nicht geaendert");
         NProcessClass_MSG_NC_UNDO();
@@ -281,32 +281,32 @@ int main(void)
     CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "MIDI fehlgeschlagen");
     FileClose(fh, 0);
     {
-        word n0 = staffEventCount[0], n1 = staffEventCount[1];
+        word n0 = g_staffEventCount[0], n1 = g_staffEventCount[1];
         NEvent a = *E(0, 3);
         NContentClass_MSG_NC_NEW();
         fh = FileOpen("MENUETT.NOT", 0);
         CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "Laden fehlgeschlagen");
         FileClose(fh, 0);
-        CHECK(staffEventCount[0] == n0 && staffEventCount[1] == n1 && !memcmp(&a, E(0, 3), sizeof a) &&
-              hdr.key == 1 && hdr.tsNum == 3 && !strcmp(hdr.title, "Menuett in G"),
+        CHECK(g_staffEventCount[0] == n0 && g_staffEventCount[1] == n1 && !memcmp(&a, E(0, 3), sizeof a) &&
+              g_scoreHeader.key == 1 && g_scoreHeader.tsNum == 3 && !strcmp(g_scoreHeader.title, "Menuett in G"),
               "Geladene Partitur weicht ab");
     }
     /* Abspielen mit Klang */
-    settingPreview = 0;
+    g_settingPreview = 0;
     c0 = capN;
     StartPlay(FALSE);
-    CHECK(playing && playEventCount > 50, "Abspielen startet nicht (%d Ereignisse)", playEventCount);
+    CHECK(g_playing && g_playEventCount > 50, "Abspielen startet nicht (%d Ereignisse)", g_playEventCount);
     run(60 * 3);
     snap("02c-menuett-wiedergabe", 0, 1.5, TRUE);
     run(60 * 30);
-    CHECK(!playing, "Wiedergabe endet nicht");
+    CHECK(!g_playing, "Wiedergabe endet nicht");
     wav("menuett", c0, capN);
     printf("Menuett: %ld Abtastwerte Klang (%.1f s), %d Abspiel-Ereignisse\n",
-           capN - c0, (capN - c0) / 11025.0, playEventCount);
+           capN - c0, (capN - c0) / 11025.0, g_playEventCount);
 
     /* ---------- 3. Choral, F-Dur, Auftakt, Chor SATB ---------- */
     newScore(PR_CHOIR, -1, 4, 4, 2, "Lobe den Herren", "Stralsund 1665");
-    hdr.tsNum = 3;  hdr.pickup = 0;          /* 3/4 ohne Auftakt */
+    g_scoreHeader.tsNum = 3;  g_scoreHeader.pickup = 0;          /* 3/4 ohne Auftakt */
     Changed(TRUE);
     type("2f4f|2c4a|4g.8f4e|2d4c|2d4e|2f4g|4e.8d4e|2f.");
     ctl(VC_NEXT, 0);
@@ -322,8 +322,8 @@ int main(void)
     for (e = 0; e < 60; e++) type("8egbgbg");
     ctl(VC_NEXT, 0);
     for (e = 0; e < 60; e++) type("4e.8eb");
-    printf("Etude: %d Systeme, %d Seiten\n", layoutSystemCount, nPages);
-    CHECK(nPages >= 2, "Etude: nur %d Seite", nPages);
+    printf("Etude: %d Systeme, %d Seiten\n", g_layoutSystemCount, g_pageCount);
+    CHECK(g_pageCount >= 2, "Etude: nur %d Seite", g_pageCount);
     snap("04-etude-s1", 0, 1.0, FALSE);
     snap("04-etude-s2", 1, 1.0, FALSE);
     snapScreen("05-bildschirm");
@@ -345,47 +345,47 @@ int main(void)
 
     /* ---------- 6. Maus: Noten setzen, Akkord, Bass-Zeile ---------- */
     newScore(PR_PIANO, 0, 4, 4, 0, "", "");
-    mouseMode = MM_NOTE;
+    g_mouseMode = MM_NOTE;
     {
         MouseReturnParams r;
         sword top, x;
         LockAll();
-        top = layoutSystems[0].sy[0];
-        x = DOC_M + (layoutColumns[0].x) / UPP;
+        top = g_layoutSystems[0].sy[0];
+        x = DOC_M + (g_layoutColumns[0].x) / UPP;
         UnlockAll();
         /* auf die mittlere Linie (h') der oberen Zeile */
-        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + staffLineSpacing * 2) / UPP, 0, &r);
-        CHECK(staffEventCount[0] == 1 && E(0, 0)->st[0] == 6, "Maus: h' nicht gesetzt (%d, %d)", staffEventCount[0], E(0, 0)->st[0]);
+        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing * 2) / UPP, 0, &r);
+        CHECK(g_staffEventCount[0] == 1 && E(0, 0)->st[0] == 6, "Maus: h' nicht gesetzt (%d, %d)", g_staffEventCount[0], E(0, 0)->st[0]);
         /* auf den Kopf geklickt, aber zwei Stufen hoeher (d''): Akkordton */
         LockAll();
         x = DOC_M + ColumnX(0, 0) / UPP;
         UnlockAll();
-        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + staffLineSpacing) / UPP, 0, &r);
-        CHECK(staffEventCount[0] == 1 && E(0, 0)->n == 2 && E(0, 0)->st[1] == 8,
+        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing) / UPP, 0, &r);
+        CHECK(g_staffEventCount[0] == 1 && E(0, 0)->n == 2 && E(0, 0)->st[1] == 8,
               "Maus: Akkordton d'' fehlt (n=%d)", E(0, 0)->n);
         /* untere Zeile: oberste Linie im Bassschluessel = a */
         LockAll();
-        top = layoutSystems[0].sy[1];
-        x = DOC_M + (layoutColumns[layoutColumnCount - 1].x + staffLineSpacing * 3) / UPP;
+        top = g_layoutSystems[0].sy[1];
+        x = DOC_M + (g_layoutColumns[g_layoutColumnCount - 1].x + g_staffLineSpacing * 3) / UPP;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + top / UPP, 0, &r);
-        CHECK(staffEventCount[1] == 1 && E(1, 0)->st[0] == -2, "Maus: a in der Bass-Zeile fehlt (%d)", staffEventCount[1]);
+        CHECK(g_staffEventCount[1] == 1 && E(1, 0)->st[0] == -2, "Maus: a in der Bass-Zeile fehlt (%d)", g_staffEventCount[1]);
     }
-    mouseMode = MM_POINTER;
+    g_mouseMode = MM_POINTER;
     /* Loeschen und Rueckgaengig */
     ctl(VC_PREVIOUS, 0);
     ctl(VC_HOME, 0);
     ctl(VC_DEL, 0);
-    CHECK(staffEventCount[0] == 0, "Entf: Note nicht geloescht");
+    CHECK(g_staffEventCount[0] == 0, "Entf: Note nicht geloescht");
     NProcessClass_MSG_NC_UNDO();
-    CHECK(staffEventCount[0] == 1 && E(0, 0)->n == 2, "Rueckgaengig nach Entf");
+    CHECK(g_staffEventCount[0] == 1 && E(0, 0)->n == 2, "Rueckgaengig nach Entf");
     snap("07-maus", 0, 1.5, TRUE);
 
     /* ---------- 7. Liedtext: zwei Strophen, Kopfzeilen, Rechte ---------- */
     newScore(PR_TREBLE, 0, 4, 4, 0, "Alle meine Entchen", "Melodie: Volkslied");
-    strcpy(scoreText.subtitle, "Kinderlied");
-    strcpy(scoreText.lyricist, "Text: volkst\237mlich");
-    strcpy(scoreText.rights, "Gemeinfrei - Satz: Notensatz f\237r FreeGEOS");
+    strcpy(g_scoreText.subtitle, "Kinderlied");
+    strcpy(g_scoreText.lyricist, "Text: volkst\237mlich");
+    strcpy(g_scoreText.rights, "Gemeinfrei - Satz: Notensatz f\237r FreeGEOS");
     type("4cdef2gg|4aaaa1g|4aaaa1g|4ffff2ee|4dddd1c");
     {
         static const char t[] =
@@ -395,15 +395,15 @@ int main(void)
             " flie-gen durch die L\237f-te, ma-chen gro-\247en Krach.\r\r";
         sword h0;
         LockAll();
-        h0 = layoutSystems[0].yBot - layoutSystems[0].yTop;
+        h0 = g_layoutSystems[0].yBot - g_layoutSystems[0].yTop;
         UnlockAll();
         CHECK(LyricsSet(0, t, strlen(t)), "Liedtext: LyricsSet fehlgeschlagen");
         Changed(TRUE);
         LockAll();
-        CHECK(verseCountPerStaff[0] == 2, "Liedtext: %d Strophen statt 2", verseCountPerStaff[0]);
-        CHECK(layoutSystems[0].yBot - layoutSystems[0].yTop > h0 + 2 * LyrLineH(),
-              "Liedtext: kein Platz unter den Noten (%d -> %d)", h0, layoutSystems[0].yBot - layoutSystems[0].yTop);
-        CHECK(layoutSystems[0].ly[0] > layoutSystems[0].sy[0] + staffLineSpacing * 4, "Liedtext: Lage falsch");
+        CHECK(g_verseCountPerStaff[0] == 2, "Liedtext: %d Strophen statt 2", g_verseCountPerStaff[0]);
+        CHECK(g_layoutSystems[0].yBot - g_layoutSystems[0].yTop > h0 + 2 * LyrLineH(),
+              "Liedtext: kein Platz unter den Noten (%d -> %d)", h0, g_layoutSystems[0].yBot - g_layoutSystems[0].yTop);
+        CHECK(g_layoutSystems[0].ly[0] > g_layoutSystems[0].sy[0] + g_staffLineSpacing * 4, "Liedtext: Lage falsch");
         /* keine zwei Silben einer Strophe ueberlappen (Schaetzbreite) */
         {
             word v, e, len, i, ov = 0;
@@ -413,12 +413,12 @@ int main(void)
                 sword px = -32000;
                 word psys = 0xffff;
                 lp = VerseStart(0, v);
-                for (e = 0; e < staffEventCount[0]; e++) {
+                for (e = 0; e < g_staffEventCount[0]; e++) {
                     sword x, w;
                     if (!LyricSlot(0, e)) continue;
                     sy = NextSyl(&lp, &len, &sf);
                     if (!sy || (sf & SY_SKIP)) continue;
-                    for (i = 0; i < layoutSystemCount && !(ON(0, e) >= layoutSystems[i].t0 && ON(0, e) < layoutSystems[i].t1); i++) ;
+                    for (i = 0; i < g_layoutSystemCount && !(ON(0, e) >= g_layoutSystems[i].t0 && ON(0, e) < g_layoutSystems[i].t1); i++) ;
                     x = ColumnX(i, ON(0, e));
                     w = SyllableWidth(sy, len, LyrPt());
                     if (i == psys && x - w / 2 < px) ov++;
@@ -438,30 +438,30 @@ int main(void)
         CHECK(NContentClass_MSG_NC_WRITE_MIDI(fh), "Liedtext: MIDI fehlgeschlagen");
         FileClose(fh, 0);
         NContentClass_MSG_NC_NEW();
-        CHECK(lyricsLength[0] == 0 && !scoreText.rights[0], "Neu: Liedtext/Kopf nicht geleert");
+        CHECK(g_lyricsLength[0] == 0 && !g_scoreText.rights[0], "Neu: Liedtext/Kopf nicht geleert");
         fh = FileOpen("ENTCHENT.NOT", 0);
         CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "Liedtext: Laden fehlgeschlagen");
         FileClose(fh, 0);
         LockAll();
-        CHECK(lyricsLength[0] == strlen(t) && !memcmp(lockedLyrics[0], t, strlen(t)), "Liedtext: geladen anders");
+        CHECK(g_lyricsLength[0] == strlen(t) && !memcmp(g_lockedLyrics[0], t, strlen(t)), "Liedtext: geladen anders");
         UnlockAll();
-        CHECK(!strcmp(scoreText.lyricist, "Text: volkst\237mlich") && !strcmp(scoreText.subtitle, "Kinderlied"),
+        CHECK(!strcmp(g_scoreText.lyricist, "Text: volkst\237mlich") && !strcmp(g_scoreText.subtitle, "Kinderlied"),
               "Kopfzeilen: geladen anders");
         /* alte Datei (NOTSATZ1) laesst sich noch lesen */
         fh = FileCreate("ALT.NOT", 0, 0);
         FileWrite(fh, NOT_MAGIC1, 8, FALSE);
-        FileWrite(fh, &hdr, sizeof hdr, FALSE);
-        { word n = staffEventCount[0]; FileWrite(fh, &n, 2, FALSE); FileWrite(fh, E(0, 0), n * sizeof(NEvent), FALSE); }
+        FileWrite(fh, &g_scoreHeader, sizeof g_scoreHeader, FALSE);
+        { word n = g_staffEventCount[0]; FileWrite(fh, &n, 2, FALSE); FileWrite(fh, E(0, 0), n * sizeof(NEvent), FALSE); }
         FileClose(fh, 0);
         fh = FileOpen("ALT.NOT", 0);
-        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && staffEventCount[0] == 27 && lyricsLength[0] == 0
-              && !scoreText.subtitle[0], "Alte Datei (NOTSATZ1) nicht gelesen");
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && g_staffEventCount[0] == 27 && g_lyricsLength[0] == 0
+              && !g_scoreText.subtitle[0], "Alte Datei (NOTSATZ1) nicht gelesen");
         FileClose(fh, 0);
     }
 
     /* ---------- 8. Choral mit Text, Haltebogen und Melisma ---------- */
     newScore(PR_CHOIR, -1, 3, 4, 0, "Lobe den Herren", "Melodie: Stralsund 1665");
-    strcpy(scoreText.lyricist, "Text: Joachim Neander 1680");
+    strcpy(g_scoreText.lyricist, "Text: Joachim Neander 1680");
     type("2f4f|2c4a|4g.8f4e|2d4c|2d4e|2f4g|4e.8d4e|2f.");
     ctl(VC_NEXT, 0);
     type("2c4c|2c4c|4ccc|4hcc|4cch|2c4c|4chc|2c.");
@@ -479,9 +479,9 @@ int main(void)
         LyricsSet(3, s4, strlen(s4));
         Changed(TRUE);
         LockAll();
-        CHECK(verseCountPerStaff[0] == 3 && verseCountPerStaff[3] == 1 && verseCountPerStaff[1] == 0, "Choral: Strophen %d %d %d",
-              verseCountPerStaff[0], verseCountPerStaff[1], verseCountPerStaff[3]);
-        CHECK(layoutSystems[0].sy[1] - layoutSystems[0].sy[0] > staffLineSpacing * 4 + 3 * LyrLineH(),
+        CHECK(g_verseCountPerStaff[0] == 3 && g_verseCountPerStaff[3] == 1 && g_verseCountPerStaff[1] == 0, "Choral: Strophen %d %d %d",
+              g_verseCountPerStaff[0], g_verseCountPerStaff[1], g_verseCountPerStaff[3]);
+        CHECK(g_layoutSystems[0].sy[1] - g_layoutSystems[0].sy[0] > g_staffLineSpacing * 4 + 3 * LyrLineH(),
               "Choral: Alt-Zeile ueberdeckt den Text");
         UnlockAll();
         snap("09-choral-text", 0, 1.5, FALSE);
@@ -495,63 +495,63 @@ int main(void)
         MouseReturnParams r;
         sword y0, x, y, yT, yS, yN, yM;
         LockAll();
-        y0 = layoutSystems[0].yTop;
+        y0 = g_layoutSystems[0].yTop;
         UnlockAll();
         NProcessClass_MSG_NC_SET_MOUSE(MM_TEXT);
         LockAll();
-        CHECK(layoutSystems[0].yTop > y0, "Text-Werkzeug: kein Platz fuer die Kopfzeilen (Platzhalter)");
+        CHECK(g_layoutSystems[0].yTop > y0, "Text-Werkzeug: kein Platz fuer die Kopfzeilen (Platzhalter)");
         /* unter die erste Note klicken */
         x = DOC_M + ColumnX(0, ON(0, 0)) / UPP;
-        y = PageTop(0) + (layoutSystems[0].ly[0] + LyrLineH() / 2) / UPP;
+        y = PageTop(0) + (g_layoutSystems[0].ly[0] + LyrLineH() / 2) / UPP;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-        CHECK(textEditingActive && activeTextElement == TE_LYRICS && lyricStaff == 0 && lyricVerse == 0 && lyricSyllableIndex == 0,
-              "Text-Werkzeug: Klick unter die Note setzt keine Schreibmarke (%d %d %d)", textEditingActive, lyricVerse, lyricSyllableIndex);
+        CHECK(g_textEditingActive && g_activeTextElement == TE_LYRICS && g_lyricStaff == 0 && g_lyricVerse == 0 && g_lyricSyllableIndex == 0,
+              "Text-Werkzeug: Klick unter die Note setzt keine Schreibmarke (%d %d %d)", g_textEditingActive, g_lyricVerse, g_lyricSyllableIndex);
         keys("Al-le mei-ne Ent-chen schwim-mxn");
         ctl(VC_BACKSPACE, 0); ctl(VC_BACKSPACE, 0);
         keys("en");
         LockAll();
-        CHECK(lyricsLength[0] && !strcmp(lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men"),
-              "Text-Werkzeug: Strophe 1 = \"%s\"", lockedLyrics[0] ? lockedLyrics[0] : "");
+        CHECK(g_lyricsLength[0] && !strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men"),
+              "Text-Werkzeug: Strophe 1 = \"%s\"", g_lockedLyrics[0] ? g_lockedLyrics[0] : "");
         UnlockAll();
-        CHECK(lyricSyllableIndex == 7, "Text-Werkzeug: Schreibmarke an Silbe %d statt 8", lyricSyllableIndex + 1);
+        CHECK(g_lyricSyllableIndex == 7, "Text-Werkzeug: Schreibmarke an Silbe %d statt 8", g_lyricSyllableIndex + 1);
         ctl(VC_DOWN, 0); ctl(VC_HOME, 0);
         keys("Al-le mei-ne _ chen");
         LockAll();
-        CHECK(!strcmp(lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
-              "Text-Werkzeug: Strophe 2 = \"%s\"", lockedLyrics[0]);
-        CHECK(verseCountPerStaff[0] == 2, "Text-Werkzeug: %d Strophen", verseCountPerStaff[0]);
+        CHECK(!strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
+              "Text-Werkzeug: Strophe 2 = \"%s\"", g_lockedLyrics[0]);
+        CHECK(g_verseCountPerStaff[0] == 2, "Text-Werkzeug: %d Strophen", g_verseCountPerStaff[0]);
         UnlockAll();
         /* Entf nimmt Silbe 5 heraus, Einfg setzt eine leere davor */
         ctl(VC_LEFT, 0);                        /* auf "_" (Silbe 5) */
         ctl(VC_DEL, 0);
         LockAll();
-        CHECK(!strcmp(lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne chen"),
-              "Entf: \"%s\"", lockedLyrics[0]);
+        CHECK(!strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne chen"),
+              "Entf: \"%s\"", g_lockedLyrics[0]);
         UnlockAll();
         ctl(VC_INS, 0);
         LockAll();
-        CHECK(!strcmp(lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
-              "Einfg: \"%s\"", lockedLyrics[0]);
+        CHECK(!strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
+              "Einfg: \"%s\"", g_lockedLyrics[0]);
         UnlockAll();
         snap("10-textwerkzeug", 0, 1.5, TRUE);
         /* Rueckgaengig: Strophe 2 (seit dem Wechsel der Strophe) weg */
         NProcessClass_MSG_NC_UNDO();
         LockAll();
-        CHECK(!strcmp(lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men"), "Rueckgaengig Text: \"%s\"", lockedLyrics[0]);
+        CHECK(!strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men"), "Rueckgaengig Text: \"%s\"", g_lockedLyrics[0]);
         UnlockAll();
         NProcessClass_MSG_NC_REDO();            /* und wieder her */
         LockAll();
         CHECK(VerseCount(0) == 2, "Wiederherstellen Text");
         UnlockAll();
         ctl(VC_ESCAPE, 0);
-        CHECK(!textEditingActive, "Esc beendet die Texteingabe nicht");
+        CHECK(!g_textEditingActive, "Esc beendet die Texteingabe nicht");
 
         /* Kopfzeilen: auf den Platzhalter "Titel" klicken */
         TitleRows(&yT, &yS, &yN, &yM);
         NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
                                           PageTop(0) + (yT - 5 * UPP) / UPP, 0, &r);
-        CHECK(textEditingActive && activeTextElement == TE_TITLE, "Klick auf den Titel (%d %d)", textEditingActive, activeTextElement);
+        CHECK(g_textEditingActive && g_activeTextElement == TE_TITLE, "Klick auf den Titel (%d %d)", g_textEditingActive, g_activeTextElement);
         keys("Alle meine Entchen");
         ctl(VC_TAB, 0);
         keys("Kinderlied");
@@ -559,44 +559,44 @@ int main(void)
         keys("Text: volkst\237mlich");
         ctl(VC_HOME, 0); ctl(VC_DEL, 0); keys("T");
         ctl(VC_ESCAPE, 0);
-        CHECK(!strcmp(hdr.title, "Alle meine Entchen") && !strcmp(scoreText.subtitle, "Kinderlied")
-              && !strcmp(scoreText.lyricist, "Text: volkst\237mlich"),
-              "Kopfzeilen: \"%s\" \"%s\" \"%s\"", hdr.title, scoreText.subtitle, scoreText.lyricist);
+        CHECK(!strcmp(g_scoreHeader.title, "Alle meine Entchen") && !strcmp(g_scoreText.subtitle, "Kinderlied")
+              && !strcmp(g_scoreText.lyricist, "Text: volkst\237mlich"),
+              "Kopfzeilen: \"%s\" \"%s\" \"%s\"", g_scoreHeader.title, g_scoreText.subtitle, g_scoreText.lyricist);
         TitleRows(&yT, &yS, &yN, &yM);
         NScoreClass_MSG_META_START_SELECT(DOC_M + (PG_W - MG_R) / UPP - 10,
                                           PageTop(0) + (yN - 4 * UPP) / UPP, 0, &r);
-        CHECK(textEditingActive && activeTextElement == TE_COMPOSER, "Klick rechts: Komponist (%d)", activeTextElement);
+        CHECK(g_textEditingActive && g_activeTextElement == TE_COMPOSER, "Klick rechts: Komponist (%d)", g_activeTextElement);
         keys("Melodie: Volkslied");
         /* Schrift-Menues fuer den Komponisten: 14 Punkt, kursiv */
         NProcessClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(14), 0, 0);
         NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0xff, TS_ITALIC, 0, 0);
-        CHECK(scoreText.fmt[TE_COMPOSER].size == 14 && scoreText.fmt[TE_COMPOSER].style == TS_ITALIC
-              && scoreText.fmt[TE_COMPOSER].fid == FID_DTC_URW_ROMAN, "Schrift Komponist");
+        CHECK(g_scoreText.fmt[TE_COMPOSER].size == 14 && g_scoreText.fmt[TE_COMPOSER].style == TS_ITALIC
+              && g_scoreText.fmt[TE_COMPOSER].fid == FID_DTC_URW_ROMAN, "Schrift Komponist");
         /* Titel: Groesse 24 - fett bleibt */
         TxSetEl(TE_TITLE);
         NProcessClass_MSG_VIS_TEXT_SET_POINT_SIZE(WW(24), 0, 0);
-        CHECK(scoreText.fmt[TE_TITLE].style == TS_BOLD && TextElementPointSize(TE_TITLE) == 24, "Titel 24 fett");
+        CHECK(g_scoreText.fmt[TE_TITLE].style == TS_BOLD && TextElementPointSize(TE_TITLE) == 24, "Titel 24 fett");
         CHECK(mockNP.NPSC_pointSize == MakeWWFixed(24) && mockNS.NTSC_styles == TS_BOLD,
               "Meldung an Groesse/Stil-Steuerung (%ld)", (long) (mockNP.NPSC_pointSize >> 16));
         /* Stil-Steuerung: kursiv dazu, dann fett weg */
         NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, 0, TS_ITALIC, 0, 0);
         NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_BOLD, 0, 0, 0);
-        CHECK(scoreText.fmt[TE_TITLE].style == TS_ITALIC, "Stil-Bits setzen/loeschen (%d)", scoreText.fmt[TE_TITLE].style);
+        CHECK(g_scoreText.fmt[TE_TITLE].style == TS_ITALIC, "Stil-Bits setzen/loeschen (%d)", g_scoreText.fmt[TE_TITLE].style);
         NProcessClass_MSG_VIS_TEXT_SET_TEXT_STYLE(0, 0, TS_ITALIC, TS_BOLD, 0, 0);
         /* Liedtext in URW Sans (Eintrag 2 der Liste) */
         TxSetEl(TE_LYRICS);
         NProcessClass_MSG_VIS_TEXT_SET_FONT_ID(FID_DTC_URW_SANS, 0, 0);
-        CHECK(scoreText.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && mockNF.NFC_fontID == FID_DTC_URW_SANS,
+        CHECK(g_scoreText.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && mockNF.NFC_fontID == FID_DTC_URW_SANS,
               "Liedtext URW Sans");
         ctl(VC_ESCAPE, 0);
         /* Rechte unten anklicken */
         NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
                                           PageTop(0) + (RIGHTS_Y - 3 * UPP) / UPP, 0, &r);
-        CHECK(textEditingActive && activeTextElement == TE_RIGHTS, "Klick auf die Rechte (%d)", activeTextElement);
+        CHECK(g_textEditingActive && g_activeTextElement == TE_RIGHTS, "Klick auf die Rechte (%d)", g_activeTextElement);
         keys("gemeinfrei");
         snap("11-kopfzeilen", 0, 1.5, TRUE);
         NProcessClass_MSG_NC_SET_MOUSE(MM_POINTER);
-        CHECK(!textEditingActive, "Zeiger: Schreibmarke bleibt");
+        CHECK(!g_textEditingActive, "Zeiger: Schreibmarke bleibt");
         snap("12-text-druck", 0, 1.5, FALSE);
         /* speichern und laden: Schriften bleiben */
         fh = FileCreate("TEXT.NOT", 0, 0);
@@ -604,8 +604,8 @@ int main(void)
         FileClose(fh, 0);
         NContentClass_MSG_NC_NEW();
         fh = FileOpen("TEXT.NOT", 0);
-        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && scoreText.fmt[TE_COMPOSER].size == 14
-              && scoreText.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && !strcmp(scoreText.rights, "gemeinfrei"),
+        CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK && g_scoreText.fmt[TE_COMPOSER].size == 14
+              && g_scoreText.fmt[TE_LYRICS].fid == FID_DTC_URW_SANS && !strcmp(g_scoreText.rights, "gemeinfrei"),
               "Text: Schriften nach dem Laden anders");
         FileClose(fh, 0);
     }
@@ -614,64 +614,64 @@ int main(void)
     newScore(PR_TREBLE, 0, 4, 4, 0, "Undo", "");
     UndoClear();
     type("4cdefgahc");
-    CHECK(staffEventCount[0] == 8 && undoCount == 8, "Undo: %d Noten, %d Schritte", staffEventCount[0], undoCount);
+    CHECK(g_staffEventCount[0] == 8 && g_undoCount == 8, "Undo: %d Noten, %d Schritte", g_staffEventCount[0], g_undoCount);
     for (e = 0; e < 5; e++) NProcessClass_MSG_NC_UNDO();
-    CHECK(staffEventCount[0] == 3 && undoCount == 3 && redoCount == 5, "Undo 5x: %d Noten (%d/%d)", staffEventCount[0], undoCount, redoCount);
+    CHECK(g_staffEventCount[0] == 3 && g_undoCount == 3 && g_redoCount == 5, "Undo 5x: %d Noten (%d/%d)", g_staffEventCount[0], g_undoCount, g_redoCount);
     NProcessClass_MSG_NC_REDO();
     NProcessClass_MSG_NC_REDO();
-    CHECK(staffEventCount[0] == 5 && E(0, 4)->st[0] == 4 && curPos == 5, "Redo 2x: %d Noten, Cursor %d", staffEventCount[0], curPos);
+    CHECK(g_staffEventCount[0] == 5 && E(0, 4)->st[0] == 4 && g_curPos == 5, "Redo 2x: %d Noten, Cursor %d", g_staffEventCount[0], g_curPos);
     type("4e");                             /* neue Aenderung: Wiederholen verfaellt */
-    CHECK(redoCount == 0 && staffEventCount[0] == 6, "Nach Aenderung: Redo %d", redoCount);
-    strcpy(hdr.title, "X");
+    CHECK(g_redoCount == 0 && g_staffEventCount[0] == 6, "Nach Aenderung: Redo %d", g_redoCount);
+    strcpy(g_scoreHeader.title, "X");
     NProcessClass_MSG_NC_PROPS_APPLY();     /* Dialog-OK ist auch ein Schritt */
     for (e = 0; e < 60; e++) type("4c");
-    CHECK(undoCount == UNDO_MAX, "Undo: %d Schritte statt hoechstens %d", undoCount, UNDO_MAX);
+    CHECK(g_undoCount == UNDO_MAX, "Undo: %d Schritte statt hoechstens %d", g_undoCount, UNDO_MAX);
     for (e = 0; e < 70; e++) NProcessClass_MSG_NC_UNDO();
-    CHECK(staffEventCount[0] == 66 - UNDO_MAX, "Undo bis zum Anfang: %d Noten", staffEventCount[0]);
+    CHECK(g_staffEventCount[0] == 66 - UNDO_MAX, "Undo bis zum Anfang: %d Noten", g_staffEventCount[0]);
 
     /* ---------- 11. GEOS-Dokument: speichern, schliessen, oeffnen, importieren ---------- */
     {
         word n0;
         char t0[64];
-        curDoc = (optr) "D1";
+        g_curDoc = (optr) "D1";
         mockDirty = 0;
         newScore(PR_TREBLE, 0, 4, 4, 0, "Dokument", "Komponist");
         type("4cdefg");
         LyricsSet(0, "eins zwei drei", 14);
-        strcpy(scoreText.rights, "Rechte");
+        strcpy(g_scoreText.rights, "Rechte");
         Changed(TRUE);
-        CHECK(mockDirty == 1 && scoreDirty, "Dokument: als geaendert gemeldet %d", mockDirty);
-        n0 = staffEventCount[0];
-        strcpy(t0, hdr.title);
-        NContentClass_MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(curDoc, 1);
-        CHECK(mockVMMap && !scoreDirty, "Dokument: nicht gespeichert");
-        oself = curDoc;
-        NContentClass_MSG_GEN_DOCUMENT_DETACH_UI_FROM_DOCUMENT(curDoc, 1);
-        CHECK(!curDoc, "Dokument schliessen");
+        CHECK(mockDirty == 1 && g_scoreDirty, "Dokument: als geaendert gemeldet %d", mockDirty);
+        n0 = g_staffEventCount[0];
+        strcpy(t0, g_scoreHeader.title);
+        NContentClass_MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(g_curDoc, 1);
+        CHECK(mockVMMap && !g_scoreDirty, "Dokument: nicht gespeichert");
+        oself = g_curDoc;
+        NContentClass_MSG_GEN_DOCUMENT_DETACH_UI_FROM_DOCUMENT(g_curDoc, 1);
+        CHECK(!g_curDoc, "Dokument schliessen");
         oself = (optr) "D1";
         NContentClass_MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT((optr) "D1", 1);
         LockAll();
-        CHECK(curDoc && staffEventCount[0] == n0 && !strcmp(hdr.title, t0),
+        CHECK(g_curDoc && g_staffEventCount[0] == n0 && !strcmp(g_scoreHeader.title, t0),
               "Dokument oeffnen: Partitur anders (%d Noten, Titel %s)",
-              staffEventCount[0], hdr.title);
+              g_staffEventCount[0], g_scoreHeader.title);
         UnlockAll();
         /* neues Dokument */
         CHECK(!NContentClass_MSG_GEN_DOCUMENT_INITIALIZE_DOCUMENT_FILE((optr) "D2", 2),
               "Neues Dokument: Initialize");
         newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
-        CHECK(staffEventCount[0] == 0, "Neues Dokument nicht leer");
+        CHECK(g_staffEventCount[0] == 0, "Neues Dokument nicht leer");
         /* *.NOT importieren, Rueckgaengig */
         fh = FileOpen("ENTCHENT.NOT", 0);
-        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_OK && staffEventCount[0] == 27 && scoreDirty,
-              "Import: %d Noten", staffEventCount[0]);
+        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_OK && g_staffEventCount[0] == 27 && g_scoreDirty,
+              "Import: %d Noten", g_staffEventCount[0]);
         FileClose(fh, 0);
         NProcessClass_MSG_NC_UNDO();
-        CHECK(staffEventCount[0] == 0, "Import rueckgaengig");
+        CHECK(g_staffEventCount[0] == 0, "Import rueckgaengig");
         fh = FileOpen("ENTCHEN.MID", 0);
-        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_FORMAT && staffEventCount[0] == 0,
+        CHECK(NContentClass_MSG_NC_IMPORT_FILE(fh) == FERR_FORMAT && g_staffEventCount[0] == 0,
               "Import einer falschen Datei");
         FileClose(fh, 0);
-        curDoc = 0;
+        g_curDoc = 0;
     }
 
     /* ---------- 12. Grafik 2.0: Konverter-Eingabe, Auftakt, Zoom ---------- */
@@ -698,18 +698,18 @@ int main(void)
             CHECK(mockGfxTypes[GO_LINE + t] == 1,
                   "Konverter: Art %d fehlt", GO_LINE + t);
         /* Auftakt: pickup zaehlt Achtel (Maria: 1 = 24 Ticks) */
-        hdr.pickup = 1;
+        g_scoreHeader.pickup = 1;
         CHECK(PickupTicks() == 24, "Auftakt 1 Achtel = 24 Ticks (%d)",
               PickupTicks());
-        hdr.pickup = 2;
+        g_scoreHeader.pickup = 2;
         CHECK(PickupTicks() == 48, "Auftakt 2 Achtel = 48 Ticks (%d)",
               PickupTicks());
-        hdr.pickup = 0;
-        /* Zoom: Handler setzt settingZoom (Ansicht folgt in GEOS) */
+        g_scoreHeader.pickup = 0;
+        /* Zoom: Handler setzt g_settingZoom (Ansicht folgt in GEOS) */
         NProcessClass_MSG_NC_SET_ZOOM(50, 0, 0);
-        CHECK(settingZoom == 50, "Zoom 50 (%d)", settingZoom);
+        CHECK(g_settingZoom == 50, "Zoom 50 (%d)", g_settingZoom);
         NProcessClass_MSG_NC_SET_ZOOM(100, 0, 0);
-        CHECK(settingZoom == 100, "Zoom 100 (%d)", settingZoom);
+        CHECK(g_settingZoom == 100, "Zoom 100 (%d)", g_settingZoom);
         snap("13-grafik", 0, 1.5, TRUE);
     }
 
@@ -728,56 +728,56 @@ int main(void)
         for (f = 0; f < NPF; f++) {
             for (sz = 4; sz <= 5; sz++) {       /* mikro und tiny */
                 word i;
-                hdr.pageFmt = (byte) f;
-                hdr.size = (byte) sz;
+                g_scoreHeader.pageFmt = (byte) f;
+                g_scoreHeader.size = (byte) sz;
                 Changed(TRUE);
                 CHECK(PageWidthPt() == pw[f] && PageHeightPt() == ph[f],
                       "Format %d: %d x %d statt %d x %d", f, PageWidthPt(), PageHeightPt(), pw[f], ph[f]);
-                CHECK(staffLineSpacing == sz * UPP, "Groesse %d: Linienabstand %d", sz, staffLineSpacing);
+                CHECK(g_staffLineSpacing == sz * UPP, "Groesse %d: Linienabstand %d", sz, g_staffLineSpacing);
                 CHECK(DocumentWidth() == DOC_M * 2 + pw[f], "Format %d: DocumentWidth %d", f, DocumentWidth());
-                CHECK(nPages >= 1 && layoutSystemCount >= 1, "Format %d Groesse %d: kein Satz", f, sz);
+                CHECK(g_pageCount >= 1 && g_layoutSystemCount >= 1, "Format %d Groesse %d: kein Satz", f, sz);
                 LockAll();
-                for (i = 0; i < layoutSystemCount; i++) {
-                    CHECK(layoutSystems[i].yBot <= PG_H - MG_B + staffLineSpacing,
+                for (i = 0; i < g_layoutSystemCount; i++) {
+                    CHECK(g_layoutSystems[i].yBot <= PG_H - MG_B + g_staffLineSpacing,
                           "Format %d Groesse %d: System %d ragt unten heraus (%d > %d)",
-                          f, sz, i, layoutSystems[i].yBot, PG_H - MG_B);
-                    CHECK(layoutColumns[layoutSystems[i].c1].x <= PG_W - MG_R + staffLineSpacing,
+                          f, sz, i, g_layoutSystems[i].yBot, PG_H - MG_B);
+                    CHECK(g_layoutColumns[g_layoutSystems[i].c1].x <= PG_W - MG_R + g_staffLineSpacing,
                           "Format %d Groesse %d: System %d ragt rechts heraus", f, sz, i);
                 }
                 UnlockAll();
             }
-            hdr.size = 4;                       /* Bild in mikro */
+            g_scoreHeader.size = 4;                       /* Bild in mikro */
             Changed(TRUE);
             snap(fn[f], 0, 1.0, TRUE);
         }
         /* Maus trifft auch bei mikro (Trefferflaeche wie bei klein) */
-        hdr.pageFmt = PF_A4L;
-        hdr.size = 4;
+        g_scoreHeader.pageFmt = PF_A4L;
+        g_scoreHeader.size = 4;
         Changed(TRUE);
         {
             MouseReturnParams r;
             sword x, y;
             LockAll();
             x = DOC_M + ColumnX(0, ON(0, 0)) / UPP + 5;    /* 5 Punkt daneben */
-            y = PageTop(0) + (layoutSystems[0].sy[0] + staffLineSpacing * 2) / UPP;
+            y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UPP;
             UnlockAll();
-            selectedEvent = 0xffff;
+            g_selectedEvent = 0xffff;
             NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-            CHECK(selectedEvent == 0, "mikro: Note mit der Maus nicht getroffen (sel %d)", selectedEvent);
+            CHECK(g_selectedEvent == 0, "mikro: Note mit der Maus nicht getroffen (sel %d)", g_selectedEvent);
         }
         /* Speichern und Laden erhaelt Format und Groesse */
-        hdr.pageFmt = PF_A3L;
-        hdr.size = 4;
+        g_scoreHeader.pageFmt = PF_A3L;
+        g_scoreHeader.size = 4;
         Changed(TRUE);
         fh = FileCreate("FORMAT.NOT", 0, 0);
         CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "Format: Speichern");
         FileClose(fh, 0);
         NContentClass_MSG_NC_NEW();
-        CHECK(hdr.pageFmt == PF_A4P && hdr.size == 7, "Neu: nicht A4 hoch/mittel");
+        CHECK(g_scoreHeader.pageFmt == PF_A4P && g_scoreHeader.size == 7, "Neu: nicht A4 hoch/mittel");
         fh = FileOpen("FORMAT.NOT", 0);
         CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
-              hdr.pageFmt == PF_A3L && hdr.size == 4 && PageWidthPt() == 1191,
-              "Format nach dem Laden: %d, Groesse %d", hdr.pageFmt, hdr.size);
+              g_scoreHeader.pageFmt == PF_A3L && g_scoreHeader.size == 4 && PageWidthPt() == 1191,
+              "Format nach dem Laden: %d, Groesse %d", g_scoreHeader.pageFmt, g_scoreHeader.size);
         FileClose(fh, 0);
         /* Altes Beispieldokument (ohne Formatangabe) = A4 hochkant */
         {
@@ -791,8 +791,8 @@ int main(void)
             FileClose(fh, 0);
             fh = FileOpen("ALTBEISPIEL.NOT", 0);
             CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
-                  hdr.pageFmt == PF_A4P && PageWidthPt() == 595 && PageHeightPt() == 842,
-                  "Altes Beispiel: Format %d statt A4 hoch", hdr.pageFmt);
+                  g_scoreHeader.pageFmt == PF_A4P && PageWidthPt() == 595 && PageHeightPt() == 842,
+                  "Altes Beispiel: Format %d statt A4 hoch", g_scoreHeader.pageFmt);
             FileClose(fh, 0);
             /* Unsinniges Format / zu kleine Groesse in der Datei:
              * Kopf steht ab Byte 8, size bei +113, pageFmt bei +118 */
@@ -803,16 +803,16 @@ int main(void)
             FileClose(fh, 0);
             fh = FileOpen("KAPUTT.NOT", 0);
             CHECK(NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK &&
-                  hdr.pageFmt == PF_A4P && hdr.size == 7,
-                  "Kaputter Kopf: Format %d, Groesse %d", hdr.pageFmt, hdr.size);
+                  g_scoreHeader.pageFmt == PF_A4P && g_scoreHeader.size == 7,
+                  "Kaputter Kopf: Format %d, Groesse %d", g_scoreHeader.pageFmt, g_scoreHeader.size);
             FileClose(fh, 0);
         }
         /* Seiten je Spalte wegen der 16-Bit-Koordinaten:
          * A3 hoch 27, A4 hoch 38; mehr Seiten stehen in
          * weiteren Spalten daneben (Abschnitt 23). */
-        hdr.pageFmt = PF_A3P;
+        g_scoreHeader.pageFmt = PF_A3P;
         CHECK(MaxRows() == 27, "A3 hoch: MaxRows %d statt 27", MaxRows());
-        hdr.pageFmt = PF_A4P;
+        g_scoreHeader.pageFmt = PF_A4P;
         CHECK(MaxRows() == 38, "A4 hoch: MaxRows %d statt 38", MaxRows());
     }
 
@@ -826,7 +826,7 @@ int main(void)
         ctl(VC_NEXT, 0); type("8f4dfd|4d2f|8efgd4f2e");
         ctl(VC_NEXT, 0); type("8d4dfd|4g2f|8cgah4d2a_");
         ctl(VC_NEXT, 0); type("8d4ddd|4g2d|8ccdd4d2d_");
-        hdr.size = 6;
+        g_scoreHeader.size = 6;
         Changed(TRUE);
         /* ganze Seite zeichnen (Maske riesig) */
         mockFillArea = 0; mockDrawCnt = 0;
@@ -835,7 +835,7 @@ int main(void)
         /* Ausschnitt wie beim Notenwechsel: 60 x 90 Punkt um eine Note */
         LockAll();
         mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UPP - 30;
-        mockMaskT = PageTop(0) + layoutSystems[0].sy[0] / UPP - 30;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UPP - 30;
         UnlockAll();
         mockMaskR = mockMaskL + 60;
         mockMaskB = mockMaskT + 90;
@@ -863,7 +863,7 @@ int main(void)
         FILE *f;
         LockAll();
         mockMaskL = 0;
-        mockMaskT = PageTop(0) + layoutSystems[0].yTop / UPP;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].yTop / UPP;
         UnlockAll();
         mockMaskR = DocumentWidth();
         mockMaskB = mockMaskT + 300;
@@ -887,7 +887,7 @@ int main(void)
          * Ausschnitt weiss - das war das Restflackern. */
         LockAll();
         mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UPP - 30;
-        mockMaskT = PageTop(0) + layoutSystems[0].sy[0] / UPP - 30;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UPP - 30;
         UnlockAll();
         mockMaskR = mockMaskL + 60;
         mockMaskB = mockMaskT + 90;
@@ -999,8 +999,8 @@ int main(void)
                 CHECK(fh && NContentClass_MSG_NC_READ_FILE(fh) == FERR_OK, "%s laden", rt[i]);
                 FileClose(fh, 0);
                 if (i == 1) {                   /* Werte aus 1.1: kleine Noten, anderes Format */
-                    hdr.size = 4;
-                    hdr.pageFmt = (NPF > 1) ? 1 : 0;
+                    g_scoreHeader.size = 4;
+                    g_scoreHeader.pageFmt = (NPF > 1) ? 1 : 0;
                     Changed(TRUE);
                 }
                 DumpScore(a, sizeof(a));
@@ -1019,16 +1019,16 @@ int main(void)
             err = ImportMid("MI_A.MID");
             DumpScore(a, sizeof(a));
             printf("  A: %s\n", a);
-            CHECK(err == FERR_OK && hdr.key == -1 && hdr.tsNum == 3 && hdr.tsDen == 4 &&
-                  hdr.tempo == 120 && hdr.pickup == 2 && hdr.nStaff == 1 &&
-                  !strcmp(hdr.title, "Testlied A") && !strcmp(scoreText.rights, "(c) 2026 Test"),
+            CHECK(err == FERR_OK && g_scoreHeader.key == -1 && g_scoreHeader.tsNum == 3 && g_scoreHeader.tsDen == 4 &&
+                  g_scoreHeader.tempo == 120 && g_scoreHeader.pickup == 2 && g_scoreHeader.nStaff == 1 &&
+                  !strcmp(g_scoreHeader.title, "Testlied A") && !strcmp(g_scoreText.rights, "(c) 2026 Test"),
                   "A: Kopf");
             CHECK(strstr(a, "S0 c0: 2,0+0 2,3+0 2,4+0 2,5+0 1,6-1 2,5+0 2,4+0 3,3+0 3,4+0 2,5+0 1.,3+0 ") != NULL,
                   "A: Noten");
-            l = (char *) MemLock(lyricsHandle[0]);
-            CHECK(lyricsLength[0] && !strncmp(l, "Al-le mei-ne Ent-chen schwim-men auf dem See", lyricsLength[0]),
-                  "A: Liedtext \"%.*s\"", lyricsLength[0], l);
-            MemUnlock(lyricsHandle[0]);
+            l = (char *) MemLock(g_lyricsHandle[0]);
+            CHECK(g_lyricsLength[0] && !strncmp(l, "Al-le mei-ne Ent-chen schwim-men auf dem See", g_lyricsLength[0]),
+                  "A: Liedtext \"%.*s\"", g_lyricsLength[0], l);
+            MemUnlock(g_lyricsHandle[0]);
             snap("18-midi-a", 0, 1.0, FALSE);
 
             /* B: eine Klavierspur -> rechte und linke Hand */
@@ -1036,34 +1036,34 @@ int main(void)
             err = ImportMid("MI_B.MID");
             DumpScore(a, sizeof(a));
             printf("  B: %s\n", a);
-            CHECK(err == FERR_OK && hdr.nStaff == 2 && hdr.preset == PR_PIANO &&
-                  hdr.clef[0] == CLEF_G && hdr.clef[1] == CLEF_F && hdr.tempo == 100 &&
-                  staffEventCount[0] == 16 && staffEventCount[1] == 8, "B: Klavier geteilt");
+            CHECK(err == FERR_OK && g_scoreHeader.nStaff == 2 && g_scoreHeader.preset == PR_PIANO &&
+                  g_scoreHeader.clef[0] == CLEF_G && g_scoreHeader.clef[1] == CLEF_F && g_scoreHeader.tempo == 100 &&
+                  g_staffEventCount[0] == 16 && g_staffEventCount[1] == 8, "B: Klavier geteilt");
             CHECK(strstr(a, "S1 c1: 1,-7+0,-3+0 1,-10+0 ") != NULL, "B: linke Hand Akkord");
 
             /* C: sechs Stimmen und Schlagzeug -> die 4 groessten */
             NContentClass_MSG_NC_NEW();
             err = ImportMid("MI_C.MID");
             DumpScore(a, sizeof(a));
-            CHECK((err & 0xff) == FERR_OK && (err & MIW_PARTS) && hdr.nStaff == 4 &&
-                  staffEventCount[0] >= 8 && strstr(a, ",0+0") && !strstr(a, ",-17"), "C: 4 Stimmen (err %x) %s", err, a);
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_PARTS) && g_scoreHeader.nStaff == 4 &&
+                  g_staffEventCount[0] >= 8 && strstr(a, ",0+0") && !strstr(a, ",-17"), "C: 4 Stimmen (err %x) %s", err, a);
 
             /* D: Karaoke */
             NContentClass_MSG_NC_NEW();
             err = ImportMid("MI_D.MID");
-            l = (char *) MemLock(lyricsHandle[0]);
-            CHECK(err == FERR_OK && lyricsLength[0] && !strncmp(l, "Kuk-kuck, kuk-kuck ruft's aus", lyricsLength[0]),
-                  "D: Karaoke-Text \"%.*s\"", lyricsLength[0], l);
-            MemUnlock(lyricsHandle[0]);
+            l = (char *) MemLock(g_lyricsHandle[0]);
+            CHECK(err == FERR_OK && g_lyricsLength[0] && !strncmp(l, "Kuk-kuck, kuk-kuck ruft's aus", g_lyricsLength[0]),
+                  "D: Karaoke-Text \"%.*s\"", g_lyricsLength[0], l);
+            MemUnlock(g_lyricsHandle[0]);
 
             /* F: lang, Triolen, Legato, Pedal: darf nicht abstuerzen */
             NContentClass_MSG_NC_NEW();
             err = ImportMid("MI_F.MID");
-            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && staffEventCount[0] <= MAXEV && staffEventCount[0] > 1000 &&
-                  hdr.tsNum == 6 && hdr.tsDen == 8, "F: lange Datei (err %x, %d/%d Ereignisse)", err, staffEventCount[0],
-                  hdr.nStaff > 1 ? staffEventCount[1] : 0);
-            printf("  F: %d Notenzeilen, %d und %d Ereignisse, Auftakt %d\n", hdr.nStaff, staffEventCount[0],
-                   hdr.nStaff > 1 ? staffEventCount[1] : 0, hdr.pickup);
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && g_staffEventCount[0] <= MAXEV && g_staffEventCount[0] > 1000 &&
+                  g_scoreHeader.tsNum == 6 && g_scoreHeader.tsDen == 8, "F: lange Datei (err %x, %d/%d Ereignisse)", err, g_staffEventCount[0],
+                  g_scoreHeader.nStaff > 1 ? g_staffEventCount[1] : 0);
+            printf("  F: %d Notenzeilen, %d und %d Ereignisse, Auftakt %d\n", g_scoreHeader.nStaff, g_staffEventCount[0],
+                   g_scoreHeader.nStaff > 1 ? g_staffEventCount[1] : 0, g_scoreHeader.pickup);
             snap("18-midi-import", 0, 1.0, FALSE);
 
             /* G: Menuett aus einer MIDI-Datei ohne Notensatz-Block (fremd):
@@ -1088,7 +1088,7 @@ int main(void)
              * Import muss geaendert melden, DocPack muss einen
              * Schnappschuss liefern und Unpack ihn zurueckholen. */
             err = ImportMid("MENUALT.MID");
-            CHECK(err == FERR_OK && scoreDirty,
+            CHECK(err == FERR_OK && g_scoreDirty,
                   "Speichern: Import nicht als geaendert gemeldet");
             {
                 MemHandle pack = NContentClass_MSG_NC_DOC_PACK(0);
@@ -1105,10 +1105,10 @@ int main(void)
                 }
             }
             /* Auftakt-Validierung (HeaderCheck): unmoeglicher Wert weg */
-            hdr.tsNum = 4; hdr.tsDen = 4; hdr.pickup = 99;
-            HeaderCheck(&hdr);
-            CHECK(hdr.pickup == 0, "Auftakt 99 nicht verworfen (%d)",
-                  hdr.pickup);
+            g_scoreHeader.tsNum = 4; g_scoreHeader.tsDen = 4; g_scoreHeader.pickup = 99;
+            HeaderCheck(&g_scoreHeader);
+            CHECK(g_scoreHeader.pickup == 0, "Auftakt 99 nicht verworfen (%d)",
+                  g_scoreHeader.pickup);
         }
 
     /* ---- 19: Grafik-Fehlerfix (Johannes, 22.12.2026) ----
@@ -1131,8 +1131,8 @@ int main(void)
                strlen("Ma-ri-a durch ein Dorn-wald ging\r"
                       "Was trug Ma-ri-a un-ter ih-rem Her-zen\r"
                       "Da ha-ben die Dor-nen Ro-sen ge-tra-gen"));
-        hdr.size = 6;
-        curView = "view19";         /* neue Ansicht */
+        g_scoreHeader.size = 6;
+        g_curView = "view19";         /* neue Ansicht */
         Changed(TRUE);
         /* Dokumentgrenzen: einmal fuer die neue Ansicht,
          * danach bei gleicher Groesse nicht mehr. */
@@ -1142,7 +1142,7 @@ int main(void)
               "Dokumentgrenzen staendig neu gemeldet (%d)",
               mockSetDocBounds - bounds0);
         /* Kein Rollen zum Cursor bei Grafik: markiert,
-         * Grafik-Aenderung (inGfxNotify) und Grafik-Werkzeug
+         * Grafik-Aenderung (g_inGfxNotify) und Grafik-Werkzeug
          * lassen die Ansicht stehen, Notenarbeit rollt. */
         mockMakeVisible = 0;
         mockGfxSel = 1;
@@ -1151,18 +1151,18 @@ int main(void)
               "Ansicht rollt trotz Grafik-Markierung (%d)",
               mockMakeVisible);
         mockGfxSel = 0;
-        inGfxNotify = TRUE;
+        g_inGfxNotify = TRUE;
         Changed(TRUE);              /* Objekt angelegt/geloescht */
-        inGfxNotify = FALSE;
+        g_inGfxNotify = FALSE;
         CHECK(mockMakeVisible == 0,
               "Ansicht springt nach Grafik-Aenderung (%d)",
               mockMakeVisible);
-        mouseMode = MM_G_ELLIPSE;
+        g_mouseMode = MM_G_ELLIPSE;
         Changed(FALSE);
         CHECK(mockMakeVisible == 0,
               "Ansicht rollt mit Grafik-Werkzeug (%d)",
               mockMakeVisible);
-        mouseMode = MM_POINTER;
+        g_mouseMode = MM_POINTER;
         vis0 = mockMakeVisible;
         Changed(FALSE);
         CHECK(mockMakeVisible == vis0 + 1,
@@ -1171,12 +1171,12 @@ int main(void)
         /* Griffe zeichnet allein die grobj-Bibliothek (2.0.2). */
         /* Cursortasten: kein Neuaufbau, nur die zwei Stellen
          * (Flackern, Wilfried, 26.12.2026). */
-        curStaff = 0;
-        curPos = 0;
-        selectedEvent = 0xffff;
+        g_curStaff = 0;
+        g_curPos = 0;
+        g_selectedEvent = 0xffff;
         mockInvalidateAll = invalCount = 0;
         HandleKey((CS_CONTROL << 8) | VC_RIGHT, CF_FIRST_PRESS);
-        CHECK(curPos == 1 && mockInvalidateAll == 0 && invalCount == 2,
+        CHECK(g_curPos == 1 && mockInvalidateAll == 0 && invalCount == 2,
               "Cursortaste: %d Aufbauten, %d Stellen",
               mockInvalidateAll, invalCount);
         /* Tasten-Tabelle: nur Entf/Pfeile/Esc fuer die Grafik */
@@ -1192,21 +1192,21 @@ int main(void)
         mockGfxSel = 1;
         mockGfxDeleted = 0;
         {
-            word n0 = staffEventCount[0];
+            word n0 = g_staffEventCount[0];
             ctl(VC_DEL, 0);
             CHECK(mockGfxDeleted == 1 && mockGfxSel == 0,
                   "Entf loescht Grafik nicht (%d/%d)",
                   mockGfxDeleted, mockGfxSel);
-            CHECK(staffEventCount[0] == n0, "Entf loeschte eine Note");
+            CHECK(g_staffEventCount[0] == n0, "Entf loeschte eine Note");
         }
         /* F5 spielt auch mit Markierung, Esc hebt sie auf. */
         mockGfxSel = 1;
         ctl(VC_F5, 0);
-        CHECK(playing, "F5 spielt mit Markierung nicht");
+        CHECK(g_playing, "F5 spielt mit Markierung nicht");
         ctl(VC_ESCAPE, 0);
-        CHECK(mockGfxSel == 0 && !playing,
+        CHECK(mockGfxSel == 0 && !g_playing,
               "Esc: Markierung/Wiedergabe bleibt (%d/%d)",
-              mockGfxSel, playing);
+              mockGfxSel, g_playing);
         /* Abspielen mehrstimmig: 4 Stimmen wechseln zugleich.
          * Ein Ausschnitt je System (2 Ebenen-Abfragen) statt
          * zwei Ausschnitte je Stimme (16 Abfragen), nichts
@@ -1215,9 +1215,9 @@ int main(void)
             ch[s] = TRUE;
             oldEv[s] = 2;
             newEv[s] = 3;
-            playingEventPerStaff[s] = 3;
+            g_playingEventPerStaff[s] = 3;
         }
-        playing = TRUE;
+        g_playing = TRUE;
         mockGfxChild[0] = mockGfxChild[1] = 0;
         mockGfxDrawCalls = mockGfxDrawn = mockInkResets = 0;
         mockWhiteArea = 0; mockDrawCnt = 0;
@@ -1271,9 +1271,9 @@ int main(void)
               "Ausschnitt zu breit: %d",
               mockGfxClip[2] - mockGfxClip[0]);
         mockGfxChild[0] = mockGfxChild[1] = 0;
-        playing = FALSE;
+        g_playing = FALSE;
         mockGfxSel = 0;
-        mouseMode = MM_POINTER;
+        g_mouseMode = MM_POINTER;
     }
 
     /* ---- 20: Redraw-Fix (Johannes, 22.12.2026) ----
@@ -1297,11 +1297,11 @@ int main(void)
         /* Sauberen Stand sichern (wie nach dem Laden). */
         mockGfxChild[0] = mockGfxChild[1] = 0;
         UndoClear();            /* Stapel leer: Undo zaehlbar */
-        deferCleanSnapshot = FALSE; /* Lade-Timer ist durch */
+        g_deferCleanSnapshot = FALSE; /* Lade-Timer ist durch */
         CleanSnapshotRefresh();
         /* Anklicken/Verschieben: Stand gleich, ein Aufbau,
          * Partitur bleibt sauber. */
-        scoreDirty = FALSE;
+        g_scoreDirty = FALSE;
         mockInvalidateAll = 0;
         GfxGestureEnd();
         printf("   Anklicken/Verschieben: %d Neuzeichnung(en)\n",
@@ -1309,11 +1309,11 @@ int main(void)
         CHECK(mockInvalidateAll == 1,
               "Anklicken: %d Neuzeichnungen statt 1",
               mockInvalidateAll);
-        CHECK(!scoreDirty, "Anklicken macht Partitur schmutzig");
+        CHECK(!g_scoreDirty, "Anklicken macht Partitur schmutzig");
         /* Duplizieren: ein Objekt mehr, ein Aufbau, dirty
          * und ein Undo-Schritt. */
-        undo0 = undoCount;
-        scoreDirty = FALSE;
+        undo0 = g_undoCount;
+        g_scoreDirty = FALSE;
         mockGfxChild[1]++;
         mockInvalidateAll = 0;
         GfxGestureEnd();
@@ -1322,10 +1322,10 @@ int main(void)
         CHECK(mockInvalidateAll == 1,
               "Duplizieren: %d Neuzeichnungen statt 1",
               mockInvalidateAll);
-        CHECK(scoreDirty, "Duplizieren nicht als geaendert gemeldet");
-        CHECK(undoCount == undo0 + 1,
+        CHECK(g_scoreDirty, "Duplizieren nicht als geaendert gemeldet");
+        CHECK(g_undoCount == undo0 + 1,
               "Duplizieren ohne Undo-Schritt (%d statt %d)",
-              undoCount, undo0 + 1);
+              g_undoCount, undo0 + 1);
         /* Loeschen (Entf): Objekt wieder weg, ein Aufbau. */
         mockGfxChild[1]--;
         mockInvalidateAll = 0;
@@ -1375,7 +1375,7 @@ int main(void)
         /* Vier Stimmen, je 1200 Viertel: Schnappschuss
          * rund 77 KB, also ueber der Blockgrenze. */
         newScore(PR_CHOIR, 0, 4, 4, 0, "Gross", "");
-        for (s = 0; s < hdr.nStaff; s++) {
+        for (s = 0; s < g_scoreHeader.nStaff; s++) {
             StaffEnsure(s, 1200);
             for (e = 0; e < 1200; e++) {
                 NEvent *evp = E(s, e);
@@ -1383,24 +1383,24 @@ int main(void)
                 evp->dur = DU_4; evp->n = 1;
                 evp->st[0] = (sbyte) (e % 7);
             }
-            staffEventCount[s] = 1200;
+            g_staffEventCount[s] = 1200;
         }
         mockGfxChild[0] = 0; mockGfxChild[1] = 1;
         UndoClear();
-        deferCleanSnapshot = FALSE;
+        g_deferCleanSnapshot = FALSE;
         tt0 = mockTransferTake;
         CleanSnapshotRefresh();
         printf("   zu grosser Schnappschuss: %d Ketten, cleanSnapshot %d\n",
-               mockTransferTake - tt0, (int) cleanSnapshot);
-        CHECK(mockTransferTake == tt0 && !cleanSnapshot,
+               mockTransferTake - tt0, (int) g_cleanSnapshot);
+        CHECK(mockTransferTake == tt0 && !g_cleanSnapshot,
               "KR-16: zu grosser Schnappschuss erzeugt Ketten");
         /* Mittlere Partitur: Schnappschuss rund 52 KB. */
-        for (s = 0; s < hdr.nStaff; s++) staffEventCount[s] = 800;
+        for (s = 0; s < g_scoreHeader.nStaff; s++) g_staffEventCount[s] = 800;
         Changed(TRUE);              /* Satz + sauberer Stand */
-        CHECK(cleanSnapshot && SnapshotSize(cleanSnapshot) > 40000,
+        CHECK(g_cleanSnapshot && SnapshotSize(g_cleanSnapshot) > 40000,
               "KR-16: mittlerer Schnappschuss fehlt (%d)",
-              cleanSnapshot ? SnapshotSize(cleanSnapshot) : 0);
-        printf("   Schnappschuss %d Byte\n", SnapshotSize(cleanSnapshot));
+              g_cleanSnapshot ? SnapshotSize(g_cleanSnapshot) : 0);
+        printf("   Schnappschuss %d Byte\n", SnapshotSize(g_cleanSnapshot));
         /* Anklicken/Verschieben: keine neuen Ketten, ein Aufbau */
         tt0 = mockTransferTake;
         mockInvalidateAll = 0;
@@ -1433,7 +1433,7 @@ int main(void)
         sum = SnapTotal();      /* sauberer Stand plus Stapel */
         printf("   Schnappschuesse: %d Schritte, Summe %lu Byte "
                "(Grenze %lu)\n",
-               undoCount, (unsigned long) sum,
+               g_undoCount, (unsigned long) sum,
                (unsigned long) SNAP_BYTES);
         CHECK(sum <= SNAP_BYTES,
               "KR-16: Schnappschuss-Summe %lu ueber Grenze",
@@ -1441,27 +1441,27 @@ int main(void)
         /* Abspielen: Liste exakt, nach Stopp frei */
         StartPlay(FALSE);
         printf("   Abspielen: %d Eintraege, Block %d Byte\n",
-               playEventCount, playListHandle ? memSize[playListHandle] : 0);
-        CHECK(playing && playEventCount > 1000 &&
-              memSize[playListHandle] == playEventCount * (int) sizeof(PEvent) &&
-              memSize[playListHandle] < 56000,
+               g_playEventCount, g_playListHandle ? memSize[g_playListHandle] : 0);
+        CHECK(g_playing && g_playEventCount > 1000 &&
+              memSize[g_playListHandle] == g_playEventCount * (int) sizeof(PEvent) &&
+              memSize[g_playListHandle] < 56000,
               "KR-16: Abspielblock %d Byte bei %d Eintraegen",
-              playListHandle ? memSize[playListHandle] : 0, playEventCount);
+              g_playListHandle ? memSize[g_playListHandle] : 0, g_playEventCount);
         StopPlay();
-        CHECK(!playListHandle && !playEventCount,
+        CHECK(!g_playListHandle && !g_playEventCount,
               "KR-16: Abspielliste nach Stopp nicht frei");
         /* Satz-Bloecke auf Ist-Groesse geschrumpft */
         printf("   Satz: %d Spalten (Block %d), %d Systeme (Block %d)\n",
-               layoutColumnCount, layoutColumnCapacity, layoutSystemCount, layoutSystemCapacity);
-        CHECK(layoutColumnCapacity <= layoutColumnCount + 16 && layoutSystemCapacity <= layoutSystemCount + 8,
+               g_layoutColumnCount, layoutColumnCapacity, g_layoutSystemCount, layoutSystemCapacity);
+        CHECK(layoutColumnCapacity <= g_layoutColumnCount + 16 && layoutSystemCapacity <= g_layoutSystemCount + 8,
               "KR-16: Satz-Bloecke nicht geschrumpft (%d/%d)",
               layoutColumnCapacity, layoutSystemCapacity);
         /* Zu grosse Partitur: alte Undo-Schritte hergeben */
-        for (s = 0; s < hdr.nStaff; s++) staffEventCount[s] = 1200;
+        for (s = 0; s < g_scoreHeader.nStaff; s++) g_staffEventCount[s] = 1200;
         CleanSnapshotRefresh();
-        CHECK(!cleanSnapshot && !undoCount && !redoCount,
+        CHECK(!g_cleanSnapshot && !g_undoCount && !g_redoCount,
               "KR-16: Undo bei zu grosser Partitur nicht frei (%d/%d)",
-              undoCount, redoCount);
+              g_undoCount, g_redoCount);
         mockGfxChild[0] = mockGfxChild[1] = 0;
     }
 
@@ -1487,7 +1487,7 @@ int main(void)
         long fullBytes;
         /* 1. Ungleiche Stimmen: 1200 + 3x100 Viertel */
         newScore(PR_CHOIR, 0, 4, 4, 0, "Ungleich", "");
-        for (s = 0; s < hdr.nStaff; s++) {
+        for (s = 0; s < g_scoreHeader.nStaff; s++) {
             word n = s ? 100 : 1200;
             StaffEnsure(s, n);
             for (e = 0; e < n; e++) {
@@ -1496,7 +1496,7 @@ int main(void)
                 evp->dur = DU_4; evp->n = 1;
                 evp->st[0] = (sbyte) (e % 7 - (s * 2));
             }
-            staffEventCount[s] = n;
+            g_staffEventCount[s] = n;
         }
         Changed(TRUE);
         printf("   Einsatzzeiten: Block %d Byte fuer %d Eintraege "
@@ -1513,7 +1513,7 @@ int main(void)
               (unsigned long) EventOnset(1, 100));
 
         /* 2. Ungleiche Rhythmen, Akkorde, Haltebogen: mischen */
-        for (s = 0; s < hdr.nStaff; s++) {
+        for (s = 0; s < g_scoreHeader.nStaff; s++) {
             word n = (s == 1) ? 200 : (s == 2) ? 50 : 100;
             StaffEnsure(s, n);
             for (e = 0; e < n; e++) {
@@ -1525,7 +1525,7 @@ int main(void)
                 evp->st[1] = (sbyte) (evp->st[0] + 2);
                 if (e % 25 == 0) evp->fl |= EF_TIE;
             }
-            staffEventCount[s] = n;
+            g_staffEventCount[s] = n;
         }
         Changed(TRUE);
         mockAllocCalls = 0; mockAllocBytes = 0;
@@ -1533,23 +1533,23 @@ int main(void)
         StartPlay(FALSE);
         fullBytes = mockAllocBytes;
         printf("   Abspielen: %d Eintraege, %d Belegung(en), "
-               "%ld Byte\n", playEventCount, mockAllocCalls, fullBytes);
-        CHECK(playing && mockAllocCalls == 1,
+               "%ld Byte\n", g_playEventCount, mockAllocCalls, fullBytes);
+        CHECK(g_playing && mockAllocCalls == 1,
               "KR-16: Abspielen %d Belegungen statt 1 (zweiter Block?)",
               mockAllocCalls);
-        CHECK(fullBytes == (long) playEventCount * (long) sizeof(PEvent),
+        CHECK(fullBytes == (long) g_playEventCount * (long) sizeof(PEvent),
               "KR-16: Abspielblock %ld Byte bei %d Eintraegen",
-              fullBytes, playEventCount);
+              fullBytes, g_playEventCount);
         sorted = 1;
         {
-            PEvent *pp = (PEvent *) MemLock(playListHandle);
-            for (i = 1; i < playEventCount; i++) {
+            PEvent *pp = (PEvent *) MemLock(g_playListHandle);
+            for (i = 1; i < g_playEventCount; i++) {
                 if (pp[i].t < pp[i - 1].t) sorted = 0;
                 if (pp[i].t == pp[i - 1].t &&
                     pp[i - 1].st == EV_ON && pp[i].st == EV_OFF)
                     sorted = 0;     /* aus muss vor an kommen */
             }
-            MemUnlock(playListHandle);
+            MemUnlock(g_playListHandle);
         }
         CHECK(sorted, "Abspielliste nicht geordnet (aus vor an)");
         /* 3. Einmal-Zeitgeber mit Wiederanlauf */
@@ -1559,21 +1559,21 @@ int main(void)
               mockTickTimers, mockTickTimerType);
         mockTime += 10;
         NContentClass_MSG_NC_TICK();
-        CHECK(mockTickTimers == 2 && playing,
+        CHECK(mockTickTimers == 2 && g_playing,
               "Abspiel-Tick stellt sich nicht wieder (%d)",
               mockTickTimers);
         StopPlay();
         NContentClass_MSG_NC_TICK();
-        CHECK(mockTickTimers == 2 && !playing,
+        CHECK(mockTickTimers == 2 && !g_playing,
               "Abspiel-Tick laeuft nach Stopp weiter (%d)",
               mockTickTimers);
         /* F6 nahe am Ende: Liste nur fuer den Rest */
-        curStaff = 0; curPos = 90;
+        g_curStaff = 0; g_curPos = 90;
         mockAllocCalls = 0; mockAllocBytes = 0;
         StartPlay(TRUE);
         printf("   F6 bei 90/100: %d Eintraege, %ld Byte "
-               "(voll %ld)\n", playEventCount, mockAllocBytes, fullBytes);
-        CHECK(playing && mockAllocCalls == 1 &&
+               "(voll %ld)\n", g_playEventCount, mockAllocBytes, fullBytes);
+        CHECK(g_playing && mockAllocCalls == 1 &&
               mockAllocBytes < fullBytes / 2,
               "KR-16: F6-Liste %ld Byte, nicht nur der Rest",
               mockAllocBytes);
@@ -1587,38 +1587,38 @@ int main(void)
             CleanSnapshotRefresh();
         }
         printf("   Klein: %d Undo-Schritte, Summe %lu Byte\n",
-               undoCount, (unsigned long) SnapTotal());
-        CHECK(SnapTotal() <= SNAP_BYTES && undoCount >= 5,
+               g_undoCount, (unsigned long) SnapTotal());
+        CHECK(SnapTotal() <= SNAP_BYTES && g_undoCount >= 5,
               "Undo bei kleiner Partitur weg (%d Schritte, %lu Byte)",
-              undoCount, (unsigned long) SnapTotal());
+              g_undoCount, (unsigned long) SnapTotal());
         DoUndo();
-        CHECK(staffEventCount[0] == 8, "Rueckgaengig klein geht nicht (%d)",
-              staffEventCount[0]);
+        CHECK(g_staffEventCount[0] == 8, "Rueckgaengig klein geht nicht (%d)",
+              g_staffEventCount[0]);
         Changed(TRUE);
 
         /* 4b. Rueckgaengig bleibt am Ort der Aenderung (2.1.4) */
         newScore(PR_TREBLE, 0, 4, 4, 0, "Ort", "");
         for (i = 0; i < 10; i++) type("4cdefgabc");
         CleanSnapshotRefresh();                 /* Cursor am Ende: 80 */
-        curPos = 5;
+        g_curPos = 5;
         type("8e");                             /* vorn einfuegen */
-        CHECK(staffEventCount[0] == 81, "Ort: Einfuegen (%d)", staffEventCount[0]);
+        CHECK(g_staffEventCount[0] == 81, "Ort: Einfuegen (%d)", g_staffEventCount[0]);
         DoUndo();
-        CHECK(staffEventCount[0] == 80 && curPos == 5 && !undoKeepView,
-              "Ort: Rueckgaengig, Cursor %d statt 5", curPos);
+        CHECK(g_staffEventCount[0] == 80 && g_curPos == 5 && !g_undoKeepView,
+              "Ort: Rueckgaengig, Cursor %d statt 5", g_curPos);
         Changed(TRUE);
-        curPos = 70;
+        g_curPos = 70;
         DoRedo();
-        CHECK(staffEventCount[0] == 81 && curPos == 6 && !undoKeepView,
-              "Ort: Wiederholen, Cursor %d statt 6", curPos);
+        CHECK(g_staffEventCount[0] == 81 && g_curPos == 6 && !g_undoKeepView,
+              "Ort: Wiederholen, Cursor %d statt 6", g_curPos);
         Changed(TRUE);
-        CHECK(!undoKeepView, "Ort: Merker nicht zurueckgesetzt");
+        CHECK(!g_undoKeepView, "Ort: Merker nicht zurueckgesetzt");
         /* nur Grafik: Cursor und Ansicht bleiben */
-        curPos = 80; CleanSnapshotRefresh(); curPos = 9;
+        g_curPos = 80; CleanSnapshotRefresh(); g_curPos = 9;
         UndoPush(); CleanSnapshotRefresh();
         DoUndo();
-        CHECK(curPos == 9 && undoKeepView, "Ort: Grafik, Cursor %d, Merker %d",
-              curPos, undoKeepView);
+        CHECK(g_curPos == 9 && g_undoKeepView, "Ort: Grafik, Cursor %d, Merker %d",
+              g_curPos, g_undoKeepView);
         Changed(TRUE);
 
         /* 4c. Weitere Strophen als Textrahmen (2.2, nverse.goc) */
@@ -1652,7 +1652,7 @@ int main(void)
             type("4cdef|4gabc");
             mockVerses = 0; mockLowest = 0;
             CHECK(VersesPlace(t1, strlen(t1)) == VP_OK && mockVerses == 2 &&
-                  mockVerse[0].VB_y >= layoutSystems[layoutSystemCount - 1].yBot &&
+                  mockVerse[0].VB_y >= g_layoutSystems[g_layoutSystemCount - 1].yBot &&
                   mockVerse[1].VB_x >= mockVerse[0].VB_x + mockVerse[0].VB_w &&
                   mockVerse[1].VB_y == mockVerse[0].VB_y,
                   "Strophen: Lage falsch");
@@ -1694,10 +1694,10 @@ int main(void)
                     if (pl[c].f[b]) BarMarksPut(b * 192, b * 192 + 192, pl[c].f[b]);
                 Relayout();
                 PlanBuild(0);
-                for (g = 0, x = 0; g < playSegCount; g++) {
-                    dword t = playSegs[g].PS_from;
-                    CHECK(playSegs[g].PS_at == (dword) x * 192, "Plan %d: Zeit", c);
-                    for (; t < playSegs[g].PS_to; t += 192) got[x++] = (char) ('0' + t / 192);
+                for (g = 0, x = 0; g < g_playSegCount; g++) {
+                    dword t = g_playSegs[g].PS_from;
+                    CHECK(g_playSegs[g].PS_at == (dword) x * 192, "Plan %d: Zeit", c);
+                    for (; t < g_playSegs[g].PS_to; t += 192) got[x++] = (char) ('0' + t / 192);
                 }
                 got[x] = 0;
                 CHECK(!strcmp(got, pl[c].want), "Plan %d: %s statt %s", c, got, pl[c].want);
@@ -1758,47 +1758,47 @@ int main(void)
                 memset(&m, 0, sizeof(m)); sprintf(m.MK_chord, "%c%d", 'C' + b % 4, b % 5);
                 CHECK(MarkPut(0, b, &m), "Tabelle: Platz");
             }
-            CHECK(markCount == 20, "Tabelle: %d Eintraege statt 20", markCount);
+            CHECK(g_markCount == 20, "Tabelle: %d Eintraege statt 20", g_markCount);
             for (b = 0; b < 230; b++) {
                 memset(&m, 0, sizeof(m)); sprintf(m.MK_chord, "X%d", b);
-                CHECK(MarkPut(0, b, &m), "Tabelle: Aufraeumen bei %d (%d)", b, markCount);
+                CHECK(MarkPut(0, b, &m), "Tabelle: Aufraeumen bei %d (%d)", b, g_markCount);
             }
             for (b = 0; b < 230; b++) {
                 MarkGet(0, b, &m); sprintf(names, "X%d", b);
                 CHECK(!strcmp(m.MK_chord, names), "Tabelle: %s statt %s", m.MK_chord, names);
             }
             {
-                MemHandle h; word old = markCount;
+                MemHandle h; word old = g_markCount;
                 Relayout();
                 h = NContentClass_MSG_NC_DOC_PACK(0);
                 ScoreInit(); Relayout();
-                CHECK(markCount == 0, "Neu: Tabelle nicht leer");
+                CHECK(g_markCount == 0, "Neu: Tabelle nicht leer");
                 CHECK(NContentClass_MSG_NC_DOC_UNPACK(h), "Dokument lesen");
                 MarkGet(0, 17, &m);
-                CHECK(markCount == old && !strcmp(m.MK_chord, "X17"), "Dokument: %d, %s", markCount, m.MK_chord);
+                CHECK(g_markCount == old && !strcmp(m.MK_chord, "X17"), "Dokument: %d, %s", g_markCount, m.MK_chord);
                 MemFree(h);
             }
             {
-                FileHandle fh = FileCreate("AKK.NOT", 0, 0); word old = markCount;
+                FileHandle fh = FileCreate("AKK.NOT", 0, 0); word old = g_markCount;
                 CHECK(NContentClass_MSG_NC_WRITE_FILE(fh), "NOT schreiben"); FileClose(fh, 0);
                 ScoreInit(); Relayout();
                 fh = FileOpen("AKK.NOT", 0);
                 CHECK(!NContentClass_MSG_NC_READ_FILE(fh), "NOT lesen"); FileClose(fh, 0);
                 MarkGet(0, 200, &m);
-                CHECK(markCount == old && !strcmp(m.MK_chord, "X200"), "NOT: %d, %s", markCount, m.MK_chord);
+                CHECK(g_markCount == old && !strcmp(m.MK_chord, "X200"), "NOT: %d, %s", g_markCount, m.MK_chord);
             }
             /* Einfuegen, Loeschen, Rueckgaengig: Zeichen wandern mit */
             newScore(PR_TREBLE, 0, 4, 4, 0, "Wandern", "");
             type("4cdefgabccdef");
             strcpy(m.MK_chord, "G7"); m.MK_bar = 0; MarkPut(0, 5, &m);
             BarMarksPut(192, 384, MB_START); Relayout(); CleanSnapshotRefresh();
-            curPos = 2; type("8e");
+            g_curPos = 2; type("8e");
             MarkGet(0, 6, &m); CHECK(!strcmp(m.MK_chord, "G7"), "Wandern: Einfuegen");
             DoUndo(); Changed(TRUE);
             MarkGet(0, 5, &m); CHECK(!strcmp(m.MK_chord, "G7") && BarMarksGet(192, 384) == MB_START, "Wandern: Rueckgaengig");
             DeleteEvent(4);
             CHECK(BarMarksGet(192, 384) == MB_START, "Wandern: Loeschen nimmt Wiederholung mit");
-            n2 = layoutSystemCount;
+            n2 = g_layoutSystemCount;
             Transpose(TI_MAJ2, FALSE, TW_SCORE);
             MarkGet(0, 4, &m); CHECK(!strcmp(m.MK_chord, "A7"), "Transponieren: %s", m.MK_chord);
             /* Akkorde nebeneinander laufen nicht ineinander */
@@ -1818,11 +1818,11 @@ int main(void)
                 static const char *cn[8] = { "C", "G7", "Am", "F", "Dm7", "G/H", "Esus4", "Fis" };
                 for (c = 0; c < 2; c++) {
                     newScore(pr[c], 2, 4, 4, 0, c ? "Chor" : "Klavier", "");
-                    for (x = 0; x < hdr.nStaff; x++) {
-                        curStaff = (byte) x; curPos = 0;
+                    for (x = 0; x < g_scoreHeader.nStaff; x++) {
+                        g_curStaff = (byte) x; g_curPos = 0;
                         for (b = 0; b < 12; b++) type(b % 3 ? "4cdef" : "8gagfedcd");
                     }
-                    for (b = 0; b < staffEventCount[0]; b += 3) {
+                    for (b = 0; b < g_staffEventCount[0]; b += 3) {
                         memset(&m, 0, sizeof(m)); strcpy(m.MK_chord, cn[b / 3 % 8]); MarkPut(0, b, &m);
                     }
                     for (b = 0; b < 12; b++) {
@@ -1830,7 +1830,7 @@ int main(void)
                                                      MB_START, MB_END | MB_FINE, MB_START, MB_VOLTA1, MB_VOLTA1 | MB_END, MB_VOLTA2 | MB_DC };
                         if (ff[b]) BarMarksPut(b * 192, b * 192 + 192, ff[b]);
                     }
-                    curStaff = 0; curPos = 0;
+                    g_curStaff = 0; g_curPos = 0;
                     Changed(TRUE);
                     snap(c ? "wdh_chor" : "wdh_klavier", 0, 1.6, FALSE);
                 }
@@ -1839,13 +1839,13 @@ int main(void)
         }
 
         /* 5. Klick auf Note: nur die alte und neue Stelle */
-        settingPreview = 0;
+        g_settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;
         mockInvalidateAll = 0;
         LockAll();
         {
             sword x = DOC_M + ColumnX(0, 0) / UPP;
-            sword y = PageTop(0) + (layoutSystems[0].sy[0] + staffLineSpacing * 2) / UPP;
+            sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UPP;
             Boolean hit;
             UnlockAll();
             hit = NoteMouseDown(x, y, 0);
@@ -1885,7 +1885,7 @@ int main(void)
         int hit;
         sword hx, hy;
         newScore(PR_CHOIR, 1, 4, 4, 0, "Lang", "");
-        for (s = 0; s < hdr.nStaff; s++) {
+        for (s = 0; s < g_scoreHeader.nStaff; s++) {
             StaffEnsure(s, 1400);
             for (e = 0; e < 1400; e++) {
                 NEvent *evp = E(s, e);
@@ -1898,17 +1898,17 @@ int main(void)
                     evp->fl = EF_REST;
                 }
             }
-            staffEventCount[s] = 1400;
+            g_staffEventCount[s] = 1400;
         }
         Changed(TRUE);
-        pages0 = nPages;
-        sys0 = layoutSystemCount;
+        pages0 = g_pageCount;
+        sys0 = g_layoutSystemCount;
         printf("   %d Systeme, %d Seiten, %d Spalten, "
                "Dokument %d x %d, Satzspalten %d, scoreTooLong %d\n",
-               layoutSystemCount, nPages, PageColumns(), DocumentWidth(), DocumentHeight(),
-               layoutColumnCount, scoreTooLong);
-        CHECK(nPages > 38 && !scoreTooLong,
-              "Lang: nur %d Seiten, scoreTooLong %d", nPages, scoreTooLong);
+               g_layoutSystemCount, g_pageCount, PageColumns(), DocumentWidth(), DocumentHeight(),
+               g_layoutColumnCount, scoreTooLong);
+        CHECK(g_pageCount > 38 && !scoreTooLong,
+              "Lang: nur %d Seiten, scoreTooLong %d", g_pageCount, scoreTooLong);
         CHECK(PageColumns() == 2 && DocumentHeight() <= 32767 &&
               DocumentWidth() == DOC_M * 2 + 2 * PageWidthPt() + PAGE_GAP,
               "Lang: Spalten %d, Dokument %d x %d",
@@ -1921,14 +1921,14 @@ int main(void)
               "Lang: Seitenlage falsch (%d/%d, %d/%d)",
               PageLeft(37), PageTop(37), PageLeft(38), PageTop(38));
         LockAll();
-        CHECK(layoutSystems[layoutSystemCount - 1].page == nPages - 1,
+        CHECK(g_layoutSystems[g_layoutSystemCount - 1].page == g_pageCount - 1,
               "Lang: letztes System auf Seite %d statt %d",
-              layoutSystems[layoutSystemCount - 1].page, nPages - 1);
+              g_layoutSystems[g_layoutSystemCount - 1].page, g_pageCount - 1);
         /* Maus auf dem letzten System (zweite Spalte) */
-        hx = PageLeft(layoutSystems[layoutSystemCount - 1].page) +
-             ColumnX(layoutSystemCount - 1, layoutSystems[layoutSystemCount - 1].t0) / UPP;
-        hy = PageTop(layoutSystems[layoutSystemCount - 1].page) +
-             (layoutSystems[layoutSystemCount - 1].sy[0] + staffLineSpacing * 2) / UPP;
+        hx = PageLeft(g_layoutSystems[g_layoutSystemCount - 1].page) +
+             ColumnX(g_layoutSystemCount - 1, g_layoutSystems[g_layoutSystemCount - 1].t0) / UPP;
+        hy = PageTop(g_layoutSystems[g_layoutSystemCount - 1].page) +
+             (g_layoutSystems[g_layoutSystemCount - 1].sy[0] + g_staffLineSpacing * 2) / UPP;
         UnlockAll();
         hit = HitTest(hx, hy, &h);
         printf("   Maus letztes System: Treffer %d, "
@@ -1950,15 +1950,15 @@ int main(void)
               "Lang: Seite 39 zeichnet %d Befehle", mockDrawCnt);
         mockMaskL = mockMaskT = -30000;
         mockMaskR = mockMaskB = 30000;
-        snap("23-letzte-seite", nPages - 1, 1.0, TRUE);
+        snap("23-letzte-seite", g_pageCount - 1, 1.0, TRUE);
         /* Abspielen: Stimme 1 vollstaendig bis ans Ende */
         BuildPlay(0);
-        printf("   Abspielliste: %d Eintraege\n", playEventCount);
-        CHECK(playEventCount == 2800,
-              "Lang: Abspielliste %d statt 2800 Eintraege", playEventCount);
-        if (playListHandle) MemFree(playListHandle);
-        playListHandle = NullHandle;
-        playEventCount = 0;
+        printf("   Abspielliste: %d Eintraege\n", g_playEventCount);
+        CHECK(g_playEventCount == 2800,
+              "Lang: Abspielliste %d statt 2800 Eintraege", g_playEventCount);
+        if (g_playListHandle) MemFree(g_playListHandle);
+        g_playListHandle = NullHandle;
+        g_playEventCount = 0;
         /* Speichern und wieder oeffnen: alles noch da */
         fh = FileCreate("LANG.NOT", 0, 0);
         CHECK(NContentClass_MSG_NC_WRITE_FILE(fh),
@@ -1968,27 +1968,27 @@ int main(void)
         fh = FileOpen("LANG.NOT", 0);
         {
             word err = NContentClass_MSG_NC_READ_FILE(fh);
-            CHECK(err == FERR_OK && nPages == pages0 &&
-                  layoutSystemCount == sys0 && staffEventCount[0] == 1400 &&
-                  staffEventCount[3] == 1400 && PageColumns() == 2,
+            CHECK(err == FERR_OK && g_pageCount == pages0 &&
+                  g_layoutSystemCount == sys0 && g_staffEventCount[0] == 1400 &&
+                  g_staffEventCount[3] == 1400 && PageColumns() == 2,
                   "Lang: nach Wiedereroeffnen %d Seiten, "
                   "%d Systeme, Ereignisse %d/%d (err %d)",
-                  nPages, layoutSystemCount, staffEventCount[0], staffEventCount[3], err);
+                  g_pageCount, g_layoutSystemCount, g_staffEventCount[0], g_staffEventCount[3], err);
         }
         FileClose(fh, 0);
         /* A3 hochkant: 27 Seiten je Spalte, Hoehe bleibt
          * in 16 Bit, Spaltenzahl waechst entsprechend */
-        hdr.pageFmt = PF_A3P;
+        g_scoreHeader.pageFmt = PF_A3P;
         Changed(TRUE);
         printf("   A3 hoch: %d Seiten, %d Spalten, "
                "Dokument %d x %d\n",
-               nPages, PageColumns(), DocumentWidth(), DocumentHeight());
+               g_pageCount, PageColumns(), DocumentWidth(), DocumentHeight());
         CHECK(MaxRows() == 27 && DocumentHeight() <= 32767 &&
               PageLeft(27) == DOC_M + PageWidthPt() + PAGE_GAP &&
               PageTop(27) == DOC_M,
               "Lang A3: Zeilen %d, Dokument %d x %d",
               MaxRows(), DocumentWidth(), DocumentHeight());
-        hdr.pageFmt = PF_A4P;
+        g_scoreHeader.pageFmt = PF_A4P;
         Changed(TRUE);
         /* Abspielliste ueber der alten Grenze 7000:
          * 1300 Akkorde zu 3 Toenen = 7800 Eintraege,
@@ -2004,17 +2004,17 @@ int main(void)
             evp->st[1] = 2;
             evp->st[2] = 4;
         }
-        staffEventCount[0] = 1300;
+        g_staffEventCount[0] = 1300;
         Changed(TRUE);
         BuildPlay(0);
         printf("   Akkorde: Abspielliste %d Eintraege, "
                "Block %d Byte\n",
-               playEventCount, playListHandle ? memSize[playListHandle] : 0);
-        CHECK(playEventCount == 7800 && MAXPEV >= 7800,
-              "Akkorde: Abspielliste %d statt 7800", playEventCount);
-        if (playListHandle) MemFree(playListHandle);
-        playListHandle = NullHandle;
-        playEventCount = 0;
+               g_playEventCount, g_playListHandle ? memSize[g_playListHandle] : 0);
+        CHECK(g_playEventCount == 7800 && MAXPEV >= 7800,
+              "Akkorde: Abspielliste %d statt 7800", g_playEventCount);
+        if (g_playListHandle) MemFree(g_playListHandle);
+        g_playListHandle = NullHandle;
+        g_playEventCount = 0;
     }
 
     /* ---- 24. Kleine Werkzeug-Gruppen + Werkzeuge zeigen ----
@@ -2084,12 +2084,12 @@ int main(void)
               "Werkzeuge: NoteToolObj ohne Block nicht 0");
         /* Klick aufs schon markierte Werkzeug meldet "nichts
          * gewaehlt" (-1): Das alte Werkzeug muss gelten bleiben */
-        mouseMode = MM_NOTE;
+        g_mouseMode = MM_NOTE;
         NProcessClass_MSG_NC_SET_MOUSE(0xffff);
-        CHECK(mouseMode == MM_NOTE,
+        CHECK(g_mouseMode == MM_NOTE,
               "Werkzeuge: Abwaehlen hat Werkzeug auf %d gesetzt",
-              mouseMode);
-        mouseMode = MM_POINTER;
+              g_mouseMode);
+        g_mouseMode = MM_POINTER;
         /* Leisten: zeigen-Maske und Benutzerebene zusammen */
         settingUserLevel = 2; settingShowBars = 7;
         CHECK(ApplyBars() == 7, "Leisten: alle zeigen != 7");
@@ -2190,7 +2190,7 @@ int main(void)
         newScore(PR_TREBLE, 0, 4, 4, 0, "Triolen", "");
         type("8rcde|efg|r4a8gf|r4gab|6cdefgar4c");
         /* r mitten drin schaltet um: 6 Achteltriolen, dann gerade */
-        CHECK(staffEventCount[0] == 19, "Triolen: %d Ereignisse statt 19", staffEventCount[0]);
+        CHECK(g_staffEventCount[0] == 19, "Triolen: %d Ereignisse statt 19", g_staffEventCount[0]);
         CHECK(E(0, 0)->fl == EF_TRI && E(0, 5)->fl == EF_TRI && E(0, 6)->fl == 0, "Triolen: Merkmale falsch");
         CHECK(EventOnset(0, 1) == 16 && EventOnset(0, 3) == 48 && EventOnset(0, 6) == 96 && EventOnset(0, 9) == 192,
               "Triolen: Einsatzzeiten %ld %ld %ld %ld", (long) EventOnset(0, 1), (long) EventOnset(0, 3),
@@ -2200,7 +2200,7 @@ int main(void)
         n = TriGroupLen(E(0, 9), 3, FALSE, &full);
         CHECK(n == 3 && full, "Vierteltriole: Gruppe %d, voll %d", n, full);
         type("r8dr");                       /* unvollstaendig: rote 3 */
-        inTri = 0;
+        g_inputTriplet = 0;
         snap("26-triolen", 0, 2.0, TRUE);
 
         /* Achtel + zwei Sechzehntel + Achtel ist EINE Triole */
@@ -2208,27 +2208,27 @@ int main(void)
         type("r8c6de8f");
         n = TriGroupLen(E(0, 0), 4, FALSE, &full);
         CHECK(n == 4 && full, "Gemischte Triole: Gruppe %d, voll %d", n, full);
-        inTri = 0;
+        g_inputTriplet = 0;
 
         /* markieren und R: drei Achtel werden zur Triole und zurueck */
         newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
         type("8cdefg");
         ctl(VC_HOME, 0); ctl(VC_RIGHT, 0); ctl(VC_RIGHT, 1);
-        CHECK(selectedEvent == 1, "Triole: markiert %d", selectedEvent);
-        n = undoCount;
+        CHECK(g_selectedEvent == 1, "Triole: markiert %d", g_selectedEvent);
+        n = g_undoCount;
         key('r');
-        CHECK(!inTri && !(E(0, 0)->fl & EF_TRI) && (E(0, 1)->fl & EF_TRI) && (E(0, 3)->fl & EF_TRI) &&
+        CHECK(!g_inputTriplet && !(E(0, 0)->fl & EF_TRI) && (E(0, 1)->fl & EF_TRI) && (E(0, 3)->fl & EF_TRI) &&
               !(E(0, 4)->fl & EF_TRI), "Triole auf Markierung falsch");
-        CHECK(undoCount == n + 1, "Triole: %d Undo-Schritte", undoCount - n);
+        CHECK(g_undoCount == n + 1, "Triole: %d Undo-Schritte", g_undoCount - n);
         key('r');
         CHECK(!(E(0, 1)->fl & EF_TRI) && !(E(0, 3)->fl & EF_TRI), "Triole zuruecknehmen falsch");
         NProcessClass_MSG_NC_UNDO();
         CHECK(E(0, 2)->fl & EF_TRI, "Triole: Rueckgaengig falsch");
         /* letzte Note allein ergibt keine Triole: nichts aendert sich */
-        selectedEvent = 4;
+        g_selectedEvent = 4;
         key('r');
         CHECK(!(E(0, 4)->fl & EF_TRI), "Triole aus einer Note");
-        selectedEvent = 0xffff;
+        g_selectedEvent = 0xffff;
 
         /* Datei und MIDI: Klavier, Triolen gegen Achtel, Pausen, Bogen,
          * Vierteltriolen; einmal mit Viertel-, einmal mit Achtel-Auftakt */
@@ -2236,11 +2236,11 @@ int main(void)
             newScore(PR_PIANO, 1, 4, 4, (byte) r, "Triolen und MIDI", "Test");
             if (r == 1) type("8d"); else if (r == 2) type("4d");
             type("r8gahgfer4g8ga|r4gahr2c|r8c d6cdefgar8dcr4g8ar|1g");
-            inTri = 0;
+            g_inputTriplet = 0;
             type(">"); ctl(VC_HOME, 0);
             if (r == 1) type("8 "); else if (r == 2) type("4 ");
             type("8c_dcdcdcd|2g.r8dedr|4cdr8dcdr4c|r8cdetr4e2g");
-            inTri = 0;
+            g_inputTriplet = 0;
             DumpScore(a, sizeof a);
             if (r == 2) snap("26-triolen-klavier", 0, 2.0, TRUE);
             fh = FileCreate("TRIOLE.MID", 0, 0);
@@ -2266,14 +2266,14 @@ int main(void)
         for (r = 0; r < 2; r++) {
             word tri = 0;
             CHECK(!(ImportMid(r ? "MENUETT.MID" : "MENUALT.MID") & 0xff), "Import Menuett");
-            for (e = 0; e < hdr.nStaff; e++) for (n = 0; n < staffEventCount[e]; n++) if (E(e, n)->fl & EF_TRI) tri++;
+            for (e = 0; e < g_scoreHeader.nStaff; e++) for (n = 0; n < g_staffEventCount[e]; n++) if (E(e, n)->fl & EF_TRI) tri++;
             CHECK(!tri, "Menuett: %d falsche Triolen", tri);
         }
 
         /* mit Liedtext: Zahl immer oben */
         newScore(PR_TREBLE, -1, 3, 4, 0, "", "");
         type("r8agfr4ag|r8cdcr4ha|r4e8dr4ch");
-        inTri = 0;
+        g_inputTriplet = 0;
         LyricsSet(0, "Al-le mei-ne Ent-chen schwim-men auf dem See", 44);
         Changed(TRUE);
         snap("26-triolen-text", 0, 2.0, TRUE);
@@ -2293,11 +2293,11 @@ int main(void)
         for (key0 = -7; key0 <= 7; key0++) for (iv = 0; iv < NTI; iv++) for (dn = 0; dn < 2; dn++) {
             newScore(PR_TREBLE, (sbyte) key0, 4, 4, 0, "", "");
             type("4cdefgahc#d-e#");
-            for (i = 0; i < staffEventCount[0]; i++) a[i] = StepMidi(E(0, i)->st[0], E(0, i)->al[0]);
+            for (i = 0; i < g_staffEventCount[0]; i++) a[i] = StepMidi(E(0, i)->st[0], E(0, i)->al[0]);
             if (!Transpose((byte) iv, (Boolean) dn, TW_SCORE)) { bad++; continue; }
             TransPlan((byte) iv, (Boolean) dn, (sbyte) key0, TRUE, &st, &se);
-            if (hdr.key > 6 || hdr.key < -6) if (iv != TI_OCT) bad++;
-            for (i = 0; i < staffEventCount[0]; i++) {
+            if (g_scoreHeader.key > 6 || g_scoreHeader.key < -6) if (iv != TI_OCT) bad++;
+            for (i = 0; i < g_staffEventCount[0]; i++) {
                 if (StepMidi(E(0, i)->st[0], E(0, i)->al[0]) != a[i] + se) bad++;
                 if (i < 7 && E(0, i)->al[0] != KeyAlt(StepDeg(E(0, i)->st[0]))) bad++;
             }
@@ -2309,27 +2309,27 @@ int main(void)
         type("4fagb|2cC^F>4f_AC2b|1f");
         DumpScore(a, sizeof a);
         snap("27-vorher", 0, 2.0, TRUE);
-        i = undoCount;
-        CHECK(Transpose(TI_MAJ2, FALSE, TW_SCORE) && hdr.key == 1, "F nach G: Tonart %d", hdr.key);
-        CHECK(undoCount == i + 1, "Transponieren: %d Undo-Schritte", undoCount - i);
+        i = g_undoCount;
+        CHECK(Transpose(TI_MAJ2, FALSE, TW_SCORE) && g_scoreHeader.key == 1, "F nach G: Tonart %d", g_scoreHeader.key);
+        CHECK(g_undoCount == i + 1, "Transponieren: %d Undo-Schritte", g_undoCount - i);
         snap("27-nachher", 0, 2.0, TRUE);
         CHECK(Transpose(TI_MAJ2, TRUE, TW_SCORE), "G nach F");
         DumpScore(b, sizeof b);
         CHECK(!strcmp(a, b), "Transponieren hin und zurueck ungleich\n%s\n%s", a, b);
         /* nur eine Zeile: Tonart und andere Zeile bleiben */
         k = E(0, 0)->st[0];
-        curStaff = 1; curPos = 0;
+        g_curStaff = 1; g_curPos = 0;
         i = (word) (E(1, 0)->st[0] + 7);
-        CHECK(Transpose(TI_OCT, FALSE, TW_STAFF) && hdr.key == -1 && E(0, 0)->st[0] == k &&
+        CHECK(Transpose(TI_OCT, FALSE, TW_STAFF) && g_scoreHeader.key == -1 && E(0, 0)->st[0] == k &&
               E(1, 0)->st[0] == (sbyte) i, "nur eine Notenzeile falsch");
         /* Tonumfang: nichts aendern, kein Undo-Schritt */
         for (i = 0; i < 12 && Transpose(TI_OCT, FALSE, TW_SCORE); i++) ;
         CHECK(i < 12, "Tonumfang nicht geprueft");
         DumpScore(a, sizeof a);
-        k = (sbyte) undoCount;
+        k = (sbyte) g_undoCount;
         CHECK(!Transpose(TI_OCT, FALSE, TW_SCORE), "zu hoch nicht gemeldet");
         DumpScore(b, sizeof b);
-        CHECK(!strcmp(a, b) && k == (sbyte) undoCount, "zu hoch: Partitur doch geaendert");
+        CHECK(!strcmp(a, b) && k == (sbyte) g_undoCount, "zu hoch: Partitur doch geaendert");
         printf("   Transponieren: 360 Faelle geprueft, %d falsch\n", bad);
     }
 

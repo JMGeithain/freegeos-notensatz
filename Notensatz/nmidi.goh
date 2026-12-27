@@ -68,13 +68,13 @@ typedef struct {
 } MWork;
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern MemHandle midiNotesHandle, midiSyllablesHandle, midiWorkHandle;
-extern MNote *midiNotes;
-extern MSyl  *midiSyllables;
-extern MWork *midiWork;
-extern word   midiNoteCount, midiSyllableCount;
-extern word   midiImportWarning;
-extern MemHandle midiLyricsHandle[MI_MAXGRP];
+extern MemHandle g_midiNotesHandle, g_midiSyllablesHandle, g_midiWorkHandle;
+extern MNote *g_midiNotes;
+extern MSyl  *g_midiSyllables;
+extern MWork *g_midiWork;
+extern word   g_midiNoteCount, g_midiSyllableCount;
+extern word   g_midiImportWarning;
+extern MemHandle g_midiLyricsHandle[MI_MAXGRP];
 
 
 /* Methoden-Koerper der Dokument-/Prozess-Klasse als

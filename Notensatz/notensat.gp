@@ -104,7 +104,7 @@ resource SynthData data read-only shared
 resource GlyphData data read-only shared
 
 export NContentClass
-export curDoc
+export g_curDoc
 export NScoreClass
 export NTextClass
 export NAttrProxyClass

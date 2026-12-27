@@ -170,18 +170,18 @@ s = s.replace('@send, forceQueue ', '@send ')      # Warteschlange: hier sofort
 s = re.sub(r'@(?:send|call) process::(MSG_NC_(?:UNDO|REDO))\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
-s = re.sub(r'@send curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
-s = re.sub(r'@(?:call|send) curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
-s = re.sub(r'@(?:call|send) curDoc::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
+s = re.sub(r'@send g_curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
+s = re.sub(r'@(?:call|send) g_curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
+s = re.sub(r'@(?:call|send) g_curDoc::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) self::(MSG_META_DOC_OUTPUT_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send gfxObj\[i\]::MSG_\w+\([^)]*\)', 'mock_noop()', s)
 # Ansichtssprung-Zaehler (Fehlerfix 22.12.2026): Rollen zum
 # Cursor und Dokumentgrenzen-Meldungen zaehlen statt mock_noop
-s = re.sub(r'@send curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
+s = re.sub(r'@send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
            '(mockMakeVisible++)', s, flags=re.S)
-s = re.sub(r'@send curView::MSG_GEN_VIEW_SET_DOC_BOUNDS\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
+s = re.sub(r'@send g_curView::MSG_GEN_VIEW_SET_DOC_BOUNDS\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)',
            '(mockSetDocBounds++)', s, flags=re.S)
 s = re.sub(r'@(?:call|send)\s+\w+(?:\(\))?::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s, flags=re.S)
 s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper()', '0').replace('@callsuper;', '')
