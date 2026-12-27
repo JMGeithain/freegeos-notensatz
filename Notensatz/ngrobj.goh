@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
  *  DATEI:     ngrobj.goh - Schnittstelle der Grafikschicht (grobj)
  *
  *  Nur Deklarationen. Die Implementierung steht in ngrobj.goc als
@@ -213,6 +213,7 @@ Boolean GfxClipboardHasGrobj(void);
 word GfxTransferTake(word layer, sword *cx, sword *cy);
 Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy);
 void GfxTransferFree(word chain);
+word GfxTransferKB(word chain);      /* Groesse einer Kette in KB */
 /* Dieselben Transferketten in einer anderen VM-Datei (Dokument-
  * datei fuer die Map, Zwischendatei fuer *.NOT): */
 word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy);

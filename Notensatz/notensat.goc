@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -1029,8 +1029,8 @@ static word    settingShowBars = 7;       /* Werkzeuge zeigen: 1 oben, 2 Noten, 
  * unter der Grenze. Bei Maria (kleiner Schnappschuss) bleiben
  * viele Schritte, bei grosser Partitur ehrlich wenige oder
  * keiner - aber die Arbeit geht weiter statt KR-16. Die
- * Transferketten der Grafik zaehlen hier nicht mit, sie
- * liegen in der Zwischenablage-Datei. */
+ * Transferketten der Grafik liegen in der Zwischenablage-Datei
+ * und haben ihre eigene Grenze (SNAP_GFX_KB). */
  MemHandle undoStack[UNDO_MAX];  /* zurueck: juengster zuletzt */
  word    undoCount;
  MemHandle redoStack[UNDO_MAX];  /* wieder vor */
@@ -1085,7 +1085,6 @@ const byte diatonicSemitones[7] = { 0, 2, 4, 5, 7, 9, 11 };
  * Kopie sehen (wie GfxState). Deklariert in den Modul-Schnittstellen
  * nsound/nlayout/ndraw/nfile/nmidi .goh. */
 Voice   voice[NVOICE];
-sword   comb1[HALL_MAX], comb2[HALL_MAX];
 sword   lp1, lp2;
 word    hp1, hp2;
 MemHandle soundStreamHandle;
@@ -1398,8 +1397,7 @@ DocTokenInstall(void)
 @method NProcessClass, MSG_NP_SET_HALL
 {
     settingHall = (byte) selection;
-    memset(comb1, 0, sizeof(comb1));
-    memset(comb2, 0, sizeof(comb2));
+    HallClear();
     hp1 = hp2 = 0;
     lp1 = lp2 = 0;
 }
@@ -1416,6 +1414,9 @@ DocTokenInstall(void)
 
 #pragma code_seg("EditCode")
 
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
+/* Gehoert zum Rueckgaengig-Weg (eigener Codeblock, siehe nscore.goc) */
 /***********************************************************************
  *              Changed
  ***********************************************************************
@@ -1471,6 +1472,8 @@ Changed(Boolean dirty)
      * Sicherung auf, sonst gaebe es viele kleine Schritte). */
     if (dirty && !inGfxNotify) CleanSnapshotRefresh();
 }
+#pragma code_seg()
+#pragma code_seg("EditCode")
 
 /***********************************************************************
  *              CursorChanged
@@ -1507,6 +1510,8 @@ CursorChanged(byte oldStaff, word oldPos, word oldSelected)
     UpdateStatus();
 }
 
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
 /* ---- Schnittstelle zur Grafikschicht (ngrobj.goc) ---- */
 optr ContentOptr(void) { return curDoc; }
 optr ViewOptr(void)    { return curView; }
@@ -1768,6 +1773,8 @@ GfxFinishDrawing(void)
     }
     return TRUE;
 }
+#pragma code_seg()
+#pragma code_seg("EditCode")
 
 /* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
  * vor dem Menue-Kuerzel und die Bibliothek schluckte sie ohne
@@ -3208,6 +3215,8 @@ ApplyZoom(void)
     else DeleteEvent(curPos);
 }
 
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
 /* Bearbeiten, Rueckgaengig (Strg+Z). */
 @method NProcessClass, MSG_NC_UNDO
 {
@@ -3230,6 +3239,8 @@ ApplyZoom(void)
     UpdateTextMenus();
 }
 
+#pragma code_seg()
+#pragma code_seg("UICode")
 /* Abspielen (F5): die ganze Partitur. */
 @method NProcessClass, MSG_NC_PLAY
 {

@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.1.2** (neu: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.1.3** (KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.1.2 (English)" / "Version 2.1.2 (Deutsch)"). Note
+("Version 2.1.3 (English)" / "Version 2.1.3 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -980,3 +980,26 @@ Rechenregeln stehen in `nops.goc`, der Dialog in `ndialog.goh`.
   (`tools/hilfe_ergaenzen.py` mit `hilfe/ergaenzung-2.1.2-*.json`).
   Meldet Notensatz **HP-02**, liegt in `USERDATA\HELP` noch eine ältere
   „Notensatz Hilfe“: diese löschen und die Dateien aus `fertig` kopieren.
+
+## Version 2.1.3 (27. Dezember 2026)
+
+**KR-16 (Speicher voll)**: Ursache gefunden und deutlich entschärft. Es war
+kein Speicherleck, sondern Zerstückelung: Im untersuchten
+Fall (Wiederholen, Strg+Y) waren noch rund 60 KB frei, das größte freie Stück
+aber nur gut 7 KB, weil viele gesperrte Codeblöcke dazwischen lagen.
+Auch beim Rückgängig und beim Abschließen eines Vielecks trat der Fehler auf.
+
+- **Rückgängig-Weg in kleinen Codeblöcken** (`UndoCode`, `SnapCode`,
+  `ChangeCode`): Vorher blieben dabei gut 20 KB Code von Notensatz
+  gleichzeitig gesperrt.
+- **Grafikschicht in sieben Codeblöcken** (`Gfx...Code`) statt in einem
+  von 18 KB.
+- **Fester Datenblock 19 statt 44 KB:** Der Rechenspeicher für den Klang und
+  die Felder zum Umwandeln alter Grafiken werden nur bei Bedarf gesperrt
+  bzw. belegt.
+- **Rückgängig-Schritte mit viel Grafik** haben jetzt eine Obergrenze
+  (`SNAP_GFX_KB`, 200 KB). Bei sehr vielen Grafiken gibt es dadurch weniger
+  Schritte zurück.
+- **Messung** (Basebox, künstlich weggenommener Speicher, gleicher Ablauf):
+  Mit 176 KB weniger stürzte 2.1.2 jedes Mal ab, 2.1.3 läuft durch.
+  Mit 192 KB weniger kommt KR-16 auch in 2.1.3 noch vor.

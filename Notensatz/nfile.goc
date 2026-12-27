@@ -466,6 +466,8 @@ ConvertOldGfx(void)
     oldGfxN = oldGfxDLen = 0;
 }
 
+#pragma code_seg()
+#pragma code_seg("SnapCode")
 /* Groesse eines Schnappschusses der jetzigen Partitur in Byte,
  * ohne etwas zu belegen. Damit kann CleanSnapshotRefresh alte
  * Rueckgaengig-Schritte schon vor dem Belegen hergeben, statt
@@ -543,6 +545,12 @@ SnapshotTake(void)
     }
     ((SnapHead *) MemLock(h))->len = ioBlockLength;
     MemUnlock(h);
+    /* Groesse der Grafikketten am Block merken: Sie wird fuer die
+     * Grenze SNAP_GFX_KB oft gebraucht, und jedes Nachmessen holte die
+     * ausgelagerten Ketten wieder in den Heap. Im Schnappschuss selbst
+     * darf sie nicht stehen (Dateiformat). */
+    MemModifyOtherInfo(h, GfxTransferKB(sh.chain[0]) +
+                          GfxTransferKB(sh.chain[1]));
     /* Block ist schon exakt so gross wie der Schnappschuss
      * (siehe oben), kein Verkleinern noetig. */
     return h;
@@ -605,6 +613,13 @@ SnapshotSize(MemHandle h)
     return n;
 }
 
+/* Groesse seiner Grafikketten in KB (siehe SnapshotTake) */
+ word
+SnapshotGfxKB(MemHandle h)
+{
+    return MemGetInfo(h, MGIT_OTHER_INFO);
+}
+
 /* Schnappschuss samt Transferketten freigeben */
  void
 SnapshotFree(MemHandle h)
@@ -665,6 +680,8 @@ SnapshotRestore(MemHandle h)
     return TRUE;
 }
 
+#pragma code_seg()
+#pragma code_seg("FileCode")
 /***********************************************************************
  *              WriteScore
  ***********************************************************************

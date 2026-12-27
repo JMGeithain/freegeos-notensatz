@@ -1,6 +1,6 @@
-# Notensatz 2.1.2 – Architektur (26. Dezember 2026)
+# Notensatz 2.1.3 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.1.2 (Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.1.3 (KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -677,3 +677,15 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   gelöscht wird (`cursorClip`), weil sein weißer Strich die Klammer trifft.
 - **MIDI-Import:** `MiTriScan` zählt je Viertel und Notenzeile die Abstände
   der Tonanfänge zum geraden und zum Triolenraster, `MiGridAt` entscheidet.
+
+## Speicher (seit 2.1.3)
+
+- Der Kernel verschiebt nur ungesperrte Blöcke. Jeder Codeblock auf dem
+  Aufrufweg ist gesperrt und zerteilt den Heap. Ruft Notensatz grobj oder
+  spline (Schnappschuss, Einfügen), sollen darum nur kleine Segmente auf
+  dem Weg liegen: `UndoCode` (nscore.goc), `SnapCode` (nfile.goc),
+  `ChangeCode` (notensat.goc), `GfxTransCode` (ngrobj.goc).
+- Große statische Felder gehören nicht in den festen Datenblock. Der
+  Klang rechnet in einem auslagerbaren Block (`SynthMem`, nsound.goc).
+- Der Zustand der Grafikschicht liegt in `GfxState` im Hauptmodul, daher
+  darf `ngrobj.goc` eigene Segmente haben (anders als in 2.0 vermutet).

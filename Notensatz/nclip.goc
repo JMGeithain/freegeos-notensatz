@@ -323,7 +323,8 @@ ClipPasteGfx(void)
     MemHandle            mh;
     byte                *d;
     word                 n, dl, i, k;
-    static GObj          objs[MAXGOBJ];
+    MemHandle            oh;            /* Zwischenspeicher der Objekte */
+    GObj                *objs;          /* (frueher 11 KB fest im Datenblock) */
     Boolean              done = FALSE;
 
     ClipboardQueryItem(TIF_NORMAL, &q);
@@ -333,6 +334,13 @@ ClipPasteGfx(void)
         n = *(word *) d;
         if (n > MAXGOBJ) n = MAXGOBJ;
         dl = *(word *) (d + 2 + n * sizeof(GObj));
+        oh = n ? MemAlloc(n * sizeof(GObj), HF_SWAPABLE, 0) : NullHandle;
+        if (!oh) {                      /* leer oder kein Speicher */
+            VMUnlock(mh);
+            ClipboardDoneWithItem(q.CQA_header);
+            return FALSE;
+        }
+        objs = (GObj *) MemLock(oh);
         for (i = 0, k = 0; i < n; i++) {
             GObj o = ((GObj *) (d + 2))[i];
             if (o.type < GO_LINE || o.type > GO_TEXT) continue;
@@ -344,6 +352,8 @@ ClipPasteGfx(void)
         UndoPush();
         GfxSelNone();
         done = GfxConvertOld(objs, k, d + 4 + n * sizeof(GObj), dl);
+        MemUnlock(oh);
+        MemFree(oh);
         VMUnlock(mh);
     }
     ClipboardDoneWithItem(q.CQA_header);

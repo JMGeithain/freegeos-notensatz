@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
 #  DATEI:     notensen.gp  -  Geode-Parameter fuer den GLUE-Linker
 #             Englische Fassung; Quelle ist ../Notensatz/notensat.goc
 #             (wird in den Bauordner kopiert), gebaut mit -DNS_LANG_EN,
@@ -71,11 +71,6 @@ resource TextCode     code read-only shared
 resource DocCode      code read-only shared
 resource DocFileCode  code read-only shared
 resource UICode       code read-only shared
-# GfxCode nicht shared/read-only: Die Grafikschicht haelt ihren
-# Zustand in statischen Variablen, die Methoden (Kernel-Dispatch)
-# und direkte Aufrufe gemeinsam sehen muessen. Als shared
-# Ressource gab es zwei Datenkopien - Aenderungsmeldungen und
-# Undo liefen ins Leere.
 resource ClipCode     code read-only shared
 resource PlayCode     code read-only shared
 resource LayoutCode   code read-only shared
@@ -84,10 +79,20 @@ resource GlyphCode    code read-only shared
 resource DrawCode     code read-only shared
 resource PageCode     code read-only shared
 resource FileCode     code read-only shared
+resource SnapCode code read-only shared
+resource UndoCode code read-only shared
+resource ChangeCode code read-only shared
 resource MidiInCode   code read-only shared
 resource MidiBuildCode code read-only shared
 resource MidiTextCode code read-only shared
 resource SynthCode    code read-only shared
+resource GfxCode code read-only shared
+resource GfxAttrCode code read-only shared
+resource GfxMouseCode code read-only shared
+resource GfxMenuCode code read-only shared
+resource GfxDrawCode code read-only shared
+resource GfxTransCode code read-only shared
+resource GfxOldCode code read-only shared
 
 export NContentClass
 export curDoc

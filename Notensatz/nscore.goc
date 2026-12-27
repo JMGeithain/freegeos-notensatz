@@ -244,6 +244,15 @@ MeasureTicks(void)
 }
 
 
+/* Eigener kleiner Codeblock fuer alles um das Rueckgaengig: Waehrend
+ * die Grafikbibliothek die Ebenen einpackt oder einfuegt, bleibt jeder
+ * Codeblock auf dem Aufrufweg gesperrt und zerteilt den Heap. Frueher
+ * waren das UICode, EditCode, ScoreCode und FileCode, zusammen rund
+ * 23 KB (KR-16 bei Strg+Z/Strg+Y, 27.12.2026). Dazu gehoeren
+ * SnapCode (nfile.goc) und ChangeCode (notensat.goc); derselbe Name in
+ * zwei Modulen geht nicht, glue findet dann static-Routinen nicht. */
+#pragma code_seg()
+#pragma code_seg("UndoCode")
 /* Summe aller Schnappschuesse im Heap: sauberer Stand plus
  * beide Stapel (siehe SNAP_BYTES oben). */
 static dword
@@ -255,6 +264,27 @@ SnapTotal(void)
     for (i = 0; i < undoCount; i++) sum += SnapshotSize(undoStack[i]);
     for (i = 0; i < redoCount; i++) sum += SnapshotSize(redoStack[i]);
     return sum;
+}
+
+/* Dasselbe fuer die Grafikketten, in KB. Jeder Schritt haelt alle
+ * Grafiken der Partitur; ohne Grenze waren das bei 50 Schritten und
+ * vielen Vielecken mehrere hundert KB im Auslagerungsspeicher. */
+static word
+SnapGfxTotal(void)
+{
+    word sum = cleanSnapshot ? SnapshotGfxKB(cleanSnapshot) : 0;
+    word i;
+
+    for (i = 0; i < undoCount; i++) sum += SnapshotGfxKB(undoStack[i]);
+    for (i = 0; i < redoCount; i++) sum += SnapshotGfxKB(redoStack[i]);
+    return sum;
+}
+
+/* Liegen die Schnappschuesse ueber einer der beiden Grenzen? */
+static Boolean
+SnapTooBig(void)
+{
+    return SnapTotal() > SNAP_BYTES || SnapGfxTotal() > SNAP_GFX_KB;
 }
 
 /* Aeltesten Schritt eines Stapels hergeben (Platz fuer den
@@ -277,7 +307,8 @@ SnapDropOldest(MemHandle *st, word *n)
 void
 SnapTrimStacks(void)
 {
-    while (SnapTotal() > SNAP_BYTES && (undoCount || redoCount)) {
+    while (SnapTooBig() && (undoCount + redoCount > 1 ||
+           (SnapTotal() > SNAP_BYTES && (undoCount || redoCount)))) {
         if (undoCount) SnapDropOldest(undoStack, &undoCount);
         else SnapDropOldest(redoStack, &redoCount);
     }
@@ -358,7 +389,7 @@ UndoPut(MemHandle *st, word *n, MemHandle h)
      * fallen aeltere Schritte beider Stapel. Bleibt nur er
      * plus sauberer Stand ueber der Grenze, entscheidet
      * CleanSnapshotRefresh beim naechsten sauberen Stand. */
-    while (SnapTotal() > SNAP_BYTES &&
+    while (SnapTooBig() &&
            (undoCount + redoCount > 1)) {
         if (st == undoStack && undoCount > 1)
             SnapDropOldest(undoStack, &undoCount);

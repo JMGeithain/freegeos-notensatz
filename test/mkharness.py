@@ -276,6 +276,8 @@ word GfxTransferTake(word l, sword *x, sword *y)
 Boolean GfxTransferRestore(word l, word c, sword x, sword y)
 { (void)l; (void)c; (void)x; (void)y; return TRUE; }
 void GfxTransferFree(word c) { (void)c; }
+word mockGfxKB;                 /* vorgetaeuschte Groesse der Grafikketten */
+word GfxTransferKB(word c) { (void)c; return mockGfxKB; }
 word GfxTransferTakeTo(word l, FileHandle f, sword *x, sword *y)
 { (void)l; (void)f; *x = *y = 0; return 0; }
 Boolean GfxTransferRestoreFrom(word l, FileHandle f, word c, sword x, sword y)

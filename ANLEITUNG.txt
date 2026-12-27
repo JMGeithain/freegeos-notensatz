@@ -1,6 +1,9 @@
-NOTENSATZ 2.1.2 FšR FREEGEOS (26.12.2026)
+NOTENSATZ 2.1.3 FšR FREEGEOS (27.12.2026)
 ============================================================
-Neu: Triolen (Taste R oder Knopf mit der 3) und
+Neu in 2.1.3: braucht weniger Speicher am Stck,
+KR-16 (Speicher voll) kommt bei Rckg„ngig und
+Vieleck deutlich seltener.
+Seit 2.1.2: Triolen (Taste R oder Knopf mit der 3) und
 Transponieren (Men Partitur). Zum Ausprobieren:
 8 r c d e f g a r 4 g a tippen - zwei Triolen, zwei
 Viertel. Version 2.0.3 und „lter behandelt Triolen

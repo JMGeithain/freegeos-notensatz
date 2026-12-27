@@ -64,9 +64,25 @@ static Boolean pedal;               /* Haltepedal: im Notensatz immer aus */
 #pragma code_seg("SynthCode")
 
 
-static sbyte   waveA[NR][256];
-static sbyte   waveB[NR][256];
-static sdword  wacc[256];
+/* Rechenspeicher der Klangerzeugung (rund 12 KB). Bis 2.1.2 lagen die
+ * Felder im festen Datenblock des Programms und nahmen dem Heap auch
+ * dann Platz weg, wenn gar nichts klang (KR-16). Jetzt stehen sie in
+ * einem eigenen, auslagerbaren Block, der nur waehrend des Rechnens
+ * gesperrt ist (SynthLock/SynthUnlock). */
+typedef struct {
+    sbyte  SM_waveA[NR][256];   /* helle Wellenform je Tonlage */
+    sbyte  SM_waveB[NR][256];   /* Klang-Wellenform je Tonlage */
+    sdword SM_wacc[256];        /* Summe der Teiltoene (BuildWave) */
+    sword  SM_comb1[HALL_MAX];  /* Hall: Verzoegerung links */
+    sword  SM_comb2[HALL_MAX];  /* Hall: Verzoegerung rechts */
+} SynthMem;
+static MemHandle synthHandle;   /* Block mit SynthMem, 0 = kein Speicher */
+static SynthMem *synth;         /* gueltig zwischen SynthLock und Unlock */
+#define waveA (synth->SM_waveA)
+#define waveB (synth->SM_waveB)
+#define wacc  (synth->SM_wacc)
+#define comb1 (synth->SM_comb1)
+#define comb2 (synth->SM_comb2)
 static word    ageCnt;
 static word    tremPh;
 static sdword  mix[BLOCK];          /* 32 Bit: zehn laute Stimmen passen */
@@ -92,6 +108,32 @@ static byte      fmNote[NFM];
 static byte      fmDown[NFM];
 static byte      nFm;
 static byte      fmNext;
+
+/* Rechenspeicher sperren; FALSE: es gibt keinen (Heap war voll) */
+static Boolean
+SynthLock(void)
+{
+    if (!synthHandle) return FALSE;
+    synth = (SynthMem *) MemLock(synthHandle);
+    return synth != NULL;
+}
+
+static void
+SynthUnlock(void)
+{
+    MemUnlock(synthHandle);
+    synth = NULL;
+}
+
+/* Hallfahne loeschen (Menue Klang, Hall) */
+ void
+HallClear(void)
+{
+    if (!SynthLock()) return;
+    memset(comb1, 0, sizeof(comb1));
+    memset(comb2, 0, sizeof(comb2));
+    SynthUnlock();
+}
 
 /***********************************************************************
  *              RangeOf
@@ -208,8 +250,10 @@ SetInstrument(word i)
     if (i >= NINSTR) i = 0;
     SilenceAll();
     settingInstrument = (byte) i;
+    if (!SynthLock()) return;
     BuildWave(harmA[i], waveA);
     BuildWave(harmB[i], waveB);
+    SynthUnlock();
 }
 
 /***********************************************************************
@@ -556,7 +600,9 @@ Pump(void)
     sfd.SFD_rate = SAMPLE_RATE;
     sfd.SFD_playFlags = DACPF_CATENATE;
     while (Running() && sent < due + LOOKAHEAD) {
+        if (!SynthLock()) break;
         RenderChunk();
+        SynthUnlock();      /* vor dem Treiberaufruf wieder frei */
         SoundPlayToSampleStream(soundStreamHandle, (const word *) outBuf, CHUNK, &sfd);
         sent += CHUNK;
     }
@@ -718,10 +764,11 @@ SoundInit(void)
     SoundDriverCapability cap;
     SupportedEnvelopeFormat fmt;
 
+    synthHandle = MemAlloc(sizeof(SynthMem), HF_SWAPABLE, HAF_ZERO_INIT);
     SetInstrument(settingInstrument);
     soundStreamHandle = NullHandle;
     SoundSampleDriverInfo(&voices, &cap);
-    if (voices) {
+    if (voices && synthHandle) {    /* sonst spielt der FM-Synthesizer */
         if (SoundAllocSampleStream(&soundStreamHandle) != SOUND_ERROR_NO_ERRORS) {
             soundStreamHandle = NullHandle;
         }
@@ -765,6 +812,8 @@ SoundExit(void)
     FmAllOff();
     for (i = 0; i < nFm; i++) SoundFreeMusicNote(hFm[i]);
     nFm = 0;
+    if (synthHandle) MemFree(synthHandle);
+    synthHandle = NullHandle;
 }
 
 #pragma code_seg()

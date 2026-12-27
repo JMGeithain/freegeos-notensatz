@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
  *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
  *
  *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
@@ -46,13 +46,17 @@
 word _far _pascal NGB_CREATEGROBJTRANSFERFORMAT(
     optr body, word vmFile, PointDWFixed *origin);
 
-/* Kein eigenes Code-Segment: wie im Prototyp 1c liegt die
- * Grafikschicht im Standard-Code. Mit eigenem Segment gab
- * es zwei Datenkopien (Methoden gegen direkte Aufrufe) und
- * eigene Body-Nachrichten kamen nicht an. */
+/* Code-Segmente: Bis 2.1.2 lag die ganze Grafikschicht in einem Block
+ * von 18 KB (Fehlerpruefversion 24 KB). Der Kernel braucht dafuer ein
+ * freies Stueck am Stueck, waehrend grobj und spline schon gesperrt
+ * sind - im knappen Heap kam dabei KR-16. Jetzt sind es sieben kleine
+ * Segmente nach Aufgabe (Gfx...Code), geladen wird nur das gebrauchte.
+ * Wichtig: Der gemeinsame Zustand liegt in GfxState im Hauptmodul,
+ * nicht in statischen Variablen hier (siehe unten). */
 
 /* Zustand der Grafikschicht: liegt im Hauptmodul, siehe
  * GfxState in ngrobj.goh (zwei Datenkopien vermeiden). */
+#pragma code_seg("GfxCode")
 static GfxState *St(void) { return GfxStatePtr(); }
 #define gBack        (St()->back)
 #define gFront       (St()->front)
@@ -975,6 +979,8 @@ Boolean GfxGestureKey(word character, word flags, word state)
  * Ein Befehl an die markierten Objekte; ist nichts markiert, gilt er als
  * Vorgabe fuer neue Objekte. Das verteilt die Bibliothek (TO_TARGET),
  * genau wie bei ihren eigenen Steuerungen. */
+#pragma code_seg()
+#pragma code_seg("GfxAttrCode")
 static void SendLine(EventHandle event)
 {
     @call BodyOf(gLayer)::MSG_META_SEND_CLASSED_EVENT(event, TO_TARGET);
@@ -1052,6 +1058,8 @@ static void ArrowOnNew(optr body)
     }
 }
 
+#pragma code_seg()
+#pragma code_seg("GfxMouseCode")
 @method NBodyClass, MSG_META_LARGE_START_SELECT
 {
     sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
@@ -1295,6 +1303,8 @@ static void ArrowOnNew(optr body)
 }
 
 /* ---------------- Menue Grafik ---------------- */
+#pragma code_seg()
+#pragma code_seg("GfxMenuCode")
 void GfxArrange(word cmd)
 {
     optr body;
@@ -1601,6 +1611,8 @@ Boolean GfxClipboardPaste(void)
  * Rueckgabe TRUE, wenn gezeichnet wurde: Der Aufrufer weiss
  * dann, dass die Bibliothek am GState war (Ink-Zuruecksetzen
  * in ndraw.goh). */
+#pragma code_seg()
+#pragma code_seg("GfxDrawCode")
 static Boolean RectHits(RectDWord *b, sword x0, sword y0,
                         sword x1, sword y1)
 {
@@ -1709,6 +1721,8 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
 }
 
 /* Aktiver Body fuer Schrift-Nachrichten aus den Menues */
+#pragma code_seg()
+#pragma code_seg("GfxTransCode")
 optr GfxActiveBody(void)
 {
     return gOpen ? BodyOf(gLayer) : NullOptr;
@@ -1856,10 +1870,50 @@ Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy)
     return GfxTransferRestoreFrom(layer, ClipboardGetClipboardFile(),
                                   chain, cx, cy);
 }
+/* Bytes einer VM-Kette zusammenzaehlen. VMInfoVMChain gibt es erst
+ * in neueren Kerneln, darum von Hand: Ein Block zeigt am Anfang auf den
+ * naechsten; steht dort VM_CHAIN_TREE, folgt eine Liste von Ketten.
+ * DB-Eintraege (untere Haelfte ungleich 0) zaehlen pauschal. */
+static dword
+ChainBytes(VMFileHandle file, VMBlockHandle block)
+{
+    dword         sum = 0;
+    MemHandle     mh;
+    VMChainTree  *t;
+    VMChain       c;
+    VMBlockHandle next;
+    word          i, n;
+
+    while (block) {
+        t = (VMChainTree *) VMLock(file, block, &mh);
+        sum += MemGetInfo(mh, MGIT_SIZE);
+        next = t->VMCT_meta.VMC_next;
+        n = (next == VM_CHAIN_TREE) ? t->VMCT_count : 0;
+        for (i = 0; i < n; i++) {
+            c = ((VMChain *) ((byte *) t + t->VMCT_offset))[i];
+            if (!c) continue;
+            if ((word) c) sum += 64;
+            else sum += ChainBytes(file, VMCHAIN_GET_VM_BLOCK(c));
+        }
+        VMUnlock(mh);
+        block = (next == VM_CHAIN_TREE) ? 0 : next;
+    }
+    return sum;
+}
+
+/* Groesse einer Kette in KB, aufgerundet (Grenze des Rueckgaengig-
+ * Speichers, siehe SnapTrimStacks) */
+word GfxTransferKB(word chain)
+{
+    if (!chain) return 0;
+    return (word) ((ChainBytes(ClipboardGetClipboardFile(), chain) + 1023) >> 10);
+}
 void GfxTransferFree(word chain)
 {
     GfxTransferFreeIn(ClipboardGetClipboardFile(), chain);
 }
+#pragma code_seg()
+#pragma code_seg("GfxOldCode")
 Boolean GfxIsOpen(void) { return gOpen; }
 void GfxPositionBodies(void)
 {
@@ -1991,10 +2045,18 @@ static void SetAttrs(optr obj, const GObj *o)
 Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
 {
     word i, k;
-    static optr created[MAXGOBJ];
+    MemHandle ch;
+    optr *created;              /* neues Objekt je altem Objekt */
+    PointWWFixed *pts;          /* Punkte eines Vielecks (dahinter) */
     (void)dLen;
-    for (i = 0; i < MAXGOBJ; i++) created[i] = NullOptr;
     if (!gOpen) return FALSE;
+    if (n > MAXGOBJ) n = MAXGOBJ;
+    /* Beide Felder nur fuer die Dauer der Umwandlung holen */
+    ch = MemAlloc(n * sizeof(optr) + MAXPOLY * sizeof(PointWWFixed),
+                  HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!ch) return FALSE;
+    created = (optr *) MemLock(ch);
+    pts = (PointWWFixed *) (created + n);
     GfxSuspendNotify(TRUE);
     @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
     for (i = 0; i < n; i++) {
@@ -2053,7 +2115,6 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
             /* Punkte in Dokumentpunkten, absolut. Die Spline
              * erwartet bei SSPT_WWFIXED ein Feld aus PointWWFixed
              * (ganze Punkte plus Bruchteil), nicht PointDWFixed. */
-            static PointWWFixed pts[MAXPOLY];
             SplineSetPointParams sp;
             if (np > MAXPOLY) np = MAXPOLY;
             for (k = 0; k < np; k++) {
@@ -2134,8 +2195,11 @@ Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
         if ((objs[i].flags & GF_SEL) && OptrToHandle(created[i]))
             @call created[i]::MSG_GO_BECOME_SELECTED(HUM_NOW);
     @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    MemUnlock(ch);
+    MemFree(ch);
     GfxSuspendNotify(FALSE);
     RefreshChildKnown();
     InvalidateAll();
     return TRUE;
 }
+#pragma code_seg()

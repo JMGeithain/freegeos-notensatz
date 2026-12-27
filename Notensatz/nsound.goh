@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
  *  DATEI:     nsound.goh - Schnittstelle: Klang: Synthesizer, FM, Wiedergabe-Steuerung (Prozess-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -29,7 +29,6 @@ typedef struct {
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
 extern Voice   voice[NVOICE];
-extern sword   comb1[HALL_MAX], comb2[HALL_MAX];
 extern sword   lp1, lp2;
 extern word    hp1, hp2;
 extern MemHandle soundStreamHandle;
@@ -37,6 +36,7 @@ extern Boolean   soundTimerPending;
 
 /* Dienste dieses Moduls */
 void SilenceAll(void);
+void HallClear(void);
 void SetInstrument(word i);
 void Pump(void);
 void FmAllOff(void);

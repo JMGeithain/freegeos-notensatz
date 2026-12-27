@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.2 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.1.3 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -27,6 +27,7 @@
 #define STR(o)  ((char *) LMemDeref(o))
 #define UNDO_MAX    50
 #define SNAP_BYTES  96000UL     /* Grenze aller Schnappschuesse, notensat.goc */
+#define SNAP_GFX_KB 200         /* Grenze der Grafikketten aller Schnappschuesse */
 
 /* Liedtext-Bearbeitung (LyricsEdit im Hauptmodul) */
 #define LE_CHAR     0           /* Zeichen ch an die Silbe haengen */

@@ -333,7 +333,10 @@ static inline void VMFree(FileHandle f, VMBlockHandle b) { MemFree(b); mockIsVM[
 static inline void *VMLock(FileHandle f, VMBlockHandle b, MemHandle *mh) { *mh = b; return MemLock(b); }
 static inline void VMUnlock(MemHandle mh) { MemUnlock(mh); }
 static inline void VMDirty(MemHandle mh) {}
-static inline dword MemGetInfo(MemHandle h, int t) { return memSize[h]; }
+static word memOther[1024];
+#define MGIT_OTHER_INFO 77
+static inline void MemModifyOtherInfo(MemHandle h, word v) { memOther[h] = v; }
+static inline dword MemGetInfo(MemHandle h, int t) { return t == MGIT_OTHER_INFO ? memOther[h] : memSize[h]; }
 typedef word TokenFlags;
 #define TOKEN_CHARS(a, b, c, d) ((dword) (a) | ((dword) (b) << 8) | ((dword) (c) << 16) | ((dword) (d) << 24))
 static inline Boolean TokenGetTokenInfo(dword t, word m, TokenFlags *f) { return TRUE; }
