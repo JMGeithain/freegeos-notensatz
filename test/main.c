@@ -1621,6 +1621,53 @@ int main(void)
               curPos, undoKeepView);
         Changed(TRUE);
 
+        /* 4c. Weitere Strophen als Textrahmen (2.2, nverse.goc) */
+        {
+            VerseBox v[VERSE_FRAMES];
+            static char lang[2000];
+            char t1[] = "\r2. Alle Voegel\rsind schon da\r  \r\r3. Wie sie alle\rlustig sind\r";
+            word a, k, m;
+
+            m = VersesSplit(t1, strlen(t1), v);
+            CHECK(m == 2 && !strncmp(t1 + v[0].VB_start, "2. Alle", 7) &&
+                  v[0].VB_len == 28 && !strncmp(t1 + v[1].VB_start, "3. Wie", 6) &&
+                  v[1].VB_len == 27,
+                  "Strophen: %d, Laengen %d/%d", m, v[0].VB_len, v[1].VB_len);
+            CHECK(VersesSplit("\r \r", 3, v) == 0, "Strophen: leerer Text");
+            /* lange Strophe: kein Zeichen ausser Zeilenenden faellt weg */
+            for (k = 0; k < 1900; k++) lang[k] = (k % 40 == 39) ? '\r' : 'a';
+            m = VersesSplit(lang, 1900, v);
+            for (a = 0, k = 0; k < m; k++) {
+                word q;
+                CHECK(v[k].VB_len <= GTEXT_MAX, "Strophen: Rahmen zu lang");
+                for (q = 0; q < v[k].VB_len; q++) a += lang[v[k].VB_start + q] == 'a';
+            }
+            CHECK(m == 3 && a == 1900 - 47, "Strophen: lang %d Rahmen, %d Zeichen", m, a);
+            for (k = 0; k < 1900; k++) lang[k] = 'a';
+            m = VersesSplit(lang, 1900, v);
+            for (a = 0, k = 0; k < m; k++) a += v[k].VB_len;
+            CHECK(m == 3 && a == 1900, "Strophen: eine Zeile %d Rahmen, %d", m, a);
+
+            newScore(PR_TREBLE, 0, 4, 4, 0, "Strophen", "");
+            type("4cdef|4gabc");
+            mockVerses = 0; mockLowest = 0;
+            CHECK(VersesPlace(t1, strlen(t1)) == VP_OK && mockVerses == 2 &&
+                  mockVerse[0].VB_y >= layoutSystems[layoutSystemCount - 1].yBot &&
+                  mockVerse[1].VB_x >= mockVerse[0].VB_x + mockVerse[0].VB_w &&
+                  mockVerse[1].VB_y == mockVerse[0].VB_y,
+                  "Strophen: Lage falsch");
+            /* darunter weiter, wenn dort schon Strophen stehen */
+            mockLowest = PageTop(0) + 500; mockVerses = 0;
+            VersesPlace(t1, strlen(t1));
+            CHECK(mockVerse[0].VB_y > 500 * UPP, "Strophen: ueber alten Rahmen");
+            /* Seite voll: bleibt auf dem Papier und sagt es */
+            mockLowest = PageTop(0) + PageHeightPt() - 40; mockVerses = 0;
+            CHECK(VersesPlace(t1, strlen(t1)) == VP_FULL &&
+                  mockVerse[0].VB_y + mockVerse[0].VB_h <= PG_H - MG_B,
+                  "Strophen: ueber den Blattrand");
+            mockLowest = 0;
+        }
+
         /* 5. Klick auf Note: nur die alte und neue Stelle */
         settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;

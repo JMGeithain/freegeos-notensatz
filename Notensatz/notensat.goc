@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -123,6 +123,7 @@
 @include "ndraw.goh"
 @include "nfile.goh"
 @include "nmidi.goh"
+@include "nverse.goh"         /* weitere Strophen unter den Noten */
 @include "nclip.goh"
 @include "nops.goh"
 
@@ -235,6 +236,9 @@
 @chunk char StrTri[]      = "These notes do not add up to a triplet. Select "
                             "the first of three notes of equal length "
                             "(or, for example, a quarter and an eighth).";
+@chunk char StrVerse[]    = "There is no room left below the music on the last page. "
+                            "The verses now overlap the notes; please drag them "
+                            "to a free spot.";
 @chunk char StrRange[]    = "Some notes would become too high or too low. "
                             "Nothing was changed.";
 @chunk char StrTooLong[]  = "only the first 200 pages are shown|"
@@ -279,6 +283,9 @@
 @chunk char StrTri[]      = "Aus diesen Noten wird keine volle Triole. Markieren "
                             "Sie die erste von drei gleich langen Noten (oder "
                             "zum Beispiel Viertel und Achtel).";
+@chunk char StrVerse[]    = "Unter den Noten ist auf der letzten Seite kein Platz "
+                            "mehr. Die Strophen liegen jetzt \237ber den Noten; "
+                            "bitte an eine freie Stelle ziehen.";
 @chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
                             "Es wurde nichts ge\212ndert.";
 @chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
@@ -1604,7 +1611,7 @@ GfxGestureEndNow(void)
         if (gfxDirtyPending) CleanSnapshotRefresh();
         return FALSE;       /* noch nicht gezeichnet */
     }
-    /* Anklicken/Verschieben (Objektzahl je Ebene gleich):
+    /* Nur angeklickt (Zahl und Lage der Objekte gleich):
      * kein neuer Schnappschuss noetig, der Stand ist derselbe
      * wie der saubere (SnapshotSameGfx). Frueher baute jeder
      * Klick bei grosser Partitur einen vollen Schnappschuss
@@ -1616,7 +1623,7 @@ GfxGestureEndNow(void)
     now = SnapshotTake();
     if (!now) return FALSE;
     if (!text && SnapshotEqual(cleanSnapshot, now)) {
-        /* Nur angeklickt oder verschoben (Objektzahl gleich):
+        /* Nur angeklickt (Zahl und Lage gleich):
          * kein Undo-Schritt, keine Dirty-Meldung. Gezeichnet
          * wird einmal vom Handler, damit Griffe und neue
          * Lage sichtbar werden. */
@@ -2965,6 +2972,45 @@ HandleKey(word character, word flags)
     MemUnlock(h);
     MemFree(h);
     Changed(TRUE);
+}
+
+/* Menue Partitur, Weitere Strophen: leeren Dialog oeffnen */
+@method NProcessClass, MSG_NC_VERSE_LOAD
+{
+    StopPlay();
+    @call NVerseText::MSG_VIS_TEXT_DELETE_ALL();
+    @call NVerseDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "OK" im Dialog "Weitere Strophen": Rahmen anlegen (nverse.goc) und den
+ * Zeiger waehlen, damit man sie gleich verschieben kann. */
+@method NProcessClass, MSG_NC_VERSE_APPLY
+{
+    MemHandle h;
+    dword     n;
+    byte      result = VP_NONE;
+
+    n = @call NVerseText::MSG_VIS_TEXT_GET_TEXT_SIZE();
+    if (!n) return;
+    h = @call NVerseText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!h) return;
+    if (!GfxFinishDrawing()) {
+        MemFree(h);
+        return;
+    }
+    FinishTextEdit();
+    if (mouseMode != MM_POINTER)
+        @call self::MSG_NC_SET_MOUSE(MM_POINTER, 1, 0);
+    UndoPush();
+    GfxSelNone();
+    if (n > VERSES_MAX) n = VERSES_MAX;
+    result = VersesPlace((char *) MemLock(h), (word) n);
+    MemUnlock(h);
+    MemFree(h);
+    if (result == VP_NONE) return;
+    undoKeepView = TRUE;                /* nicht zum Notencursor rollen */
+    Changed(TRUE);
+    if (result == VP_FULL) @send process::MSG_NP_NOTIFY(@StrVerse);
 }
 
 /***********************************************************************

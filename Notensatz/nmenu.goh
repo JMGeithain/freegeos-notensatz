@@ -23,7 +23,7 @@
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
               @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
-              @NPropsDialog, @NLyrDialog, @NTransDialog;
+              @NPropsDialog, @NLyrDialog, @NVerseDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
     HINT_CENTER_WINDOW;
@@ -458,7 +458,7 @@
 
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
-    GI_comp = @NPropsTrigger, @NLyrTrigger, @NTransTrigger, @NPlayGroup;
+    GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
@@ -471,6 +471,13 @@
     GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* Weitere Strophen als freie Textrahmen unter die Noten (nverse.goc) */
+@object GenTriggerClass NVerseTrigger = {
+    GI_visMoniker = @K_NVERSETRIGGER, @M_NVERSETRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_VERSE_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NTransTrigger = {

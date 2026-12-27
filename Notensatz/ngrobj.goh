@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
  *  DATEI:     ngrobj.goh - Schnittstelle der Grafikschicht (grobj)
  *
  *  Nur Deklarationen. Die Implementierung steht in ngrobj.goc als
@@ -27,6 +27,8 @@
 @class NBodyClass, GrObjBodyClass;
     @instance byte NBI_layer = 1;   /* 0 = hinter, 1 = vor den Noten */
     @message void MSG_NB_SELECT_HIT();
+    /* oberstes Objekt der letzten Trefferfrage (0 = keins) */
+    @message optr MSG_NB_HIT_GET();
     @message void MSG_NB_SET_PASTE_POINT(sdword x, sdword y);
     /* Aenderungsmeldungen der Bibliothek kommen als
      * MSG_GROBJ_ACTION_NOTIFICATION (cx:dx = Objekt, bp = Typ),
@@ -225,6 +227,11 @@ void GfxPositionBodies(void);
 void GfxInvalidateAll(void);
 void GfxInvalidateBodies(void);
 void GfxAddTextFrame(const char *text, word len);
+/* Textrahmen an fester Stelle (Strophen); Masse intern, ab Seitenecke */
+void GfxAddVerse(word page, sword x, sword y, sword w, sword h,
+                 const char *text, word len, const TextFmt *tf);
+/* Tiefste Unterkante der Grafik, die im Rechteck beginnt (0 = keine) */
+sdword GfxLowest(sdword x0, sdword y0, sdword x1, sdword y1);
     /* Text aus Zwischenablage als neues Textobjekt */
 void GfxSuspendNotify(Boolean on);  /* Meldungen aus/an (Konverter) */
 optr GfxActiveBody(void);           /* aktiver Body (Schriftmenues) */

@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.1.4 (English)"
+@define M_NABOUTVERSION          "Version 2.2 (English)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -117,6 +117,11 @@
 @define M_NTI9                   "Minor seventh (10)"
 @define M_NTI10                  "Major seventh (11)"
 @define M_NTI11                  "Octave (12)"
+@define M_NVERSETRIGGER          "More Verses"
+@define K_NVERSETRIGGER          'V'
+@define M_NVERSEHELP1            "One line of text per line. An empty line starts the next verse."
+@define M_NVERSEHELP2            "Each verse becomes a text frame of its own below the music."
+@define M_NVERSEHELP3            "Drag it anywhere with the pointer tool."
 @define M_NTRANSTRIGGER          "Transpose"
 @define K_NTRANSTRIGGER          'T'
 @define M_NTRANSDIALOG           "Transpose"
@@ -356,7 +361,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.1.4 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.2 (Deutsch)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'
@@ -422,6 +427,11 @@
 @define M_NTI9                   "Kleine Septime (10)"
 @define M_NTI10                  "Gro\247e Septime (11)"
 @define M_NTI11                  "Oktave (12)"
+@define M_NVERSETRIGGER          "Weitere Strophen"
+@define K_NVERSETRIGGER          'W'
+@define M_NVERSEHELP1            "Zeile f\237r Zeile schreiben. Eine Leerzeile beginnt die n\212chste Strophe."
+@define M_NVERSEHELP2            "Jede Strophe wird ein eigener Textrahmen unter den Noten."
+@define M_NVERSEHELP3            "Mit dem Zeiger l\212sst er sich \237berall hin ziehen."
 @define M_NTRANSTRIGGER          "Transponieren"
 @define K_NTRANSTRIGGER          'T'
 @define M_NTRANSDIALOG           "Transponieren"

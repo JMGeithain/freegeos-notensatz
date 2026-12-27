@@ -23,7 +23,7 @@ s = s.replace('@include "nlang.goh"\n', '')
 # ueber das Hauptmodul herein.
 seen_data = set()
 for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
-            'nscore', 'ntext', 'nops'):
+            'nscore', 'ntext', 'nops', 'nverse'):
     body = load(mod + '.goc')
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
                   flags=re.M | re.S)
@@ -40,7 +40,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nclip.goh', 'nops.goh'):
+             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nverse.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als
@@ -288,6 +288,11 @@ void GfxPositionBodies(void) {}
 void GfxInvalidateAll(void) { mockInvalidateAll++; }
 void GfxInvalidateBodies(void) {}
 void GfxAddTextFrame(const char *t, word n) { (void)t; (void)n; }
+VerseBox mockVerse[32]; word mockVerses, mockVersePage; sdword mockLowest;
+void GfxAddVerse(word page, sword x, sword y, sword w, sword h, const char *t, word len, const TextFmt *tf)
+{ VerseBox *b = &mockVerse[mockVerses++]; (void)t; (void)tf; mockVersePage = page;
+  b->VB_x = x; b->VB_y = y; b->VB_w = w; b->VB_h = h; b->VB_len = len; }
+sdword GfxLowest(sdword a, sdword b, sdword c, sdword d) { (void)a; (void)b; (void)c; (void)d; return mockLowest; }
 void GfxSuspendNotify(Boolean o) { (void)o; }
 optr GfxActiveBody(void) { return 0; }
 word GfxFingerprint(word l) { return (word)(mockGfxChild[l] * 131 + l); }

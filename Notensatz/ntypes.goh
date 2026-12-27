@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -161,7 +161,7 @@
 /* Grafik (ngfx.goh) */
 #define MAXGOBJ     400         /* Grafik-Objekte je Partitur */
 #define GD_MAX      32000       /* Datenblock (Text, Punkte) */
-#define GTEXT_MAX   400         /* Zeichen je Textrahmen */
+#define GTEXT_MAX   800         /* Zeichen je Textrahmen */
 #define MAXPOLY     64          /* Punkte je Vieleck */
 #define GO_LINE     1           /* Objektarten */
 #define GO_ARROW    2

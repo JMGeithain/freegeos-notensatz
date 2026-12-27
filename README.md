@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.1.4** (Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.2** (weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.1.4 (English)" / "Version 2.1.4 (Deutsch)"). Note
+("Version 2.2 (English)" / "Version 2.2 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -1012,3 +1012,23 @@ Auch beim Rückgängig und beim Abschließen eines Vielecks trat der Fehler auf.
   Stelle, und gerollt wird nur, wenn sie nicht zu sehen ist. Bei Grafik,
   Text und großen Bereichen (Transponieren) bleibt die Ansicht stehen.
 - Menü und Tasten (Strg+Z, Strg+Y) verhalten sich dabei gleich.
+
+## Version 2.2 (27. Dezember 2026)
+
+- **Weitere Strophen unter den Noten:** Menü Partitur, „Weitere Strophen“.
+  Den Text Zeile für Zeile schreiben, eine Leerzeile trennt die Strophen.
+  Jede Strophe wird ein eigener Textrahmen unter dem letzten System, in
+  Schrift und Größe des Liedtexts. Mit dem Zeiger lässt sie sich frei
+  verschieben. Weitere Strophen kommen später unter die vorhandenen.
+- Passt der Block nicht mehr auf die letzte Seite, rückt er nach oben und
+  ein Hinweis sagt es; eine zusätzliche leere Seite legt Notensatz nicht an.
+- Textrahmen fassen beim Einfügen jetzt 800 statt 400 Zeichen.
+- **Grafik mit einem Zug verschieben:** Man muss ein Objekt nicht mehr
+  vorher anklicken. Mehrere markierte Objekte wandern jetzt zusammen; bis
+  2.1.4 ging dabei die Markierung verloren.
+- **Verschieben und Größe ändern sind eigene Rückgängig-Schritte.** Vorher
+  nahm Strg+Z mehrere Grafikaktionen auf einmal zurück. Umfärben zählt
+  weiterhin nicht als eigener Schritt.
+- Beim Bearbeiten eingefügter Textrahmen ist der Hintergrund weiß statt
+  schwarz.
+- Neues Modul `nverse.goc`; das Dateiformat ist unverändert.

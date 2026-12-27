@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.1.4 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.2 fuer FreeGEOS
  *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
  *
  *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
@@ -857,19 +857,25 @@ static Boolean BodyHit(optr body, PointDWFixed *pt)
 {
     return @call body::MSG_GB_EVALUATE_POINT_FOR_BOUNDS(pt);
 }
-@method NBodyClass, MSG_NB_SELECT_HIT
+@method NBodyClass, MSG_NB_HIT_GET
 {
     byte *pl;
     optr array;
     struct { optr od; byte prio; byte other; } elem;
-    if (!pself->GBI_priorityList) return;
+    if (!pself->GBI_priorityList) return NullOptr;
     pl = (byte *)LMemDeref(ConstructOptr(OptrToHandle(oself),
                                          pself->GBI_priorityList));
-    if (*(word *)(pl + 19) == 0) return;
+    if (*(word *)(pl + 19) == 0) return NullOptr;
     array = ConstructOptr(OptrToHandle(oself), *(word *)(pl + 23));
     ChunkArrayGetElement(array, 0, &elem);
-    if (OptrToHandle(elem.od) != NullHandle)
-        @call elem.od::MSG_GO_BECOME_SELECTED(HUM_NOW);
+    return elem.od;
+}
+@method NBodyClass, MSG_NB_SELECT_HIT
+{
+    optr hit = @call self::MSG_NB_HIT_GET();
+
+    if (OptrToHandle(hit) != NullHandle)
+        @call hit::MSG_GO_BECOME_SELECTED(HUM_NOW);
 }
 static void ClearOtherSelection(byte layer)
 {
@@ -1060,12 +1066,22 @@ static void ArrowOnNew(optr body)
 
 #pragma code_seg()
 #pragma code_seg("GfxMouseCode")
+/* Ist das Objekt schon markiert? */
+static Boolean IsSelected(optr body, optr obj)
+{
+    word i, n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+
+    for (i = 0; i < n; i++)
+        if ((@call body::MSG_NB_SEL_GET(i)) == obj) return TRUE;
+    return FALSE;
+}
 @method NBodyClass, MSG_META_LARGE_START_SELECT
 {
     sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
     sdword y = largeMouseDataStruct->LMD_location.PDF_y.DWF_int;
     RectDWord bounds;
     word count;
+    optr hit = NullOptr;        /* angefasstes Objekt */
     Boolean pointer = GfxIsPointerTool();
     gDragOffset = gPressEmpty = FALSE;
     gGesture = TRUE;
@@ -1115,6 +1131,18 @@ static void ArrowOnNew(optr body)
                 return;
             }
             ClearOtherSelection(myLayer);
+            /* Noch nicht markiert: gleich markieren, dann bewegt schon
+             * dieser Zug das Objekt. Sonst zoege die Bibliothek einen
+             * Auswahlrahmen auf, und man muesste erst klicken und dann
+             * noch einmal ziehen (Strophen, 27.12.2026). Ist es schon
+             * markiert, bleibt die Markierung, damit mehrere Objekte
+             * zusammen wandern. Die Frage nach Griffen hat die
+             * Trefferliste ueberschrieben, darum noch einmal fragen. */
+            if (BodyHit(oself, &pt)) hit = @call self::MSG_NB_HIT_GET();
+            if (OptrToHandle(hit) && !IsSelected(oself, hit)) {
+                @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
+                @call hit::MSG_GO_BECOME_SELECTED(HUM_NOW);
+            }
         } else if (!handleHit) {
             /* Kein Grafiktreffer: Auswahl weg. Ob das ein Klick in die
              * Noten wird oder ein Auswahlrahmen, zeigt sich erst beim
@@ -1142,7 +1170,13 @@ static void ArrowOnNew(optr body)
           (UIFA_EXTEND | UIFA_ADJUST))) {
         count = @call self::MSG_GB_GET_NUM_SELECTED_GROBJS();
         if (count > 0) {
-            @call self::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&bounds);
+            /* Mehrere markiert: Griff ist die Mitte des angefassten
+             * Objekts. Die Mitte der ganzen Markierung liegt oft im
+             * Leeren, dort liess die Bibliothek alles los. */
+            if (count > 1 && OptrToHandle(hit))
+                @call hit::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+            else
+                @call self::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&bounds);
             if (x >= bounds.RD_left && x <= bounds.RD_right &&
                 y >= bounds.RD_top && y <= bounds.RD_bottom &&
                 !NearHandle(x, y, &bounds)) {
@@ -1733,15 +1767,31 @@ optr GfxActiveBody(void)
  * blieb frueher 0, weil die eigene Body-Klasse im Hauptmodul
  * ein zweites Mal ohne Methoden definiert war und die Bodies
  * mit dieser leeren Klasse relokiert wurden (21.12.2026
- * gefunden, siehe ngrobj.goh). Grenze ehrlich: Verschieben
- * oder Faerben ohne Aenderung der Objektzahl erkennt das
- * Undo so noch nicht. */
+ * gefunden, siehe ngrobj.goh). Seit 2.2 zaehlen auch die Grenzen
+ * jedes Objekts: Verschieben und Groesse aendern sind damit eigene
+ * Rueckgaengig-Schritte (frei gesetzte Strophen). Blosses Anklicken
+ * aendert die Kennzahl nicht und kostet keinen Schnappschuss (KR-16).
+ * Grenze ehrlich: Faerben erkennt das Undo so noch nicht. */
 word GfxFingerprint(word layer)
 {
-    word n;
+    RectDWord b;
+    word      i, n, sum;
+    optr      body, obj;
+
     if (!gOpen) return 0;
-    n = @call BodyOf(layer)::MSG_NB_CHILD_COUNT();
-    return (word)(n * 131 + layer);
+    body = BodyOf(layer);
+    n = @call body::MSG_NB_CHILD_COUNT();
+    sum = (word)(n * 131 + layer);
+    for (i = 0; i < n; i++) {
+        obj = @call body::MSG_NB_CHILD_GET(i);
+        if (!OptrToHandle(obj)) continue;
+        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+        sum = sum * 31 + (word) b.RD_left;
+        sum = sum * 31 + (word) b.RD_top;
+        sum = sum * 31 + (word) b.RD_right;
+        sum = sum * 31 + (word) b.RD_bottom;
+    }
+    return sum;
 }
 
 /* ---------------- Transferbloecke (Undo/*.NOT) ----------------
@@ -1945,6 +1995,51 @@ void GfxAddTextFrame(const char *text, word len)
     GfxConvertOld(&o, 1, (byte *)buf, len);
 }
 
+/* Eine Strophe als Textrahmen vor die Noten legen. Nicht markiert: Ein
+ * Zug mit dem Zeiger soll nur diese eine Strophe bewegen. */
+void GfxAddVerse(word page, sword x, sword y, sword w, sword h,
+                 const char *text, word len, const TextFmt *tf)
+{
+    GObj o;
+
+    if (!gOpen) return;
+    memset(&o, 0, sizeof(o));
+    o.type = GO_TEXT;
+    o.page = (byte) page;
+    o.lineCol = C_BLACK;
+    o.fillCol = FILL_NONE;
+    o.x1 = x; o.y1 = y;
+    o.x2 = x + w; o.y2 = y + h;
+    o.dLen = len;
+    o.tf = *tf;
+    GfxConvertOld(&o, 1, (byte *) text, len);
+}
+
+/* Wo ist unter den Noten noch frei? Beide Ebenen durchsehen. */
+sdword GfxLowest(sdword x0, sdword y0, sdword x1, sdword y1)
+{
+    RectDWord b;
+    sdword    low = 0;
+    word      i, n;
+    byte      layer;
+    optr      body, obj;
+
+    if (!gOpen) return 0;
+    for (layer = 0; layer < 2; layer++) {
+        body = BodyOf(layer);
+        n = @call body::MSG_NB_CHILD_COUNT();
+        for (i = 0; i < n; i++) {
+            obj = @call body::MSG_NB_CHILD_GET(i);
+            if (!OptrToHandle(obj)) continue;
+            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
+            if (b.RD_right <= x0 || b.RD_left >= x1 ||
+                b.RD_top < y0 || b.RD_top >= y1) continue;
+            if (b.RD_bottom > low) low = b.RD_bottom;
+        }
+    }
+    return low;
+}
+
 /* ---------------- Konverter NOTSATZ1-3 -> grobj ----------------
  * Alte Objekte (28-Byte-Saetze, Seitenkoordinaten in 1/8 Punkt)
  * werden als grobj-Objekte neu angelegt: Linie/Pfeil, Rechteck,
@@ -2037,6 +2132,9 @@ static void SetAttrs(optr obj, const GObj *o)
                      FillMaskOf(o);
     aa.GOBAAE_drawMode = MM_COPY;
     aa.GOBAEE_pattern.HP_type = PT_SOLID;
+    /* Hintergrund weiss: Beim Schreiben malt die Bibliothek den Rahmen
+     * damit aus. Mit 0 war er schwarz und der Text nicht zu lesen. */
+    aa.GOBAEE_backR = aa.GOBAEE_backG = aa.GOBAEE_backB = 255;
     aa.GOBAEE_aaeType = GOAAET_BASE;
     aa.GOBAAE_areaInfo = (o->fillCol == FILL_NONE) ?
         GOAAIR_TRANSPARENT : 0;

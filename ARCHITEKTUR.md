@@ -1,6 +1,6 @@
-# Notensatz 2.1.4 – Architektur (27. Dezember 2026)
+# Notensatz 2.2 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.1.4 (KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.2 (weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -695,3 +695,12 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - `UndoMark`/`UndoPlace` (nscore.goc) vergleichen die Noten vor und nach
   dem Einlesen eines Schnappschusses, setzen den Cursor an die geänderte
   Stelle und melden mit `undoKeepView` an `Changed`, ob gerollt werden darf.
+
+## Weitere Strophen (seit 2.2)
+
+- `nverse.goc` (Ressource `VerseCode`): `VersesSplit` zerlegt den Text an
+  Leerzeilen, `VersesArrange` legt die Rahmen nebeneinander bzw. in Reihen,
+  `VersesPlace` setzt den Block unter das letzte System.
+- Die Rahmen sind gewöhnliche Textobjekte der Grafikschicht
+  (`GfxAddVerse`), daher gelten Verschieben, Drucken, Speichern und
+  Rückgängig ohne eigenen Code. `GfxLowest` findet den freien Platz.
