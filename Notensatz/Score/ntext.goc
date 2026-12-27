@@ -263,18 +263,18 @@ void ShowTextCaret(void)
         TitleRows(&yT, &yS, &yN, &yM);
         y = (g_activeTextElement == TE_TITLE) ? yT : (g_activeTextElement == TE_SUBTITLE) ? yS :
             (g_activeTextElement == TE_RIGHTS) ? RIGHTS_Y : yN;
-        y -= TextElementPointSize(g_activeTextElement) * UPP;
+        y -= TextElementPointSize(g_activeTextElement) * UNITS_PER_POINT;
         if (g_activeTextElement == TE_LYRICIST) x = MG_L;
         if (g_activeTextElement == TE_COMPOSER) x = PG_W - MG_R;
         top = PageTop(0);
         left = PageLeft(0);
     }
     UnlockAll();
-    x = left + x / UPP;
+    x = left + x / UNITS_PER_POINT;
     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                                                 0, MRVM_50_PERCENT,
-                                                top + y / UPP + 40, x + 40,
-                                                top + y / UPP - 10, x - 40);
+                                                top + y / UNITS_PER_POINT + 40, x + 40,
+                                                top + y / UNITS_PER_POINT - 10, x - 40);
 }
 
 /* Nach einer Aenderung am Text: neu setzen, zeichnen, Menues */
@@ -537,7 +537,7 @@ Boolean TextClick(sword x, sword y)
     if (p == 0xffff) return FALSE;
     if (p == 0) {
         TitleRows(&yT, &yS, &yN, &yM);
-#define HIT(yy, el_)  ((yy) && py >= (yy) - TextElementPointSize(el_) * UPP * 11 / 10 && py <= (yy) + TextElementPointSize(el_) * UPP * 4 / 10)
+#define HIT(yy, el_)  ((yy) && py >= (yy) - TextElementPointSize(el_) * UNITS_PER_POINT * 11 / 10 && py <= (yy) + TextElementPointSize(el_) * UNITS_PER_POINT * 4 / 10)
         if (HIT(yT, TE_TITLE)) el = TE_TITLE;
         else if (HIT(yS, TE_SUBTITLE)) el = TE_SUBTITLE;
         else if (HIT(yN, TE_LYRICIST) || HIT(yN, TE_COMPOSER)) {

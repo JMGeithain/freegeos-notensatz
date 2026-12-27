@@ -17,10 +17,10 @@
 #define SY_SKIP     2           /* "_": diese Note bekommt keine Silbe */
 #define SlotCount(s)    SlotIndex(s, g_staffEventCount[s])
 #define LyrPt()     TextElementPointSize(TE_LYRICS)
-#define LyrLineH()  ((sword) (LyrPt() * UPP * 13 / 10))
+#define LyrLineH()  ((sword) (LyrPt() * UNITS_PER_POINT * 13 / 10))
 #define HdShowAll() (g_mouseMode == MM_TEXT && !g_printing)
 #define HdShow(t)   ((t)[0] || HdShowAll())
-#define RIGHTS_Y    (PG_H - 30 * UPP)
+#define RIGHTS_Y    (PG_H - 30 * UNITS_PER_POINT)
 
 typedef struct {
     byte    staff;                  /* Notenzeile */
@@ -36,11 +36,11 @@ extern word    g_pageCount;
 extern Col    *g_layoutColumns;
 extern Sys    *g_layoutSystems;
 extern dword  *g_onsetTimes;
-extern NEvent *g_lockedStaffEvents[MAXSTAFF];
-extern char   *g_lockedLyrics[MAXSTAFF];
-extern byte    g_verseCountPerStaff[MAXSTAFF];
+extern NEvent *g_lockedStaffEvents[MAX_STAVES];
+extern char   *g_lockedLyrics[MAX_STAVES];
+extern byte    g_verseCountPerStaff[MAX_STAVES];
 extern sword   g_staffLineSpacing;
-extern word    g_onsetOffsets[MAXSTAFF];
+extern word    g_onsetOffsets[MAX_STAVES];
 
 /* Dienste dieses Moduls */
 char * AppendStringField(char *buf, optr o, word n);

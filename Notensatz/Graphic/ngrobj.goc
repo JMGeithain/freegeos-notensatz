@@ -49,7 +49,7 @@ word _far _pascal NGB_CREATEGROBJTRANSFERFORMAT(
 
 /* Code-Segmente: Bis 2.1.2 lag die ganze Grafikschicht in einem Block
  * von 18 KB (Fehlerpruefversion 24 KB). Der Kernel braucht dafuer ein
- * freies Stueck am Stueck, waehrend grobj und spline schon gesperrt
+ * freies Stueck am Stueck, waehrend grobj und spline schon gelockt
  * sind - im knappen Heap kam dabei KR-16. Jetzt sind es sieben kleine
  * Segmente nach Aufgabe (Gfx...Code), geladen wird nur das gebrauchte.
  * Wichtig: Der gemeinsame Zustand liegt in GfxState im Hauptmodul,
@@ -634,7 +634,7 @@ void GfxSuspendNotify(Boolean on)
     optr arr = pself->GBI_selectionArray;
     if (!OptrToHandle(arr)) return NullOptr;
     /* Die Liste liegt in einem eigenen Block, den die Bibliothek nur
-     * bei Bedarf verriegelt. Unverriegelt gelesen war die Adresse
+     * bei Bedarf gelockt. Ungelockt gelesen war die Adresse
      * Zufall (KR-06 in der Fehlerpruef-Version, 22.12.2026). */
     MemLock(OptrToHandle(arr));
     if (index < ChunkArrayGetCount(arr))
@@ -643,7 +643,7 @@ void GfxSuspendNotify(Boolean on)
     return obj;
 }
 /* Kind Nr. index in Zeichenreihenfolge. Als Nachricht, weil
- * ObjCompFindChildByNumber den Block des Body verriegelt braucht:
+ * ObjCompFindChildByNumber den Block des Body gelockt braucht:
  * Das ist er nur, waehrend der Body selbst eine Nachricht
  * bearbeitet (KR-06 in der Fehlerpruef-Version, 22.12.2026). */
 @method NBodyClass, MSG_NB_CHILD_GET
@@ -2013,7 +2013,7 @@ void GfxAddTextFrame(const char *text, word len)
     o.lineCol = C_BLACK;
     o.fillCol = FILL_NONE;
     o.x1 = MG_L; o.y1 = MG_T;
-    o.x2 = MG_L + 200 * UPP; o.y2 = MG_T + 20 * UPP;
+    o.x2 = MG_L + 200 * UNITS_PER_POINT; o.y2 = MG_T + 20 * UNITS_PER_POINT;
     o.dOfs = 0; o.dLen = len;
     o.tf.size = 12;
     GfxConvertOld(&o, 1, (byte *)buf, len);
@@ -2090,11 +2090,11 @@ static byte FillMaskOf(const GObj *o)
  * kann bei langen Partituren in einer weiteren Spalte stehen */
 static sdword DocX(word page, sword v)
 {
-    return PageLeft(page) + v / UPP;
+    return PageLeft(page) + v / UNITS_PER_POINT;
 }
 static sdword DocY(word page, sword v)
 {
-    return PageTop(page) + v / UPP;
+    return PageTop(page) + v / UNITS_PER_POINT;
 }
 /* Linien-Attribute so, wie die grobj-Bibliothek sie wirklich liest
  * (Include/grobj.def). Eigene Struktur statt GrObjBaseLineAttrElement:

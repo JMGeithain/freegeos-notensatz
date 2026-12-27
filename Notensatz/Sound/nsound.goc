@@ -5,17 +5,17 @@
  *
  *  Unveraendert aus dem Klavier uebernommen (ohne Haltepedal):
  *
- *  - Mit Soundkarte mischt der Prozess-Thread bis zu NVOICE Stimmen
+ *  - Mit Soundkarte mischt der Prozess-Thread bis zu NUM_VOICES Stimmen
  *    (8 Bit, 11025 Hz) und schiebt sie ueber den Sample-Stream an die
  *    Soundkarte. Jede Stimme blendet von einer hellen Anschlag-
- *    Wellenform (waveA) in die Klang-Wellenform (waveB), dazu
+ *    Wellenform (waveAttack) in die Klang-Wellenform (waveSustain), dazu
  *    Huellkurve, Tastenstaffelung, Anschlagdynamik, Tremolo, Schwebung;
  *    am Ende Hall (zwei Kammfilter) und weiche Begrenzung.
  *  - Ohne Soundkarte spielen FM-Synthesizer bzw. PC-Lautsprecher die
  *    passenden General-MIDI-Klaenge (FmOn/FmOff).
  *
  *  Eingang ist NoteEvent(note, vel): vel > 0 Ton an, vel = 0 Ton aus.
- *  Pump() rechnet immer LOOKAHEAD Abtastwerte im Voraus und stellt
+ *  Pump() rechnet immer LOOKAHEAD_SAMPLES Abtastwerte im Voraus und stellt
  *  sich dazu mit einem Zeitgeber (MSG_NP_PUMP) selbst wieder auf.
  *
  ***********************************************************************/
@@ -52,7 +52,7 @@
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
 @include "File/nclip.goh"
-#define KDATA_SOUND_ONLY 1
+@define KDATA_SOUND_ONLY
 @include "Sound/kdata.goh"   /* erzeugte Klang-/Schluesseltabellen */
 
 
@@ -64,39 +64,39 @@ static Boolean pedal;               /* Haltepedal: im Notensatz immer aus */
 #pragma code_seg("SynthCode")
 
 
-/* Rechenspeicher der Klangerzeugung (rund 12 KB). Bis 2.1.2 lagen die
- * Felder im festen Datenblock des Programms und nahmen dem Heap auch
- * dann Platz weg, wenn gar nichts klang (KR-16). Jetzt stehen sie in
- * einem eigenen, auslagerbaren Block, der nur waehrend des Rechnens
- * gesperrt ist (SynthLock/SynthUnlock). */
+/* Wellenformen und Hallpuffer (rund 12 KB) in einem Block auf dem Heap.
+ * Er ist swapable und nur gelockt, waehrend gemischt oder eine
+ * Wellenform berechnet wird (SynthLock/SynthUnlock). Bis 2.1.2 lagen
+ * diese Felder in dgroup und nahmen dem Heap auch dann Platz weg, wenn
+ * gar nichts klang (KR-16). */
 typedef struct {
-    sbyte  SM_waveA[NR][256];   /* helle Wellenform je Tonlage */
-    sbyte  SM_waveB[NR][256];   /* Klang-Wellenform je Tonlage */
-    sdword SM_wacc[256];        /* Summe der Teiltoene (BuildWave) */
-    sword  SM_comb1[HALL_MAX];  /* Hall: Verzoegerung links */
-    sword  SM_comb2[HALL_MAX];  /* Hall: Verzoegerung rechts */
-} SynthMem;
-static MemHandle synthHandle;   /* Block mit SynthMem, 0 = kein Speicher */
-static SynthMem *synth;         /* gueltig zwischen SynthLock und Unlock */
-#define waveA (synth->SM_waveA)
-#define waveB (synth->SM_waveB)
-#define wacc  (synth->SM_wacc)
-#define comb1 (synth->SM_comb1)
-#define comb2 (synth->SM_comb2)
-/* Sinus- und Begrenzertabelle (kdata.goh, Ressource SynthData): gesperrte
- * Zeiger, ebenfalls nur zwischen SynthLock und SynthUnlock gueltig */
-static const sword *sinTable;
-static const byte  *clipTable;
+    sbyte  SW_waveAttack[NUM_WAVE_RANGES][256];   /* helle Wellenform je Tonlage */
+    sbyte  SW_waveSustain[NUM_WAVE_RANGES][256];   /* Klang-Wellenform je Tonlage */
+    sdword SW_harmonicSum[256];        /* Summe der Teiltoene (BuildWave) */
+    sword  SW_reverbLeft[REVERB_BUFFER_LEN];  /* Hall: Verzoegerung links */
+    sword  SW_reverbRight[REVERB_BUFFER_LEN];  /* Hall: Verzoegerung rechts */
+} SynthWorkspace;
+static MemHandle synthWorkspaceHandle;   /* Block mit SynthWorkspace, 0 = kein Speicher */
+static SynthWorkspace *synth;         /* gueltig zwischen SynthLock und Unlock */
+#define waveAttack (synth->SW_waveAttack)
+#define waveSustain (synth->SW_waveSustain)
+#define harmonicSum  (synth->SW_harmonicSum)
+#define reverbLeft (synth->SW_reverbLeft)
+#define reverbRight (synth->SW_reverbRight)
+/* Zeiger auf die Chunks SineTable und LimiterTable (Resource SynthData),
+ * ebenfalls nur zwischen SynthLock und SynthUnlock gueltig */
+static const sword *sineTable;
+static const byte  *limiterTable;
 static word    ageCnt;
 static word    tremPh;
-static sdword  mix[BLOCK];          /* 32 Bit: zehn laute Stimmen passen */
-static byte    outBuf[CHUNK];
-static word    tailBlocks;
+static sdword  mixBuffer[SAMPLES_PER_ENVELOPE_STEP];    /* 32 Bit: zehn laute Stimmen passen */
+static byte    sampleBuffer[SAMPLES_PER_STREAM_WRITE];
+static word    reverbTailSteps;
 
 /* hoechster Teilton je Tonlage (unter 5,4 kHz) */
-static const byte rangeH[NR] = { NH, 21, 10, 5, 2, 1 };
+static const byte harmonicsPerRange[NUM_WAVE_RANGES] = { NUM_HARMONICS, 21, 10, 5, 2, 1 };
 /* Hall: Laenge 1, Laenge 2, Rueckkopplung, Anteil */
-static const word hallTab[4][4] = {
+static const word reverbTable[4][4] = {
     { 1, 1, 0, 0 }, { 347, 461, 150, 80 }, { 797, 1031, 185, 100 },
     { 1499, 1873, 214, 120 }
 };
@@ -107,28 +107,36 @@ static word      timerId;
 static dword     t0, sent;
 static word      idleTicks;
 
-static MemHandle hFm[NFM];
-static byte      fmNote[NFM];
-static byte      fmDown[NFM];
+static MemHandle hFm[NUM_FM_VOICES];
+static byte      fmNote[NUM_FM_VOICES];
+static byte      fmDown[NUM_FM_VOICES];
 static byte      nFm;
 static byte      fmNext;
 
-/* Rechenspeicher sperren; FALSE: es gibt keinen (Heap war voll) */
+/***********************************************************************
+ *              SynthLock / SynthUnlock
+ ***********************************************************************
+ * ZWECK:       Lockt den Block mit Wellenformen und Hallpuffern und die
+ *              Resource SynthData mit den Tabellen und setzt die Zeiger
+ *              darauf. SynthUnlock gibt beide wieder frei; danach gelten
+ *              die Zeiger nicht mehr.
+ * RUECKGABE:   FALSE, wenn es den Block nicht gibt (Heap war voll)
+ ***********************************************************************/
 static Boolean SynthLock(void)
 {
-    if (!synthHandle) return FALSE;
-    synth = (SynthMem *) MemLock(synthHandle);
+    if (!synthWorkspaceHandle) return FALSE;
+    synth = (SynthWorkspace *) MemLock(synthWorkspaceHandle);
     if (!synth) return FALSE;
-    sinTable = (const sword *) MemLockFixedOrMovable((void *) sin256);
-    clipTable = (const byte *) MemLockFixedOrMovable((void *) clipTab);
+    MemLock(OptrToHandle(@SineTable));      /* lockt alle Chunks darin */
+    sineTable = (const sword *) LMemDeref(@SineTable);
+    limiterTable = (const byte *) LMemDeref(@LimiterTable);
     return TRUE;
 }
 
 static void SynthUnlock(void)
 {
-    MemUnlockFixedOrMovable((void *) clipTab);
-    MemUnlockFixedOrMovable((void *) sin256);
-    MemUnlock(synthHandle);
+    MemUnlock(OptrToHandle(@SineTable));
+    MemUnlock(synthWorkspaceHandle);
     synth = NULL;
 }
 
@@ -136,8 +144,8 @@ static void SynthUnlock(void)
 void HallClear(void)
 {
     if (!SynthLock()) return;
-    memset(comb1, 0, sizeof(comb1));
-    memset(comb2, 0, sizeof(comb2));
+    memset(reverbLeft, 0, sizeof(reverbLeft));
+    memset(reverbRight, 0, sizeof(reverbRight));
     SynthUnlock();
 }
 
@@ -145,9 +153,9 @@ void HallClear(void)
  *              RangeOf
  ***********************************************************************
  * ZWECK:       Tonlage (Wellentabelle 0..5) einer MIDI-Note.
- * AUFGERUFEN:  VcStart
+ * AUFGERUFEN:  VoiceStart
  * PARAMETER:   n  MIDI-Note
- * RUECKGABE:   Index in waveA/waveB
+ * RUECKGABE:   Index in waveAttack/waveSustain
  ***********************************************************************/
 static byte RangeOf(word n)
 {
@@ -163,16 +171,16 @@ static byte RangeOf(word n)
  *              NoteInc
  ***********************************************************************
  * ZWECK:       Phasenschritt je Abtastwert fuer eine MIDI-Note.
- * AUFGERUFEN:  VcStart, FmOn
+ * AUFGERUFEN:  VoiceStart, FmOn
  * PARAMETER:   n  MIDI-Note (hoechstens 119)
  * RUECKGABE:   Schritt als 8.24-Festkomma (32 Bit)
- * VORGEHEN:    Tabelle incTab haelt die oberste Oktave; jede Oktave tiefer ist ein
+ * VORGEHEN:    Tabelle phaseStepTable haelt die oberste Oktave; jede Oktave tiefer ist ein
  *              Rechtsschieben.
  ***********************************************************************/
 static dword NoteInc(word n)
 {
     if (n > 119) n = 119;
-    return incTab[n % 12] >> (9 - n / 12);
+    return phaseStepTable[n % 12] >> (9 - n / 12);
 }
 
 /* Wellentabellen eines Instruments: je Tonlage nur so viele Teiltoene,
@@ -183,7 +191,7 @@ static dword NoteInc(word n)
  ***********************************************************************
  * ZWECK:       Rechnet die Wellentabellen eines Instruments aus Teiltoenen.
  * AUFGERUFEN:  SetInstrument
- * PARAMETER:   harm  Teiltonstaerken (NH Werte)
+ * PARAMETER:   harm  Teiltonstaerken (NUM_HARMONICS Werte)
  *              dst   Ziel: je Tonlage 256 Abtastwerte
  * RUECKGABE:   -
  * VORGEHEN:    Je Tonlage nur so viele Teiltoene, wie unter die halbe Abtastrate
@@ -196,27 +204,27 @@ static void BuildWave(const byte *harm, sbyte (*dst)[256])
     sdword peak = 1, v, scale = 1;
     byte   a, ph;
 
-    for (r = 0; r < NR; r++) {
-        nh = rangeH[r];
-        memset(wacc, 0, sizeof(wacc));
+    for (r = 0; r < NUM_WAVE_RANGES; r++) {
+        nh = harmonicsPerRange[r];
+        memset(harmonicSum, 0, sizeof(harmonicSum));
         for (h = 1; h <= nh; h++) {
             a = harm[h - 1];
             if (!a) continue;
             ph = (byte) (h * h * 23);       /* Phasen streuen: weniger Spitzen */
             if (h == 1) ph = 0;
             for (k = 0; k < 256; k++) {
-                wacc[k] += (sdword) a * sinTable[(byte) (k * h + ph)];
+                harmonicSum[k] += (sdword) a * sineTable[(byte) (k * h + ph)];
             }
         }
         if (r == 0) {
             for (k = 0; k < 256; k++) {
-                v = wacc[k] < 0 ? -wacc[k] : wacc[k];
+                v = harmonicSum[k] < 0 ? -harmonicSum[k] : harmonicSum[k];
                 if (v > peak) peak = v;
             }
             scale = peak / 120 + 1;
         }
         for (k = 0; k < 256; k++) {
-            v = wacc[k] / scale;
+            v = harmonicSum[k] / scale;
             if (v > 127) v = 127;
             if (v < -127) v = -127;
             dst[r][k] = (sbyte) v;
@@ -235,7 +243,7 @@ static void BuildWave(const byte *harm, sbyte (*dst)[256])
 void SilenceAll(void)
 {
     word i;
-    for (i = 0; i < NVOICE; i++) g_voices[i].on = 0;
+    for (i = 0; i < NUM_VOICES; i++) g_voices[i].on = 0;
 }
 
 /***********************************************************************
@@ -243,26 +251,21 @@ void SilenceAll(void)
  ***********************************************************************
  * ZWECK:       Klang wechseln: Wellentabellen neu rechnen.
  * AUFGERUFEN:  SoundInit, MSG_NP_SET_INSTR
- * PARAMETER:   i  Klang 0 .. NINSTR-1
+ * PARAMETER:   i  Klang 0 .. NUM_INSTRUMENTS-1
  * RUECKGABE:   -
  ***********************************************************************/
 void SetInstrument(word i)
 {
-    const byte *harm;                   /* gesperrte Obertontabelle */
+    const HarmonicLevels *harmonics;
 
-    if (i >= NINSTR) i = 0;
+    if (i >= NUM_INSTRUMENTS) i = 0;
     SilenceAll();
     g_settingInstrument = (byte) i;
     if (!SynthLock()) return;
-    /* Immer die ganze Tabelle sperren und erst danach zur Zeile i gehen:
-     * Bei harmA[i] als Argument nimmt der Watcom-Compiler das Segment
-     * des festen Datenblocks statt der Ressource (27.12.2026). */
-    harm = (const byte *) MemLockFixedOrMovable((void *) harmA);
-    BuildWave(harm + i * NH, waveA);
-    MemUnlockFixedOrMovable((void *) harmA);
-    harm = (const byte *) MemLockFixedOrMovable((void *) harmB);
-    BuildWave(harm + i * NH, waveB);
-    MemUnlockFixedOrMovable((void *) harmB);
+    harmonics = (const HarmonicLevels *) LMemDeref(@AttackHarmonics);
+    BuildWave(harmonics[i].HL_level, waveAttack);
+    harmonics = (const HarmonicLevels *) LMemDeref(@SustainHarmonics);
+    BuildWave(harmonics[i].HL_level, waveSustain);
     SynthUnlock();
 }
 
@@ -270,7 +273,7 @@ void SetInstrument(word i)
  *              Scaled
  ***********************************************************************
  * ZWECK:       Huellkurven-Beiwert mit der Tastenstaffel f (64 = 1,0) malnehmen.
- * AUFGERUFEN:  VcStart
+ * AUFGERUFEN:  VoiceStart
  * PARAMETER:   c  Beiwert, f  Faktor
  * RUECKGABE:   Beiwert (hoechstens 32767)
  ***********************************************************************/
@@ -281,7 +284,7 @@ static word Scaled(word c, word f)
 }
 
 /***********************************************************************
- *              VcStart
+ *              VoiceStart
  ***********************************************************************
  * ZWECK:       Ton an: freie Stimme belegen (oder eine stehlen) und einstellen.
  * AUFGERUFEN:  NoteEvent
@@ -290,31 +293,31 @@ static word Scaled(word c, word f)
  * VORGEHEN:    Gleiche Note: neu anschlagen, ohne Knacken. Sonst freie Stimme,
  *              sonst die leiseste ausklingende, sonst die aelteste.
  ***********************************************************************/
-static void VcStart(word note, word vel)
+static void VoiceStart(word note, word vel)
 {
-    const InstrDef *in = &instTab[g_settingInstrument];
+    const InstrDef *in = &instrumentTable[g_settingInstrument];
     Voice *v = 0;
     word   i, f, snd, a;
     sword  ks;
     Boolean again = FALSE;
 
     /* gleiche Taste: neu anschlagen (ohne Knacken: Huellkurve laeuft weiter) */
-    for (i = 0; i < NVOICE; i++) {
+    for (i = 0; i < NUM_VOICES; i++) {
         if (g_voices[i].on && g_voices[i].note == note) { v = &g_voices[i]; again = TRUE; break; }
     }
     if (!v) {
-        for (i = 0; i < NVOICE; i++) {
+        for (i = 0; i < NUM_VOICES; i++) {
             if (!g_voices[i].on) { v = &g_voices[i]; v->ph = 0; v->ph2 = 0x40000000UL; break; }
         }
     }
     if (!v) {
         /* stehlen: leisester ausklingender Ton, sonst der aelteste */
-        for (i = 0; i < NVOICE; i++) {
+        for (i = 0; i < NUM_VOICES; i++) {
             if (g_voices[i].st == 3 && (!v || g_voices[i].env < v->env)) v = &g_voices[i];
         }
         if (!v) {
             v = &g_voices[0];
-            for (i = 1; i < NVOICE; i++) {
+            for (i = 1; i < NUM_VOICES; i++) {
                 if ((word) (ageCnt - g_voices[i].age) > (word) (ageCnt - v->age)) v = &g_voices[i];
             }
         }
@@ -344,7 +347,7 @@ static void VcStart(word note, word vel)
     v->cD1 = Scaled(in->d1, f);
     v->cD2 = Scaled(in->d2, f);
     v->cRel = Scaled(in->rel, f);
-    tailBlocks = g_settingHall ? 1300 : 40;
+    reverbTailSteps = g_settingHall ? 1300 : 40;
 }
 
 /***********************************************************************
@@ -358,7 +361,7 @@ static void VcStart(word note, word vel)
 static void VcStop(word note)
 {
     word i;
-    for (i = 0; i < NVOICE; i++) {
+    for (i = 0; i < NUM_VOICES; i++) {
         if (g_voices[i].on && g_voices[i].note == note && g_voices[i].down) {
             g_voices[i].down = 0;
             if (!pedal) g_voices[i].st = 3;
@@ -370,7 +373,7 @@ static void VcStop(word note)
  *              VoiceControl
  ***********************************************************************
  * ZWECK:       Huellkurve einer Stimme um einen Block weiterrechnen.
- * AUFGERUFEN:  RenderChunk
+ * AUFGERUFEN:  MixSamples
  * PARAMETER:   v  Stimme, in  Instrument
  * RUECKGABE:   Lautstaerke 0..255 (0 und v->on = 0: Stimme zu Ende)
  * VORGEHEN:    Zustaende 1 Anstieg, 2 Halten (mit Abfall), 3 Ausklang.
@@ -411,39 +414,39 @@ static word VoiceControl(Voice *v, const InstrDef *in)
 }
 
 /***********************************************************************
- *              RenderChunk
+ *              MixSamples
  ***********************************************************************
- * ZWECK:       Mischt CHUNK Abtastwerte aller Stimmen nach outBuf.
+ * ZWECK:       Mischt die naechsten Abtastwerte aller Stimmen nach sampleBuffer.
  * AUFGERUFEN:  Pump
  * PARAMETER:   -
  * RUECKGABE:   -
- * VORGEHEN:    Je Block: Huellkurven, Tremolo, Stimmen mischen (Blende hell ->
+ * VORGEHEN:    Je Huellkurven-Schritt: Huellkurven, Tremolo, Stimmen mischen (Blende hell ->
  *              Klang, Schwebung), dann Hall (zwei Kammfilter) und weiche
  *              Begrenzung auf 8 Bit.
  ***********************************************************************/
-static void RenderChunk(void)
+static void MixSamples(void)
 {
-    const InstrDef *in = &instTab[g_settingInstrument];
+    const InstrDef *in = &instrumentTable[g_settingInstrument];
     word   b, i, n, o = 0, amp, m, tw, active;
     sword  s, s2;
     const sbyte *tA, *tB;
     Voice  *v;
     dword  ph, ph2, inc, inc2;
     sdword x, y, c1, c2, gv;
-    word   L1 = hallTab[g_settingHall][0], L2 = hallTab[g_settingHall][1];
-    word   g = hallTab[g_settingHall][2], wet = hallTab[g_settingHall][3];
+    word   L1 = reverbTable[g_settingHall][0], L2 = reverbTable[g_settingHall][1];
+    word   g = reverbTable[g_settingHall][2], wet = reverbTable[g_settingHall][3];
 
     gv = ((sdword) g_settingVolume * in->gain) / 100;
-    for (b = 0; b < CHUNK / BLOCK; b++) {
-        memset(mix, 0, sizeof(mix));
+    for (b = 0; b < SAMPLES_PER_STREAM_WRITE / SAMPLES_PER_ENVELOPE_STEP; b++) {
+        memset(mixBuffer, 0, sizeof(mixBuffer));
         /* Tremolo (alle Stimmen gemeinsam) */
         tw = 0;
         if (in->tdep) {
             tremPh += in->tstep;
-            tw = (word) ((((sdword) sinTable[tremPh >> 8] + 4096) * in->tdep) / 3200);
+            tw = (word) ((((sdword) sineTable[tremPh >> 8] + 4096) * in->tdep) / 3200);
         }
         active = 0;
-        for (n = 0; n < NVOICE; n++) {
+        for (n = 0; n < NUM_VOICES; n++) {
             v = &g_voices[n];
             if (!v->on) continue;
             amp = VoiceControl(v, in);
@@ -452,46 +455,46 @@ static void RenderChunk(void)
             if (tw) amp = (amp * (256 - tw)) >> 8;
             if (in->det) amp >>= 1;
             if (!amp) continue;
-            tA = waveA[v->rng];
-            tB = waveB[v->rng];
+            tA = waveAttack[v->rng];
+            tB = waveSustain[v->rng];
             m = v->mor >> 7;
             ph = v->ph;
             inc = v->inc;
             if (m >= 252) tA = tB;
-            for (i = 0; i < BLOCK; i++) {
+            for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++) {
                 ph += inc;
                 s = tA[(byte) (ph >> 24)];
                 if (m && m < 252) s += (sword) ((((sword) tB[(byte) (ph >> 24)] - s) * (sword) m) >> 8);
-                mix[i] += (sdword) (s * (sword) amp);
+                mixBuffer[i] += (sdword) (s * (sword) amp);
             }
             v->ph = ph;
             if (in->det) {
                 ph2 = v->ph2;
                 inc2 = v->inc2;
-                for (i = 0; i < BLOCK; i++) {
+                for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++) {
                     ph2 += inc2;
                     s2 = tA[(byte) (ph2 >> 24)];
                     if (m && m < 252) s2 += (sword) ((((sword) tB[(byte) (ph2 >> 24)] - s2) * (sword) m) >> 8);
-                    mix[i] += (sdword) (s2 * (sword) amp);
+                    mixBuffer[i] += (sdword) (s2 * (sword) amp);
                 }
                 v->ph2 = ph2;
             }
         }
-        if (!active && tailBlocks) tailBlocks--;
+        if (!active && reverbTailSteps) reverbTailSteps--;
 
-        for (i = 0; i < BLOCK; i++, o++) {
-            x = ((mix[i] >> 6) * gv) >> 9;
+        for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++, o++) {
+            x = ((mixBuffer[i] >> 6) * gv) >> 9;
             if (g_settingHall) {
-                c1 = comb1[g_hallPos1];
-                c2 = comb2[g_hallPos2];
+                c1 = reverbLeft[g_hallPos1];
+                c2 = reverbRight[g_hallPos2];
                 y = x + ((((sdword) c1 + g_hallFilter1) * (sdword) g) >> 9);
                 if (y > 4000) y = 4000;
                 if (y < -4000) y = -4000;
-                comb1[g_hallPos1] = (sword) y;
+                reverbLeft[g_hallPos1] = (sword) y;
                 y = x + ((((sdword) c2 + g_hallFilter2) * (sdword) g) >> 9);
                 if (y > 4000) y = 4000;
                 if (y < -4000) y = -4000;
-                comb2[g_hallPos2] = (sword) y;
+                reverbRight[g_hallPos2] = (sword) y;
                 g_hallFilter1 = (sword) c1;
                 g_hallFilter2 = (sword) c2;
                 if (++g_hallPos1 >= L1) g_hallPos1 = 0;
@@ -499,11 +502,11 @@ static void RenderChunk(void)
                 x += (((sdword) c1 + c2) * (sdword) wet) >> 9;
             }
             if (x >= 0) {
-                y = (x >= 1024) ? 127 : clipTable[(word) x >> 1];
+                y = (x >= 1024) ? 127 : limiterTable[(word) x >> 1];
             } else {
-                y = (x <= -1024) ? -127 : -(sdword) clipTable[(word) -x >> 1];
+                y = (x <= -1024) ? -127 : -(sdword) limiterTable[(word) -x >> 1];
             }
-            outBuf[o] = (byte) (128 + y);
+            sampleBuffer[o] = (byte) (128 + y);
         }
     }
 }
@@ -519,8 +522,8 @@ static void RenderChunk(void)
 static Boolean Running(void)
 {
     word i;
-    for (i = 0; i < NVOICE; i++) if (g_voices[i].on) return TRUE;
-    return tailBlocks != 0;
+    for (i = 0; i < NUM_VOICES; i++) if (g_voices[i].on) return TRUE;
+    return reverbTailSteps != 0;
 }
 
 /***********************************************************************
@@ -581,7 +584,7 @@ static void StreamOff(void)
 /***********************************************************************
  *              Pump
  ***********************************************************************
- * ZWECK:       Abtastwerte nachschieben, bis LOOKAHEAD vor der Uhr gerechnet ist.
+ * ZWECK:       Abtastwerte nachschieben, bis LOOKAHEAD_SAMPLES vor der Uhr gerechnet ist.
  * AUFGERUFEN:  NoteEvent, MSG_NP_PUMP
  * PARAMETER:   -
  * RUECKGABE:   -
@@ -599,12 +602,13 @@ void Pump(void)
     sfd.SFD_format = 0;                         /* 8-Bit-PCM */
     sfd.SFD_rate = SAMPLE_RATE;
     sfd.SFD_playFlags = DACPF_CATENATE;
-    while (Running() && sent < due + LOOKAHEAD) {
+    while (Running() && sent < due + LOOKAHEAD_SAMPLES) {
         if (!SynthLock()) break;
-        RenderChunk();
-        SynthUnlock();      /* vor dem Treiberaufruf wieder frei */
-        SoundPlayToSampleStream(g_soundStreamHandle, (const word *) outBuf, CHUNK, &sfd);
-        sent += CHUNK;
+        MixSamples();
+        SynthUnlock();          /* waehrend des Treiberaufrufs nichts locken */
+        SoundPlayToSampleStream(g_soundStreamHandle, (const word *) sampleBuffer,
+                                SAMPLES_PER_STREAM_WRITE, &sfd);
+        sent += SAMPLES_PER_STREAM_WRITE;
     }
     if (Running()) {
         idleTicks = 0;
@@ -618,7 +622,7 @@ void Pump(void)
 
 /* ---- ohne Soundkarte: FM-Synthesizer / PC-Lautsprecher ---- */
 
-static const InstrumentPatch fmPatch[NINSTR] = {
+static const InstrumentPatch fmPatch[NUM_INSTRUMENTS] = {
     IP_ACOUSTIC_GRAND_PIANO, IP_ELECTRIC_PIANO_1, IP_HARPSICHORD,
     IP_CHURCH_ORGAN, IP_DRAWBAR_ORGAN, IP_REED_ORGAN, IP_ACCORDION,
     IP_CELESTA, IP_VIBRAPHONE, IP_MUSIC_BOX, IP_STRING_ENSEMBLE_1,
@@ -655,10 +659,10 @@ static void FmOn(word note, word vel)
     dword inc;
 
     if (!nFm) return;
-    k = NFM;
+    k = NUM_FM_VOICES;
     for (i = 0; i < nFm; i++) if (fmNote[i] == note) { k = i; break; }
-    if (k == NFM) for (i = 0; i < nFm; i++) if (fmNote[i] == NO_NOTE) { k = i; break; }
-    if (k == NFM) {
+    if (k == NUM_FM_VOICES) for (i = 0; i < nFm; i++) if (fmNote[i] == NO_NOTE) { k = i; break; }
+    if (k == NUM_FM_VOICES) {
         k = fmNext;
         fmNext = (byte) ((fmNext + 1) % nFm);
     }
@@ -735,7 +739,7 @@ void NoteEvent(word note, word vel)
         return;
     }
     if (vel) {
-        VcStart(note, vel);
+        VoiceStart(note, vel);
         if (!dacOn) StreamOn();
         Pump();
     } else {
@@ -757,18 +761,18 @@ void SoundInit(void)
     SoundDriverCapability cap;
     SupportedEnvelopeFormat fmt;
 
-    synthHandle = MemAlloc(sizeof(SynthMem), HF_SWAPABLE, HAF_ZERO_INIT);
+    synthWorkspaceHandle = MemAlloc(sizeof(SynthWorkspace), HF_SWAPABLE, HAF_ZERO_INIT);
     SetInstrument(g_settingInstrument);
     g_soundStreamHandle = NullHandle;
     SoundSampleDriverInfo(&voices, &cap);
-    if (voices && synthHandle) {    /* sonst spielt der FM-Synthesizer */
+    if (voices && synthWorkspaceHandle) {    /* sonst spielt der FM-Synthesizer */
         if (SoundAllocSampleStream(&g_soundStreamHandle) != SOUND_ERROR_NO_ERRORS) {
             g_soundStreamHandle = NullHandle;
         }
     }
     voices = 0;
     SoundSynthDriverInfo(&voices, &fmt, &cap);
-    if (voices > NFM) voices = NFM;
+    if (voices > NUM_FM_VOICES) voices = NUM_FM_VOICES;
     if (voices == 0) voices = 1;
     nFm = 0;
     for (i = 0; i < voices; i++) {
@@ -804,8 +808,8 @@ void SoundExit(void)
     FmAllOff();
     for (i = 0; i < nFm; i++) SoundFreeMusicNote(hFm[i]);
     nFm = 0;
-    if (synthHandle) MemFree(synthHandle);
-    synthHandle = NullHandle;
+    if (synthWorkspaceHandle) MemFree(synthWorkspaceHandle);
+    synthWorkspaceHandle = NullHandle;
 }
 
 #pragma code_seg()

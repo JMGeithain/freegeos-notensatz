@@ -24,7 +24,7 @@ typedef struct {
 } DocMap;
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern const byte g_generalMidiProgram[NINSTR];
+extern const byte g_generalMidiProgram[NUM_INSTRUMENTS];
 extern FileHandle g_midiFileHandle;
 extern byte    g_fileBuffer[512];
 extern word    g_fileBufferPos;
@@ -48,7 +48,7 @@ extern Boolean g_docLoadSave;
 extern Boolean g_docLoadRepaired;
 extern word g_docChain[2];
 extern sword g_docCx[2], g_docCy[2];
-extern word g_runStart[MAXSTAFF + 1];
+extern word g_runStart[MAX_STAVES + 1];
 extern char g_fileSelectorPath[PATH_BUFFER_SIZE];
 extern char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6];
 extern Boolean g_docRepaired;

@@ -46,12 +46,12 @@ byte     ExprOf(word s, word e);                /* MX_... eines Ereignisses */
 word     SlurEnd(word s, word e);               /* Ende des Bogens ab e */
 word     SlurBefore(word s, word e);            /* letzter Bogenanfang vor e */
 Boolean  SlurAbove(word s, word a, word b);     /* Bogen ueber den Noten? */
-Boolean  SlurOpen(word s);                      /* sperrt selbst */
+Boolean  SlurOpen(word s);                      /* lockt selbst */
 word     HairFrom(word s, word e);              /* Gabel, die ueber e laeuft */
 word     HairStop(word s, word e, dword *t);    /* Ende der Gabel ab e */
 Boolean  ExprSpans(word s, word e);             /* reicht etwas ueber den Takt? */
 
-/* Aendern (nichts gesperrt) */
+/* Aendern (nichts gelockt) */
 byte     SlurToggle(word s, word e);            /* Taste S */
 void     ExprKeep(word s, word e, byte f);      /* e wird geloescht */
 

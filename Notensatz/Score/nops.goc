@@ -4,7 +4,7 @@
  *
  *  Eigenes Modul (RainerB/Jirka Kunze: neue Logik gehoert in Module,
  *  nicht in .goh-Dateien). Es fasst weder Oberflaeche noch Partitur
- *  an: Der Aufrufer sperrt den Block der Notenzeile und reicht einen
+ *  an: Der Aufrufer lockt den Block der Notenzeile und reicht einen
  *  Zeiger auf die Ereignisse herein.
  *
  *  2026 (c) Johannes Moeller, Syhra
@@ -55,12 +55,12 @@ word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
         x.fl |= EF_TRI;
         if (x.dur != e[0].dur || ((x.fl ^ e[0].fl) & EF_DOT)) same = FALSE;
         sum += EventTicks(&x);
-        if (i && (sum == TPQ || sum == 2 * TPQ || sum == 4 * TPQ || sum == 8 * TPQ ||
-                  (same && i == 2 && (sum == TPQ / 2 || sum == TPQ / 4)))) {
+        if (i && (sum == TICKS_PER_QUARTER || sum == 2 * TICKS_PER_QUARTER || sum == 4 * TICKS_PER_QUARTER || sum == 8 * TICKS_PER_QUARTER ||
+                  (same && i == 2 && (sum == TICKS_PER_QUARTER / 2 || sum == TICKS_PER_QUARTER / 4)))) {
             *full = TRUE;
             return i + 1;
         }
-        if (sum > 8 * TPQ) return i + 1;        /* wird keine Triole mehr */
+        if (sum > 8 * TICKS_PER_QUARTER) return i + 1;        /* wird keine Triole mehr */
     }
     return i;
 }

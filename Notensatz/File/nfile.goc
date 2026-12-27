@@ -89,7 +89,7 @@
 #pragma code_seg("MidiOutCode")
 
 /* GM-Programm je Klang (wie im Klavier) */
-const byte g_generalMidiProgram[NINSTR] = { 0, 4, 6, 19, 16, 20, 21, 8, 11, 10, 48, 46 };
+const byte g_generalMidiProgram[NUM_INSTRUMENTS] = { 0, 4, 6, 19, 16, 20, 21, 8, 11, 10, 48, 46 };
 
 /* ---- gepuffertes Schreiben (MIDI) ---- */
 
@@ -300,7 +300,7 @@ static Boolean WriteMidi(void)
         WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(g_generalMidiProgram[g_scoreHeader.instr]);
         if (g_lyricsLength[s]) {
             /* alle Strophen als Notensatz-Block (7D "NL"); g_lockedLyrics[]
-             * ist durch LockAll gesperrt, g_lyricsLength die Laenge */
+             * ist durch LockAll gelockt, g_lyricsLength die Laenge */
             WrVlq(0); WrByte(0xff); WrByte(0x7f);
             WrVlq(3 + g_lyricsLength[s]);
             WrByte(0x7d); WrByte('N'); WrByte('L');
@@ -399,13 +399,13 @@ void HeaderCheck(ScoreHdr *h)
     if (h->key < -7 || h->key > 7) h->key = 0;
     if (h->tsNum < 1 || h->tsNum > 12) h->tsNum = 4;
     if (h->tsDen != 2 && h->tsDen != 4 && h->tsDen != 8) h->tsDen = 4;
-    if (h->instr >= NINSTR) h->instr = 0;
-    if (h->preset >= NPRESET) h->preset = PR_TREBLE;
+    if (h->instr >= NUM_INSTRUMENTS) h->instr = 0;
+    if (h->preset >= NUM_PRESETS) h->preset = PR_TREBLE;
     if (h->size < 4 || h->size > 8) h->size = 7;
     /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
      * unsinniger Wert wird ebenfalls zu A4 hochkant. */
-    if (h->pageFmt >= NPF) h->pageFmt = PF_A4P;
-    for (s = 0; s < MAXSTAFF; s++) if (h->clef[s] >= NCLEF) h->clef[s] = CLEF_G;
+    if (h->pageFmt >= NUM_PAGE_FORMATS) h->pageFmt = PF_A4P;
+    for (s = 0; s < MAX_STAVES; s++) if (h->clef[s] >= NUM_CLEFS) h->clef[s] = CLEF_G;
     /* Auftakt in Achteln muss kuerzer als ein Takt sein */
     if (h->pickup >= h->tsNum * 8 / h->tsDen) h->pickup = 0;
 }
@@ -717,7 +717,7 @@ Boolean SnapshotRestore(MemHandle h)
     g_lyricStaff = (sh.lyricStaff < g_scoreHeader.nStaff) ? sh.lyricStaff : 0;
     g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
     g_lyricSyllableIndex = sh.lyricSyllableIndex;
-    g_activeTextElement = (sh.activeTextElement < NTE) ? sh.activeTextElement : TE_LYRICS;
+    g_activeTextElement = (sh.activeTextElement < NUM_TEXT_ELEMENTS) ? sh.activeTextElement : TE_LYRICS;
     g_selectedEvent = 0xffff;
     /* Grafik: alte Objekte konvertieren oder Ebenen aus den
      * Transferketten des Schnappschusses wiederherstellen. */
@@ -817,23 +817,23 @@ static word ReadScore(void)
     x.subtitle[sizeof(x.subtitle) - 1] = 0;
     x.lyricist[sizeof(x.lyricist) - 1] = 0;
     x.rights[sizeof(x.rights) - 1] = 0;
-    if (h.nStaff < 1 || h.nStaff > MAXSTAFF) return FERR_FORMAT;
+    if (h.nStaff < 1 || h.nStaff > MAX_STAVES) return FERR_FORMAT;
     HeaderCheck(&h);
     MarksClear();
-    for (s = 0; s < MAXSTAFF; s++) {
+    for (s = 0; s < MAX_STAVES; s++) {
         g_staffEventCount[s] = 0;
         LyricsSet(s, "", 0);
     }
     for (s = 0; s < h.nStaff; s++) {
-        if (IoRead(&n, 2) != 2 || n > MAXEV) return FERR_FORMAT;
+        if (IoRead(&n, 2) != 2 || n > MAX_STAFF_EVENTS) return FERR_FORMAT;
         if (!StaffEnsure(s, n)) return FERR_FORMAT;
         if (n) {
             e = (NEvent *) MemLock(g_staffEventsHandle[s]);
             k = IoRead(e, n * sizeof(NEvent));
             /* jedes Ereignis in Ordnung bringen */
             for (i = 0; i < n; i++) {
-                if (e[i].dur >= NDUR) e[i].dur = DU_4;
-                if (e[i].n > MAXCH) e[i].n = MAXCH;
+                if (e[i].dur >= NUM_DURATIONS) e[i].dur = DU_4;
+                if (e[i].n > MAX_CHORD_TONES) e[i].n = MAX_CHORD_TONES;
                 if (e[i].fl & EF_REST) e[i].n = 0;
                 for (k = 0; k < e[i].n; k++) {
                     if (e[i].st[k] < ST_MIN || e[i].st[k] > ST_MAX) e[i].st[k] = 0;
@@ -1077,7 +1077,7 @@ static word ReadNotTail(void)
  ***********************************************************************/
 
 
-/* Ereignis an die Abspielliste haengen (Block ungesperrt) */
+/* Ereignis an die Abspielliste haengen (Block ungelockt) */
 static Boolean PlayAdd(dword t, byte st, byte d1, byte d2, byte vel)
 {
     PEvent *p;
@@ -1144,7 +1144,7 @@ static void PlayRotate(PEvent *p, word lo, word mid, word hi)
  *              Frueher holte BuildPlay fuer das Mischen einen
  *              zweiten Block in voller Listengroesse (bei
  *              grosser Partitur noch einmal bis 56 KB, beide
- *              Bloecke zugleich gesperrt) - mit GeoWecker
+ *              Bloecke zugleich gelockt) - mit GeoWecker
  *              parallel und 30 Seiten ein Weg zu KR-16 und
  *              zur eingefrorenen Abspielanzeige, weil der Heap
  *              unter 640 K schon beim F5 voll war (Johannes,
@@ -1357,7 +1357,7 @@ static dword PlayTicks(void)
  ***********************************************************************/
 /* Einen Abspiel-Ausschnitt direkt uebermalen: Seite pg,
  * Spalten x0..x1 und Zeilen y0..y1 in Seitenkoordinaten
- * (intern, UPP), ohne Kopf und ohne Liedtext (g_playClipActive),
+ * (intern, UNITS_PER_POINT), ohne Kopf und ohne Liedtext (g_playClipActive),
  * Grafik-Ebenen nur bei Objekttreffer im Ausschnitt. */
 static void DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
              sword x0, sword x1)
@@ -1365,7 +1365,7 @@ static void DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
     GrSaveState(gs);
     GrApplyTranslation(gs, MakeWWFixed(PageLeft(pg)),
                        MakeWWFixed(PageTop(pg)));
-    GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+    GrApplyScale(gs, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
     g_drawHeader = FALSE;                   /* Kopf steht schon */
     g_drawGfxLayers = TRUE;                   /* Grafik im Ausschnitt mitmalen */
     g_playClipActive = TRUE;                    /* nur Farbwechsel, s. ndraw */
@@ -1471,12 +1471,12 @@ static void DrawCursorNow(GStateHandle gs, Boolean erase)
     if (erase) {
         if (covered) GrSetAreaColor(gs, LOOP_COLOR);
         else GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
-        GrFillRect(gs, left + x / UPP - 2, top + (y - g_staffLineSpacing) / UPP,
-                   left + x / UPP + 2, top + (y + g_staffLineSpacing * 5) / UPP);
+        GrFillRect(gs, left + x / UNITS_PER_POINT - 2, top + (y - g_staffLineSpacing) / UNITS_PER_POINT,
+                   left + x / UNITS_PER_POINT + 2, top + (y + g_staffLineSpacing * 5) / UNITS_PER_POINT);
     }
     GrSaveState(gs);
     GrApplyTranslation(gs, MakeWWFixed(left), MakeWWFixed(top));
-    GrApplyScale(gs, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+    GrApplyScale(gs, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
     g_drawHeader = FALSE;
     g_drawGfxLayers = TRUE;
     g_playClipActive = TRUE;                    /* Liedtext steht schon */
@@ -1506,8 +1506,8 @@ void StopPlay(void)
      * nicht die ganze Partitur (das war ein sichtbares Flackern). */
     gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
     if (gs) {
-        Boolean ch[MAXSTAFF];
-        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+        Boolean ch[MAX_STAVES];
+        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
         LockAll();
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             ch[s] = (Boolean)(g_playingEventPerStaff[s] != 0xffff);
@@ -1573,7 +1573,7 @@ void StartPlay(Boolean fromCursor)
     BuildPlay(from, to);
     if (!g_playEventCount) return;
     if (to) playLoopMs = ((to - from) * 1250UL) / g_scoreHeader.tempo;
-    for (s = 0; s < MAXSTAFF; s++) g_playingEventPerStaff[s] = 0xffff;
+    for (s = 0; s < MAX_STAVES; s++) g_playingEventPerStaff[s] = 0xffff;
     g_playingSystem = 0xffff;
     g_playPosition = 0;
     g_playStartScoreTick = from;
@@ -1648,8 +1648,8 @@ void SequenceTick(void)
     gs = NullHandle;
     LockAll();
     {
-        Boolean ch[MAXSTAFF];
-        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+        Boolean ch[MAX_STAVES];
+        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
         Boolean any = FALSE;
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             e = (g_playingEventPerStaff[s] == 0xffff) ? 0 : g_playingEventPerStaff[s];
@@ -1693,7 +1693,7 @@ void SequenceTick(void)
                      * des Systems; ist das schon sichtbar,
                      * rollt die Ansicht gar nicht. */
                     sword x = PageLeft(g_layoutSystems[i].page) +
-                              ColumnX(i, ON(0, newEv[0])) / UPP;
+                              ColumnX(i, ON(0, newEv[0])) / UNITS_PER_POINT;
                     g_playingSystem = i;
                     /* Beim ersten System die Seitenoberkante mit
                      * zeigen, sonst rollt die Ansicht an der
@@ -1701,8 +1701,8 @@ void SequenceTick(void)
                      * fehlen am Anfang der Wiedergabe. */
                     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
                             0, MRVM_0_PERCENT,
-                            top + g_layoutSystems[i].yBot / UPP, x + 24,
-                            i ? top + g_layoutSystems[i].yTop / UPP : top, x - 24);
+                            top + g_layoutSystems[i].yBot / UNITS_PER_POINT, x + 24,
+                            i ? top + g_layoutSystems[i].yTop / UNITS_PER_POINT : top, x - 24);
                 }
             }
         }
@@ -1960,7 +1960,7 @@ Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, Fil
 
 
 /* Meldung (Fehler, Hinweis). Nicht static: auch aus
- * anderen Code-Ressourcen gerufen (Hauptmodul). */
+ * anderen Code-Resourcen gerufen (Hauptmodul). */
 void KMessage(optr text, word type)
 {
     UserStandardDialog(0, 0, 0, 0, STR(text),

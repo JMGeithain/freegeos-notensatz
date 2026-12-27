@@ -40,7 +40,7 @@ typedef struct {
     dword   PS_at;              /* Ticks seit Beginn des Abspielens */
     byte    PS_pass;            /* 0 = erstes Mal, 1 = Wiederholung */
 } PlaySeg;
-#define MAXSEG      48
+#define MAX_PLAY_SEGMENTS      48
 
 /* Kopie der Tabelle fuer MIDI (Spur 0, Block 7D "NM"): je Eintrag */
 #define MIDI_MARKS_MAX 1500     /* hoechstens so viele Zeichen (Block < 32 KB) */
@@ -49,7 +49,7 @@ typedef struct {
 extern MemHandle g_marksHandle;   /* Tabelle, immer vorhanden */
 extern Mark     *g_lockedMarks;   /* gueltig nach LockAll() */
 extern word      g_markCount;
-extern PlaySeg   g_playSegs[MAXSEG];
+extern PlaySeg   g_playSegs[MAX_PLAY_SEGMENTS];
 extern word      g_playSegCount;
 
 /* Tabelle */

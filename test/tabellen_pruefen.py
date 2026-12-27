@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Prueft die Tabellen in eigenen Ressourcen (IN_DATA, siehe ntypes.goh).
+"""Prueft den Umgang mit den Tabellen, die als @chunk in einer Resource
+stehen (kdata.goh, nglyph.goh).
 
-Ihr Zeiger ist virtuell und gilt erst nach MemLockFixedOrMovable(). Der
-Pruefstand auf dem PC merkt einen vergessenen Aufruf nicht, denn dort sind
-es gewoehnliche Felder. In 2.3.1 und 2.4 wurde so die Tonhoehen-Tabelle
-ungesperrt gelesen: Statt Musik kam nur Knistern (Johannes, 27.12.2026).
+1. Kein __based/IN_DATA und kein MemLockFixedOrMovable mehr: In 2.3.1 und
+   2.4 wurde so die Tonhoehen-Tabelle ohne Lock gelesen, statt Musik kam nur
+   Knistern (Johannes, 27.12.2026).
+2. Eine Tabelle wird nur ueber ihren optr (@Name) angesprochen.
+Ob vor LMemDeref() ein MemLock() steht, prueft der Pruefstand (mock.h).
 2026 (c) Johannes Moeller, Syhra - SPDX-License-Identifier: Apache-2.0
 """
 import os, re, sys
@@ -15,17 +17,16 @@ for d, _, fs in os.walk(src):
         if f.endswith(('.goc', '.goh')):
             s = open(os.path.join(d, f), encoding='latin-1').read()
             text[f] = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), s, flags=re.S)
-names = {n for s in text.values() for n in re.findall(r'IN_DATA\("\w+"\)\s+(\w+)\s*\[', s)}
-# erlaubt: sperren/freigeben, oder an Glyph()/ClefGlyph(), die selbst sperren
-# (nur der blosse Name: bei tab[i] rechnet der Watcom-Compiler falsch)
-ok = r'(?:Mem(?:Unl|L)ockFixedOrMovable\(\(void \*\) |\btab = |\bClefGlyph\()%s\b(?!\s*\[)'
+names = {n for f in ('kdata.goh', 'nglyph.goh')
+         for n in re.findall(r'^@chunk \w+ (\w+)\[\]', text[f], flags=re.M)}
 bad = 0
 for f, s in sorted(text.items()):
     for i, line in enumerate(s.split('\n'), 1):
-        for n in names:
-            uses = len(re.findall(r'\b%s\b' % n, line))
-            if uses and 'IN_DATA(' not in line and len(re.findall(ok % n, line)) != uses:
-                print('FEHLER: %s:%d: %s ohne Sperre benutzt: %s' % (f, i, n, line.strip()))
-                bad += 1
-print('Tabellen: %d in eigenen Ressourcen, %d Fehler' % (len(names), bad))
+        wrong = re.search(r'IN_DATA|__based|FixedOrMovable', line)
+        if not line.startswith('@chunk'):
+            wrong = wrong or any(re.search(r'(?<!@)\b%s\b' % n, line) for n in names)
+        if wrong:
+            print('%s:%d: %s' % (f, i, line.strip()))
+            bad += 1
+print('Tabellen: %d Chunks, %d Fehler' % (len(names), bad))
 sys.exit(1 if bad else 0)

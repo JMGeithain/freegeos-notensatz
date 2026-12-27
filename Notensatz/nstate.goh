@@ -47,17 +47,17 @@ extern byte    g_settingPreview;
 extern byte    g_mouseMode;
 extern ScoreHdr g_scoreHeader;
 extern ScoreText g_scoreText;
-extern MemHandle g_lyricsHandle[MAXSTAFF];
-extern word    g_lyricsLength[MAXSTAFF];
-extern MemHandle g_staffEventsHandle[MAXSTAFF];
-extern word    g_staffEventCount[MAXSTAFF];
-extern word    g_staffEventCapacity[MAXSTAFF];
+extern MemHandle g_lyricsHandle[MAX_STAVES];
+extern word    g_lyricsLength[MAX_STAVES];
+extern MemHandle g_staffEventsHandle[MAX_STAVES];
+extern word    g_staffEventCount[MAX_STAVES];
+extern word    g_staffEventCapacity[MAX_STAVES];
 extern Boolean g_scoreDirty;
 extern Boolean g_docTouched;
 extern Boolean g_textUndoSaved;
 extern MemHandle g_cleanSnapshot;
 extern sbyte g_activeChordStep;
-extern const word g_durationTicks[NDUR];
+extern const word g_durationTicks[NUM_DURATIONS];
 extern const byte g_diatonicSemitones[7];
 extern Boolean g_undoKeepView;       /* Rueckgaengig: Ansicht nicht rollen (nscore.goc) */
 extern Boolean g_inGfxNotify;
@@ -93,9 +93,9 @@ extern dword   g_playStartTimerCount;
 extern dword   g_playStartScoreTick;
 extern TimerHandle g_sequenceTimer;
 extern word    g_sequenceTimerId;
-extern word    g_playingEventPerStaff[MAXSTAFF];
+extern word    g_playingEventPerStaff[MAX_STAVES];
 extern word    g_playingSystem;
-extern const sbyte g_clefBottomStep[NCLEF];
+extern const sbyte g_clefBottomStep[NUM_CLEFS];
 extern Boolean g_deferCleanSnapshot;
 
 /* Dienste des Hauptmoduls, die die Module aufrufen */

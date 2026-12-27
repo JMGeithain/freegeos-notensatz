@@ -69,7 +69,7 @@ resource UICode code read-only shared
 # GfxCode nicht shared/read-only: Die Grafikschicht haelt ihren
 # Zustand in statischen Variablen, die Methoden (Kernel-Dispatch)
 # und direkte Aufrufe gemeinsam sehen muessen. Als shared
-# Ressource gab es zwei Datenkopien - Aenderungsmeldungen und
+# Resource gab es zwei Datenkopien - Aenderungsmeldungen und
 # Undo liefen ins Leere.
 resource ClipCode code read-only shared
 resource VerseCode code read-only shared
@@ -101,10 +101,10 @@ resource GfxMenuCode code read-only shared
 resource GfxDrawCode code read-only shared
 resource GfxTransCode code read-only shared
 resource GfxOldCode code read-only shared
-# Klang- und Notenzeichen-Tabellen: gesperrt nur, waehrend sie
-# gebraucht werden (frueher im festen Datenblock)
-resource SynthData data read-only shared
-resource GlyphData data read-only shared
+# Klang- und Notenzeichen-Tabellen als Chunks; nur gelockt, waehrend
+# sie gelesen werden (frueher in dgroup)
+resource SynthData lmem read-only shared
+resource GlyphData lmem read-only shared
 
 export NContentClass
 export g_curDoc

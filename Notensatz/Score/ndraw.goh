@@ -25,7 +25,7 @@ extern Boolean g_cursorClip;
 void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1, sword cx0, sword cx1);
 
 /* Segmentuebergreifend (LyricCode -> PageCode): nicht static,
- * sonst findet der Linker das Ziel in der anderen Ressource nicht. */
+ * sonst findet der Linker das Ziel in der anderen Resource nicht. */
 void DrawSyllableText(sword x, sword y, const char *p, word len);
 sword SyllableTextWidth(const char *p, word len);
 void DrawLyrics(word si, word s);

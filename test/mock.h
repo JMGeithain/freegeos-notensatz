@@ -180,8 +180,26 @@ static int mockTickTimerType;   /* zuletzt: ONE_SHOT/CONTINUAL */
 static inline TimerHandle TimerStart(int t, optr o, word ticks, int m, word iv, word *id)
 { if (m == MSG_NC_TICK) { mockTickTimers++; mockTickTimerType = t; } return 1; }
 static inline Boolean TimerStop(TimerHandle h, word id) { return TRUE; }
-static inline void *LMemDeref(optr o) { return (void *) o; }
-static inline MemHandle OptrToHandle(optr o) { return 1023; }
+/* Tabellen als Chunks in einer Resource (mkharness.py, chunk_tables).
+ * LMemDeref verlangt einen Lock und liefert eine Kopie, die mit dem letzten
+ * MemUnlock verschwindet: Einen vergessenen Lock meldet der Pruefstand, einen
+ * alten Zeiger der Address Sanitizer. */
+#define MOCK_TABLES 1022                /* Handle aller Tabellen-Resourcen */
+typedef struct { const void *data; long size; void *copy; long pad; } MockChunk;
+#define MOCK_CHUNK_ATTR __attribute__((section("mockchunks"), used))
+extern MockChunk __start_mockchunks[], __stop_mockchunks[];
+static int memLocks[1024];
+static inline Boolean MockIsChunk(optr o)
+{ return (void *) o >= (void *) __start_mockchunks && (void *) o < (void *) __stop_mockchunks; }
+static inline void *LMemDeref(optr o)
+{
+    MockChunk *c = (MockChunk *) o;
+    if (!MockIsChunk(o)) return (void *) o;
+    if (!memLocks[MOCK_TABLES]) { fprintf(stderr, "LMemDeref ohne MemLock!\n"); exit(2); }
+    if (!c->copy) { c->copy = malloc(c->size); memcpy(c->copy, c->data, c->size); }
+    return c->copy;
+}
+static inline MemHandle OptrToHandle(optr o) { return MockIsChunk(o) ? MOCK_TABLES : 1023; }
 static inline void HelpSendHelpNotification(word t, const char *c, const char *f) {}
 static inline Boolean InitFileReadInteger(const char *c, const char *k, word *w) { return TRUE; }
 static inline void InitFileWriteInteger(const char *c, const char *k, word v) {}
@@ -189,17 +207,15 @@ static inline void InitFileCommit(void) {}
 
 /* Speicherbloecke */
 static char mockIsVM[1024];
-static void *memTab[1024]; static int memLocks[1024]; static word memSize[1024];
+static void *memTab[1024]; static word memSize[1024];
 #define HF_SWAPABLE 0
 #define HAF_ZERO_INIT 1
 /* Belegungen messen (Abschnitt 22: Abspielliste ohne zweiten
  * Block, Schnappschuss-Spitze). */
 static int mockAllocCalls;
 static long mockAllocBytes;
-static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; mockAllocCalls++; mockAllocBytes += size; for (i = 1; i < 1023; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
-static int mockMove;                 /* 1: unverriegelte Bloecke wandern (wie im GEOS-Heap) */
-#define MemLockFixedOrMovable(p) (p)
-#define MemUnlockFixedOrMovable(p) ((void)0)
+static inline MemHandle MemAlloc(word size, int hf, int haf) { int i; mockAllocCalls++; mockAllocBytes += size; for (i = 1; i < MOCK_TABLES; i++) if (!memTab[i]) { memTab[i] = calloc(1, size ? size : 1); memSize[i] = size; return i; } return 0; }
+static int mockMove;                 /* 1: ungelockte Bloecke wandern (wie im GEOS-Heap) */
 static inline void *MemLock(MemHandle h)
 {
     if (!h) return 0;
@@ -212,9 +228,16 @@ static inline void *MemLock(MemHandle h)
     memLocks[h]++;
     return memTab[h];
 }
-static inline void MemUnlock(MemHandle h) { if (h) memLocks[h]--; }
-static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h] > (mockIsVM[h] ? 1 : 0)) { fprintf(stderr, "ReAlloc gesperrt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
-static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "Free gesperrt!\n"); exit(2); } free(memTab[h]); memTab[h] = 0; }
+static inline void MemUnlock(MemHandle h)
+{
+    MockChunk *c;
+    if (!h) return;
+    memLocks[h]--;
+    if (h == MOCK_TABLES && !memLocks[h])
+        for (c = __start_mockchunks; c < __stop_mockchunks; c++) { free(c->copy); c->copy = 0; }
+}
+static inline MemHandle MemReAlloc(MemHandle h, word size, int haf) { if (memLocks[h] > (mockIsVM[h] ? 1 : 0)) { fprintf(stderr, "MemReAlloc: Block ist gelockt!\n"); exit(2); } memTab[h] = realloc(memTab[h], size ? size : 1); memSize[h] = size; return h; }
+static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "MemFree: Block ist gelockt!\n"); exit(2); } free(memTab[h]); memTab[h] = 0; }
 
 /* Dateien */
 #define FILE_ACCESS_R 0

@@ -74,7 +74,7 @@
  *                     (MSG_PROCESS_CREATE_UI_THREAD).
  *
  *  MASSE
- *    Intern wird in 1/8 Punkt gerechnet (UPP = 8), damit Linien und
+ *    Intern wird in 1/8 Punkt gerechnet (UNITS_PER_POINT = 8), damit Linien und
  *    Noten auch beim Drucken genau sitzen; beim Zeichnen wird auf
  *    Punkt verkleinert (GrApplyScale).
  *
@@ -524,7 +524,7 @@
  * Steuerungen kopiert diesen Block auf die Leisten und die
  * Bibliothek behaelt nur die Werkzeuge ihrer Gruppe; darum
  * stehen alle
- * Werkzeuge in einer eigenen, nicht abloesbaren Ressource und
+ * Werkzeuge in einer eigenen, nicht abloesbaren Resource und
  * sind als Vorlage nicht benutzbar (nur GS_USABLE fehlt).
  * GS_ENABLED darf dagegen NICHT fehlen: Die Bibliothek setzt
  * beim Aufbau nur die sichtbaren Kopien auf "benutzbar" und
@@ -978,7 +978,7 @@
  ***********************************************************************/
 
 /* Einstellungen (GEOS.INI); der Klang gehoert dem Prozess-Thread */
-byte    g_settingInstrument;              /* Klang 0..NINSTR-1 */
+byte    g_settingInstrument;              /* Klang 0..NUM_INSTRUMENTS-1 */
 byte    g_settingOutput = OUT_DIGITAL;
 byte    g_settingHall = 1;
 byte    g_settingVolume = 75;
@@ -990,13 +990,13 @@ byte    g_mouseMode = MM_POINTER;
 /* Die Partitur (nur der UI-Thread fasst sie an) */
 ScoreHdr g_scoreHeader;
 ScoreText g_scoreText;               /* Untertitel, Texter, Rechte */
-MemHandle g_lyricsHandle[MAXSTAFF];    /* Liedtext je Notenzeile: alle Strophen,
+MemHandle g_lyricsHandle[MAX_STAVES];    /* Liedtext je Notenzeile: alle Strophen,
                                      * je Strophe eine Zeile (C_CR), mit 0 am
                                      * Ende */
-word    g_lyricsLength[MAXSTAFF];    /* ... Laenge ohne die 0 */
-MemHandle g_staffEventsHandle[MAXSTAFF];     /* Ereignisse je Notenzeile */
-word    g_staffEventCount[MAXSTAFF];       /* ... Anzahl */
-word    g_staffEventCapacity[MAXSTAFF];     /* ... Platz im Block */
+word    g_lyricsLength[MAX_STAVES];    /* ... Laenge ohne die 0 */
+MemHandle g_staffEventsHandle[MAX_STAVES];     /* Ereignisse je Notenzeile */
+word    g_staffEventCount[MAX_STAVES];       /* ... Anzahl */
+word    g_staffEventCapacity[MAX_STAVES];     /* ... Platz im Block */
 Boolean g_scoreDirty;          /* seit dem Speichern geaendert */
 Boolean g_docTouched;          /* Benutzer hat etwas geaendert - nur dann
                                      * darf das Dokument als geaendert gelten,
@@ -1086,28 +1086,28 @@ dword   g_playStartTimerCount;              /* TimerGetCount() beim Start */
 dword   g_playStartScoreTick;           /* Partiturzeit (Ticks) beim Start */
 TimerHandle g_sequenceTimer;
 word    g_sequenceTimerId;
-word    g_playingEventPerStaff[MAXSTAFF];    /* gerade klingendes Ereignis je Zeile */
+word    g_playingEventPerStaff[MAX_STAVES];    /* gerade klingendes Ereignis je Zeile */
 /* g_playingSystem merkt sich, in welchem System die Wiedergabe gerade ist.
  * Nur wenn sie in ein neues System wechselt, wird die Ansicht
  * mitgerollt; 0xffff heisst: noch kein System (Start/Stopp). */
 word    g_playingSystem;             /* System der klingenden Note (Scrollen) */
 static TimerHandle previewTimer;
 static word    previewTimerId;
-static byte    previewNotes[MAXCH];
+static byte    previewNotes[MAX_CHORD_TONES];
 static byte    previewNoteCount;
 
 
-const word g_durationTicks[NDUR] = { 192, 96, 48, 24, 12, 6 };
+const word g_durationTicks[NUM_DURATIONS] = { 192, 96, 48, 24, 12, 6 };
 /* Halbtoene der Stammtoene c d e f g a h */
 const byte g_diatonicSemitones[7] = { 0, 2, 4, 5, 7, 9, 11 };
 /* unterste Linie je Schluessel als Stufe (e', G, f, e) */
-const sbyte g_clefBottomStep[NCLEF] = { 2, -10, -4, -5 };
+const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 };
 
 /* Gemeinsame Variablen der Module (Musterumbau 2.0.1): definiert
  * hier im Hauptmodul, damit Methoden und direkte Aufrufe dieselbe
  * Kopie sehen (wie GfxState). Deklariert in den Modul-Schnittstellen
  * nsound/nlayout/ndraw/nfile/nmidi .goh. */
-Voice   g_voices[NVOICE];
+Voice   g_voices[NUM_VOICES];
 sword   g_hallFilter1, g_hallFilter2;
 word    g_hallPos1, g_hallPos2;
 MemHandle g_soundStreamHandle;
@@ -1138,11 +1138,11 @@ MemHandle g_midiLyricsHandle[MI_MAXGRP];
 Col    *g_layoutColumns;
 Sys    *g_layoutSystems;
 dword  *g_onsetTimes;
-NEvent *g_lockedStaffEvents[MAXSTAFF];
-char   *g_lockedLyrics[MAXSTAFF];
-byte    g_verseCountPerStaff[MAXSTAFF];
-sword   g_staffLineSpacing = 7 * UPP;
-word    g_onsetOffsets[MAXSTAFF];
+NEvent *g_lockedStaffEvents[MAX_STAVES];
+char   *g_lockedLyrics[MAX_STAVES];
+byte    g_verseCountPerStaff[MAX_STAVES];
+sword   g_staffLineSpacing = 7 * UNITS_PER_POINT;
+word    g_onsetOffsets[MAX_STAVES];
 MemHandle g_ioBlockHandle;
 MemHandle g_oldGfxHandle;
 word g_oldGfxCount, g_oldGfxDataLength;
@@ -1159,7 +1159,7 @@ Boolean g_docLoadSave;
 Boolean g_docLoadRepaired;
 word g_docChain[2];
 sword g_docCx[2], g_docCy[2];
-word g_runStart[MAXSTAFF + 1];
+word g_runStart[MAX_STAVES + 1];
 char g_fileSelectorPath[PATH_BUFFER_SIZE];
 char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6];
 
@@ -1242,7 +1242,7 @@ static word ReadInt(const char *key, word def, word max)
  ***********************************************************************/
 static void ReadSettings(void)
 {
-    g_settingInstrument = (byte) ReadInt("Klang", 0, NINSTR - 1);
+    g_settingInstrument = (byte) ReadInt("Klang", 0, NUM_INSTRUMENTS - 1);
     g_settingHall = (byte) ReadInt("Hall", 1, 3);
     g_settingVolume = (byte) ReadInt("Lautstaerke", 75, 100);
     if (g_settingVolume != 30 && g_settingVolume != 50 && g_settingVolume != 75 && g_settingVolume != 100) g_settingVolume = 75;
@@ -1314,9 +1314,9 @@ void DocTokenInstall(void)
 
     MemLock(OptrToHandle(@StrBrand));       /* Texte fuer die ganze Laufzeit */
     ReadSettings();
-    for (s = 0; s < MAXSTAFF; s++) {
-        g_staffEventsHandle[s] = MemAlloc(EV_STEP * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
-        g_staffEventCapacity[s] = EV_STEP;
+    for (s = 0; s < MAX_STAVES; s++) {
+        g_staffEventsHandle[s] = MemAlloc(STAFF_GROW_EVENTS * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
+        g_staffEventCapacity[s] = STAFF_GROW_EVENTS;
         g_lyricsHandle[s] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
     }
     LayoutAlloc();
@@ -1392,7 +1392,7 @@ void DocTokenInstall(void)
 @method NProcessClass, MSG_NP_ALL_OFF
 {
     word i;
-    for (i = 0; i < NVOICE; i++) {
+    for (i = 0; i < NUM_VOICES; i++) {
         if (g_voices[i].on) {
             g_voices[i].down = 0;
             g_voices[i].st = 3;
@@ -1727,12 +1727,12 @@ void GfxGestureBegin(void)
      * Alles-markieren und Transfer) mitten im Maus-Start
      * stoerte die beginnende Geste der Bibliothek. */
     gfxState.redrawDone = FALSE;    /* neue Geste, noch nichts gezeichnet */
-    /* Das Rueckgaengig der Bibliothek ist gesperrt, solange das
+    /* Das Rueckgaengig der Bibliothek ist ausgeschaltet, solange das
      * Dokument offen ist (GfxDocAttach): Wir haben unser eigenes
      * (Strg+Z). Sonst sammelten sich Undo-Ketten mit Objektkopien
-     * im Heap (KR-16, 22.12.2026). Frueher sperrte hier jede Geste
+     * im Heap (KR-16, 22.12.2026). Frueher unterbrach hier jede Geste
      * einzeln; nach einem Klick neben alle Objekte kommt aber nicht
-     * immer ein Gestenende, die Sperre blieb haengen und beim
+     * immer ein Gestenende, das Aus blieb haengen und beim
      * Beenden gab es KR-06 (23.12.2026). */
     if (!g_cleanSnapshot && !g_gfxDirtyPending) CleanSnapshotRefresh();
 }
@@ -1970,7 +1970,7 @@ static void AddChordTone(sword st, sword al)
         e->n = 0;
     }
     for (i = 0; i < e->n; i++) if (e->st[i] == st) break;
-    if (i == e->n && e->n < MAXCH) {
+    if (i == e->n && e->n < MAX_CHORD_TONES) {
         k = e->n;
         while (k > 0 && e->st[k - 1] > st) {
             e->st[k] = e->st[k - 1];
@@ -2228,7 +2228,7 @@ static const GenControlFeaturesInfo lineToolFeatures[] = {
  *              Tabellen und den INI-Schluessel liefern. Eine
  *              Tabelle mit Zeigern auf die Tabellen gaebe es
  *              kuerzer, aber Zeiger in einer gemeinsam
- *              benutzten Code-Ressource brauchen Relokationen;
+ *              benutzten Code-Resource brauchen Relokationen;
  *              die Fallunterscheidung ist ehrlich und sicher.
  * PARAMETER:   group   Gruppennummer 0 bis 5
  *              tools   Rueckgabe: Werkzeug-Tabelle
@@ -2314,7 +2314,7 @@ static word NoteToolTables(word group, const GenControlChildInfo **tools,
  * VORGEHEN:    1. Jedes sichtbare Werkzeug ausdruecklich
  *                 freischalten. Ob die Gruppe als Ganzes bedienbar
  *                 ist, entscheidet weiter die Steuerung ueber die
- *                 Werkzeug-Gruppe (ohne Dokument gesperrt, siehe
+ *                 Werkzeug-Gruppe (ohne Dokument inaktiv, siehe
  *                 NEnableList) - das Freischalten hier sorgt nur
  *                 dafuer, dass keine einzelne Kopie mit geloeschtem
  *                 GS_ENABLED zurueckbleibt und grau haengt.
@@ -2396,7 +2396,7 @@ static optr NoteToolObj(optr ctrl, optr tmpl, word feat)
 {
     /* Die Steuerungen gehoeren dem UI-Faden, hier laeuft der Prozess.
      * Ihre Daten darf nur ihr eigener Faden lesen: Der Block ist sonst
-     * nicht verriegelt und kann verschoben oder ausgelagert sein (die
+     * nicht gelockt und kann verschoben oder ausgelagert sein (die
      * Fehlerpruef-Version brach beim Werkzeugwechsel mit KR-06 ab,
      * 22.12.2026). Also die Steuerung selbst fragen. */
     return @call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat);
@@ -2447,7 +2447,7 @@ static void SyncMouseTools(void)
  ***********************************************************************/
 static void SetInputDur(byte d)
 {
-    if (d >= NDUR) return;
+    if (d >= NUM_DURATIONS) return;
     g_inputDuration = d;
     {
         optr o = NoteToolObj(@NNoteControl, @NDurList, NFEAT_DUR);
@@ -2887,7 +2887,7 @@ static Boolean HandleKey(word character, word flags)
     @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.tempo, FALSE);
     @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.instr, FALSE);
     @call NPFmt::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
-        g_scoreHeader.pageFmt < NPF ? g_scoreHeader.pageFmt : PF_A4P, FALSE);
+        g_scoreHeader.pageFmt < NUM_PAGE_FORMATS ? g_scoreHeader.pageFmt : PF_A4P, FALSE);
     @call NPSize::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.size, FALSE);
     @call NPropsDialog::MSG_GEN_INTERACTION_INITIATE();
 }
@@ -2931,12 +2931,12 @@ static Boolean HandleKey(word character, word flags)
     v = (word) (@call NPTempo::MSG_GEN_VALUE_GET_VALUE() >> 16);
     if (v >= 30 && v <= 240) g_scoreHeader.tempo = v;
     v = @call NPInstr::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v < NINSTR && v != g_scoreHeader.instr) {
+    if (v < NUM_INSTRUMENTS && v != g_scoreHeader.instr) {
         g_scoreHeader.instr = (byte) v;
         @send process::MSG_NP_SET_INSTR(v);
     }
     v = @call NPFmt::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v < NPF) g_scoreHeader.pageFmt = (byte) v;    /* Changed() setzt neu */
+    if (v < NUM_PAGE_FORMATS) g_scoreHeader.pageFmt = (byte) v;    /* Changed() setzt neu */
     v = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v >= 4 && v <= 8) g_scoreHeader.size = (byte) v;
     Changed(TRUE);
@@ -3768,7 +3768,7 @@ static sword ClipY(sword d)
 {
     if (d < -3000) return -24000;
     if (d > 3000) return 24000;
-    return d * UPP;
+    return d * UNITS_PER_POINT;
 }
 
 /***********************************************************************
@@ -3869,7 +3869,7 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
          * sonst wuerde die Ebene hinter den Noten zugedeckt. */
         GrSaveState(gstate);
         GrApplyTranslation(gstate, MakeWWFixed(left), MakeWWFixed(top));
-        GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+        GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
         DrawPage(gstate, p, TRUE, ClipY(r.R_top - top),
                  ClipY(r.R_bottom - top + 1),
                  ClipY(r.R_left - left), ClipY(r.R_right - left + 1));
@@ -4035,7 +4035,7 @@ Boolean NoteMouseDown(sword x, sword y, word inputState)
          * (DrawLayerHere rechnet umgekehrt). */
         GrApplyTranslation(gstate, MakeWWFixed(PageLeft(p - 1)),
                            MakeWWFixed(PageTop(p - 1)));
-        GrApplyScale(gstate, MakeWWFixed(1) / UPP, MakeWWFixed(1) / UPP);
+        GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
         g_drawGfxLayers = TRUE;
         DrawPage(gstate, p - 1, FALSE, 0, PG_H, 0, PG_W);
         g_drawGfxLayers = FALSE;

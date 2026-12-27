@@ -71,12 +71,12 @@
 };
 /* Steuerungen der eigenen Werkzeuge: kein eigener Dialog,
  * nur je eine kleine Werkzeug-Gruppe (siehe MSG_GEN_CONTROL_
- * GET_INFO unten). Der Name muss in derselben Ressource
+ * GET_INFO unten). Der Name muss in derselben Resource
  * stehen wie das Objekt. Beim Start ist noch kein Dokument
- * offen, also sind die Werkzeuge erst einmal gesperrt. Die
+ * offen, also sind die Werkzeuge erst einmal inaktiv. Die
  * Dokumentsteuerung schaltet die Steuerungen ueber die
  * NEnableList frei, sobald ein Dokument offen ist (und
- * sperrt sie beim Schliessen wieder). Die Bibliothek
+ * schaltet sie beim Schliessen wieder). Die Bibliothek
  * uebernimmt diesen Stand beim Aufbau der Werkzeuge auf die
  * Werkzeug-Gruppe und haelt ihn danach bei jedem Wechsel
  * aktuell - auch im schwebenden Kasten, der immer vorn

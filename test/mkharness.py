@@ -29,9 +29,21 @@ s = s.replace('@include "nlang.goh"\n', '')
 # Include-/Extern-Zeilen; die Schnittstellen (.goh) kommen einmal
 # ueber das Hauptmodul herein.
 seen_data = set()
+
+
+# Tabellen als Chunks: siehe mock.h (MockChunk). LMemDeref liefert dort eine
+# Kopie, die beim letzten MemUnlock verschwindet; so faellt mit dem
+# Address Sanitizer jeder Zugriff ohne Lock auf.
+def chunk_tables(t):
+    t = re.sub(r'^@(start|end|ifndef|endif).*\n', '', t, flags=re.M)
+    return re.sub(r'^@chunk (\w+) (\w+)\[\] = (\{.*?^\});', r'static const \1 \2_data[] = \3;\n'
+                  r'static MockChunk \2_chunk MOCK_CHUNK_ATTR = { \2_data, sizeof(\2_data), 0, 0 };', t, flags=re.M | re.S)
+
+
 for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
             'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr'):
     body = load(mod + '.goc')
+    body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
                   flags=re.M | re.S)
     for data in ('kdata.goh', 'nglyph.goh'):
@@ -39,11 +51,9 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
             body = body.replace('@include "%s"' % data, '')
         elif '@include "%s"' % data in body:
             seen_data.add(data)
-            body = body.replace('@include "%s"' % data,
-                                '#include "%s"' % os.path.relpath(where[data], here))
+            body = body.replace('@include "%s"' % data, chunk_tables(load(data)))
     body = re.sub(r'^@(include|extern|classdecl) .*\n', '', body, flags=re.M)
     body = re.sub(r'^#include <[^>]*>\n', '', body, flags=re.M)
-    body = re.sub(r'^#define KDATA_\w+ 1\n', '', body, flags=re.M)
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
@@ -68,8 +78,6 @@ s = re.sub(r'^@define ', '#define ', s, flags=re.M)
 chunks = re.findall(r'@chunk char (\w+)\[\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+);', s)
 s = re.sub(r'^@include <[^>]*>\n', '', s, flags=re.M)
 s = re.sub(r'^#include <[^>]*>\n', '', s, flags=re.M)
-s = s.replace('@include "kdata.goh"', '#include "../Notensatz/Sound/kdata.goh"')
-s = s.replace('@include "nglyph.goh"', '#include "../Notensatz/Art/nglyph.goh"')
 s = re.sub(r'^@class .*?^@endc;\n', '', s, flags=re.M | re.S)
 s = re.sub(r'^@classdecl .*\n', '', s, flags=re.M)
 s = re.sub(r'^@start (\w+).*?^@end \1;\n', '', s, flags=re.M | re.S)
@@ -192,6 +200,7 @@ s = re.sub(r'@send g_curView::MSG_GEN_VIEW_SET_DOC_BOUNDS\((?:[^()]|\((?:[^()]|\
            '(mockSetDocBounds++)', s, flags=re.S)
 s = re.sub(r'@(?:call|send)\s+\w+(?:\(\))?::MSG_\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'mock_noop()', s, flags=re.S)
 s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper()', '0').replace('@callsuper;', '')
+s = re.sub(r'@(\w+(?:Table|Harmonics|Outline))\b', r'((optr) &\1_chunk)', s)
 s = re.sub(r'@(Str\w+)', r'S_\1', s)
 s = re.sub(r'@(N\w+)', r'0', s)          # Objektverweise (@NSaveName ...)
 left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in l]

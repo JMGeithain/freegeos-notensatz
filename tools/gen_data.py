@@ -2,15 +2,16 @@
 """Erzeugt Notensatz/Sound/kdata.goh fuer den Notensatz (FreeGEOS), aus dem Klavier
 uebernommen (dort zusaetzlich: freq10 fuer die Anzeige, gmMap fuers Laden):
 
-  incTab     Phasenschritt (32 Bit) fuer die Noten 108..119 bei 11025 Hz
-  freq10     Frequenz in 1/10 Hz fuer die Noten 0..108 (Anzeige)
-  sin256     sin * 4096, 256 Schritte (Wellentabellen, Tremolo)
-  clipTab    weiche Begrenzung (|x|/2 -> 0..127)
-  harmA/B    Teiltonstaerken je Instrument: A = Anschlag (hell), B = Klang
-             danach; der Klang blendet von A nach B
-  instTab    Huellkurven und Eigenschaften je Instrument
-  clefG/F    Violin- und Bassschluessel als Umriss (aus FreeSerif, GPL mit
-             Schrift-Ausnahme), in 1/16 Linienabstand
+  phaseStepTable    Phasenschritt (32 Bit), Noten 108..119 bei 11025 Hz
+  SineTable         sin * 4096, 256 Schritte (Wellenformen, Tremolo)
+  LimiterTable      weiche Begrenzung (|x|/2 -> 0..127)
+  AttackHarmonics   Obertonstaerken je Klang beim Anschlag (hell) und
+  SustainHarmonics  danach; der Klang blendet vom einen zum anderen
+  instrumentTable   Huellkurven und Eigenschaften je Klang
+  ClefGOutline, ClefFOutline  Violin- und Bassschluessel als Umriss (aus
+             FreeSerif, GPL mit Schrift-Ausnahme), in 1/16 Linienabstand
+
+Grosse Tabellen stehen als @chunk in den Resourcen SynthData und GlyphData.
 
 Aufruf:  python3 gen_data.py"""
 import math, os
@@ -18,8 +19,8 @@ import math, os
 here = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(here, '..', 'Notensatz', 'Sound', 'kdata.goh')
 RATE = 11025
-BLOCK = 32
-NH = 24
+SAMPLES_PER_ENVELOPE_STEP = 32
+NUM_HARMONICS = 24
 
 
 def freq(n):
@@ -36,17 +37,17 @@ def coef(t):
     """Beiwert je Block: nach t Sekunden sind ~95 % des Weges geschafft"""
     if t <= 0:
         return 0
-    return max(1, min(32767, round(32768 * (1 - math.exp(-BLOCK * 3 / (t * RATE))))))
+    return max(1, min(32767, round(32768 * (1 - math.exp(-SAMPLES_PER_ENVELOPE_STEP * 3 / (t * RATE))))))
 
 
 def att(t):
     """Anstieg je Block (Q16 von 32767)"""
-    return min(round(32767 * 65536 * BLOCK / (max(t, 0.0005) * RATE)), 32767 * 65536)
+    return min(round(32767 * 65536 * SAMPLES_PER_ENVELOPE_STEP / (max(t, 0.0005) * RATE)), 32767 * 65536)
 
 
 # ---------------------------------------------------------------- Instrumente
 # Teiltoene: dict Teilton -> Staerke (0..255)
-def spec(fn, n=NH):
+def spec(fn, n=NUM_HARMONICS):
     return {h: fn(h) for h in range(1, n + 1)}
 
 
@@ -54,7 +55,7 @@ def pluck(p, k):
     return spec(lambda h: 255 * abs(math.sin(math.pi * h * p)) / h ** k / abs(math.sin(math.pi * p)))
 
 
-def saw(k, n=NH):
+def saw(k, n=NUM_HARMONICS):
     return spec(lambda h: 255 / h ** k, n)
 
 
@@ -99,7 +100,7 @@ for ins in INSTR:
 
 
 def harm_row(d):
-    return [d.get(h, 0) for h in range(1, NH + 1)]
+    return [d.get(h, 0) for h in range(1, NUM_HARMONICS + 1)]
 
 
 # ---------------------------------------------------------------- Schluessel
@@ -193,12 +194,12 @@ def clef_points():
 clefs = clef_points()
 
 
-SYNTH = 'IN_DATA("SynthData") '
-
-
-# where: IN_DATA(...) nur fuer Tabellen, die nsound.goc vor dem Lesen sperrt
-def table(f, ctype, name, vals, per=12, w=6, where=''):
-    f.write('static const %s %s%s[%d] = {\n' % (ctype, where, name, len(vals)))
+# chunk: als Chunk in einer Resource (nsound.goc lockt sie zum Lesen)
+def table(f, ctype, name, vals, per=12, w=6, chunk=True):
+    if chunk:
+        f.write('@chunk %s %s[] = {\n' % (ctype, name))
+    else:
+        f.write('static const %s %s[%d] = {\n' % (ctype, name, len(vals)))
     for i in range(0, len(vals), per):
         f.write('    ' + ', '.join(('%' + str(w) + 's') % v for v in vals[i:i + per]) + ',\n')
     f.write('};\n\n')
@@ -206,42 +207,45 @@ def table(f, ctype, name, vals, per=12, w=6, where=''):
 
 with open(OUT, 'w') as f:
     f.write('/* Erzeugt von tools/gen_data.py - nicht von Hand aendern. */\n\n')
-    f.write('#define NINSTR %d\n#define NH %d\n#define NCLEFG %d\n#define NCLEFF %d\n\n'
-            % (len(INSTR), NH, len(clefs['G']), len(clefs['F'])))
+    f.write('#define NUM_INSTRUMENTS %d\n#define NUM_HARMONICS %d\n'
+            '#define CLEF_G_POINTS %d\n#define CLEF_F_POINTS %d\n\n'
+            % (len(INSTR), NUM_HARMONICS, len(clefs['G']), len(clefs['F'])))
     f.write('/* Klangtabellen nur im Klangmodul, Schluessel nur im Zeichenmodul:\n'
             ' * sonst meldet der Uebersetzer unbenutzte Tabellen. */\n')
-    f.write('#ifndef KDATA_CLEF_ONLY\n')
-    table(f, 'dword', 'incTab', ['%dUL' % v for v in inc], 4, 12)
-    table(f, 'sword', 'sin256', sin256, 12, 5, SYNTH)
-    table(f, 'byte', 'clipTab', clip, 16, 3, SYNTH)
-    f.write('static const byte IN_DATA("SynthData") harmA[NINSTR][NH] = {\n')
+    f.write('@ifndef KDATA_CLEF_ONLY\n')
+    table(f, 'dword', 'phaseStepTable', ['%dUL' % v for v in inc], 4, 12, False)
+    f.write('@start SynthData, data;\n\n')
+    table(f, 'sword', 'SineTable', sin256, 12, 5)
+    table(f, 'byte', 'LimiterTable', clip, 16, 3)
+    f.write('@chunk HarmonicLevels AttackHarmonics[] = {\n')
     for ins in INSTR:
         f.write('    { %s },\n' % ', '.join(str(v) for v in harm_row(ins['A'])))
-    f.write('};\n\nstatic const byte IN_DATA("SynthData") harmB[NINSTR][NH] = {\n')
+    f.write('};\n\n@chunk HarmonicLevels SustainHarmonics[] = {\n')
     for ins in INSTR:
         f.write('    { %s },\n' % ', '.join(str(v) for v in harm_row(ins['B'])))
     f.write('};\n\n')
+    f.write('@end SynthData;\n\n')
     f.write('/* Anstieg, Abfall 1, Stufe, Abfall 2, Ausklang, Blende, Staffel,\n'
             ' * Anschlag->Laut, Anschlag->Hell, Schwebung, Tremolo-Tiefe,\n'
             ' * Tremolo-Schritt, Oktavlage, Pegel */\n')
-    f.write('static const InstrDef instTab[NINSTR] = {\n')
+    f.write('static const InstrDef instrumentTable[NUM_INSTRUMENTS] = {\n')
     for ins in INSTR:
         tdepth, trate = ins['trem']
-        tstep = round(trate * BLOCK / RATE * 65536)     # 8.8 je Block auf 256 Schritte
+        tstep = round(trate * SAMPLES_PER_ENVELOPE_STEP / RATE * 65536)     # 8.8 je Schritt auf 256 Schritte
         f.write('    { %dUL, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d },   /* %s */\n' % (
             att(ins['a']), coef(ins['d1']), ins['lv'], coef(ins['d2']), coef(ins['rel']),
             coef(ins['mo']), ins['ks'], ins['va'], ins['vb'], round(ins['det'] * 2.367),
             tdepth, tstep, ins['oct'], ins['gain'],
             ins['name'].replace('\\237', 'ue')))
     f.write('};\n\n')
-    f.write('#endif\n#ifndef KDATA_SOUND_ONLY\n')
-    for key, name in (('G', 'clefG'), ('F', 'clefF')):
+    f.write('@endif\n@ifndef KDATA_SOUND_ONLY\n@start GlyphData, data;\n\n')
+    for key, name in (('G', 'ClefGOutline'), ('F', 'ClefFOutline')):
         pts = clefs[key]
-        f.write('static const sbyte IN_DATA("GlyphData") %s[%d][2] = {\n' % (name, len(pts)))
+        f.write('@chunk OutlinePoint %s[] = {\n' % name)
         for i in range(0, len(pts), 8):
             f.write('    ' + ' '.join('{%4d,%4d},' % p for p in pts[i:i + 8]) + '\n')
         f.write('};\n\n')
-    f.write('#endif\n')
+    f.write('@end GlyphData;\n\n@endif\n')
     gm = [0] * 128
     for p in range(128):
         if p <= 3: v = 0

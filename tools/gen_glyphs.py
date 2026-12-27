@@ -87,19 +87,21 @@ br += bez((0.18, 64), (1.15, 52), (0.45, 8), (0.9, 0), 12, False)
 BRACE = [(int(round(x * U)), min(127, int(round(y * 127 / 128)))) for x, y in br]
 
 out = ['/* Erzeugt von tools/gen_glyphs.py - nicht von Hand aendern.',
-       ' * Notenzeichen als Vielecke, Einheit 1/32 Linienabstand. */', '']
+       ' * Notenzeichen als Vielecke, Einheit 1/32 Linienabstand. */', '',
+       '@start GlyphData, data;', '']
 for k, v in G.items():
     p = q(v)
     out.append('#define N_%s %d' % (k.upper(), len(p)))
-    out.append('static const sbyte IN_DATA("GlyphData") glyph%s[%d][2] = {' % (k[0].upper() + k[1:], len(p)))
+    out.append('@chunk OutlinePoint Glyph%sOutline[] = {' % (k[0].upper() + k[1:]))
     for i in range(0, len(p), 6):
         out.append('    ' + ' '.join('{%d,%d},' % xy for xy in p[i:i + 6]))
     out.append('};')
 out.append('#define N_BRACE %d' % len(BRACE))
-out.append('static const sbyte IN_DATA("GlyphData") glyphBrace[%d][2] = {' % len(BRACE))
+out.append('@chunk OutlinePoint GlyphBraceOutline[] = {')
 for i in range(0, len(BRACE), 6):
     out.append('    ' + ' '.join('{%d,%d},' % xy for xy in BRACE[i:i + 6]))
 out.append('};')
+out += ['', '@end GlyphData;']
 here = os.path.dirname(os.path.abspath(__file__))
 open(os.path.join(here, '..', 'Notensatz', 'Art', 'nglyph.goh'), 'w').write('\n'.join(out) + '\n')
 for k, v in G.items():

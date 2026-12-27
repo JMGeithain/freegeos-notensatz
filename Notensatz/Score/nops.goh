@@ -4,7 +4,7 @@
  *
  *  Nur Deklarationen: Triolen-Gruppen und Transponieren. Das Modul
  *  kennt keine Oberflaeche und keine Partitur, es rechnet nur mit
- *  Ereignissen (NEvent), die der Aufrufer gesperrt hat.
+ *  Ereignissen (NEvent), die der Aufrufer gelockt hat.
  ***********************************************************************/
 
 /* Dauer eines Ereignisses in Ticks (steht in notensat.goc) */

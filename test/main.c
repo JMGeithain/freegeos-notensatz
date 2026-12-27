@@ -88,10 +88,10 @@ static void snapScreen(const char *name)
 /* Ein Ereignis wie beim Abspielen uebermalen (ein Ausschnitt) */
 static void drawEv(word s, word e)
 {
-    Boolean ch[MAXSTAFF];
-    word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+    Boolean ch[MAX_STAVES];
+    word oldEv[MAX_STAVES], newEv[MAX_STAVES];
     int i;
-    for (i = 0; i < MAXSTAFF; i++) {
+    for (i = 0; i < MAX_STAVES; i++) {
         ch[i] = (Boolean)(i == s);
         oldEv[i] = e;
         newEv[i] = 0xffff;
@@ -258,8 +258,8 @@ int main(void)
     /* Maus: auf die erste Note der oberen Zeile klicken -> markiert */
     LockAll();
     {
-        sword x = DOC_M + ColumnX(0, 0) / UPP;
-        sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 4 - (2 - 2) * g_staffLineSpacing / 2 - g_staffLineSpacing) / UPP;
+        sword x = DOC_M + ColumnX(0, 0) / UNITS_PER_POINT;
+        sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 4 - (2 - 2) * g_staffLineSpacing / 2 - g_staffLineSpacing) / UNITS_PER_POINT;
         MouseReturnParams r;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
@@ -323,9 +323,9 @@ int main(void)
         {
             sword x0, x1, y;
             LockAll();
-            x0 = PageLeft(0) + ColumnX(0, 192) / UPP + 1;
-            x1 = PageLeft(0) + ColumnX(0, 528) / UPP + 1;
-            y = PageTop(0) + g_layoutSystems[0].sy[0] / UPP;
+            x0 = PageLeft(0) + ColumnX(0, 192) / UNITS_PER_POINT + 1;
+            x1 = PageLeft(0) + ColumnX(0, 528) / UNITS_PER_POINT + 1;
+            y = PageTop(0) + g_layoutSystems[0].sy[0] / UNITS_PER_POINT;
             UnlockAll();
             CHECK(!LoopDrag(x0, y, x0 + 5, y), "Schleife: verwackelter Klick");
             CHECK(!LoopDrag(x0, y + 500, x1, y + 500), "Schleife: neben den Noten");
@@ -506,24 +506,24 @@ int main(void)
         sword top, x;
         LockAll();
         top = g_layoutSystems[0].sy[0];
-        x = DOC_M + (g_layoutColumns[0].x) / UPP;
+        x = DOC_M + (g_layoutColumns[0].x) / UNITS_PER_POINT;
         UnlockAll();
         /* auf die mittlere Linie (h') der oberen Zeile */
-        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing * 2) / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing * 2) / UNITS_PER_POINT, 0, &r);
         CHECK(g_staffEventCount[0] == 1 && E(0, 0)->st[0] == 6, "Maus: h' nicht gesetzt (%d, %d)", g_staffEventCount[0], E(0, 0)->st[0]);
         /* auf den Kopf geklickt, aber zwei Stufen hoeher (d''): Akkordton */
         LockAll();
-        x = DOC_M + ColumnX(0, 0) / UPP;
+        x = DOC_M + ColumnX(0, 0) / UNITS_PER_POINT;
         UnlockAll();
-        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing) / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + (top + g_staffLineSpacing) / UNITS_PER_POINT, 0, &r);
         CHECK(g_staffEventCount[0] == 1 && E(0, 0)->n == 2 && E(0, 0)->st[1] == 8,
               "Maus: Akkordton d'' fehlt (n=%d)", E(0, 0)->n);
         /* untere Zeile: oberste Linie im Bassschluessel = a */
         LockAll();
         top = g_layoutSystems[0].sy[1];
-        x = DOC_M + (g_layoutColumns[g_layoutColumnCount - 1].x + g_staffLineSpacing * 3) / UPP;
+        x = DOC_M + (g_layoutColumns[g_layoutColumnCount - 1].x + g_staffLineSpacing * 3) / UNITS_PER_POINT;
         UnlockAll();
-        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + top / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(x, PageTop(0) + top / UNITS_PER_POINT, 0, &r);
         CHECK(g_staffEventCount[1] == 1 && E(1, 0)->st[0] == -2, "Maus: a in der Bass-Zeile fehlt (%d)", g_staffEventCount[1]);
     }
     g_mouseMode = MM_POINTER;
@@ -656,8 +656,8 @@ int main(void)
         LockAll();
         CHECK(g_layoutSystems[0].yTop > y0, "Text-Werkzeug: kein Platz fuer die Kopfzeilen (Platzhalter)");
         /* unter die erste Note klicken */
-        x = DOC_M + ColumnX(0, ON(0, 0)) / UPP;
-        y = PageTop(0) + (g_layoutSystems[0].ly[0] + LyrLineH() / 2) / UPP;
+        x = DOC_M + ColumnX(0, ON(0, 0)) / UNITS_PER_POINT;
+        y = PageTop(0) + (g_layoutSystems[0].ly[0] + LyrLineH() / 2) / UNITS_PER_POINT;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
         CHECK(g_textEditingActive && g_activeTextElement == TE_LYRICS && g_lyricStaff == 0 && g_lyricVerse == 0 && g_lyricSyllableIndex == 0,
@@ -704,8 +704,8 @@ int main(void)
 
         /* Kopfzeilen: auf den Platzhalter "Titel" klicken */
         TitleRows(&yT, &yS, &yN, &yM);
-        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
-                                          PageTop(0) + (yT - 5 * UPP) / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UNITS_PER_POINT,
+                                          PageTop(0) + (yT - 5 * UNITS_PER_POINT) / UNITS_PER_POINT, 0, &r);
         CHECK(g_textEditingActive && g_activeTextElement == TE_TITLE, "Klick auf den Titel (%d %d)", g_textEditingActive, g_activeTextElement);
         keys("Alle meine Entchen");
         ctl(VC_TAB, 0);
@@ -718,8 +718,8 @@ int main(void)
               && !strcmp(g_scoreText.lyricist, "Text: volkst\237mlich"),
               "Kopfzeilen: \"%s\" \"%s\" \"%s\"", g_scoreHeader.title, g_scoreText.subtitle, g_scoreText.lyricist);
         TitleRows(&yT, &yS, &yN, &yM);
-        NScoreClass_MSG_META_START_SELECT(DOC_M + (PG_W - MG_R) / UPP - 10,
-                                          PageTop(0) + (yN - 4 * UPP) / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(DOC_M + (PG_W - MG_R) / UNITS_PER_POINT - 10,
+                                          PageTop(0) + (yN - 4 * UNITS_PER_POINT) / UNITS_PER_POINT, 0, &r);
         CHECK(g_textEditingActive && g_activeTextElement == TE_COMPOSER, "Klick rechts: Komponist (%d)", g_activeTextElement);
         keys("Melodie: Volkslied");
         /* Schrift-Menues fuer den Komponisten: 14 Punkt, kursiv */
@@ -745,8 +745,8 @@ int main(void)
               "Liedtext URW Sans");
         ctl(VC_ESCAPE, 0);
         /* Rechte unten anklicken */
-        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UPP,
-                                          PageTop(0) + (RIGHTS_Y - 3 * UPP) / UPP, 0, &r);
+        NScoreClass_MSG_META_START_SELECT(DOC_M + PG_W / 2 / UNITS_PER_POINT,
+                                          PageTop(0) + (RIGHTS_Y - 3 * UNITS_PER_POINT) / UNITS_PER_POINT, 0, &r);
         CHECK(g_textEditingActive && g_activeTextElement == TE_RIGHTS, "Klick auf die Rechte (%d)", g_activeTextElement);
         keys("gemeinfrei");
         snap("11-kopfzeilen", 0, 1.5, TRUE);
@@ -871,16 +871,16 @@ int main(void)
     /* ---- 15: Seitenformate und kleine Notengroessen ---- */
     printf("15: Formate und Notengroessen\n");
     {
-        static const word pw[NPF] = { 595, 842, 842, 1191 };
-        static const word ph[NPF] = { 842, 595, 1191, 842 };
-        static const char *fn[NPF] = { "16-a4-hoch", "17-a4-quer",
+        static const word pw[NUM_PAGE_FORMATS] = { 595, 842, 842, 1191 };
+        static const word ph[NUM_PAGE_FORMATS] = { 842, 595, 1191, 842 };
+        static const char *fn[NUM_PAGE_FORMATS] = { "16-a4-hoch", "17-a4-quer",
                                        "18-a3-hoch", "19-a3-quer" };
         word f, sz;
         newScore(PR_PIANO, 1, 3, 4, 0, "Format-Test", "Notensatz");
         type("4d^8g_ahc|4dg_g|4e^8cdef|4gg_g|4c8dcha|4h8chag|4f8gahg|2a.");
         ctl(VC_NEXT, 0);
         type("2g^4a|2h.|2c.|2h.|2a.|2g.|4d^hg|2d^.");
-        for (f = 0; f < NPF; f++) {
+        for (f = 0; f < NUM_PAGE_FORMATS; f++) {
             for (sz = 4; sz <= 5; sz++) {       /* mikro und tiny */
                 word i;
                 g_scoreHeader.pageFmt = (byte) f;
@@ -888,7 +888,7 @@ int main(void)
                 Changed(TRUE);
                 CHECK(PageWidthPt() == pw[f] && PageHeightPt() == ph[f],
                       "Format %d: %d x %d statt %d x %d", f, PageWidthPt(), PageHeightPt(), pw[f], ph[f]);
-                CHECK(g_staffLineSpacing == sz * UPP, "Groesse %d: Linienabstand %d", sz, g_staffLineSpacing);
+                CHECK(g_staffLineSpacing == sz * UNITS_PER_POINT, "Groesse %d: Linienabstand %d", sz, g_staffLineSpacing);
                 CHECK(DocumentWidth() == DOC_M * 2 + pw[f], "Format %d: DocumentWidth %d", f, DocumentWidth());
                 CHECK(g_pageCount >= 1 && g_layoutSystemCount >= 1, "Format %d Groesse %d: kein Satz", f, sz);
                 LockAll();
@@ -913,8 +913,8 @@ int main(void)
             MouseReturnParams r;
             sword x, y;
             LockAll();
-            x = DOC_M + ColumnX(0, ON(0, 0)) / UPP + 5;    /* 5 Punkt daneben */
-            y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UPP;
+            x = DOC_M + ColumnX(0, ON(0, 0)) / UNITS_PER_POINT + 5;    /* 5 Punkt daneben */
+            y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UNITS_PER_POINT;
             UnlockAll();
             g_selectedEvent = 0xffff;
             NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
@@ -989,8 +989,8 @@ int main(void)
         fullArea = mockFillArea; fullCnt = mockDrawCnt;
         /* Ausschnitt wie beim Notenwechsel: 60 x 90 Punkt um eine Note */
         LockAll();
-        mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UPP - 30;
-        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UPP - 30;
+        mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UNITS_PER_POINT - 30;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UNITS_PER_POINT - 30;
         UnlockAll();
         mockMaskR = mockMaskL + 60;
         mockMaskB = mockMaskT + 90;
@@ -1018,7 +1018,7 @@ int main(void)
         FILE *f;
         LockAll();
         mockMaskL = 0;
-        mockMaskT = PageTop(0) + g_layoutSystems[0].yTop / UPP;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].yTop / UNITS_PER_POINT;
         UnlockAll();
         mockMaskR = DocumentWidth();
         mockMaskB = mockMaskT + 300;
@@ -1041,8 +1041,8 @@ int main(void)
          * der alte Weg (ungueltig + MSG_VIS_DRAW) fuellte den
          * Ausschnitt weiss - das war das Restflackern. */
         LockAll();
-        mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UPP - 30;
-        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UPP - 30;
+        mockMaskL = DOC_M + ColumnX(0, ON(0, 2)) / UNITS_PER_POINT - 30;
+        mockMaskT = PageTop(0) + g_layoutSystems[0].sy[0] / UNITS_PER_POINT - 30;
         UnlockAll();
         mockMaskR = mockMaskL + 60;
         mockMaskB = mockMaskT + 90;
@@ -1155,7 +1155,7 @@ int main(void)
                 FileClose(fh, 0);
                 if (i == 1) {                   /* Werte aus 1.1: kleine Noten, anderes Format */
                     g_scoreHeader.size = 4;
-                    g_scoreHeader.pageFmt = (NPF > 1) ? 1 : 0;
+                    g_scoreHeader.pageFmt = (NUM_PAGE_FORMATS > 1) ? 1 : 0;
                     Changed(TRUE);
                 }
                 DumpScore(a, sizeof(a));
@@ -1214,7 +1214,7 @@ int main(void)
             /* F: lang, Triolen, Legato, Pedal: darf nicht abstuerzen */
             NContentClass_MSG_NC_NEW();
             err = ImportMid("MI_F.MID");
-            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && g_staffEventCount[0] <= MAXEV && g_staffEventCount[0] > 1000 &&
+            CHECK((err & 0xff) == FERR_OK && (err & MIW_LONG) && g_staffEventCount[0] <= MAX_STAFF_EVENTS && g_staffEventCount[0] > 1000 &&
                   g_scoreHeader.tsNum == 6 && g_scoreHeader.tsDen == 8, "F: lange Datei (err %x, %d/%d Ereignisse)", err, g_staffEventCount[0],
                   g_scoreHeader.nStaff > 1 ? g_staffEventCount[1] : 0);
             printf("  F: %d Notenzeilen, %d und %d Ereignisse, Auftakt %d\n", g_scoreHeader.nStaff, g_staffEventCount[0],
@@ -1272,8 +1272,8 @@ int main(void)
      * mehrstimmig. */
     printf("19: Grafik-Auswahl, Entf, kein Sprung, Abspielen\n");
     {
-        Boolean ch[MAXSTAFF];
-        word oldEv[MAXSTAFF], newEv[MAXSTAFF];
+        Boolean ch[MAX_STAVES];
+        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
         int s, newCnt, oldCnt, vis0, bounds0;
         newScore(PR_CHOIR, 2, 4, 4, 1, "Maria-Test", "Notensatz");
         type("8d4fga|4h2a|8gahc^4d2c");
@@ -1366,7 +1366,7 @@ int main(void)
          * Ein Ausschnitt je System (2 Ebenen-Abfragen) statt
          * zwei Ausschnitte je Stimme (16 Abfragen), nichts
          * weiss geloescht, deutlich weniger Befehle. */
-        for (s = 0; s < MAXSTAFF; s++) {
+        for (s = 0; s < MAX_STAVES; s++) {
             ch[s] = TRUE;
             oldEv[s] = 2;
             newEv[s] = 3;
@@ -1395,7 +1395,7 @@ int main(void)
         /* Alter Weg zum Vergleich: je Stimme alt + neu */
         mockDrawCnt = 0;
         LockAll();
-        for (s = 0; s < MAXSTAFF; s++) {
+        for (s = 0; s < MAX_STAVES; s++) {
             drawEv(s, 2);
             drawEv(s, 3);
         }
@@ -1814,7 +1814,7 @@ int main(void)
             /* darunter weiter, wenn dort schon Strophen stehen */
             mockLowest = PageTop(0) + 500; mockVerses = 0;
             VersesPlace(t1, strlen(t1));
-            CHECK(mockVerse[0].VB_y > 500 * UPP, "Strophen: ueber alten Rahmen");
+            CHECK(mockVerse[0].VB_y > 500 * UNITS_PER_POINT, "Strophen: ueber alten Rahmen");
             /* Seite voll: bleibt auf dem Papier und sagt es */
             mockLowest = PageTop(0) + PageHeightPt() - 40; mockVerses = 0;
             CHECK(VersesPlace(t1, strlen(t1)) == VP_FULL &&
@@ -1999,8 +1999,8 @@ int main(void)
         mockInvalidateAll = 0;
         LockAll();
         {
-            sword x = DOC_M + ColumnX(0, 0) / UPP;
-            sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UPP;
+            sword x = DOC_M + ColumnX(0, 0) / UNITS_PER_POINT;
+            sword y = PageTop(0) + (g_layoutSystems[0].sy[0] + g_staffLineSpacing * 2) / UNITS_PER_POINT;
             Boolean hit;
             UnlockAll();
             hit = NoteMouseDown(x, y, 0);
@@ -2081,9 +2081,9 @@ int main(void)
               g_layoutSystems[g_layoutSystemCount - 1].page, g_pageCount - 1);
         /* Maus auf dem letzten System (zweite Spalte) */
         hx = PageLeft(g_layoutSystems[g_layoutSystemCount - 1].page) +
-             ColumnX(g_layoutSystemCount - 1, g_layoutSystems[g_layoutSystemCount - 1].t0) / UPP;
+             ColumnX(g_layoutSystemCount - 1, g_layoutSystems[g_layoutSystemCount - 1].t0) / UNITS_PER_POINT;
         hy = PageTop(g_layoutSystems[g_layoutSystemCount - 1].page) +
-             (g_layoutSystems[g_layoutSystemCount - 1].sy[0] + g_staffLineSpacing * 2) / UPP;
+             (g_layoutSystems[g_layoutSystemCount - 1].sy[0] + g_staffLineSpacing * 2) / UNITS_PER_POINT;
         UnlockAll();
         hit = HitTest(hx, hy, &h);
         printf("   Maus letztes System: Treffer %d, "

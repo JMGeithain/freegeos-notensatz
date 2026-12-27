@@ -235,9 +235,9 @@ void LoopDraw(GStateHandle gs, word page)
     for (i = 0; i < g_layoutSystemCount; i++) {
         q = &g_layoutSystems[i];
         if (q->page != page || !LoopSpan(i, &x0, &x1)) continue;
-        GrFillRect(gs, left + x0 / UPP, top + (q->sy[0] - g_staffLineSpacing) / UPP,
-                   left + x1 / UPP,
-                   top + (q->sy[g_scoreHeader.nStaff - 1] + g_staffLineSpacing * 5) / UPP);
+        GrFillRect(gs, left + x0 / UNITS_PER_POINT, top + (q->sy[0] - g_staffLineSpacing) / UNITS_PER_POINT,
+                   left + x1 / UNITS_PER_POINT,
+                   top + (q->sy[g_scoreHeader.nStaff - 1] + g_staffLineSpacing * 5) / UNITS_PER_POINT);
     }
     UnlockAll();
 }

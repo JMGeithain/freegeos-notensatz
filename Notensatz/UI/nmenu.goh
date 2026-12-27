@@ -60,7 +60,7 @@
  * GenControl-Bibliothek gibt das an ihre Werkzeug-Gruppe
  * weiter - egal, auf welcher Leiste oder im schwebenden
  * Kasten die Gruppe gerade liegt. Nur die Notenleiste
- * (@NToolbar) zu sperren reichte nicht: Eine in den
+ * (@NToolbar) auszuschalten reichte nicht: Eine in den
  * schwebenden Kasten oder auf eine andere Leiste gelegte
  * Gruppe haette davon nichts mitbekommen. */
 @chunk optr NEnableList[] = {

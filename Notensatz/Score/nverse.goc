@@ -27,9 +27,9 @@
 
 #pragma code_seg("VerseCode")
 
-#define VERSE_GAP_X (18 * UPP)  /* Abstand nebeneinander */
-#define VERSE_GAP_Y (10 * UPP)  /* Abstand untereinander und zu den Noten */
-#define VERSE_INSET (12 * UPP)  /* Luft im Rahmen, damit nichts umbricht */
+#define VERSE_GAP_X (18 * UNITS_PER_POINT)  /* Abstand nebeneinander */
+#define VERSE_GAP_Y (10 * UNITS_PER_POINT)  /* Abstand untereinander und zu den Noten */
+#define VERSE_INSET (12 * UNITS_PER_POINT)  /* Luft im Rahmen, damit nichts umbricht */
 
 /***********************************************************************
  *              VersesSplit
@@ -86,7 +86,7 @@ sword VersesArrange(const char *t, VerseBox *v, word n)
     sword        full = PG_W - 2 * MG_L, line, x = 0, y = 0, row = 0, w;
     word         i, a, b, end, lines;
 
-    line = (sword) (TextElementPointSize(TE_LYRICS) * UPP * 13 / 10);
+    line = (sword) (TextElementPointSize(TE_LYRICS) * UNITS_PER_POINT * 13 / 10);
     for (i = 0; i < n; i++) {
         v[i].VB_w = 0;
         lines = 0;
@@ -98,7 +98,7 @@ sword VersesArrange(const char *t, VerseBox *v, word n)
             if (w > full) w = full;
             if (w > v[i].VB_w) v[i].VB_w = w;
         }
-        v[i].VB_h = (sword) lines * line + 6 * UPP;
+        v[i].VB_h = (sword) lines * line + 6 * UNITS_PER_POINT;
         if (x && x + v[i].VB_w > full) {        /* neue Reihe */
             x = 0;
             y += row + VERSE_GAP_Y;
@@ -147,9 +147,9 @@ byte VersesPlace(char *t, word len)
         top = g_layoutSystems[g_layoutSystemCount - 1].yBot;
         UnlockAll();
     }
-    used = GfxLowest(PageLeft(page), PageTop(page) + top / UPP,
-                     PageLeft(page) + PG_W / UPP, PageTop(page) + PG_H / UPP);
-    if (used) top = (sword) (used - PageTop(page)) * UPP;
+    used = GfxLowest(PageLeft(page), PageTop(page) + top / UNITS_PER_POINT,
+                     PageLeft(page) + PG_W / UNITS_PER_POINT, PageTop(page) + PG_H / UNITS_PER_POINT);
+    if (used) top = (sword) (used - PageTop(page)) * UNITS_PER_POINT;
     top += VERSE_GAP_Y;
     low = PG_H - MG_B;
     if (top + h > low) {
@@ -169,9 +169,9 @@ byte VersesPlace(char *t, word len)
     /* Ansicht zu den neuen Rahmen, sie sollen ja verschoben werden */
     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                 0, MRVM_0_PERCENT,
-                PageTop(page) + (top + h) / UPP,
-                PageLeft(page) + (MG_L + v[0].VB_w) / UPP,
-                PageTop(page) + top / UPP, PageLeft(page) + MG_L / UPP);
+                PageTop(page) + (top + h) / UNITS_PER_POINT,
+                PageLeft(page) + (MG_L + v[0].VB_w) / UNITS_PER_POINT,
+                PageTop(page) + top / UNITS_PER_POINT, PageLeft(page) + MG_L / UNITS_PER_POINT);
     return result;
 }
 

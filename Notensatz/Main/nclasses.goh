@@ -143,7 +143,7 @@
 
 /* Eingabefelder der Dialoge: kennen Strg+X, Strg+C, Strg+V, Strg+A
  * selbst (das Menue Bearbeiten gehoert der Partitur, und waehrend
- * eines Dialogs ist es gesperrt) */
+ * eines Dialogs ist es inaktiv) */
 @class NTextClass, GenTextClass;
 @endc;
 
@@ -174,7 +174,7 @@
  * 22.12.2026). Darum fuenf Gruppen mit hoechstens sieben
  * Symbolen: Notenwerte, Zeichen und Pause, Basiswerkzeuge,
  * Zeichenwerkzeuge und Abspielen. NNCI_name zeigt auf den
- * Namen in derselben Ressource wie das Steuerungs-Objekt;
+ * Namen in derselben Resource wie das Steuerungs-Objekt;
  * er steht im Einrichten-Dialog in der Liste der
  * Werkzeug-Gruppen. NNCI_group sagt der gemeinsamen Klasse,
  * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,

@@ -47,7 +47,7 @@
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
 @include "File/nclip.goh"
-#define KDATA_CLEF_ONLY 1
+@define KDATA_CLEF_ONLY
 @include "Sound/kdata.goh"   /* erzeugte Klang-/Schluesseltabellen */
 @include "Art/nglyph.goh"  /* erzeugte Glyphen-Tabellen */
 
@@ -256,45 +256,47 @@ static void Line(sword x1, sword y1, sword x2, sword y2)
  ***********************************************************************/
 static void Glyph(byte which, sword x, sword y, Boolean flip)
 {
-    const sbyte (*tab)[2];              /* Tabelle in Ressource GlyphData */
-    const sbyte (*points)[2];           /* dieselbe, gesperrt */
+    optr table;                         /* Chunk in der Resource GlyphData */
+    const OutlinePoint *points;
     word i, n;
 
     switch (which) {
-    case GL_HEADBLACK:   tab = glyphHeadBlack; n = N_HEADBLACK; break;
-    case GL_HEADHALF:    tab = glyphHeadHalf; n = N_HEADHALF; break;
-    case GL_HEADWHOLE:   tab = glyphHeadWhole; n = N_HEADWHOLE; break;
-    case GL_FLAG:        tab = glyphFlag; n = N_FLAG; break;
-    case GL_RESTQ:       tab = glyphRestQ; n = N_RESTQ; break;
-    case GL_RESTHOOK:    tab = glyphRestHook; n = N_RESTHOOK; break;
-    case GL_FLAT:        tab = glyphFlat; n = N_FLAT; break;
-    case GL_CBAR:        tab = glyphCBar; n = N_CBAR; break;
-    case GL_CUP:         tab = glyphCUp; n = N_CUP; break;
-    case GL_CDOWN:       tab = glyphCDown; n = N_CDOWN; break;
+    case GL_HEADBLACK:   table = @GlyphHeadBlackOutline; n = N_HEADBLACK; break;
+    case GL_HEADHALF:    table = @GlyphHeadHalfOutline; n = N_HEADHALF; break;
+    case GL_HEADWHOLE:   table = @GlyphHeadWholeOutline; n = N_HEADWHOLE; break;
+    case GL_FLAG:        table = @GlyphFlagOutline; n = N_FLAG; break;
+    case GL_RESTQ:       table = @GlyphRestQOutline; n = N_RESTQ; break;
+    case GL_RESTHOOK:    table = @GlyphRestHookOutline; n = N_RESTHOOK; break;
+    case GL_FLAT:        table = @GlyphFlatOutline; n = N_FLAT; break;
+    case GL_CBAR:        table = @GlyphCBarOutline; n = N_CBAR; break;
+    case GL_CUP:         table = @GlyphCUpOutline; n = N_CUP; break;
+    case GL_CDOWN:       table = @GlyphCDownOutline; n = N_CDOWN; break;
     default: return;
     }
-    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) tab);
+    MemLock(OptrToHandle(table));
+    points = (const OutlinePoint *) LMemDeref(table);
     for (i = 0; i < n; i++) {
-        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i][0] * g_staffLineSpacing) / 32);
-        glyphPointBuffer[i].P_y = y + (sword) ((((sdword) (flip ? -points[i][1] : points[i][1])) * g_staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i].OP_x * g_staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y + (sword) ((((sdword) (flip ? -points[i].OP_y : points[i].OP_y)) * g_staffLineSpacing) / 32);
     }
-    MemUnlockFixedOrMovable((void *) tab);
+    MemUnlock(OptrToHandle(table));
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
 }
 
 /* Schluessel aus kdata.goh (Einheit 1/16 Linienabstand) */
-static void ClefGlyph(const sbyte (*tab)[2], word n, sword x, sword y)
+static void ClefGlyph(optr table, word n, sword x, sword y)
 {
-    const sbyte (*points)[2];
+    const OutlinePoint *points;
     word i;
 
     if (n > 160) n = 160;
-    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) tab);
+    MemLock(OptrToHandle(table));
+    points = (const OutlinePoint *) LMemDeref(table);
     for (i = 0; i < n; i++) {
-        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i][0] * g_staffLineSpacing) / 16);
-        glyphPointBuffer[i].P_y = y + (sword) (((sdword) points[i][1] * g_staffLineSpacing) / 16);
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) points[i].OP_x * g_staffLineSpacing) / 16);
+        glyphPointBuffer[i].P_y = y + (sword) (((sdword) points[i].OP_y * g_staffLineSpacing) / 16);
     }
-    MemUnlockFixedOrMovable((void *) tab);
+    MemUnlock(OptrToHandle(table));
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, n);
 }
 
@@ -324,7 +326,7 @@ static void ElFont(byte el)
     TextStyle st;
 
     TextElementFormat(el, &fid, &pt, &st);
-    Font(fid, pt * UPP, st);
+    Font(fid, pt * UNITS_PER_POINT, st);
 }
 
 /***********************************************************************
@@ -343,8 +345,8 @@ static void ElFont(byte el)
 static void TextSetup(sword x, sword y)
 {
     GrApplyTranslation(currentGState, MakeWWFixed(x), MakeWWFixed(y));
-    GrApplyScale(currentGState, MakeWWFixed(UPP), MakeWWFixed(UPP));
-    GrSetFont(currentGState, currentFontId, ((WWFixedAsDWord) currentFontSize << 16) / UPP);
+    GrApplyScale(currentGState, MakeWWFixed(UNITS_PER_POINT), MakeWWFixed(UNITS_PER_POINT));
+    GrSetFont(currentGState, currentFontId, ((WWFixedAsDWord) currentFontSize << 16) / UNITS_PER_POINT);
     GrSetTextStyle(currentGState, currentFontStyle,
                    (TextStyle) (~currentFontStyle & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
     GrSetTextMode(currentGState, TM_DRAW_BASE, TM_DRAW_BOTTOM | TM_DRAW_ACCENT);
@@ -368,7 +370,7 @@ static sword TextW(const char *s, word len)
     TextSetup(0, 0);
     w = GrTextWidth(currentGState, s, len);
     GrRestoreState(currentGState);
-    return (sword) w * UPP;
+    return (sword) w * UNITS_PER_POINT;
 }
 
 /* Hoehe von Stufe st in einer Notenzeile mit Oberkante top */
@@ -442,7 +444,7 @@ static void DrawClef(byte clef, sword x, sword top)
 
     switch (clef) {
     case CLEF_F:
-        ClefGlyph(clefF, NCLEFF, x + g_staffLineSpacing / 2, top + g_staffLineSpacing * 4);
+        ClefGlyph(@ClefFOutline, CLEF_F_POINTS, x + g_staffLineSpacing / 2, top + g_staffLineSpacing * 4);
         break;
     case CLEF_C:
         Glyph(GL_CBAR, x + g_staffLineSpacing / 4, top + g_staffLineSpacing * 2, FALSE);
@@ -451,7 +453,7 @@ static void DrawClef(byte clef, sword x, sword top)
         Glyph(GL_CDOWN, x + g_staffLineSpacing / 4, top + g_staffLineSpacing * 2, FALSE);
         break;
     default:
-        ClefGlyph(clefG, NCLEFG, x + g_staffLineSpacing / 2, top + g_staffLineSpacing * 4);
+        ClefGlyph(@ClefGOutline, CLEF_G_POINTS, x + g_staffLineSpacing / 2, top + g_staffLineSpacing * 4);
         if (clef == CLEF_G8) {
             Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 3 / 2, TS_BOLD);
             TextBase(x + g_staffLineSpacing * 6 / 5, top + g_staffLineSpacing * 7, eight, 1);
@@ -473,7 +475,7 @@ static sword DrawKey(byte clef, sword x, sword top)
 {
     static const sbyte shOff[7] = { 8, 5, 9, 6, 3, 7, 4 };
     static const sbyte flOff[7] = { 4, 7, 3, 6, 2, 5, 1 };
-    static const sbyte clefDelta[NCLEF] = { 0, -2, -1, 0 };
+    static const sbyte clefDelta[NUM_CLEFS] = { 0, -2, -1, 0 };
     sword i, n = g_scoreHeader.key < 0 ? -g_scoreHeader.key : g_scoreHeader.key, o;
 
     for (i = 0; i < n; i++) {
@@ -506,16 +508,17 @@ static void DrawMeter(sword x, sword top)
  ***********************************************************************/
 static void DrawBrace(sword x, sword y0, sword y1)
 {
-    const sbyte (*points)[2];
+    const OutlinePoint *points;
     word  i;
     sword h = y1 - y0;
 
-    points = (const sbyte (*)[2]) MemLockFixedOrMovable((void *) glyphBrace);
+    MemLock(OptrToHandle(@GlyphBraceOutline));
+    points = (const OutlinePoint *) LMemDeref(@GlyphBraceOutline);
     for (i = 0; i < N_BRACE; i++) {
-        glyphPointBuffer[i].P_x = x - g_staffLineSpacing * 5 / 4 + (sword) (((sdword) points[i][0] * g_staffLineSpacing) / 32);
-        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) points[i][1] * h) / 127);
+        glyphPointBuffer[i].P_x = x - g_staffLineSpacing * 5 / 4 + (sword) (((sdword) points[i].OP_x * g_staffLineSpacing) / 32);
+        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) points[i].OP_y * h) / 127);
     }
-    MemUnlockFixedOrMovable((void *) glyphBrace);
+    MemUnlock(OptrToHandle(@GlyphBraceOutline));
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, N_BRACE);
 }
 
@@ -713,12 +716,12 @@ static void DrawStaffEvents(word si, word s)
     Sys    *q = &g_layoutSystems[si];
     sword   top = q->sy[s], bot = g_clefBottomStep[g_scoreHeader.clef[s]], xR = g_layoutColumns[q->c1].x;
     sword   hw = g_staffLineSpacing * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
-    sword   ys[MAXCH], xs[MAXCH], ax, lw = g_staffLineSpacing / 8;
+    sword   ys[MAX_CHORD_TONES], xs[MAX_CHORD_TONES], ax, lw = g_staffLineSpacing / 8;
     sdword  dy, dx, shift, lineY, need, minLen;
     word    e, n;
-    byte    accs[MAXCH], accCol[MAXCH], c;
+    byte    accs[MAX_CHORD_TONES], accCol[MAX_CHORD_TONES], c;
     dword   t, nb;
-    Boolean disp[MAXCH], any;
+    Boolean disp[MAX_CHORD_TONES], any;
     const NEvent *p;
     Item   *a, *b;
 
@@ -1291,7 +1294,7 @@ void DrawLyrics(word si, word s)
     LineW(g_staffLineSpacing / 12);
     for (v = 0; v < g_verseCountPerStaff[s]; v++) {
         lp = VerseStart(s, v);
-        y = q->ly[s] + v * LyrLineH() + pt * UPP;
+        y = q->ly[s] + v * LyrLineH() + pt * UNITS_PER_POINT;
         caret = onScreen && g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricStaff && v == g_lyricVerse;
         have = FALSE;
         pf = 0;
@@ -1336,7 +1339,7 @@ void DrawLyrics(word si, word s)
             if (have && (pf & SY_HYPH)) {
                 TextBase((pxR + xa - hyW) / 2, y, "-", 1);
             } else if (have && extEnd > pxR + g_staffLineSpacing / 2) {
-                Line(pxR + g_staffLineSpacing / 6, y + UPP, extEnd, y + UPP);
+                Line(pxR + g_staffLineSpacing / 6, y + UNITS_PER_POINT, extEnd, y + UNITS_PER_POINT);
             }
             if (!nSyl && g_verseCountPerStaff[s] > 1) {
                 /* Strophennummer "2." links vor der ersten Silbe */
@@ -1357,7 +1360,7 @@ void DrawLyrics(word si, word s)
         if (have && (pf & SY_HYPH)) {
             TextBase(pxR + hyW, y, "-", 1);
         } else if (have && extEnd > pxR + g_staffLineSpacing / 2) {
-            Line(pxR + g_staffLineSpacing / 6, y + UPP, extEnd, y + UPP);
+            Line(pxR + g_staffLineSpacing / 6, y + UNITS_PER_POINT, extEnd, y + UNITS_PER_POINT);
         }
         if (cx >= 0) {
             /* Rahmen um die Silbe, Schreibmarke an ihrem Ende (leer:
@@ -1365,14 +1368,14 @@ void DrawLyrics(word si, word s)
             x = cw ? cx + cw / 2 : cx;
             if (cw < g_staffLineSpacing * 2) cw = g_staffLineSpacing * 2;
             Ink(INK_CURSOR);
-            LineW(UPP);
-            xa = cx - cw / 2 - UPP * 2;
-            w = cw + UPP * 4;
-            Line(xa, y + pt * UPP / 3, xa + w, y + pt * UPP / 3);
-            Line(xa, y - pt * UPP, xa + w, y - pt * UPP);
-            Line(xa, y - pt * UPP, xa, y + pt * UPP / 3);
-            Line(xa + w, y - pt * UPP, xa + w, y + pt * UPP / 3);
-            GrFillRect(currentGState, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+            LineW(UNITS_PER_POINT);
+            xa = cx - cw / 2 - UNITS_PER_POINT * 2;
+            w = cw + UNITS_PER_POINT * 4;
+            Line(xa, y + pt * UNITS_PER_POINT / 3, xa + w, y + pt * UNITS_PER_POINT / 3);
+            Line(xa, y - pt * UNITS_PER_POINT, xa + w, y - pt * UNITS_PER_POINT);
+            Line(xa, y - pt * UNITS_PER_POINT, xa, y + pt * UNITS_PER_POINT / 3);
+            Line(xa + w, y - pt * UNITS_PER_POINT, xa + w, y + pt * UNITS_PER_POINT / 3);
+            GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pt * UNITS_PER_POINT * 9 / 10, x + UNITS_PER_POINT, y + pt * UNITS_PER_POINT / 4);
             LineW(g_staffLineSpacing / 12);
         }
     }
@@ -1434,7 +1437,7 @@ static void DrawMarks(word si)
     Ink(INK_BLACK);
     for (s = 0; s < g_scoreHeader.nStaff; s++) {
         if (!q->cy[s]) continue;
-        Font(FID_DTC_URW_SANS, ChordPt() * UPP, 0);
+        Font(FID_DTC_URW_SANS, ChordPt() * UNITS_PER_POINT, 0);
         for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (!r || r > g_markCount) continue;
@@ -1617,7 +1620,7 @@ static void DrawHdLine(byte el, word align, sword y, const char *ph)
             x += TextW(t, (g_headerCaret < len) ? g_headerCaret : len);
         }
         Ink(INK_CURSOR);
-        GrFillRect(currentGState, x - UPP / 2, y - pt * UPP * 9 / 10, x + UPP, y + pt * UPP / 4);
+        GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pt * UNITS_PER_POINT * 9 / 10, x + UNITS_PER_POINT, y + pt * UNITS_PER_POINT / 4);
     }
 }
 
@@ -1649,7 +1652,7 @@ static void DrawTitle(void)
         Glyph(GL_HEADBLACK, x, yM - g_staffLineSpacing / 3, FALSE);
         LineW(g_staffLineSpacing / 8);
         Line(x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yM - g_staffLineSpacing / 3, x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yM - g_staffLineSpacing * 3);
-        Font(FID_DTC_URW_ROMAN, 11 * UPP, 0);
+        Font(FID_DTC_URW_ROMAN, 11 * UNITS_PER_POINT, 0);
         buf[0] = ' ';
         buf[1] = '=';
         buf[2] = ' ';
@@ -1685,20 +1688,20 @@ static void DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen
     Boolean drawn;
     if (!g_drawGfxLayers) return;
     GrSaveState(gs);
-    GrApplyScale(gs, MakeWWFixed(UPP), MakeWWFixed(UPP));
+    GrApplyScale(gs, MakeWWFixed(UNITS_PER_POINT), MakeWWFixed(UNITS_PER_POINT));
     GrApplyTranslation(gs, MakeWWFixed(-PageLeft(pg)),
                        MakeWWFixed(-PageTop(pg)));
     /* Ausschnitt in Dokumentpunkten mitgeben (intern durch
-     * UPP, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
+     * UNITS_PER_POINT, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
      * nur, wenn ein Objekt ihn beruehrt. Beim Abspielen ist
      * das der kleine Ausschnitt um die Note, beim Druck die
      * ganze Seite. Wurde gezeichnet, war die Bibliothek am
      * GState - Ink muss danach einmal zuruecksetzen. */
     drawn = GfxDrawLayer(gs, pg, back, !screen,
-                         PageLeft(pg) + clipX0 / UPP,
-                         PageTop(pg) + clipY0 / UPP,
-                         PageLeft(pg) + clipX1 / UPP,
-                         PageTop(pg) + clipY1 / UPP);
+                         PageLeft(pg) + clipX0 / UNITS_PER_POINT,
+                         PageTop(pg) + clipY0 / UNITS_PER_POINT,
+                         PageLeft(pg) + clipX1 / UNITS_PER_POINT,
+                         PageTop(pg) + clipY1 / UNITS_PER_POINT);
     GrRestoreState(gs);
     if (drawn) inkReset = TRUE;
 }
@@ -1721,7 +1724,7 @@ void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
     clipX0 = cx0; clipX1 = cx1; clipY0 = cy0; clipY1 = cy1;
     /* duennster Strich: am Bildschirm 1 Bildpunkt (je nach Ansicht),
      * beim Drucker 1/8 Punkt */
-    minimumLineWidth = screen ? (sword) ((UPP * 100 + g_settingZoom - 1) / g_settingZoom) : 1;
+    minimumLineWidth = screen ? (sword) ((UNITS_PER_POINT * 100 + g_settingZoom - 1) / g_settingZoom) : 1;
     LockAll();
     KeySignatureTableInit();
     GrSetLineEnd(currentGState, LE_BUTTCAP);
@@ -1749,12 +1752,12 @@ void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
     /* Seitenzahl ab Seite 2 (immer; die Maske schneidet weg) */
     if (pg > 0 && g_drawHeader) {
         Ink(INK_BLACK);
-        Font(FID_DTC_URW_ROMAN, 10 * UPP, 0);
+        Font(FID_DTC_URW_ROMAN, 10 * UNITS_PER_POINT, 0);
         strcpy(buf, "- ");
         p = AppendNumber(buf + 2, pg + 1, 1);
         strcpy(p, " -");
         w = TextW(buf, strlen(buf));
-        TextBase((PG_W - (sword) w) / 2, PG_H - 28 * UPP, buf, strlen(buf));
+        TextBase((PG_W - (sword) w) / 2, PG_H - 28 * UNITS_PER_POINT, buf, strlen(buf));
     }
     UnlockAll();
     currentGState = NullHandle;

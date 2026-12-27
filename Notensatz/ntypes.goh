@@ -8,39 +8,42 @@
  ***********************************************************************/
 
 /* ---- Klang (wie im Klavier) ---- */
-#ifndef NINSTR
-/* Grosse Festtabellen kommen in eine eigene, verschiebbare Ressource statt
- * in den festen Datenblock dgroup, der immer im Speicher steht (Hinweis
- * RainerB, 27.12.2026). Der Zeiger auf so eine Tabelle ist virtuell: vor
- * dem Lesen MemLockFixedOrMovable(), danach MemUnlockFixedOrMovable(). */
-#ifdef __WATCOMC__
-#define IN_DATA(seg) __based(__segname(seg))
-#else
-#define IN_DATA(seg)                /* Pruefstand auf dem PC */
+#ifndef NUM_INSTRUMENTS
+#define NUM_INSTRUMENTS 12              /* Klaenge (Tabellen in kdata.goh) */
+#define NUM_HARMONICS   24              /* Obertoene je Klang */
 #endif
-
-#define NINSTR 12           /* Klaenge (Tabellen in kdata.goh) */
-#define NH     24           /* Obertone je Klang */
-#endif
-#define SAMPLE_RATE 11025
-#define BLOCK       32          /* Abtastwerte je Steuerschritt */
-#define CHUNK       256         /* Abtastwerte je Uebergabe an den Stream */
-#define LOOKAHEAD   768         /* so weit rechnen wir der Zeit voraus */
-#define NVOICE      10          /* gleichzeitig klingende Toene */
-#define NR          6           /* Tonlagen mit eigener Wellentabelle */
+#define SAMPLE_RATE     11025           /* Abtastwerte je Sekunde */
+/* So viele Abtastwerte werden mit derselben Lautstaerke gemischt, dann
+ * rechnet VoiceControl die Huellkurven jeder Stimme weiter (alle 3 ms) */
+#define SAMPLES_PER_ENVELOPE_STEP 32
+/* So viele Abtastwerte gehen mit einem Aufruf an den Sample-Stream */
+#define SAMPLES_PER_STREAM_WRITE 256
+#define LOOKAHEAD_SAMPLES 768           /* Vorsprung vor der Uhr */
+#define NUM_VOICES      10              /* gleichzeitig klingende Toene */
+#define NUM_WAVE_RANGES 6               /* Tonlagen mit eigener Wellentabelle */
 #define ENV_MAX     (32767L << 16)
-#define HALL_MAX    1900
-#define NFM         8           /* Stimmen auf dem FM-Synthesizer */
+#define REVERB_BUFFER_LEN    1900
+#define NUM_FM_VOICES         8           /* Stimmen auf dem FM-Synthesizer */
 #define NO_NOTE     0xff
 #define OUT_DIGITAL 0
 #define OUT_SYNTH   1
 
+/* Obertonstaerken eines Klangs (AttackHarmonics, SustainHarmonics) */
+typedef struct {
+    byte HL_level[NUM_HARMONICS];       /* 1. bis 24. Teilton, 0 .. 255 */
+} HarmonicLevels;
+
+/* Punkt im Umriss eines Notenzeichens (nglyph.goh, kdata.goh) */
+typedef struct {
+    sbyte OP_x, OP_y;
+} OutlinePoint;
+
 /* ---- Partitur ---- */
-#define MAXSTAFF    4           /* Notenzeilen je System */
-#define MAXCH       6           /* Toene je Akkord */
-#define MAXEV       1500        /* Noten/Pausen je Notenzeile */
-#define EV_STEP     128         /* so viele Ereignisse kommen je Vergroesserung dazu */
-#define TPQ         48          /* Zeiteinheiten (Ticks) je Viertel */
+#define MAX_STAVES    4           /* Notenzeilen je System */
+#define MAX_CHORD_TONES       6           /* Toene je Akkord */
+#define MAX_STAFF_EVENTS       1500        /* Noten/Pausen je Notenzeile */
+#define STAFF_GROW_EVENTS     128         /* so viele Ereignisse kommen je Vergroesserung dazu */
+#define TICKS_PER_QUARTER         48          /* Zeiteinheiten (Ticks) je Viertel */
 #define ST_MIN      (-35)       /* tiefste Stufe: C (2 Oktaven unter c) */
 #define ST_MAX      38          /* hoechste Stufe: h'''' */
 
@@ -51,7 +54,7 @@
 #define DU_8        3           /* Achtel */
 #define DU_16       4           /* Sechzehntel */
 #define DU_32       5           /* Zweiunddreissigstel */
-#define NDUR        6
+#define NUM_DURATIONS        6
 
 /* Merkmale eines Ereignisses (NEvent.fl) */
 #define EF_DOT      1           /* punktiert */
@@ -65,7 +68,7 @@
 #define CLEF_F      1           /* Bassschluessel */
 #define CLEF_C      2           /* Altschluessel (C auf der 3. Linie) */
 #define CLEF_G8     3           /* Tenorschluessel: Violinschluessel mit 8 */
-#define NCLEF       4
+#define NUM_CLEFS       4
 
 /* Besetzungen (Vorlagen fuer Zahl und Schluessel der Notenzeilen) */
 #define PR_TREBLE   0
@@ -75,13 +78,13 @@
 #define PR_DUO      4
 #define PR_CHOIR    5
 #define PR_SOLO_PNO 6
-#define NPRESET     7
+#define NUM_PRESETS     7
 
 /* ---- Seite und Satz ----
  * Gezeichnet wird in 1/8 Punkt ("interne Einheit"), damit auch der
  * Drucker genau genug angesteuert wird. Am Anfang jeder Seite wird mit
  * GrApplyScale(1/8) auf Punkte zurueckgerechnet. */
-#define UPP         8           /* interne Einheiten je Punkt */
+#define UNITS_PER_POINT         8           /* interne Einheiten je Punkt */
 /* Seitenformate (hdr.pageFmt); alte Partituren haben dort 0, also
  * DIN A4 hochkant wie bisher. Die Masse in Punkten stehen in den
  * Tabellen pageWidthPtTable/pageHeightPtTable (nlayout.goc), PageWidthPt()/PageHeightPt() liefern sie. */
@@ -89,13 +92,13 @@
 #define PF_A4L      1           /* DIN A4 quer */
 #define PF_A3P      2           /* DIN A3 hochkant */
 #define PF_A3L      3           /* DIN A3 quer */
-#define NPF         4
-#define PG_W        (PageWidthPt() * UPP) /* Seitenbreite (intern) */
-#define PG_H        (PageHeightPt() * UPP) /* Seitenhoehe (intern) */
-#define MG_L        (54 * UPP)  /* Seitenraender */
-#define MG_R        (40 * UPP)
-#define MG_T        (46 * UPP)
-#define MG_B        (52 * UPP)
+#define NUM_PAGE_FORMATS         4
+#define PG_W        (PageWidthPt() * UNITS_PER_POINT) /* Seitenbreite (intern) */
+#define PG_H        (PageHeightPt() * UNITS_PER_POINT) /* Seitenhoehe (intern) */
+#define MG_L        (54 * UNITS_PER_POINT)  /* Seitenraender */
+#define MG_R        (40 * UNITS_PER_POINT)
+#define MG_T        (46 * UNITS_PER_POINT)
+#define MG_B        (52 * UNITS_PER_POINT)
 #define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
 #define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
 #define MAXPAGES    200         /* hoechstens gezeigte Seiten; am Bildschirm
@@ -229,7 +232,7 @@
 #define TE_COMPOSER 3           /* Komponist */
 #define TE_RIGHTS   4           /* Rechte */
 #define TE_LYRICS   5           /* Liedtext (alle Notenzeilen) */
-#define NTE         6
+#define NUM_TEXT_ELEMENTS         6
 #define TE_GOBJ     6           /* Textrahmen der Grafik (eigene Schrift) */
 #define TE_NONE     0xff
 
@@ -271,8 +274,8 @@ typedef struct {
     byte  n;                    /* Zahl der Toene (Pause: 0) */
     byte  res;                  /* Zeichen an der Note: Nummer in der
                                  * Tabelle (nmarks.goh), 0 = keine */
-    sbyte st[MAXCH];            /* Stufen */
-    sbyte al[MAXCH];            /* Alterationen */
+    sbyte st[MAX_CHORD_TONES];            /* Stufen */
+    sbyte al[MAX_CHORD_TONES];            /* Alterationen */
 } NEvent;
 
 /* Kopf der Partitur; wird so in die Datei geschrieben (128 Byte) */
@@ -284,11 +287,11 @@ typedef struct {
     byte  tsNum;                /* Taktart: Zaehler */
     byte  tsDen;                /* ... Nenner (2, 4, 8) */
     byte  pickup;               /* Auftakt in Achteln (0 = keiner) */
-    byte  instr;                /* Klang 0 .. NINSTR-1 */
-    byte  nStaff;               /* Zahl der Notenzeilen 1 .. MAXSTAFF */
+    byte  instr;                /* Klang 0 .. NUM_INSTRUMENTS-1 */
+    byte  nStaff;               /* Zahl der Notenzeilen 1 .. MAX_STAVES */
     byte  preset;               /* Besetzung PR_... */
     byte  size;                 /* Linienabstand in Punkten (4 .. 8) */
-    byte  clef[MAXSTAFF];       /* Schluessel je Notenzeile */
+    byte  clef[MAX_STAVES];       /* Schluessel je Notenzeile */
     byte  pageFmt;              /* Seitenformat PF_... (alt: 0 = A4 hoch) */
     byte  res[7];               /* frei (0) */
 } ScoreHdr;
@@ -305,7 +308,7 @@ typedef struct {
     char    subtitle[64];       /* Untertitel (unter dem Titel) */
     char    lyricist[64];       /* Texter (links ueber den Noten) */
     char    rights[96];         /* Rechte (unten auf der ersten Seite) */
-    TextFmt fmt[NTE];           /* Schrift je Textart (TE_...) */
+    TextFmt fmt[NUM_TEXT_ELEMENTS];           /* Schrift je Textart (TE_...) */
     byte    res[8];             /* frei (0) */
 } ScoreText;
 
@@ -345,16 +348,16 @@ typedef struct {
     word  page;                 /* Seite 0 .. */
     word  c0, c1;               /* Spalten c0 .. c1 (c1 = Strich am Ende) */
     word  meas;                 /* Nummer des ersten Takts */
-    sword sy[MAXSTAFF];         /* Oberkante (oberste Linie) je Notenzeile */
+    sword sy[MAX_STAVES];         /* Oberkante (oberste Linie) je Notenzeile */
     sword yTop, yBot;           /* belegter Bereich (fuer die Maus) */
     sword xL;                   /* linker Rand der Notenlinien */
-    word  e0[MAXSTAFF];         /* erstes Ereignis je Notenzeile */
-    sword ly[MAXSTAFF];         /* Oberkante des Liedtexts je Notenzeile */
+    word  e0[MAX_STAVES];         /* erstes Ereignis je Notenzeile */
+    sword ly[MAX_STAVES];         /* Oberkante des Liedtexts je Notenzeile */
     dword t0, t1;               /* Zeitspanne [t0, t1) */
-    sword cy[MAXSTAFF];         /* Akkorde: Grundlinie ueber der obersten
+    sword cy[MAX_STAVES];         /* Akkorde: Grundlinie ueber der obersten
                                  * Notenlinie, 0 = keine */
     sword vy;                   /* Klammer der Schluesse, ebenso */
-    sword dy[MAXSTAFF];         /* Lautstaerkezeichen: Grundlinie ab der
+    sword dy[MAX_STAVES];         /* Lautstaerkezeichen: Grundlinie ab der
                                  * obersten Notenlinie, 0 = keine */
 } Sys;
 
