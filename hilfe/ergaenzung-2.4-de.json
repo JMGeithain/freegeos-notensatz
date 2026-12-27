@@ -1,0 +1,12 @@
+[
+ [
+  "Abspielen",
+  "",
+  "\nSchleife zum Üben: Mit dem Zeiger über einige Takte ziehen. Sie werden farbig hinterlegt, und F5 spielt sie immer wieder. Esc hält an, noch einmal Esc oder ein Klick in die Noten hebt die Markierung auf. Ohne Maus: L markiert den Takt mit dem Cursor; Cursor weiterstellen und wieder L drücken erweitert bis dorthin. Wiederholungszeichen gelten in der Schleife nicht. F6 spielt wie sonst.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- w: Wiederholungszeichen im Takt",
+  "- l: Takt als Schleife markieren\n"
+ ]
+]

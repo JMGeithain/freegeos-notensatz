@@ -1,0 +1,12 @@
+[
+ [
+  "Playing",
+  "",
+  "\nLoop for practising: Drag the pointer across some bars. They are shaded, and F5 plays them again and again. Esc stops, Esc again or a click into the notes removes the marking. Without a mouse: L marks the bar with the cursor; move the cursor and press L again to extend the loop. Repeat signs have no effect inside the loop. F6 plays as usual.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- w: repeat signs in this bar",
+  "- l: mark bar as a loop\n"
+ ]
+]

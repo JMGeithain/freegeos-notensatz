@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.4 fuer FreeGEOS
  *  DATEI:     nmarks.goh - Schnittstelle des Moduls nmarks.goc
  *
  *  Zeichen an den Noten: Akkordsymbole (C, G7, Am) und die Zeichen
@@ -76,6 +76,7 @@ void     MarksTranspose(sword steps, sword semis);
 
 /* Ablauf mit Wiederholungen */
 void     PlanBuild(dword from);
+void     PlanRange(dword from, dword to);       /* nur dieses Stueck (Schleife) */
 dword    PlanScoreTime(dword at);
 Boolean  PlanComplete(void);
 

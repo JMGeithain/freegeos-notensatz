@@ -51,7 +51,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.3.1 (English)"
+@define M_NABOUTVERSION          "Version 2.4 (English)"
 @define M_NABOUTPROG             "Programming: Claude (AI by Anthropic)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -136,6 +136,8 @@
 @define K_NCHORDDONE             'D'
 @define M_NREPEATTRIGGER         "Repeat Signs"
 @define K_NREPEATTRIGGER         'R'
+@define M_NLOOPTRIGGER           "Mark Bar as Loop (L)"
+@define K_NLOOPTRIGGER           'M'
 @define M_NRPSTART               "Repeat starts here"
 @define K_NRPSTART               's'
 @define M_NRPEND                 "Repeat ends here"
@@ -387,7 +389,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.3.1 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.4 (Deutsch)"
 @define M_NABOUTPROG             "Programmierung: Claude (KI von Anthropic)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -472,6 +474,8 @@
 @define K_NCHORDDONE             'F'
 @define M_NREPEATTRIGGER         "Wiederholungszeichen"
 @define K_NREPEATTRIGGER         'd'
+@define M_NLOOPTRIGGER           "Takt als Schleife markieren (L)"
+@define K_NLOOPTRIGGER           'f'
 @define M_NRPSTART               "Wiederholung beginnt hier"
 @define K_NRPSTART               'b'
 @define M_NRPEND                 "Wiederholung endet hier"

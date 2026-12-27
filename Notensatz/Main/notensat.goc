@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.4 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -125,6 +125,7 @@
 @include "File/nmidi.goh"
 @include "Score/nmarks.goh"         /* Akkorde und Wiederholungen */
 @include "Score/nverse.goh"         /* weitere Strophen unter den Noten */
+@include "Score/nloop.goh"          /* Schleife */
 @include "File/nclip.goh"
 @include "Score/nops.goh"
 
@@ -220,6 +221,8 @@
 @chunk char StrClef[]     = "Treble clef|Bass clef|"
                             "Alto clef|Tenor clef";
 @chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet";
+/* Status line while bars are marked as a loop */
+@chunk char StrLoop[]     = "Loop: bar|to|F5 = play again and again, Esc = remove";
 @chunk char StrErrOpen[]  = "The file could not be opened.";
 @chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
                             "damaged.";
@@ -268,6 +271,8 @@
 @chunk char StrClef[]     = "Violinschl\237ssel|Bassschl\237ssel|"
                             "Altschl\237ssel|Tenorschl\237ssel";
 @chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole";
+/* Statuszeile, solange Takte als Schleife markiert sind */
+@chunk char StrLoop[]     = "Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben";
 @chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
 @chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
                             "besch\212digt.";
@@ -2614,6 +2619,7 @@ static void MoveStaff(sword d)
  *              r                 Triole
  *              k                 Akkordsymbol zur Note
  *              w                 Wiederholungszeichen im Takt
+ *              l                 Takt als Schleife markieren
  *              Leertaste / p     Pause
  *              Pfeil links/rechts  Cursor (mit Umschalt: markieren)
  *              Pfeil hoch/runter   Ton eine Stufe hoeher/tiefer
@@ -2621,7 +2627,8 @@ static void MoveStaff(sword d)
  *              Bild hoch/runter    Notenzeile wechseln
  *              Pos1 / Ende         Anfang / Ende der Notenzeile
  *              Rueckschritt / Entf loeschen
- *              Esc               Markierung weg, Wiedergabe aus
+ *              Esc               Wiedergabe aus; beim zweiten Mal die
+ *                                Schleife weg; Markierung weg
  *              F5 / F6           Abspielen / ab Cursor abspielen
  ***********************************************************************/
 static Boolean HandleKey(word character, word flags)
@@ -2704,7 +2711,8 @@ static Boolean HandleKey(word character, word flags)
             else DeleteEvent(g_curPos);
             return TRUE;
         case VC_ESCAPE:
-            StopPlay();
+            if (g_playing) StopPlay();
+            else LoopClear();
             g_selectedEvent = 0xffff;
             CursorChanged(g_curStaff, oldPos, oldSelected);
             return TRUE;
@@ -2756,6 +2764,9 @@ static Boolean HandleKey(word character, word flags)
         return TRUE;
     case 'w': case 'W':
         @send process::MSG_NC_REPEAT_LOAD();
+        return TRUE;
+    case 'l': case 'L':
+        @send process::MSG_NC_LOOP();
         return TRUE;
     case ' ': case 'p': case 'P':
         InsertEvent(TRUE, 0, 0);
@@ -3104,6 +3115,19 @@ static void ChordStore(void)
 {
     ChordStore();
     ViewFocus();                        /* Tasten wieder in die Partitur */
+}
+
+/* Menue Partitur, Takt als Schleife (Taste L) */
+@method NProcessClass, MSG_NC_LOOP
+{
+    word e = MarkTarget();
+
+    StopPlay();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    LoopToggle(EventOnset(g_curStaff, e));
 }
 
 /* Menue Partitur, Wiederholungszeichen (Taste W) */
@@ -3726,6 +3750,7 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
         if (!PageInRect(p, r.R_left - ox, r.R_top - oy,
                         r.R_right - ox, r.R_bottom - oy))
             continue;                   /* Seite nicht sichtbar */
+        LoopDraw(gstate, p);            /* markierte Takte */
         GfxDrawLayer(gstate, p, TRUE, FALSE,
                      r.R_left - ox, r.R_top - oy,
                      r.R_right - ox, r.R_bottom - oy);
@@ -3802,6 +3827,7 @@ Boolean NoteMouseDown(sword x, sword y, word inputState)
         UpdateStatus();
         return TRUE;
     }
+    LoopClear();                        /* Klick hebt die Schleife auf */
     if (!HitTest(x, y, &h)) return FALSE;
     StopPlay();
     g_curStaff = h.staff;
@@ -4295,6 +4321,7 @@ Boolean NoteMouseDown(sword x, sword y, word inputState)
                                 OptrToChunk(g_curView));
     @call oself::MSG_GEN_DOCUMENT_GET_FILE_NAME(g_docName);
     g_docRepaired = FALSE;
+    g_loopActive = FALSE;               /* Schleife gehoert zum alten Stueck */
     if (!DocLoad(pself->GDI_fileHandle, FALSE))
         KMessage(@StrErrFormat, CDT_ERROR);
     ApplyZoom();                        /* Ansicht aus der GEOS.INI */

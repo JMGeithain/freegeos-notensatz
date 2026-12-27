@@ -498,6 +498,12 @@
     GTI_actionMsg = MSG_NC_REPEAT_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
+/* Takt mit dem Cursor als Schleife zum Abspielen (nloop.goc) */
+@object GenTriggerClass NLoopTrigger = {
+    GI_visMoniker = @K_NLOOPTRIGGER, @M_NLOOPTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_LOOP;
+}
 @object GenTriggerClass NTransTrigger = {
     GI_visMoniker = @K_NTRANSTRIGGER, @M_NTRANSTRIGGER;
     GTI_destination = process;
@@ -505,7 +511,7 @@
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenInteractionClass NPlayGroup = {
-    GI_comp = @NMenuPlay, @NMenuPlayCur, @NMenuStop;
+    GI_comp = @NMenuPlay, @NMenuPlayCur, @NLoopTrigger, @NMenuStop;
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NMenuPlay = {

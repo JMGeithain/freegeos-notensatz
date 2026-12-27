@@ -61,6 +61,7 @@
 @include "Sound/nsound.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/nloop.goh"           /* Schleife */
 @include "Score/ndraw.goh"
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
@@ -72,6 +73,7 @@
 @extern chunk StrDur;
 @extern chunk StrGfx;
 @extern chunk StrStatus;
+@extern chunk StrLoop;
 @extern chunk StrText;
 @extern chunk StrTooLong;
 
@@ -1299,6 +1301,7 @@ void Relayout(void)
     static byte    printFmt = 0xff;
     PageSizeReport psr;
     Layout();
+    LoopCheck();
     /* Seitenformat gewechselt: Grafik-Objekte haengen an ihrer
      * Seite und ziehen an deren neue Bildschirm-Lage mit (bei
      * Spalten-Darstellung aendern sich Abstand und Zeilenzahl);
@@ -1739,6 +1742,25 @@ void UpdateStatus(void)
             p += strlen(p);
             p = AppendStringField(p, @StrText, 12);
         }
+        *p = 0;
+        StatusText(buf);
+        return;
+    }
+    if (g_loopActive && g_mouseMode == MM_POINTER) {
+        /* Schleife: welche Takte, und wie es weitergeht */
+        p = AppendStringField(p, @StrLoop, 0);
+        *p++ = ' ';
+        p = AppendNumber(p, MeasNum(g_loopFrom), 1);
+        *p++ = ' ';
+        if (NextBar(g_loopFrom) < g_loopTo) {
+            p = AppendStringField(p, @StrLoop, 1);
+            *p++ = ' ';
+            p = AppendNumber(p, MeasNum(g_loopTo - 1), 1);
+            *p++ = ' ';
+        }
+        strcpy(p, " |  ");
+        p += strlen(p);
+        p = AppendStringField(p, @StrLoop, 2);
         *p = 0;
         StatusText(buf);
         return;

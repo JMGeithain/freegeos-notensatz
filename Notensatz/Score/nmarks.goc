@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.4 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.res), das in allen
@@ -704,6 +704,15 @@ void PlanBuild(dword from)
         }
     }
     g_playSegCount -= k;
+}
+
+/* Nur ein Stueck, ohne auf Wiederholungszeichen zu achten: ein
+ * Durchgang der Schleife (nloop.goc) */
+void PlanRange(dword from, dword to)
+{
+    g_playSegCount = 0;
+    planLen = 0;
+    (void) PlanAdd(from, to, 0);
 }
 
 /* Partiturzeit zu einer Zeit seit Beginn des Abspielens */

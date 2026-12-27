@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.3.1 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.4 fuer FreeGEOS
  *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
  *
  *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
@@ -33,6 +33,7 @@
 @include "ntypes.goh"
 @define NGROBJ_IMPL 1
 @include "Graphic/ngrobj.goh"
+@include "Score/nloop.goh"           /* Schleife */
 
 /* Assembler-Bruecke (ngrobjtr.asm). Der Ursprung muss als
  * Fernzeiger deklariert sein, wie in der Bruecke: Mit
@@ -1240,6 +1241,8 @@ static Boolean IsSelected(optr body, optr obj)
             if (!GfxSelCount())
                 SelectInRect(pself->NBI_layer ^ 1, gPressX, gPressY, x, y);
             if (GfxSelCount()) GfxTouch();  /* Farbe usw. aenderbar */
+            /* keine Grafik umrahmt: ueberstrichene Takte als Schleife */
+            else (void) LoopDrag((sword) gPressX, (sword) gPressY, (sword) x, (sword) y);
         }
         GfxGestureEnd();
         return;

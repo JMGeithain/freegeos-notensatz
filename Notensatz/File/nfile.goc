@@ -55,6 +55,7 @@
 @include "Sound/nsound.goh"
 @include "Score/nlayout.goh"
 @include "Score/nmarks.goh"          /* Akkorde und Wiederholungen */
+@include "Score/nloop.goh"           /* Schleife */
 @include "Score/ndraw.goh"
 @include "File/nfile.goh"
 @include "File/nmidi.goh"
@@ -1246,13 +1247,15 @@ static dword PlayStaff(word s, Boolean write)
  *              BuildPlay
  ***********************************************************************
  * ZWECK:       Abspielliste ab Zeitpunkt from (Ticks) aufbauen.
+ * PARAMETER:   to  0: bis zum Schluss, mit Wiederholungen; sonst nur
+ *                  bis hierher (ein Durchgang der Schleife)
  * VORGEHEN:    Je Notenzeile "an"/"aus" in Zeitfolge (wie bei MIDI),
  *              dann alle Notenzeilen zusammenfuehren; bei gleicher Zeit
  *              kommt "aus" vor "an", damit ein gleich hoher Ton einer
  *              anderen Notenzeile nicht abgeschnitten wird. Zuletzt
  *              Ticks in ms umrechnen.
  ***********************************************************************/
-static void BuildPlay(dword from)
+static void BuildPlay(dword from, dword to)
 {
     word    s, i;
     PEvent *src;
@@ -1260,7 +1263,8 @@ static void BuildPlay(dword from)
 
     if (g_playListHandle) MemFree(g_playListHandle);
     g_playListHandle = NullHandle;
-    PlanBuild(from);                    /* Ablauf mit Wiederholungen */
+    if (to) PlanRange(from, to);
+    else PlanBuild(from);               /* Ablauf mit Wiederholungen */
     /* Abspielliste nur so gross holen, wie sie ab "from"
      * wirklich wird: exakt zaehlen wie unten erzeugt (Pausen,
      * schon gespielte und angebundene Toene zaehlen nicht).
@@ -1313,6 +1317,12 @@ static void BuildPlay(dword from)
     for (i = 0; i < g_playEventCount; i++) src[i].t = (src[i].t * 1250UL) / g_scoreHeader.tempo;
     MemUnlock(g_playListHandle);
 }
+
+/* Schleife: Laenge eines Durchgangs in ms, 0 = keine Schleife. Der Rest
+ * unter einem Uhr-Tick geht in den naechsten Durchgang ein, sonst liefe
+ * die Schleife mit der Zeit aus dem Takt. */
+static dword playLoopMs;
+static word  playLoopRest;
 
 /* Partiturzeit (Ticks) der Wiedergabe */
 static dword PlayTicks(void)
@@ -1436,10 +1446,12 @@ static void DrawCursorNow(GStateHandle gs, Boolean erase)
 {
     word  i;
     sword x, y, top, left;
+    Boolean covered;                    /* Cursor auf markierten Takten */
 
     if (!g_layoutSystemCount) return;
     LockAll();
     x = CursorX(&i);
+    covered = LoopCovers(i, x);
     y = g_layoutSystems[i].sy[g_curStaff];
     top = PageTop(g_layoutSystems[i].page);
     left = PageLeft(g_layoutSystems[i].page);
@@ -1449,7 +1461,8 @@ static void DrawCursorNow(GStateHandle gs, Boolean erase)
      * DrawPage den Ausschnitt direkt neu, damit Notenlinien und
      * Noten an dieser Stelle wieder vollstaendig stehen. */
     if (erase) {
-        GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
+        if (covered) GrSetAreaColor(gs, LOOP_COLOR);
+        else GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
         GrFillRect(gs, left + x / UPP - 2, top + (y - g_staffLineSpacing) / UPP,
                    left + x / UPP + 2, top + (y + g_staffLineSpacing * 5) / UPP);
     }
@@ -1532,18 +1545,26 @@ static void ArmSeqTimer(void)
  *              StartPlay
  ***********************************************************************
  * ZWECK:       Wiedergabe starten - vom Anfang oder vom Anfang des
- *              Takts, in dem der Cursor steht.
+ *              Takts, in dem der Cursor steht. Sind Takte als Schleife
+ *              markiert, spielt "vom Anfang" nur diese, immer wieder.
  ***********************************************************************/
 void StartPlay(Boolean fromCursor)
 {
-    dword from = 0;
+    dword from = 0, to = 0;
     word  s;
 
     StopPlay();
+    playLoopMs = 0;
+    playLoopRest = 0;
     @call g_curDoc::MSG_NC_PREVIEW_OFF();
     if (fromCursor) from = MeasureStart(EventOnset(g_curStaff, g_curPos));
-    BuildPlay(from);
+    else if (g_loopActive) {
+        from = g_loopFrom;
+        to = g_loopTo;
+    }
+    BuildPlay(from, to);
     if (!g_playEventCount) return;
+    if (to) playLoopMs = ((to - from) * 1250UL) / g_scoreHeader.tempo;
     for (s = 0; s < MAXSTAFF; s++) g_playingEventPerStaff[s] = 0xffff;
     g_playingSystem = 0xffff;
     g_playPosition = 0;
@@ -1585,6 +1606,23 @@ void SequenceTick(void)
     if (!g_playing) return;
     elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
     p = (PEvent *) MemLock(g_playListHandle);
+    /* Schleife, Durchgang zu Ende: erst die letzten Toene aus (alle
+     * Eintraege liegen vor playLoopMs oder genau darauf), dann die Uhr
+     * um einen Durchgang weiterstellen und von vorn beginnen. */
+    if (playLoopMs && elapsedMs >= playLoopMs) {
+        dword len = playLoopMs * 3 + playLoopRest;      /* 1/50 Uhr-Ticks */
+
+        for (; g_playPosition < g_playEventCount; g_playPosition++)
+            if (p[g_playPosition].st == EV_OFF)
+                @send process::MSG_NP_NOTE(p[g_playPosition].d1, 0);
+        g_playStartTimerCount += len / 50;
+        playLoopRest = (word) (len % 50);
+        /* lange aufgehalten (mehr als ein Durchgang): neu ansetzen */
+        if (TimerGetCount() - g_playStartTimerCount > len / 50)
+            g_playStartTimerCount = TimerGetCount();
+        elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
+        g_playPosition = 0;
+    }
     while (g_playPosition < g_playEventCount && p[g_playPosition].t <= elapsedMs) {
         @send process::MSG_NP_NOTE(p[g_playPosition].d1, p[g_playPosition].st == EV_ON ? 90 : 0);
         g_playPosition++;
@@ -1663,7 +1701,7 @@ void SequenceTick(void)
     }
     UnlockAll();
     if (gs) GrDestroyState(gs);
-    if (g_playPosition >= g_playEventCount && elapsedMs > last + 400) StopPlay();
+    if (!playLoopMs && g_playPosition >= g_playEventCount && elapsedMs > last + 400) StopPlay();
     else if (g_playing) ArmSeqTimer();    /* naechster Tick */
 }
 

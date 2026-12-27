@@ -1,6 +1,6 @@
-# Notensatz 2.3.1 – Architektur (27. Dezember 2026)
+# Notensatz 2.4 – Architektur (27. Dezember 2026)
 
-> **Stand:** Version 2.3.1 (Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.4 (Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -37,7 +37,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 |---|---|
 | `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
-| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
@@ -744,3 +744,15 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - Datei: Im Dokument steht die Tabelle hinter der Partitur (Kennung "MK"),
   in der *.NOT-Datei im Kartenblock des VM-Anhangs (`NotMap.marks`), in der
   MIDI-Datei im Block 7D "NM". Ältere Fassungen überlesen alle drei.
+
+## Schleife (seit 2.4)
+
+- `Score/nloop.goc` (Ressource `LoopCode`) hält nur die Zeitspanne ganzer
+  Takte (`g_loopFrom`, `g_loopTo`), nichts davon steht in der Datei.
+- Auslöser ist das Ende des Auswahlrahmens in `ngrobj.goc`, wenn er keine
+  Grafik umschließt (`LoopDrag`).
+- `LoopDraw()` malt den Streifen in `MSG_VIS_DRAW` gleich nach dem Blatt,
+  nicht in `DrawPage`; darum ist er nie im Druck.
+- `BuildPlay(from, to)` baut einen Durchgang (`PlanRange`). `SequenceTick`
+  stellt am Ende die Startzeit um einen Durchgang weiter und nimmt den Rest
+  unter einem Uhr-Tick mit, damit der Takt nicht wegläuft.

@@ -304,6 +304,71 @@ int main(void)
     printf("Menuett: %ld Abtastwerte Klang (%.1f s), %d Abspiel-Ereignisse\n",
            capN - c0, (capN - c0) / 11025.0, g_playEventCount);
 
+    /* ---------- 2b. Schleife (2.4, nloop.goc) ---------- */
+    {
+        word  i, last = 0xffff, n = 0, seen[64];
+        dword at[64];
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Schleife", "");
+        g_scoreHeader.tempo = 107;              /* krumme Zeiten: Rest pruefen */
+        type("4cdefgabccdefgabc");              /* 4 Takte */
+        CHECK(LoopSet(400, 200) && g_loopFrom == 192 && g_loopTo == 576, "Schleife: Takte 2-3");
+        LoopToggle(0);
+        CHECK(g_loopFrom == 0 && g_loopTo == 576, "Schleife: nach vorn erweitern");
+        LoopToggle(700);
+        CHECK(g_loopFrom == 0 && g_loopTo == 768, "Schleife: nach hinten erweitern");
+        LoopToggle(200);
+        CHECK(!g_loopActive, "Schleife: aufheben");
+        CHECK(LoopSet(99999, 99999) && g_loopFrom == 576 && g_loopTo == 768, "Schleife: hinter dem Ende");
+        /* ueberstreichen: erste Note Takt 2 bis letzte Note Takt 3 */
+        {
+            sword x0, x1, y;
+            LockAll();
+            x0 = PageLeft(0) + ColumnX(0, 192) / UPP + 1;
+            x1 = PageLeft(0) + ColumnX(0, 528) / UPP + 1;
+            y = PageTop(0) + g_layoutSystems[0].sy[0] / UPP;
+            UnlockAll();
+            CHECK(!LoopDrag(x0, y, x0 + 5, y), "Schleife: verwackelter Klick");
+            CHECK(!LoopDrag(x0, y + 500, x1, y + 500), "Schleife: neben den Noten");
+            CHECK(LoopDrag(x0, y, x1, y + 20) && g_loopFrom == 192 && g_loopTo == 576, "Schleife: Zug");
+            CHECK(LoopDrag(x1, y + 20, x0, y) && g_loopFrom == 192 && g_loopTo == 576, "Schleife: Zug zurueck");
+        }
+        StartPlay(FALSE);
+        CHECK(g_playing && g_playEventCount == 16, "Schleife: %d Eintraege", g_playEventCount);
+        for (i = 0; i < 60 * 60 && n < 40; i++) {
+            run(1);
+            if (g_playingEventPerStaff[0] != last) {
+                last = g_playingEventPerStaff[0];
+                at[n] = mockTime;
+                seen[n++] = last;
+            }
+        }
+        CHECK(n == 40 && g_playing, "Schleife endet (%d Noten)", n);
+        for (i = 0; i < n; i++) CHECK(seen[i] == 4 + i % 8, "Schleife: Note %d ist %d", i, seen[i]);
+        /* 4 Durchgaenge zu 8 Vierteln bei Tempo 107 */
+        CHECK(n == 40 && at[32] - at[0] >= 1074 && at[32] - at[0] <= 1080, "Schleife: Takt laeuft weg (%lu)",
+              (unsigned long) (at[32] - at[0]));
+        printf("   Schleife: 32 Viertel in %lu Uhr-Ticks (soll 1076,6)\n", (unsigned long) (at[32] - at[0]));
+        StopPlay();
+        /* F6 spielt normal bis zum Schluss */
+        g_curPos = 0;
+        StartPlay(TRUE);
+        CHECK(g_playEventCount == 32, "Schleife: F6 spielt %d Eintraege", g_playEventCount);
+        StopPlay();
+        /* Takte loeschen, auf die sie zeigt */
+        g_staffEventCount[0] = 6;
+        Relayout();
+        CHECK(g_loopActive && g_loopFrom == 192 && g_loopTo == 384, "Schleife: gekuerzt");
+        g_staffEventCount[0] = 3;
+        Relayout();
+        CHECK(!g_loopActive, "Schleife: Takte sind weg");
+        /* mit Auftakt */
+        newScore(PR_TREBLE, 0, 4, 4, 2, "Auftakt", "");
+        type("4cdefgabcc");
+        Relayout();
+        CHECK(LoopSet(0, 0) && g_loopFrom == 0 && g_loopTo == NextBar(0), "Schleife: Auftakt");
+        LoopClear();
+    }
+
     /* ---------- 3. Choral, F-Dur, Auftakt, Chor SATB ---------- */
     newScore(PR_CHOIR, -1, 4, 4, 2, "Lobe den Herren", "Stralsund 1665");
     g_scoreHeader.tsNum = 3;  g_scoreHeader.pickup = 0;          /* 3/4 ohne Auftakt */
@@ -1952,7 +2017,7 @@ int main(void)
         mockMaskR = mockMaskB = 30000;
         snap("23-letzte-seite", g_pageCount - 1, 1.0, TRUE);
         /* Abspielen: Stimme 1 vollstaendig bis ans Ende */
-        BuildPlay(0);
+        BuildPlay(0, 0);
         printf("   Abspielliste: %d Eintraege\n", g_playEventCount);
         CHECK(g_playEventCount == 2800,
               "Lang: Abspielliste %d statt 2800 Eintraege", g_playEventCount);
@@ -2006,7 +2071,7 @@ int main(void)
         }
         g_staffEventCount[0] = 1300;
         Changed(TRUE);
-        BuildPlay(0);
+        BuildPlay(0, 0);
         printf("   Akkorde: Abspielliste %d Eintraege, "
                "Block %d Byte\n",
                g_playEventCount, g_playListHandle ? memSize[g_playListHandle] : 0);
