@@ -170,6 +170,7 @@ extern int invalCount;
 static inline void GrInvalRect(GStateHandle g, sword l, sword t, sword r, sword b) { invalCount++; }
 static int mockNoopCount;   /* Nachrichten an Oberflaechenobjekte (Abschnitt 24) */
 static inline dword mock_noop(void) { mockNoopCount++; return 0; }
+static inline optr mock_get_view(void) { return (optr) "mock-view"; }
 #define VUM_MANUAL 0
 static inline dword TimerGetCount(void) { return mockTime; }
 /* Abspiel-Zeitgeber messen (Abschnitt 22): Art und Zahl der
