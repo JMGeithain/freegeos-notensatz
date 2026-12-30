@@ -36,6 +36,12 @@
  * "..." an; eigene Punkte wuerden sechs Punkte ergeben.
  * Die Notennamen auf der Tastatur bleiben deutsch (c d e f g a h,
  * b = H mit Be), damit beide Fassungen gleich bedient werden.
+ *
+ * Version 2.5.2 (28.12.2026): Nur die Info-Zeile geaendert -
+ * statt "Programmierung: Claude (KI von Anthropic)" steht jetzt
+ * Johannes' Wortlaut "Programmiert mit Hilfe von KI (Muse,
+ * ChatGPT und Claude)" (englisch entsprechend). Basis ist 2.5.1,
+ * alle Funktionen unveraendert.
  ***********************************************************************/
 @ifdef NS_LANG_EN
 #define NS_LANG_EN 1
@@ -52,7 +58,7 @@
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
 @define M_NABOUTVERSION          "Version 2.6 (English)"
-@define M_NABOUTPROG             "Programming: Claude (AI by Anthropic)"
+@define M_NABOUTPROG             "Programmed with the help of AI (Muse, ChatGPT and Claude)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
 @define K_NOPENOK                'I'
@@ -426,7 +432,7 @@
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
 @define M_NABOUTVERSION          "Version 2.6 (Deutsch)"
-@define M_NABOUTPROG             "Programmierung: Claude (KI von Anthropic)"
+@define M_NABOUTPROG             "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
 @define K_NOPENOK                'I'

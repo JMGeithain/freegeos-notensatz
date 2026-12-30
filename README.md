@@ -1113,6 +1113,14 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   „1“ für eine Viertel ergab rote Noten. Ist der Auftakt so lang wie ein
   Takt oder länger, sagt das Programm es, statt ihn still wegzulassen.
 
+## Version 2.5.2 (28. Dezember 2026)
+
+- Nur das Info-Fenster: Statt „Programmierung: Claude (KI von
+  Anthropic)“ steht dort jetzt „Programmiert mit Hilfe von KI
+  (Muse, ChatGPT und Claude)“ (englisch: „Programmed with the help
+  of AI (Muse, ChatGPT and Claude)“). Basis ist 2.5.1, alle
+  Funktionen, das Logo und die Hilfe sind unverändert.
+
 ## Version 2.6 (28. Dezember 2026)
 
 - **Mehrere Noten markieren:** Umschalt mit Pfeil, Pos1 oder Ende, Klick mit
