@@ -200,7 +200,7 @@ static void WrMarks(void)
     word s, e, j, n = 0;
     byte r;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         for (e = 0; e < g_staffEventCount[s]; e++) if (g_lockedStaffEvents[s][e].res) n++;
     if (n > MIDI_MARKS_MAX) n = MIDI_MARKS_MAX;
     WrVlq(0); WrByte(0xff); WrByte(0x7f);
@@ -213,11 +213,11 @@ static void WrMarks(void)
         WrBig(g_playSegs[j].PS_at, 4);
     }
     WrBig(n, 2);
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         for (e = 0; e < g_staffEventCount[s] && n; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (!r) continue;
-            WrByte((byte) s);
+            WrByte((byte) s);          /* Part */
             WrBig(ON(s, e), 4);
             for (j = 0; j < sizeof(Mark); j++)
                 WrByte((r <= g_markCount) ? ((const byte *) &g_lockedMarks[r - 1])[j] : 0);
@@ -478,7 +478,7 @@ static word    ReadScore(void);
 typedef struct {
     word  len;                  /* Laenge des ganzen Schnappschusses */
     word  curPos, lyricSyllableIndex;
-    byte  curStaff, lyricStaff, lyricVerse, activeTextElement;
+    byte  curPart, lyricStaff, lyricVerse, activeTextElement;
     word  chain[2];             /* Transferkette hinten/vorn, 0 = leer */
     sword cx[2], cy[2];         /* Mittelpunkt je Ebene */
     word  gfxHash[2];           /* Kennzahl je Ebene (GfxFingerprint) */
@@ -577,7 +577,7 @@ MemHandle SnapshotTake(void)
     sh.len = 0;
     sh.curPos = g_curPos;
     sh.lyricSyllableIndex = g_lyricSyllableIndex;
-    sh.curStaff = g_curStaff;
+    sh.curPart = g_curPart;
     sh.lyricStaff = g_lyricStaff;
     sh.lyricVerse = g_lyricVerse;
     sh.activeTextElement = g_activeTextElement;
@@ -712,8 +712,8 @@ Boolean SnapshotRestore(MemHandle h)
     err = ReadScore();
     g_ioBlockHandle = NullHandle;
     if (err) return FALSE;
-    g_curStaff = (sh.curStaff < g_scoreHeader.nStaff) ? sh.curStaff : 0;
-    g_curPos = (sh.curPos <= g_staffEventCount[g_curStaff]) ? sh.curPos : g_staffEventCount[g_curStaff];
+    g_curPart = (byte) ((sh.curPart < MAX_PARTS && PART_STAFF(sh.curPart) < g_scoreHeader.nStaff) ? sh.curPart : 0);
+    g_curPos = (sh.curPos <= g_staffEventCount[g_curPart]) ? sh.curPos : g_staffEventCount[g_curPart];
     g_lyricStaff = (sh.lyricStaff < g_scoreHeader.nStaff) ? sh.lyricStaff : 0;
     g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
     g_lyricSyllableIndex = sh.lyricSyllableIndex;
@@ -1282,7 +1282,7 @@ static void BuildPlay(dword from, dword to)
      * Liste im Heap, und das Mischen holte einen zweiten
      * Block dazu (siehe PlayMergeRuns). */
     LockAll();
-    for (s = 0; s < g_scoreHeader.nStaff; s++) capEv += PlayStaff(s, FALSE);
+    FOR_EACH_PART(s) capEv += PlayStaff(s, FALSE);
     UnlockAll();
     if (capEv > MAXPEV) capEv = MAXPEV;
     g_playListCapacity = (word) capEv;
@@ -1292,11 +1292,11 @@ static void BuildPlay(dword from, dword to)
     g_playEventCount = 0;
     if (!g_playListHandle) return;
     LockAll();
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         g_runStart[s] = g_playEventCount;
-        (void) PlayStaff(s, TRUE);
+        if (PART_STAFF(s) < g_scoreHeader.nStaff) (void) PlayStaff(s, TRUE);
     }
-    g_runStart[g_scoreHeader.nStaff] = g_playEventCount;
+    g_runStart[MAX_PARTS] = g_playEventCount;
     UnlockAll();
 
     /* Notenzeilen nach der Zeit zusammenfuehren, im selben
@@ -1305,10 +1305,10 @@ static void BuildPlay(dword from, dword to)
      * Listengroesse ist nicht mehr noetig. Jede Zeile fuer
      * sich ist schon geordnet ("an" bei t, "aus" beim
      * naechsten Einsatz, also nie fallend). */
-    if (g_scoreHeader.nStaff > 1 && g_playEventCount) {
+    if (g_playEventCount > g_runStart[1]) {
         word merged = g_runStart[1];
         src = (PEvent *) MemLock(g_playListHandle);
-        for (s = 1; s < g_scoreHeader.nStaff; s++) {
+        for (s = 1; s < MAX_PARTS; s++) {
             PlayMergeRuns(src, 0, merged, g_runStart[s + 1]);
             merged = g_runStart[s + 1];
         }
@@ -1397,7 +1397,7 @@ static void DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *new
 
     if (!g_layoutSystemCount) return;
     for (i = 0; i < g_layoutSystemCount; i++) done[i] = FALSE;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    FOR_EACH_PART(s) {
         word evs[2];
         if (!ch[s]) continue;
         evs[0] = oldEv[s];
@@ -1412,8 +1412,8 @@ static void DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *new
             /* Huelle aller geaenderten Ereignisse dieses
              * Systems: Spalten und Zeilen zusammenfassen. */
             x0 = x1 = ColumnX(i, ON(s, evs[k]));
-            y0 = y1 = g_layoutSystems[i].sy[s];
-            for (s2 = 0; s2 < g_scoreHeader.nStaff; s2++) {
+            y0 = y1 = g_layoutSystems[i].sy[PART_STAFF(s)];
+            FOR_EACH_PART(s2) {
                 word e2[2];
                 if (!ch[s2]) continue;
                 e2[0] = oldEv[s2];
@@ -1424,7 +1424,7 @@ static void DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *new
                         continue;
                     if (SystemAt(ON(s2, e2[k2])) != i) continue;
                     x = ColumnX(i, ON(s2, e2[k2]));
-                    y = g_layoutSystems[i].sy[s2];
+                    y = g_layoutSystems[i].sy[PART_STAFF(s2)];
                     if (x < x0) x0 = x;
                     if (x > x1) x1 = x;
                     if (y < y0) y0 = y;
@@ -1460,7 +1460,7 @@ static void DrawCursorNow(GStateHandle gs, Boolean erase)
     LockAll();
     x = CursorX(&i);
     covered = LoopCovers(i, x);
-    y = g_layoutSystems[i].sy[g_curStaff];
+    y = g_layoutSystems[i].sy[PART_STAFF(g_curPart)];
     top = PageTop(g_layoutSystems[i].page);
     left = PageLeft(g_layoutSystems[i].page);
     UnlockAll();
@@ -1506,12 +1506,12 @@ void StopPlay(void)
      * nicht die ganze Partitur (das war ein sichtbares Flackern). */
     gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
     if (gs) {
-        Boolean ch[MAX_STAVES];
-        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
+        Boolean ch[MAX_PARTS];
+        word oldEv[MAX_PARTS], newEv[MAX_PARTS];
         LockAll();
-        for (s = 0; s < g_scoreHeader.nStaff; s++) {
-            ch[s] = (Boolean)(g_playingEventPerStaff[s] != 0xffff);
-            oldEv[s] = g_playingEventPerStaff[s];
+        FOR_EACH_PART(s) {
+            ch[s] = (Boolean)(g_playingEventPerPart[s] != 0xffff);
+            oldEv[s] = g_playingEventPerPart[s];
             newEv[s] = 0xffff;
         }
         DrawPlayChanges(gs, ch, oldEv, newEv);
@@ -1565,7 +1565,7 @@ void StartPlay(Boolean fromCursor)
     playLoopMs = 0;
     playLoopRest = 0;
     @call g_curDoc::MSG_NC_PREVIEW_OFF();
-    if (fromCursor) from = MeasureStart(EventOnset(g_curStaff, g_curPos));
+    if (fromCursor) from = MeasureStart(EventOnset(g_curPart, g_curPos));
     else if (g_loopActive) {
         from = g_loopFrom;
         to = g_loopTo;
@@ -1573,7 +1573,7 @@ void StartPlay(Boolean fromCursor)
     BuildPlay(from, to);
     if (!g_playEventCount) return;
     if (to) playLoopMs = ((to - from) * 1250UL) / g_scoreHeader.tempo;
-    for (s = 0; s < MAX_STAVES; s++) g_playingEventPerStaff[s] = 0xffff;
+    for (s = 0; s < MAX_PARTS; s++) g_playingEventPerPart[s] = 0xffff;
     g_playingSystem = 0xffff;
     g_playPosition = 0;
     g_playStartScoreTick = from;
@@ -1648,22 +1648,22 @@ void SequenceTick(void)
     gs = NullHandle;
     LockAll();
     {
-        Boolean ch[MAX_STAVES];
-        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
+        Boolean ch[MAX_PARTS];
+        word oldEv[MAX_PARTS], newEv[MAX_PARTS];
         Boolean any = FALSE;
-        for (s = 0; s < g_scoreHeader.nStaff; s++) {
-            e = (g_playingEventPerStaff[s] == 0xffff) ? 0 : g_playingEventPerStaff[s];
+        FOR_EACH_PART(s) {
+            e = (g_playingEventPerPart[s] == 0xffff) ? 0 : g_playingEventPerPart[s];
             /* Ruecksprung (Wiederholung): von vorn suchen */
             if (e < g_staffEventCount[s] && ON(s, e) > tk) e = 0;
             while (e < g_staffEventCount[s] && ON(s, e + 1) <= tk) e++;
             if (e < g_staffEventCount[s] && ON(s, e) > tk) e = 0xffff;
             if (e >= g_staffEventCount[s]) e = 0xffff;
-            ch[s] = (Boolean)(e != g_playingEventPerStaff[s]);
-            oldEv[s] = g_playingEventPerStaff[s];
+            ch[s] = (Boolean)(e != g_playingEventPerPart[s]);
+            oldEv[s] = g_playingEventPerPart[s];
             newEv[s] = e;
             if (ch[s]) {
                 any = TRUE;
-                g_playingEventPerStaff[s] = e;
+                g_playingEventPerPart[s] = e;
             }
         }
         if (any) {
@@ -1775,7 +1775,7 @@ word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHan
     if (!err && g_oldGfxPending) ConvertOldGfx();
     else if (!err) err = ReadNotTail();
     if (err) ScoreInit();
-    g_curStaff = 0;
+    g_curPart = 0;
     g_curPos = 0;
     SelectNone();
     UndoClear();
@@ -1936,7 +1936,7 @@ word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileH
         UndoFree(g_redoStack, &g_redoCount);
         UndoUpdateUI();
     }
-    g_curStaff = 0;
+    g_curPart = 0;
     g_curPos = 0;
     SelectNone();
     g_textEditingActive = FALSE;

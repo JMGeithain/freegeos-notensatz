@@ -90,11 +90,16 @@ static Point   glyphPointBuffer[160];           /* Punkte fuer Vielecke */
 #define INK_PLAY    C_GREEN         /* klingt gerade (Wiedergabe) */
 #define INK_WARN    C_RED           /* Note reicht ueber den Taktstrich */
 #define INK_CURSOR  C_LIGHT_BLUE
+#define INK_CURSOR2 C_LIGHT_VIOLET  /* Cursor in der zweiten Stimme */
+#define INK_HIDDEN  C_LIGHT_GRAY    /* unsichtbare Pause, nur am Bildschirm */
 
 /* Ein Ereignis einer Zeile, wie es gezeichnet wird */
 typedef struct {
     word  e;                        /* Index in der Notenzeile */
     sword x;                        /* Kopfmitte */
+    sword col;                      /* Mitte der Spalte; x weicht ab, wenn die
+                                     * zweite Stimme ausweicht */
+    sbyte stem;                     /* zwei Stimmen im Takt: +1 obere, -1 untere */
     sbyte dir;                      /* Hals: +1 hoch, -1 runter, 0 keiner */
     byte  grp;                      /* Balkengruppe, 0xff = keine */
     sword yEnd;                     /* Halsende */
@@ -644,7 +649,7 @@ static void DrawTriplets(word s, sword top, sword bot)
 
     for (i = 0; i < nIt; i += len) {
         len = 1;
-        if (!(g_lockedStaffEvents[s][it[i].e].fl & EF_TRI)) continue;
+        if ((g_lockedStaffEvents[s][it[i].e].fl & (EF_TRI | EF_HIDDEN)) != EF_TRI) continue;
         /* hoechstens bis zum Taktstrich */
         nb = NextBar(ON(s, it[i].e));
         for (n = 1; i + n < nIt && ON(s, it[i + n].e) < nb; n++) ;
@@ -659,7 +664,7 @@ static void DrawTriplets(word s, sword top, sword bot)
             sum += it[j].dir;
             if (it[j].grp != it[i].grp) beam = FALSE;
         }
-        up = (g_verseCountPerStaff[s] || sum >= 0);
+        up = it[i].stem ? it[i].stem > 0 : (g_verseCountPerStaff[PART_STAFF(s)] || sum >= 0);
         if (beam && (it[i].dir > 0) != up) beam = FALSE;
         /* aeusserste Hoehe der Gruppe, mindestens der Rand der Zeile */
         y = up ? top : top + g_staffLineSpacing * 4;
@@ -714,7 +719,7 @@ static void DrawTriplets(word s, sword top, sword bot)
 static void DrawStaffEvents(word si, word s)
 {
     Sys    *q = &g_layoutSystems[si];
-    sword   top = q->sy[s], bot = g_clefBottomStep[g_scoreHeader.clef[s]], xR = g_layoutColumns[q->c1].x;
+    sword   top = q->sy[PART_STAFF(s)], bot = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(s)]], xR = g_layoutColumns[q->c1].x;
     sword   hw = g_staffLineSpacing * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
     sword   ys[MAX_CHORD_TONES], xs[MAX_CHORD_TONES], ax, lw = g_staffLineSpacing / 8;
     sdword  dy, dx, shift, lineY, need, minLen;
@@ -722,6 +727,8 @@ static void DrawStaffEvents(word si, word s)
     byte    accs[MAX_CHORD_TONES], accCol[MAX_CHORD_TONES], c;
     dword   t, nb;
     Boolean disp[MAX_CHORD_TONES], any;
+    Boolean two = (Boolean) (g_staffEventCount[VOICE2(PART_STAFF(s))] != 0);
+    word    accBefore = 0;              /* Vorzeichen der anderen Stimme daneben */
     const NEvent *p;
     Item   *a, *b;
 
@@ -735,21 +742,27 @@ static void DrawStaffEvents(word si, word s)
         p = &g_lockedStaffEvents[s][e];
         t = ON(s, e);
         a->e = e;
-        a->x = ColumnX(si, t);
+        a->x = a->col = ColumnX(si, t);
+        a->stem = 0;
+        if (two) {
+            a->stem = VoiceStem(s, t);
+            if (VoiceShifted(s, e)) a->x += 2 * hw + lw;
+        }
         a->grp = 0xff;
         a->dir = 0;
         a->lev = (p->dur >= DU_8) ? p->dur - DU_8 + 1 : 0;
         a->ink = INK_BLACK;
         if (t + EventTicks(p) > NextBar(t) && t + EventTicks(p) <= ON(s, g_staffEventCount[s])) a->ink = INK_WARN;
-        if (g_playing && g_playingEventPerStaff[s] == e) a->ink = INK_PLAY;
-        if (s == g_curStaff && e >= selFirst && e < selFirst + selCount) a->ink = INK_SEL;
+        if (g_playing && g_playingEventPerPart[s] == e) a->ink = INK_PLAY;
+        if (s == g_curPart && e >= selFirst && e < selFirst + selCount) a->ink = INK_SEL;
+        else if (p->fl & EF_HIDDEN) a->ink = INK_HIDDEN;
     }
 
     /* 2. Halsrichtung, Balkengruppen */
     for (i = 0; i < (sword) nIt; i++) {
         p = &g_lockedStaffEvents[s][it[i].e];
         if ((p->fl & EF_REST) || !p->n) continue;
-        if (p->dur != DU_1) it[i].dir = StemDir(p, bot);
+        if (p->dur != DU_1) it[i].dir = it[i].stem ? it[i].stem : StemDir(p, bot);
     }
     g = 0;
     for (i = 0; i < (sword) nIt; i = gEnd + 1) {
@@ -781,7 +794,7 @@ static void DrawStaffEvents(word si, word s)
             sum += p->st[p->n - 1] + p->st[0] - 2 * (bot + 4);
         }
         for (j = i; j <= gEnd; j++) {
-            it[j].dir = (sum >= 0) ? -1 : 1;
+            it[j].dir = it[i].stem ? it[i].stem : (sum >= 0) ? -1 : 1;
             it[j].grp = (byte) g;
             it[j].xStem = it[j].x + (it[j].dir > 0 ? hw - lw / 2 : -hw + lw / 2);
         }
@@ -838,6 +851,7 @@ static void DrawStaffEvents(word si, word s)
          * viele Nachbarn in allen Stimmen neu gemalt. */
         if (g_playClipActive ? (a->x < clipX0 || a->x > clipX1)
                      : (a->x < clipX0 - g_staffLineSpacing * 6 || a->x > clipX1 + g_staffLineSpacing * 6)) {
+            if (two) continue;
             /* Vorzeichen-Zustand trotzdem mitfuehren */
             t = ON(s, a->e);
             if (t >= nb) { AccidentalReset(); nb = NextBar(t); }
@@ -849,13 +863,23 @@ static void DrawStaffEvents(word si, word s)
         }
         p = &g_lockedStaffEvents[s][a->e];
         t = ON(s, a->e);
-        if (t >= nb) {
+        if (two) {
+            accBefore = VoiceAccidentals(s, a->e);      /* beide Stimmen */
+        } else if (t >= nb) {
             AccidentalReset();
             nb = NextBar(t);
         }
+        if ((p->fl & EF_HIDDEN) && !onScreen) continue;
         Ink(a->ink);
         if ((p->fl & EF_REST) || !p->n) {
-            DrawRest(p->dur, (p->fl & EF_DOT) != 0, a->x, top);
+            /* zwei Stimmen: Pausen nach oben bzw. unten versetzt; gilt sie
+             * fuer beide, steht eine in der Mitte */
+            y = top - a->stem * 2 * g_staffLineSpacing;
+            if (a->stem && VoiceSharedRest(s, a->e)) {
+                if (a->stem < 0 && a->ink == INK_BLACK) continue;
+                y = top;
+            }
+            DrawRest(p->dur, (p->fl & EF_DOT) != 0, a->x, y);
             continue;
         }
         n = p->n;
@@ -905,23 +929,30 @@ static void DrawStaffEvents(word si, word s)
             accs[j] = AccidentalShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
             accCol[j] = 0;
             if (!accs[j]) continue;
-            for (c = 0; c < 3; c++) {
+            for (c = (byte) accBefore; c < 3; c++) {
                 for (k = (sword) n - 1; k > j; k--) {
                     if (accs[k] && accCol[k] == c && p->st[k] - p->st[j] < 6) break;
                 }
                 if (k == j) break;
             }
             accCol[j] = c;
-            ax = a->x - hw - g_staffLineSpacing / 4 - AccHalf(accs[j]) - c * (g_staffLineSpacing * 9 / 8);
+            ax = a->col - hw - g_staffLineSpacing / 4 - AccHalf(accs[j]) - c * (g_staffLineSpacing * 9 / 8);
             if (any && a->dir < 0) ax -= 2 * hw;
             DrawAcc(accs[j], ax, ys[j]);
         }
         /* Punkte: im Zwischenraum rechts neben dem Kopf */
         if (p->fl & EF_DOT) {
+            /* die Koepfe der zweiten Stimme rechts daneben freilassen */
+            k = 0;
+            if (a->stem > 0) {
+                n = VoiceOther(s, t);
+                if (n != NO_EVENT && VoiceShifted(VOICE2(s), n)) k = 2 * hw + lw;
+                n = p->n;
+            }
             for (j = 0; j < (sword) n; j++) {
                 yy = ys[j];
                 if (((p->st[j] - bot) & 1) == 0) yy -= g_staffLineSpacing / 2;
-                x = a->x + hw + g_staffLineSpacing / 2 + ((any && a->dir > 0) ? 2 * hw : 0);
+                x = a->x + k + hw + g_staffLineSpacing / 2 + ((any && a->dir > 0) ? 2 * hw : 0);
                 GrFillEllipse(currentGState, x - g_staffLineSpacing / 6, yy - g_staffLineSpacing / 6, x + g_staffLineSpacing / 6, yy + g_staffLineSpacing / 6);
             }
         }
@@ -947,7 +978,7 @@ static void DrawStaffEvents(word si, word s)
                 }
                 if (k >= (sword) g_lockedStaffEvents[s][a->e + 1].n) continue;
                 DrawTie(xs[j] + hw + g_staffLineSpacing / 6, tieX2, ys[j],
-                        (n > 1) ? (j < (sword) n / 2) : (a->dir > 0));
+                        a->stem ? (a->stem < 0) : (n > 1) ? (j < (sword) n / 2) : (a->dir > 0));
             }
         }
     }
@@ -1014,7 +1045,10 @@ static sword EventEdge(word s, word i, sword top, sword bot, Boolean up)
 {
     const NEvent *p = &g_lockedStaffEvents[s][it[i].e];
 
-    if ((p->fl & EF_REST) || !p->n) return up ? top : top + g_staffLineSpacing * 4;
+    if ((p->fl & EF_REST) || !p->n) {
+        top -= it[i].stem * 2 * g_staffLineSpacing;     /* versetzte Pause */
+        return up ? top : top + g_staffLineSpacing * 4;
+    }
     if (up) return (it[i].dir > 0) ? it[i].yEnd
                                    : StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing / 2;
     return (it[i].dir < 0) ? it[i].yEnd : StepY(top, bot, p->st[0]) + g_staffLineSpacing / 2;
@@ -1092,22 +1126,23 @@ static void DrawSlur(word si, word s, word a, word b, sword top, sword bot)
     SlurShape(x1, y1, x2, y2, h, up);
 }
 
-/* Fermate mit der Mitte x, Unterkante y */
-static void DrawFermata(sword x, sword y)
+/* Fermate mit der Mitte x, Unterkante y; down: auf dem Kopf stehend unter
+ * der zweiten Stimme, Oberkante y */
+static void DrawFermata(sword x, sword y, Boolean down)
 {
     /* Halbkreis in 1/32: Kosinus und Sinus von 0 bis 180 Grad */
     static const sbyte co[9] = { 32, 30, 23, 12, 0, -12, -23, -30, -32 };
     static const sbyte si[9] = { 0, 12, 23, 30, 32, 30, 23, 12, 0 };
-    sword i, d = g_staffLineSpacing, r = d / 5;
+    sword i, d = g_staffLineSpacing, r = d / 5, sg = down ? -1 : 1;
 
     for (i = 0; i < 9; i++) {
         glyphPointBuffer[i].P_x = x + (sword) (((sdword) co[i] * d * 5 / 4) / 32);
-        glyphPointBuffer[i].P_y = y - (sword) (((sdword) si[i] * d * 5 / 4) / 32);
+        glyphPointBuffer[i].P_y = y - sg * (sword) (((sdword) si[i] * d * 5 / 4) / 32);
         glyphPointBuffer[17 - i].P_x = x + (sword) (((sdword) co[i] * d * 9 / 8) / 32);
-        glyphPointBuffer[17 - i].P_y = y - (sword) (((sdword) si[i] * d * 7 / 8) / 32);
+        glyphPointBuffer[17 - i].P_y = y - sg * (sword) (((sdword) si[i] * d * 7 / 8) / 32);
     }
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 18);
-    GrFillEllipse(currentGState, x - r, y - d / 4 - r, x + r, y - d / 4 + r);
+    GrFillEllipse(currentGState, x - r, y - sg * d / 4 - r, x + r, y - sg * d / 4 + r);
 }
 
 /***********************************************************************
@@ -1122,9 +1157,9 @@ static void DrawFermata(sword x, sword y)
 static void DrawExpression(word si, word s, sword top, sword bot)
 {
     word    i, a, b, over = NO_EVENT;
-    sword   y, d = g_staffLineSpacing;
+    sword   y, d = g_staffLineSpacing, sg;
     byte    f;
-    Boolean up;
+    Boolean up, down;
 
     if (!g_markCount || !nIt) return;
     Ink(INK_BLACK);
@@ -1133,7 +1168,7 @@ static void DrawExpression(word si, word s, sword top, sword bot)
         b = SlurEnd(s, a);
         if (b != NO_EVENT && b >= it[0].e) {
             DrawSlur(si, s, a, b, top, bot);
-            if (SlurAbove(s, a, b)) over = b;
+            if (SlurAbove(s, a, b) != (it[0].stem < 0)) over = b;
         }
     }
     for (i = 0; i < nIt; i++) {
@@ -1142,7 +1177,7 @@ static void DrawExpression(word si, word s, sword top, sword bot)
             b = SlurEnd(s, it[i].e);
             if (b != NO_EVENT) {
                 DrawSlur(si, s, it[i].e, b, top, bot);
-                if (SlurAbove(s, it[i].e, b)) over = b;
+                if (SlurAbove(s, it[i].e, b) != (it[i].stem < 0)) over = b;
             } else if (onScreen) {
                 up = SlurAbove(s, it[i].e, it[i].e);
                 y = EventEdge(s, i, top, bot, up) + (up ? -d / 2 : d / 2);
@@ -1152,13 +1187,16 @@ static void DrawExpression(word si, word s, sword top, sword bot)
             }
         }
         if (f & MX_FERMATA) {
-            y = EventEdge(s, i, top, bot, TRUE);
-            if (y > top) y = top;
-            y -= d * 2 / 3;
+            down = (Boolean) (it[i].stem < 0);
+            sg = down ? -1 : 1;
+            y = EventEdge(s, i, top, bot, (Boolean) !down);
+            if (!down && y > top) y = top;
+            if (down && y < top + d * 4) y = top + d * 4;
+            y -= sg * d * 2 / 3;
             /* ueber den Bogen bzw. die "3" der Triole */
-            if (over != NO_EVENT && it[i].e <= over) y -= d * 2;
-            else if (g_lockedStaffEvents[s][it[i].e].fl & EF_TRI) y -= d * 2;
-            DrawFermata(it[i].x, y);
+            if (over != NO_EVENT && it[i].e <= over) y -= sg * d * 2;
+            else if (g_lockedStaffEvents[s][it[i].e].fl & EF_TRI) y -= sg * d * 2;
+            DrawFermata(it[i].x, y, down);
         }
     }
 }
@@ -1220,8 +1258,8 @@ static void DrawDynamics(word si, word s)
     byte  f;
     const char *t;
 
-    if (!g_markCount || !q->dy[s]) return;
-    y = q->sy[s] + q->dy[s];
+    if (!g_markCount || !q->dy[PART_STAFF(s)]) return;
+    y = q->sy[PART_STAFF(s)] + q->dy[PART_STAFF(s)];
     Ink(INK_BLACK);
     e = HairFrom(s, q->e0[s]);
     if (e != NO_EVENT) DrawHairpin(si, s, e, y - d / 2);
@@ -1436,15 +1474,15 @@ static void DrawMarks(word si)
 
     if (!g_markCount) return;
     Ink(INK_BLACK);
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        if (!q->cy[s]) continue;
+    FOR_EACH_PART(s) {
+        if (!q->cy[PART_STAFF(s)]) continue;
         Font(FID_DTC_URW_SANS, ChordPt() * UNITS_PER_POINT, 0);
         for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (!r || r > g_markCount) continue;
             t = g_lockedMarks[r - 1].MK_chord;
             if (*t) TextBase(ColumnX(si, ON(s, e)) - g_staffLineSpacing * 3 / 5,
-                             q->sy[s] - q->cy[s], t, strlen(t));
+                             q->sy[PART_STAFF(s)] - q->cy[PART_STAFF(s)], t, strlen(t));
         }
     }
     if (!q->vy) return;
@@ -1576,8 +1614,12 @@ static void DrawSystem(word si)
      * liest die Strophe je Aufruf von vorn - bei Maria
      * 3 Strophen mal 4 Zeilen je Notenwechsel. */
     for (s = 0; s <= last; s++) {
-        if (!g_playClipActive || g_cursorClip) DrawDynamics(si, s);
+        if (!g_playClipActive || g_cursorClip) {
+            DrawDynamics(si, s);
+            DrawDynamics(si, VOICE2(s));
+        }
         DrawStaffEvents(si, s);
+        if (g_staffEventCount[VOICE2(s)]) DrawStaffEvents(si, VOICE2(s));
         if (g_verseCountPerStaff[s] && !g_playClipActive) DrawLyrics(si, s);
     }
 }
@@ -1745,9 +1787,14 @@ void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
     if (screen && g_layoutSystemCount && !g_playing && g_mouseMode == MM_POINTER && !GfxSelCount()) {
         x = CursorX(&ci);
         if (g_layoutSystems[ci].page == pg) {
-            Ink(INK_CURSOR);
-            GrFillRect(currentGState, x - g_staffLineSpacing / 10, g_layoutSystems[ci].sy[g_curStaff] - g_staffLineSpacing,
-                       x + g_staffLineSpacing / 10, g_layoutSystems[ci].sy[g_curStaff] + g_staffLineSpacing * 5);
+            sword y0 = g_layoutSystems[ci].sy[PART_STAFF(g_curPart)] - g_staffLineSpacing;
+            sword y1 = y0 + g_staffLineSpacing * 6;
+
+            /* zwei Stimmen: Der Cursor zeigt, in welche man schreibt */
+            if (PART_VOICE(g_curPart)) y0 += g_staffLineSpacing * 3;
+            else if (g_staffEventCount[VOICE2(g_curPart)]) y1 -= g_staffLineSpacing * 3;
+            Ink(PART_VOICE(g_curPart) ? INK_CURSOR2 : INK_CURSOR);
+            GrFillRect(currentGState, x - g_staffLineSpacing / 10, y0, x + g_staffLineSpacing / 10, y1);
         }
     }
     /* Seitenzahl ab Seite 2 (immer; die Maske schneidet weg) */

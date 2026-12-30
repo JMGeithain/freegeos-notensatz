@@ -590,7 +590,7 @@ Boolean TextClick(sword x, sword y)
     TxSetEl(TE_LYRICS);
     g_lyricStaff = (byte) s;
     g_lyricVerse = (byte) v;
-    g_curStaff = (byte) s;
+    g_curPart = (byte) s;
     g_textEditingActive = TRUE;
     return TRUE;
 }

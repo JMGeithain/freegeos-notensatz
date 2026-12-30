@@ -276,8 +276,8 @@ static Boolean ClipCopyNotes(void)
     clip->NC_eventCount = count;
     clip->NC_markCount = g_markCount;
     events = (NEvent *) (clip + 1);
-    memcpy(events, (NEvent *) MemLock(g_staffEventsHandle[g_curStaff]) + first, bytes);
-    MemUnlock(g_staffEventsHandle[g_curStaff]);
+    memcpy(events, (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + first, bytes);
+    MemUnlock(g_staffEventsHandle[g_curPart]);
     events[count - 1].fl &= ~EF_TIE;    /* die Note dahinter fehlt */
     if (g_markCount) {
         memcpy(events + count, MemLock(g_marksHandle), g_markCount * sizeof(Mark));
@@ -331,11 +331,11 @@ static Boolean ClipPasteNotes(void)
         if (clip->NC_version != NOTE_CLIP_VERSION) {
             ;                           /* neuere Fassung: nichts tun */
         } else if (count > MAX_STAFF_EVENTS ||
-                   !StaffEnsure(g_curStaff, g_staffEventCount[g_curStaff] + count)) {
+                   !StaffEnsure(g_curPart, g_staffEventCount[g_curPart] + count)) {
             @send process::MSG_NP_NOTIFY(@StrFull);
         } else {
             UndoPush();
-            if (!EventsInsert(g_curStaff, g_curPos, events, count,
+            if (!EventsInsert(g_curPart, g_curPos, events, count,
                               (const Mark *) (events + count), clip->NC_markCount))
                 @send process::MSG_NP_NOTIFY(@StrFull);
             g_curPos += count;

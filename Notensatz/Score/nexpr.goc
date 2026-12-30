@@ -67,14 +67,17 @@ word SlurBefore(word s, word e)
  ***********************************************************************
  * ZWECK:       Steht der Bogen von a bis b ueber oder unter den Noten?
  * VORGEHEN:    Auf der Seite der Notenkoepfe: Zeigen alle Haelse nach
- *              oben, steht er unten, sonst oben.
+ *              oben, steht er unten, sonst oben. Bei zwei Stimmen die
+ *              erste immer oben, die zweite unten.
  ***********************************************************************/
 Boolean SlurAbove(word s, word a, word b)
 {
-    sword mid = g_clefBottomStep[g_scoreHeader.clef[s]] + 4;
+    sword mid = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(s)]] + 4;
     word  e;
     const NEvent *p;
 
+    if (a < g_staffEventCount[s] && VoiceStem(s, ON(s, a)))
+        return (Boolean) !PART_VOICE(s);
     for (e = a; e <= b && e < g_staffEventCount[s]; e++) {
         p = &g_lockedStaffEvents[s][e];
         if ((p->fl & EF_REST) || !p->n) continue;
@@ -287,14 +290,17 @@ Boolean ExprSpans(word s, word e)
  * PARAMETER:   base  Staerke, solange kein Zeichen steht
  * VORGEHEN:    Hat die Zeile selbst keine Lautstaerkezeichen, gelten die
  *              der naechsten Zeile darueber (Klavier: Zeichen zwischen
- *              den Zeilen gelten fuer beide Haende).
+ *              den Zeilen gelten fuer beide Haende). Die zweite Stimme
+ *              folgt ebenso der ersten.
  ***********************************************************************/
 void DynStart(DynState *d, word s, byte base)
 {
-    word k, e;
+    word k, e, n = PART_STAFF(s) + 1 + PART_VOICE(s);
 
     d->DS_staff = s;
-    for (k = s + 1; k-- && g_markCount; ) {
+    while (n && g_markCount) {
+        n--;
+        k = (n > PART_STAFF(s)) ? s : n;        /* zweite Stimme zuerst selbst */
         for (e = 0; e < g_staffEventCount[k]; e++)
             if (ExprOf(k, e) & (MX_DYN | MX_HAIR)) break;
         if (e < g_staffEventCount[k]) {
@@ -382,8 +388,8 @@ byte DynAt(DynState *d, dword t)
  ***********************************************************************/
 void ExprRoom(Sys *y, sword *above, sword *below)
 {
-    word    s, e, a, b;
-    byte    f, all;
+    word    s, part, e, a, b;
+    byte    f, all, fermata[2];
     Boolean up, down;
     sword   d = g_staffLineSpacing;
 
@@ -391,30 +397,35 @@ void ExprRoom(Sys *y, sword *above, sword *below)
         y->dy[s] = 0;
         if (!g_markCount) continue;
         all = 0;
+        fermata[0] = fermata[1] = 0;            /* oben, unten */
         up = down = FALSE;
-        /* Bogen, der aus dem vorigen System kommt */
-        a = SlurBefore(s, y->e0[s]);
-        if (a != NO_EVENT) {
-            b = SlurEnd(s, a);
-            if (b != NO_EVENT && b >= y->e0[s]) {
-                if (SlurAbove(s, a, b)) up = TRUE;
+        for (part = s; part < MAX_PARTS; part += MAX_STAVES) {
+            /* Bogen, der aus dem vorigen System kommt */
+            a = SlurBefore(part, y->e0[part]);
+            if (a != NO_EVENT) {
+                b = SlurEnd(part, a);
+                if (b != NO_EVENT && b >= y->e0[part]) {
+                    if (SlurAbove(part, a, b)) up = TRUE;
+                    else down = TRUE;
+                }
+            }
+            for (e = y->e0[part]; e < g_staffEventCount[part] && ON(part, e) < y->t1; e++) {
+                f = ExprOf(part, e);
+                all |= f;
+                if (f & MX_FERMATA) fermata[VoiceStem(part, ON(part, e)) < 0] = 1;
+                if (f & MX_HAIREND) all |= MX_DYN;
+                if (!(f & MX_SLUR)) continue;
+                b = SlurEnd(part, e);
+                if (SlurAbove(part, e, (b == NO_EVENT) ? e : b)) up = TRUE;
                 else down = TRUE;
             }
+            a = HairFrom(part, y->e0[part]);
+            if (a != NO_EVENT) all |= MX_DYN;
         }
-        for (e = y->e0[s]; e < g_staffEventCount[s] && ON(s, e) < y->t1; e++) {
-            f = ExprOf(s, e);
-            all |= f;
-            if (f & MX_HAIREND) all |= MX_DYN;
-            if (!(f & MX_SLUR)) continue;
-            b = SlurEnd(s, e);
-            if (SlurAbove(s, e, (b == NO_EVENT) ? e : b)) up = TRUE;
-            else down = TRUE;
-        }
-        a = HairFrom(s, y->e0[s]);
-        if (a != NO_EVENT) all |= MX_DYN;
         if (up) above[s] += d * 2;
         if (down) below[s] += d * 2;
-        if (all & MX_FERMATA) above[s] += d * 2;
+        if (fermata[0]) above[s] += d * 2;
+        if (fermata[1]) below[s] += d * 2;
         if (!(all & MX_DYN)) continue;
         if (g_verseCountPerStaff[s]) {
             y->dy[s] = -(above[s] + d / 2);

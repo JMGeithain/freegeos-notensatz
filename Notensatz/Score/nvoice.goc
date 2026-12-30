@@ -1,0 +1,239 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  DATEI:     nvoice.goc - Zwei Stimmen in einer Notenzeile
+ *
+ *  Die zweite Stimme ist eine eigene Folge von Ereignissen (ntypes.goh,
+ *  MAX_PARTS). Sie beginnt wie jede Notenzeile am Anfang des Stuecks; wo
+ *  sie noch nichts zu singen hat, stehen unsichtbare Pausen (EF_HIDDEN).
+ *
+ *  Nur in Takten, in denen die zweite Stimme etwas Sichtbares hat, gelten
+ *  die Regeln fuer zwei Stimmen: erste mit den Haelsen nach oben, zweite
+ *  nach unten, Pausen und Boegen auf ihrer Seite.
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include <stdapp.goh>
+@include <Objects/colorC.goh>
+#include <string.h>
+
+@include "ntypes.goh"
+@include "Main/nclasses.goh"
+@include "nstate.goh"
+@include "Score/nlayout.goh"
+@include "Score/nops.goh"
+@include "Score/nexpr.goh"
+@include "Score/nvoice.goh"
+
+#pragma code_seg("VoiceCode")
+
+dword g_voiceFillTime;
+
+/* Erstes Ereignis des Parts, das zur Zeit t oder spaeter beginnt. Halbieren
+ * statt durchzaehlen: wird fuer jede Note gefragt. */
+static word VoiceFind(word part, dword t)
+{
+    word lo = 0, hi = g_staffEventCount[part], mid;
+
+    while (lo < hi) {
+        mid = (lo + hi) / 2;
+        if (ON(part, mid) < t) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+/***********************************************************************
+ *              VoiceStem
+ ***********************************************************************
+ * ZWECK:       Muessen die Haelse in diesem Takt in eine bestimmte
+ *              Richtung zeigen?
+ * RUECKGABE:   +1 erste Stimme (hoch), -1 zweite Stimme (runter),
+ *              0 im Takt von t gibt es nur eine Stimme
+ ***********************************************************************/
+sbyte VoiceStem(word part, dword t)
+{
+    word  second = VOICE2(PART_STAFF(part)), e;
+    dword end;
+
+    if (!g_staffEventCount[second]) return 0;
+    end = NextBar(t);
+    for (e = VoiceFind(second, MeasureStart(t)); e < g_staffEventCount[second] && ON(second, e) < end; e++)
+        if (!(g_lockedStaffEvents[second][e].fl & EF_HIDDEN)) return (sbyte) (PART_VOICE(part) ? -1 : 1);
+    return 0;
+}
+
+/* Ereignis der anderen Stimme derselben Zeile, das genau bei t beginnt */
+word VoiceOther(word part, dword t)
+{
+    word other = (part + MAX_STAVES) % MAX_PARTS, e = VoiceFind(other, t);
+
+    return (word) ((e < g_staffEventCount[other] && ON(other, e) == t) ? e : NO_EVENT);
+}
+
+/***********************************************************************
+ *              VoiceAccidentals
+ ***********************************************************************
+ * ZWECK:       Das Vorzeichengedaechtnis (AccidentalShow) auf den Stand
+ *              vor Ereignis e bringen. Ein Vorzeichen gilt fuer beide
+ *              Stimmen der Zeile.
+ * RUECKGABE:   Zahl der Vorzeichen, die die erste Stimme zur selben Zeit
+ *              hat; die der zweiten stehen links davon
+ * VORGEHEN:    Vom Taktanfang an beide Stimmen in der Reihenfolge der
+ *              Zeit durchgehen, bei gleicher Zeit die erste zuerst.
+ ***********************************************************************/
+word VoiceAccidentals(word part, word e)
+{
+    word  staff = PART_STAFF(part), pos[2], v, i, same = 0;
+    dword t = ON(part, e), start = MeasureStart(t), on[2];
+    const NEvent *p;
+
+    AccidentalReset();
+    pos[0] = VoiceFind(staff, start);
+    pos[1] = VoiceFind(VOICE2(staff), start);
+    for (;;) {
+        for (v = 0; v < 2; v++)
+            on[v] = (pos[v] < g_staffEventCount[staff + v * MAX_STAVES]) ?
+                    ON(staff + v * MAX_STAVES, pos[v]) : 0xffffffffUL;
+        v = (on[1] < on[0]) ? 1 : 0;
+        if (on[v] > t || (v == PART_VOICE(part) && pos[v] >= e)) return same;
+        p = &g_lockedStaffEvents[staff + v * MAX_STAVES][pos[v]];
+        if (!(p->fl & EF_REST))
+            for (i = 0; i < p->n; i++)
+                if (AccidentalShow(p->st[i], p->al[i],
+                                   TiedFromPrev(staff + v * MAX_STAVES, pos[v], p->st[i])) &&
+                    on[v] == t) same++;
+        pos[v]++;
+    }
+}
+
+/* Form des Notenkopfs: ganze, halbe, gefuellt */
+static byte HeadKind(const NEvent *e)
+{
+    return (byte) ((e->dur > DU_4) ? DU_4 : e->dur);
+}
+
+/***********************************************************************
+ *              VoiceShifted
+ ***********************************************************************
+ * ZWECK:       Muss der Kopf der zweiten Stimme nach rechts ruecken,
+ *              weil er sonst auf dem der ersten laege?
+ * PARAMETER:   part, e  Ereignis der zweiten Stimme
+ * VORGEHEN:    Ein Einklang mit gleichem Kopf teilt sich einen Kopf mit
+ *              zwei Haelsen. Bei Sekunden, verschiedenen Koepfen oder
+ *              gekreuzten Stimmen rueckt die zweite nach rechts.
+ ***********************************************************************/
+Boolean VoiceShifted(word part, word e)
+{
+    const NEvent *a, *b;
+    word    k, i, j;
+    sword   d;
+
+    if (!PART_VOICE(part)) return FALSE;
+    k = VoiceOther(part, ON(part, e));
+    if (k == NO_EVENT) return FALSE;
+    a = &g_lockedStaffEvents[PART_STAFF(part)][k];
+    b = &g_lockedStaffEvents[part][e];
+    if (((a->fl | b->fl) & EF_REST) || !a->n || !b->n) return FALSE;
+    for (i = 0; i < a->n; i++)
+        for (j = 0; j < b->n; j++) {
+            d = (sword) a->st[i] - b->st[j];
+            if (d > 1) continue;                        /* erste hoeher */
+            if (d == 0 && a->al[i] == b->al[j] && HeadKind(a) == HeadKind(b) &&
+                !((a->fl ^ b->fl) & EF_DOT)) continue;  /* gemeinsamer Kopf */
+            return TRUE;
+        }
+    return FALSE;
+}
+
+/* Pausieren beide Stimmen gleich lang? Dann genuegt eine Pause in der
+ * Mitte der Zeile. */
+Boolean VoiceSharedRest(word part, word e)
+{
+    const NEvent *a = &g_lockedStaffEvents[part][e], *b;
+    word k;
+
+    if (!(a->fl & EF_REST)) return FALSE;
+    k = VoiceOther(part, ON(part, e));
+    if (k == NO_EVENT) return FALSE;
+    b = &g_lockedStaffEvents[(part + MAX_STAVES) % MAX_PARTS][k];
+    return (Boolean) (a->dur == b->dur && a->fl == b->fl);
+}
+
+/* Zeit am Cursor: Beginn der Note, die dort eingefuegt wuerde */
+dword VoiceCursorTime(void)
+{
+    dword t = EventOnset(g_curPart, g_curPos);
+
+    if (g_curPos == g_staffEventCount[g_curPart] && g_voiceFillTime > t) return g_voiceFillTime;
+    return t;
+}
+
+/***********************************************************************
+ *              VoiceFill
+ ***********************************************************************
+ * ZWECK:       Eine Stimme mit unsichtbaren Pausen bis zur Zeit to
+ *              verlaengern.
+ * PARAMETER:   write  FALSE: nur zaehlen
+ * RUECKGABE:   Zahl der Pausen
+ * VORGEHEN:    Takt fuer Takt die groesste Pause, die noch passt. Bleibt
+ *              ein Rest unter einem Zweiunddreissigstel (Platz in einer
+ *              Triole), beginnt die Stimme um so viel frueher.
+ * VORAUSSETZUNG: StaffEnsure() hat Platz geschaffen, wenn write
+ ***********************************************************************/
+word VoiceFill(word part, dword to, Boolean write)
+{
+    NEvent rest, *events;
+    dword  t = EventOnset(part, g_staffEventCount[part]), limit;
+    word   n = 0, k;
+
+    memset(&rest, 0, sizeof(rest));
+    while (t < to) {
+        limit = NextBar(t);
+        if (limit > to) limit = to;
+        for (k = 0; k < 2 * NUM_DURATIONS; k++) {       /* punktiert vor glatt */
+            rest.dur = (byte) (k / 2);
+            rest.fl = (byte) (EF_REST | EF_HIDDEN | ((k & 1) ? 0 : EF_DOT));
+            if (t + EventTicks(&rest) <= limit) break;
+        }
+        if (k == 2 * NUM_DURATIONS) break;
+        t += EventTicks(&rest);
+        if (write) {
+            events = (NEvent *) MemLock(g_staffEventsHandle[part]);
+            events[g_staffEventCount[part]++] = rest;
+            MemUnlock(g_staffEventsHandle[part]);
+        }
+        n++;
+    }
+    return n;
+}
+
+/***********************************************************************
+ *              VoiceHideRests
+ ***********************************************************************
+ * ZWECK:       Nach dem MIDI-Import: Takte, in denen die zweite Stimme
+ *              nur pausiert, unsichtbar machen. In der MIDI-Datei sind
+ *              sie von geschriebenen Pausen nicht zu unterscheiden.
+ * VORGEHEN:    Die Zeiten selbst zaehlen; gesetzt ist noch nicht.
+ ***********************************************************************/
+void VoiceHideRests(word part)
+{
+    NEvent *e = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    word    i, k, n = g_staffEventCount[part];
+    dword   t = 0, end;
+    Boolean notes;
+
+    for (i = 0; i < n; i = k) {
+        end = NextBar(t);
+        notes = FALSE;
+        for (k = i; k < n && t < end; k++) {
+            if (!(e[k].fl & EF_REST)) notes = TRUE;
+            t += EventTicks(&e[k]);
+        }
+        if (!notes) for (; i < k; i++) e[i].fl |= EF_HIDDEN;
+    }
+    MemUnlock(g_staffEventsHandle[part]);
+}
+
+#pragma code_seg()

@@ -1,0 +1,29 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  DATEI:     nvoice.goh - Schnittstelle des Moduls nvoice.goc
+ *
+ *  Zwei Stimmen in einer Notenzeile (Sopran und Alt). Was ein "Part"
+ *  ist, steht in ntypes.goh bei MAX_PARTS.
+ ***********************************************************************/
+
+#ifndef NVOICE_GOH
+#define NVOICE_GOH
+
+/* Zeit, ab der die naechste Note der zweiten Stimme beginnen soll, wenn
+ * die Stimme dort noch nicht angekommen ist; 0 = keine. Gilt nur, solange
+ * der Cursor am Ende von g_curPart steht. */
+extern dword g_voiceFillTime;
+
+/* Fragen beim Satz und beim Zeichnen (LockAll) */
+sbyte    VoiceStem(word part, dword t);         /* +1, -1, 0 = eine Stimme */
+word     VoiceOther(word part, dword t);        /* gleichzeitiges Ereignis */
+word     VoiceAccidentals(word part, word e);   /* Vorzeichen bis e */
+Boolean  VoiceShifted(word part, word e);       /* Kopf nach rechts */
+Boolean  VoiceSharedRest(word part, word e);    /* Pause fuer beide */
+
+/* Eingabe (nichts darf gelockt sein) */
+dword    VoiceCursorTime(void);                 /* Zeit am Cursor */
+word     VoiceFill(word part, dword to, Boolean write);
+void     VoiceHideRests(word part);             /* nach dem MIDI-Import */
+
+#endif

@@ -328,6 +328,7 @@ typedef struct { byte DS_displayType; } DisplayScheme;
 #define C_GREEN 2
 #define C_RED 4
 #define C_LIGHT_GRAY 7
+#define C_LIGHT_VIOLET 13
 #define C_DARK_GRAY 8
 #define C_LIGHT_BLUE 9
 #define C_WHITE 15

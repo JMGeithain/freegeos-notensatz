@@ -33,7 +33,7 @@ static dword LoopScoreEnd(void)
     word  s;
     dword t, end = 0;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    FOR_EACH_PART(s) {
         t = EventOnset(s, g_staffEventCount[s]);
         if (t > end) end = t;
     }

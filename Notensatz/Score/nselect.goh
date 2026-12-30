@@ -3,7 +3,7 @@
  *  DATEI:     nselect.goh - Schnittstelle des Moduls nselect.goc
  *
  *  Markierte Noten: aufeinander folgende Ereignisse einer Notenzeile
- *  (g_curStaff), und was sich mit ihnen gemeinsam tun laesst.
+ *  (g_curPart), und was sich mit ihnen gemeinsam tun laesst.
  ***********************************************************************/
 
 #ifndef NSELECT_GOH

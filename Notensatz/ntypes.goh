@@ -40,6 +40,19 @@ typedef struct {
 
 /* ---- Partitur ---- */
 #define MAX_STAVES    4           /* Notenzeilen je System */
+/* Jede Notenzeile kann zwei Stimmen haben (2.7). Die Noten jeder Stimme
+ * sind eine eigene Folge von Ereignissen; gezaehlt wird ueber "Parts":
+ * 0 .. 3 die erste Stimme der Zeilen 0 .. 3, 4 .. 7 die zweite. Was mit
+ * Noten zu tun hat (g_staffEventsHandle, g_curPart, ON), rechnet in
+ * Parts, was mit der Lage auf dem Blatt oder dem Liedtext zu tun hat
+ * (Sys.sy, clef, g_lyricsHandle), in Notenzeilen. */
+#define MAX_PARTS     (2 * MAX_STAVES)
+#define PART_STAFF(p) ((p) % MAX_STAVES)        /* Notenzeile */
+#define PART_VOICE(p) ((p) / MAX_STAVES)        /* 0 = erste, 1 = zweite Stimme */
+#define VOICE2(s)     ((s) + MAX_STAVES)        /* zweite Stimme der Zeile s */
+/* alle Parts der sichtbaren Notenzeilen */
+#define FOR_EACH_PART(p) \
+    for ((p) = 0; (p) < MAX_PARTS; (p)++) if (PART_STAFF(p) < g_scoreHeader.nStaff)
 #define MAX_CHORD_TONES       6           /* Toene je Akkord */
 #define MAX_STAFF_EVENTS       1500        /* Noten/Pausen je Notenzeile */
 #define STAFF_GROW_EVENTS     128         /* so viele Ereignisse kommen je Vergroesserung dazu */
@@ -62,6 +75,8 @@ typedef struct {
 #define EF_TIE      4           /* Haltebogen zum naechsten Ereignis */
 #define EF_TRI      8           /* Triole: klingt nur 2/3 so lang (ab 2.1;
                                  * aeltere Versionen spielen den vollen Wert) */
+#define EF_HIDDEN   16          /* unsichtbare Pause: fuellt die zweite Stimme
+                                 * auf, wo sie noch nicht beginnt */
 
 /* Schluessel */
 #define CLEF_G      0           /* Violinschluessel */
@@ -351,7 +366,7 @@ typedef struct {
     sword sy[MAX_STAVES];         /* Oberkante (oberste Linie) je Notenzeile */
     sword yTop, yBot;           /* belegter Bereich (fuer die Maus) */
     sword xL;                   /* linker Rand der Notenlinien */
-    word  e0[MAX_STAVES];         /* erstes Ereignis je Notenzeile */
+    word  e0[MAX_PARTS];         /* erstes Ereignis je Part */
     sword ly[MAX_STAVES];         /* Oberkante des Liedtexts je Notenzeile */
     dword t0, t1;               /* Zeitspanne [t0, t1) */
     sword cy[MAX_STAVES];         /* Akkorde: Grundlinie ueber der obersten
@@ -366,7 +381,7 @@ typedef struct {
     dword t;                    /* Zeit in ms (beim Aufbau erst Ticks) */
     byte  st;                   /* EV_ON, EV_OFF */
     byte  d1;                   /* MIDI-Ton */
-    byte  d2;                   /* Notenzeile */
+    byte  d2;                   /* Part (Notenzeile und Stimme) */
     byte  d3;                   /* Anschlagstaerke (EV_ON) */
 } PEvent;
 

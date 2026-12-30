@@ -49,9 +49,9 @@ extern ScoreHdr g_scoreHeader;
 extern ScoreText g_scoreText;
 extern MemHandle g_lyricsHandle[MAX_STAVES];
 extern word    g_lyricsLength[MAX_STAVES];
-extern MemHandle g_staffEventsHandle[MAX_STAVES];
-extern word    g_staffEventCount[MAX_STAVES];
-extern word    g_staffEventCapacity[MAX_STAVES];
+extern MemHandle g_staffEventsHandle[MAX_PARTS];
+extern word    g_staffEventCount[MAX_PARTS];
+extern word    g_staffEventCapacity[MAX_PARTS];
 extern Boolean g_scoreDirty;
 extern Boolean g_docTouched;
 extern Boolean g_textUndoSaved;
@@ -64,7 +64,7 @@ extern Boolean g_inGfxNotify;
 extern Boolean g_gfxOnlyChange;
 extern Boolean g_gfxDirtyPending;
 extern char    g_docName[FILE_LONGNAME_BUFFER_SIZE];
-extern byte    g_curStaff;
+extern byte    g_curPart;
 extern word    g_curPos;
 extern byte    g_inputDuration;
 extern byte    g_inputDotted;
@@ -92,7 +92,7 @@ extern dword   g_playStartTimerCount;
 extern dword   g_playStartScoreTick;
 extern TimerHandle g_sequenceTimer;
 extern word    g_sequenceTimerId;
-extern word    g_playingEventPerStaff[MAX_STAVES];
+extern word    g_playingEventPerPart[MAX_PARTS];
 extern word    g_playingSystem;
 extern const sbyte g_clefBottomStep[NUM_CLEFS];
 extern Boolean g_deferCleanSnapshot;
@@ -135,6 +135,7 @@ void TxSetEl(byte el);
 /* Markierte Noten (nselect.goc) */
 @include "Score/nmarks.goh"
 @include "Score/nselect.goh"
+@include "Score/nvoice.goh"           /* zwei Stimmen */
 Boolean DeleteSelection(void);         /* notensat.goc */
 
 #endif

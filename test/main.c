@@ -88,8 +88,8 @@ static void snapScreen(const char *name)
 /* Ein Ereignis wie beim Abspielen uebermalen (ein Ausschnitt) */
 static void drawEv(word s, word e)
 {
-    Boolean ch[MAX_STAVES];
-    word oldEv[MAX_STAVES], newEv[MAX_STAVES];
+    Boolean ch[MAX_PARTS];
+    word oldEv[MAX_PARTS], newEv[MAX_PARTS];
     int i;
     for (i = 0; i < MAX_STAVES; i++) {
         ch[i] = (Boolean)(i == s);
@@ -253,7 +253,7 @@ int main(void)
         for (e = 0; e < g_staffEventCount[1]; e++) if (E(1, e)->n == 2) t++;
         CHECK(t == 1, "Menuett: %d Akkorde statt 1", t);
     }
-    CHECK(g_curStaff == 0, "Bild hoch: Cursor nicht oben");
+    CHECK(g_curPart == 0, "Bild hoch: Cursor nicht oben");
 
     /* Maus: auf die erste Note der oberen Zeile klicken -> markiert */
     LockAll();
@@ -263,7 +263,7 @@ int main(void)
         MouseReturnParams r;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-        CHECK(g_curStaff == 0 && g_selectedEvent == 0, "Maus: erste Note nicht markiert (Zeile %d, sel %d)", g_curStaff, g_selectedEvent);
+        CHECK(g_curPart == 0 && g_selectedEvent == 0, "Maus: erste Note nicht markiert (Zeile %d, sel %d)", g_curPart, g_selectedEvent);
         key('2');                           /* markierte Note wird Halbe */
         CHECK(E(0, 0)->dur == DU_2, "Maus+2: Notenwert nicht geaendert");
         NProcessClass_MSG_NC_UNDO();
@@ -336,8 +336,8 @@ int main(void)
         CHECK(g_playing && g_playEventCount == 16, "Schleife: %d Eintraege", g_playEventCount);
         for (i = 0; i < 60 * 60 && n < 40; i++) {
             run(1);
-            if (g_playingEventPerStaff[0] != last) {
-                last = g_playingEventPerStaff[0];
+            if (g_playingEventPerPart[0] != last) {
+                last = g_playingEventPerPart[0];
                 at[n] = mockTime;
                 seen[n++] = last;
             }
@@ -1272,8 +1272,8 @@ int main(void)
      * mehrstimmig. */
     printf("19: Grafik-Auswahl, Entf, kein Sprung, Abspielen\n");
     {
-        Boolean ch[MAX_STAVES];
-        word oldEv[MAX_STAVES], newEv[MAX_STAVES];
+        Boolean ch[MAX_PARTS];
+        word oldEv[MAX_PARTS], newEv[MAX_PARTS];
         int s, newCnt, oldCnt, vis0, bounds0;
         newScore(PR_CHOIR, 2, 4, 4, 1, "Maria-Test", "Notensatz");
         type("8d4fga|4h2a|8gahc^4d2c");
@@ -1326,7 +1326,7 @@ int main(void)
         /* Griffe zeichnet allein die grobj-Bibliothek (2.0.2). */
         /* Cursortasten: kein Neuaufbau, nur die zwei Stellen
          * (Flackern, Wilfried, 26.12.2026). */
-        g_curStaff = 0;
+        g_curPart = 0;
         g_curPos = 0;
         g_selectedEvent = 0xffff;
         mockInvalidateAll = invalCount = 0;
@@ -1370,7 +1370,7 @@ int main(void)
             ch[s] = TRUE;
             oldEv[s] = 2;
             newEv[s] = 3;
-            g_playingEventPerStaff[s] = 3;
+            g_playingEventPerPart[s] = 3;
         }
         g_playing = TRUE;
         mockGfxChild[0] = mockGfxChild[1] = 0;
@@ -1723,7 +1723,7 @@ int main(void)
               "Abspiel-Tick laeuft nach Stopp weiter (%d)",
               mockTickTimers);
         /* F6 nahe am Ende: Liste nur fuer den Rest */
-        g_curStaff = 0; g_curPos = 90;
+        g_curPart = 0; g_curPos = 90;
         mockAllocCalls = 0; mockAllocBytes = 0;
         StartPlay(TRUE);
         printf("   F6 bei 90/100: %d Eintraege, %ld Byte "
@@ -1974,7 +1974,7 @@ int main(void)
                 for (c = 0; c < 2; c++) {
                     newScore(pr[c], 2, 4, 4, 0, c ? "Chor" : "Klavier", "");
                     for (x = 0; x < g_scoreHeader.nStaff; x++) {
-                        g_curStaff = (byte) x; g_curPos = 0;
+                        g_curPart = (byte) x; g_curPos = 0;
                         for (b = 0; b < 12; b++) type(b % 3 ? "4cdef" : "8gagfedcd");
                     }
                     for (b = 0; b < g_staffEventCount[0]; b += 3) {
@@ -1985,7 +1985,7 @@ int main(void)
                                                      MB_START, MB_END | MB_FINE, MB_START, MB_VOLTA1, MB_VOLTA1 | MB_END, MB_VOLTA2 | MB_DC };
                         if (ff[b]) BarMarksPut(b * 192, b * 192 + 192, ff[b]);
                     }
-                    g_curStaff = 0; g_curPos = 0;
+                    g_curPart = 0; g_curPos = 0;
                     Changed(TRUE);
                     snap(c ? "wdh_chor" : "wdh_klavier", 0, 1.6, FALSE);
                 }
@@ -2473,7 +2473,7 @@ int main(void)
         CHECK(!strcmp(a, b), "Transponieren hin und zurueck ungleich\n%s\n%s", a, b);
         /* nur eine Zeile: Tonart und andere Zeile bleiben */
         k = E(0, 0)->st[0];
-        g_curStaff = 1; g_curPos = 0;
+        g_curPart = 1; g_curPos = 0;
         i = (word) (E(1, 0)->st[0] + 7);
         CHECK(Transpose(TI_OCT, FALSE, TW_STAFF) && g_scoreHeader.key == -1 && E(0, 0)->st[0] == k &&
               E(1, 0)->st[0] == (sbyte) i, "nur eine Notenzeile falsch");
@@ -2496,7 +2496,7 @@ int main(void)
 
         newScore(PR_PIANO, 1, 4, 4, 0, "Markieren", "");
         type("4gahc|dcha|2g4pg");
-        g_curStaff = 0;
+        g_curPart = 0;
         ctl(VC_HOME, 0);
         CHECK(!SelectionGet(&first), "am Anfang schon markiert");
         ctl(VC_RIGHT, 0);

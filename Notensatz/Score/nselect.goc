@@ -47,7 +47,7 @@ void SelectNote(word event)
  ***********************************************************************/
 void SelectTo(word event)
 {
-    word n = g_staffEventCount[g_curStaff];
+    word n = g_staffEventCount[g_curPart];
 
     if (!n) return;
     if (event >= n) event = n - 1;
@@ -61,13 +61,13 @@ void SelectTo(word event)
 /***********************************************************************
  *              SelectionGet
  ***********************************************************************
- * ZWECK:       Welche Ereignisse der Notenzeile g_curStaff sind markiert?
+ * ZWECK:       Welche Ereignisse der Notenzeile g_curPart sind markiert?
  * PARAMETER:   first  Rueckgabe: das erste (nur gueltig, wenn > 0)
  * RUECKGABE:   Anzahl, 0 = nichts markiert
  ***********************************************************************/
 word SelectionGet(word *first)
 {
-    word a = g_selectionAnchor, b = g_selectedEvent, n = g_staffEventCount[g_curStaff];
+    word a = g_selectionAnchor, b = g_selectedEvent, n = g_staffEventCount[g_curPart];
 
     if (b >= n) return 0;                       /* auch NO_EVENT */
     if (a >= n) a = b;

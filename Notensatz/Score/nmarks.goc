@@ -81,7 +81,7 @@ void MarksCheck(void)
     NEvent *e;
     word    s, i;
 
-    for (s = 0; s < MAX_STAVES; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         e = (NEvent *) MemLock(g_staffEventsHandle[s]);
         for (i = 0; i < g_staffEventCount[s]; i++)
             if (e[i].res > g_markCount) e[i].res = 0;
@@ -105,7 +105,7 @@ static void MarksCompact(void)
     word    s, i, n = 0;
 
     memset(map, 0, sizeof(map));
-    for (s = 0; s < MAX_STAVES; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         e = (NEvent *) MemLock(g_staffEventsHandle[s]);
         for (i = 0; i < g_staffEventCount[s]; i++) map[e[i].res] = 1;
         MemUnlock(g_staffEventsHandle[s]);
@@ -119,7 +119,7 @@ static void MarksCompact(void)
     }
     MemUnlock(g_marksHandle);
     g_markCount = n;
-    for (s = 0; s < MAX_STAVES; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         e = (NEvent *) MemLock(g_staffEventsHandle[s]);
         for (i = 0; i < g_staffEventCount[s]; i++) e[i].res = map[e[i].res];
         MemUnlock(g_staffEventsHandle[s]);
@@ -205,7 +205,7 @@ byte BarMarksGet(dword t0, dword t1)
     byte f = 0, r;
 
     LockAll();
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         for (e = 0; e < g_staffEventCount[s] && ON(s, e) < t1; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (r && r <= g_markCount && ON(s, e) >= t0) f |= g_lockedMarks[r - 1].MK_bar;
@@ -230,7 +230,7 @@ Boolean BarMarksPut(dword t0, dword t1, byte flags)
     word    s, e, a;
     Boolean put = FALSE, ok = TRUE;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    FOR_EACH_PART(s) {
         a = EventAtTime(s, t0);
         for (e = a; e < g_staffEventCount[s] && EventOnset(s, e) < t1; e++) {
             MarkGet(s, e, &m);
@@ -255,7 +255,7 @@ Boolean MarksAny(byte flags)
     byte r;
 
     if (!g_markCount) return FALSE;
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         for (e = 0; e < g_staffEventCount[s]; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (r && r <= g_markCount && (g_lockedMarks[r - 1].MK_bar & flags)) return TRUE;
@@ -284,7 +284,7 @@ void MarksToColumns(void)
     byte r;
 
     if (!g_markCount) return;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    FOR_EACH_PART(s) {
         c = 0;
         for (e = 0; e < g_staffEventCount[s]; e++) {
             r = g_lockedStaffEvents[s][e].res;
@@ -318,7 +318,7 @@ void ChordSpacing(GStateHandle g)
         GrSetFont(g, FID_DTC_URW_SANS, MakeWWFixed(ChordPt()));
         GrSetTextStyle(g, 0, TS_BOLD | TS_ITALIC | TS_UNDERLINE);
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    FOR_EACH_PART(s) {
         c = 0;
         from = 0xffff;
         need = 0;
@@ -354,19 +354,20 @@ void ChordSpacing(GStateHandle g)
  ***********************************************************************/
 void MarksRoom(Sys *y, sword *above)
 {
-    word s, e, c;
+    word s, e, c, st;
     byte r;
 
     y->vy = 0;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        y->cy[s] = 0;
-        if (!g_markCount) continue;
+    for (s = 0; s < g_scoreHeader.nStaff; s++) y->cy[s] = 0;
+    FOR_EACH_PART(s) {
+        st = PART_STAFF(s);
+        if (!g_markCount || y->cy[st]) continue;
         for (e = y->e0[s]; e < g_staffEventCount[s] && ON(s, e) < y->t1; e++) {
             r = g_lockedStaffEvents[s][e].res;
             if (r && r <= g_markCount && g_lockedMarks[r - 1].MK_chord[0]) {
-                if (above[s] < g_staffLineSpacing) above[s] = g_staffLineSpacing;
-                y->cy[s] = above[s] + g_staffLineSpacing / 2;
-                above[s] = y->cy[s] + ChordPt() * UNITS_PER_POINT;
+                if (above[st] < g_staffLineSpacing) above[st] = g_staffLineSpacing;
+                y->cy[st] = above[st] + g_staffLineSpacing / 2;
+                above[st] = y->cy[st] + ChordPt() * UNITS_PER_POINT;
                 break;
             }
         }
@@ -665,14 +666,14 @@ void PlanBuild(dword from)
     planLen = 0;
     LockAll();
     p = MeasureStart(0xffffff) % L;     /* Auftakt in Ticks */
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         if (ON(s, g_staffEventCount[s]) > T) T = ON(s, g_staffEventCount[s]);
     if (T && MarksAny(MB_ALL)) {
         nb = (T <= p) ? 1 : (word) ((T - p + L - 1) / L) + (p ? 1 : 0);
         h = MemAlloc(nb, HF_SWAPABLE, HAF_ZERO_INIT);
         if (h) {
             f = (byte *) MemLock(h);
-            for (s = 0; s < g_scoreHeader.nStaff; s++)
+            FOR_EACH_PART(s)
                 for (e = 0; e < g_staffEventCount[s]; e++) {
                     r = g_lockedStaffEvents[s][e].res;
                     if (!r || r > g_markCount) continue;
@@ -735,7 +736,7 @@ Boolean PlanComplete(void)
     word  s, e, i;
     dword t;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
+    FOR_EACH_PART(s)
         for (e = 0; e < g_staffEventCount[s]; e++) {
             t = EventOnset(s, e);
             for (i = 0; i < g_playSegCount; i++)

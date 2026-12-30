@@ -23,7 +23,8 @@
 #define RIGHTS_Y    (PG_H - 30 * UNITS_PER_POINT)
 
 typedef struct {
-    byte    staff;                  /* Notenzeile */
+    byte    part;                   /* Notenzeile und Stimme */
+    dword   time;                   /* Zeit unter dem Mauszeiger */
     word    eventIndex;                     /* getroffenes Ereignis oder 0xffff */
     word    pos;                    /* Einfuegestelle */
     sword   step;                   /* Stufe unter dem Mauszeiger */
@@ -36,11 +37,11 @@ extern word    g_pageCount;
 extern Col    *g_layoutColumns;
 extern Sys    *g_layoutSystems;
 extern dword  *g_onsetTimes;
-extern NEvent *g_lockedStaffEvents[MAX_STAVES];
+extern NEvent *g_lockedStaffEvents[MAX_PARTS];
 extern char   *g_lockedLyrics[MAX_STAVES];
 extern byte    g_verseCountPerStaff[MAX_STAVES];
 extern sword   g_staffLineSpacing;
-extern word    g_onsetOffsets[MAX_STAVES];
+extern word    g_onsetOffsets[MAX_PARTS];
 
 /* Dienste dieses Moduls */
 char * AppendStringField(char *buf, optr o, word n);

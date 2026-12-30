@@ -1317,7 +1317,7 @@ word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileH
         UndoFree(g_redoStack, &g_redoCount);
         UndoUpdateUI();
     }
-    g_curStaff = 0;
+    g_curPart = 0;
     g_curPos = 0;
     SelectNone();
     g_textEditingActive = FALSE;
