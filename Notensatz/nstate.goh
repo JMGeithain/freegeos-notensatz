@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -101,7 +101,7 @@ extern Boolean g_deferCleanSnapshot;
 Boolean StaffEnsure(word s, word need);
 Boolean LyricsSet(word s, const char *text, word len);
 void ScoreInit(void);
-sbyte KeyAlt(word deg);
+sbyte KeyAlt(word deg, sbyte key);
 byte StepMidi(sword st, sword al);
 word MeasureTicks(void);
 void CleanSnapshotRefresh(void);
@@ -135,6 +135,7 @@ void TxSetEl(byte el);
 /* Markierte Noten (nselect.goc) */
 @include "Score/nmarks.goh"
 @include "Score/nselect.goh"
+@include "Score/nmeter.goh"           /* Taktart, Tonart */
 @include "Score/nvoice.goh"           /* zwei Stimmen */
 Boolean DeleteSelection(void);         /* notensat.goc */
 

@@ -1,6 +1,6 @@
-# Notensatz 2.9 – Architektur (31. Dezember 2026)
+# Notensatz 2.10 – Architektur (31. Dezember 2026)
 
-> **Stand:** Version 2.9 (Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.10 (Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -37,7 +37,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 |---|---|
 | `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
-| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice`, `nmeter` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
@@ -832,3 +832,21 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   wie `NToolboxList` hat, ohne die Länge zu prüfen. Kommt eine Leiste dazu:
   ans Ende der Liste, `NUM_TOOLBARS` erhöhen; `ToolLayoutUpdate` ergänzt den
   gespeicherten Eintrag. `showBars` heißt jetzt `showBars2`.
+
+## Takt- und Tonartwechsel (2.10)
+
+- **`Score/nmeter.goc`** (`MeterCode`): `g_changes` speichert je Wechsel die
+  Taktnummer (6 Byte), `ChangesResolve` berechnet daraus Abschnitte mit ihrer
+  Zeit (`g_regions`, Nr. 0 = Angaben aus `ScoreHdr`). Es läuft am Anfang von
+  `Layout` und nach jeder Änderung.
+- Alle Fragen nach Takten gehen über `MeasureStart`, `NextBar`, `MeasNum`,
+  `MeasureTime`, nach der Tonart über `KeyAt(Zeit)`. Mit `MeasureTicks()`
+  darf man keine Takte mehr zählen: Das ist nur die Länge am Anfang.
+- **Satz:** `ChangeWidth(t)` ist der Platz hinter dem Strich bei `t`. Endet
+  dort die Zeile, geht er rechts ab (`tail` in `Layout`), und die nächste
+  zeigt den Wechsel im Kopf (`HeaderMeter`, `HeaderWidth`).
+- **Datei:** Abschnitt `CH` ganz am Ende (`CHANGES_TAG`), in `*.NOT` zwei
+  Felder am Ende von `NotMap`. Ältere Fassungen überlesen beides.
+- **MIDI:** `WrTimeline` ordnet Tempo (Fermaten), Taktart und Tonart in Spur 0
+  nach der Zeit im Ablauf. Block 7D `NC` enthält die Tabelle für den eigenen
+  Import; `MiChanges` wertet sonst FF 58 und FF 59 aus.

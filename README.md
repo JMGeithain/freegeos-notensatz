@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.9** (Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.10** (Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.9 (English)" / "Version 2.9 (Deutsch)"). Note
+("Version 2.10 (English)" / "Version 2.10 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -475,7 +475,7 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Taktart- oder Tonartwechsel mitten im Stück, mehr als zwei Stimmen je Notenzeile,
+Mehr als zwei Stimmen je Notenzeile,
 Liedtext unter der zweiten Stimme.
 
 ---
@@ -1208,3 +1208,23 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 
   ![Leiste links](bilder/leiste-links.png)
 - Eine unter 2.8 oder früher gespeicherte Einrichtung bleibt gültig.
+
+## Version 2.10 (31. Dezember 2026)
+
+- **Takt- und Tonartwechsel mitten im Stück:** Cursor in den Takt stellen,
+  Taste **M** oder *Partitur → Takt- und Tonartwechsel*. Taktart und Tonart
+  gelten ab diesem Takt bis zum nächsten Wechsel (höchstens 40). Stellt man
+  die Werte des Takts davor wieder ein, verschwindet der Wechsel; im ersten
+  Takt ändert man die Angaben am Anfang des Stücks.
+
+  ![Wechsel](bilder/wechsel.png)
+- Beginnt mit dem Wechsel eine neue Zeile, steht er auch am Ende der Zeile
+  davor. Beim Wechsel nach C-Dur stehen Auflösungszeichen.
+- Neue Noten bekommen die Vorzeichen der Tonart, die an ihrer Stelle gilt.
+  Bereits geschriebene Noten behalten ihre Tonhöhe. Transponieren der ganzen
+  Partitur nimmt die Tonarten mit.
+- MIDI: Wechsel werden geschrieben und gelesen, auch aus Dateien anderer
+  Programme. Ein kurzer erster Takt (z. B. 1/4 vor 4/4) wird zum Auftakt.
+- Ein Wechsel gehört zur **Taktnummer**. Fügt man davor Takte ein, wandert er
+  nicht mit.
+- Ältere Fassungen zeigen die Wechsel nicht und verlieren sie beim Speichern.

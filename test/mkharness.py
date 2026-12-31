@@ -41,7 +41,7 @@ def chunk_tables(t):
 
 
 for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
-            'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice'):
+            'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice', 'nmeter'):
     body = load(mod + '.goc')
     body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
     body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
@@ -57,7 +57,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh'):
+             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Die Oberflaechentexte stehen seit der englischen Fassung als

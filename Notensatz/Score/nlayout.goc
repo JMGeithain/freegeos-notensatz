@@ -243,7 +243,7 @@ static Boolean LayoutSize(void)
 {
     word   s, e, cols, syss, onNeed, newOfs[MAX_PARTS];
     word   pos[MAX_PARTS];
-    dword  T = 0, t, L = MeasureTicks(), bars, tmin, ton[MAX_PARTS];
+    dword  T = 0, t, L = MeasureTicksMin(), bars, tmin, ton[MAX_PARTS];
     NEvent *p, *pp[MAX_PARTS];
 
     if (layoutLockDepth) return TRUE;         /* gelockt: so lassen */
@@ -359,36 +359,7 @@ void UnlockAll(void)
 
 /* ---- Zeit und Takt ---- */
 
-/* Auftakt in Ticks (0 = keiner) */
-static dword PickupTicks(void)
-{
-    dword p = (dword) g_scoreHeader.pickup * (TICKS_PER_QUARTER / 2);
-    return (p >= MeasureTicks()) ? 0 : p;
-}
-
-/* Beginn des Takts, in dem Zeitpunkt t liegt */
-dword MeasureStart(dword t)
-{
-    dword p = PickupTicks(), L = MeasureTicks();
-    if (t < p) return 0;
-    return p + ((t - p) / L) * L;
-}
-
-/* naechster Taktstrich nach t */
-dword NextBar(dword t)
-{
-    dword p = PickupTicks();
-    if (t < p) return p;
-    return MeasureStart(t) + MeasureTicks();
-}
-
-/* Nummer des Takts von t (Auftakt = 0) */
-word MeasNum(dword t)
-{
-    dword p = PickupTicks();
-    if (p) return (t < p) ? 0 : (word) ((t - p) / MeasureTicks() + 1);
-    return (word) (t / MeasureTicks() + 1);
-}
+/* MeasureStart, NextBar, MeasNum: siehe nmeter.goc */
 
 /***********************************************************************
  *              BeatGroup
@@ -402,12 +373,13 @@ word MeasNum(dword t)
  ***********************************************************************/
 static word BeatGroup(dword t)
 {
-    dword p = PickupTicks(), L = MeasureTicks(), rel, beat;
+    const MeterRegion *r = &g_regions[RegionAt(t)];
+    dword rel, beat;
 
-    if (g_scoreHeader.tsDen == 8 && g_scoreHeader.tsNum % 3 == 0) beat = 72;
-    else if (g_scoreHeader.tsDen == 2) beat = 96;
+    if (r->RG_den == 8 && r->RG_num % 3 == 0) beat = 72;
+    else if (r->RG_den == 2) beat = 96;
     else beat = 48;
-    rel = (t < p) ? t + L - p : (t - p) % L;
+    rel = (t < r->RG_start) ? t + r->RG_ticks - r->RG_start : (t - r->RG_start) % r->RG_ticks;
     return (word) (rel / beat);
 }
 
@@ -439,17 +411,16 @@ Boolean BeamedWithNext(word s, word e)
 
 /* ---- Vorzeichen ---- */
 
-/* Vorzeichen der Tonart je Stammton merken */
-void KeySignatureTableInit(void)
+/* Taktanfang bei t: es gelten wieder nur die Vorzeichen der Tonart */
+void AccidentalReset(dword t)
 {
-    word d;
-    for (d = 0; d < 7; d++) keySignatureTable[d] = KeyAlt(d);
-}
+    static sbyte last = 127;            /* Tonart in keySignatureTable */
+    sbyte key = KeyAt(t);
+    word  i;
 
-/* Taktanfang: es gelten wieder nur die Vorzeichen der Tonart */
-void AccidentalReset(void)
-{
-    word i;
+    if (key != last)
+        for (i = 0; i < 7; i++) keySignatureTable[i] = KeyAlt(i, key);
+    last = key;
     for (i = 0; i < ACC_N; i++) accidentalMemory[i] = keySignatureTable[(i + 70 - ACC_OFS) % 7];
 }
 
@@ -532,20 +503,63 @@ static sword BraceWidth(void)
     return (g_scoreHeader.nStaff > 1) ? g_staffLineSpacing * 3 / 2 : 0;
 }
 
+/* Zahl der Vorzeichen, die ein Tonartwechsel in Abschnitt r zeigt: die der
+ * neuen Tonart, nach C-Dur die Aufloesungszeichen der alten */
+sword KeyChangeSigns(word r)
+{
+    sword k = g_regions[r].RG_key ? g_regions[r].RG_key : g_regions[r - 1].RG_key;
+
+    return (k < 0) ? -k : k;
+}
+
+/***********************************************************************
+ *              ChangeWidth
+ ***********************************************************************
+ * ZWECK:       Platz hinter dem Taktstrich bei t fuer neue Tonart und
+ *              Taktart; 0, wenn dort nichts wechselt.
+ ***********************************************************************/
+sword ChangeWidth(dword t)
+{
+    word  r = ChangeAt(t);
+    sword w = g_staffLineSpacing / 2;
+
+    if (!r) return 0;
+    if (g_regions[r].RG_flags & CHF_KEY) w += KeyChangeSigns(r) * g_staffLineSpacing + g_staffLineSpacing / 2;
+    if (g_regions[r].RG_flags & CHF_METER) w += g_staffLineSpacing * 5 / 2;
+    return w;
+}
+
+/* Zeit, zu der ein System mit der ersten Spalte c beginnt: der Strich
+ * davor. (Die Spalte selbst kann spaeter liegen, wenn eine Note ueber den
+ * Taktstrich klingt.) */
+dword ColumnStart(word c)
+{
+    return c ? g_layoutColumns[c - 1].t : 0;
+}
+
 /***********************************************************************
  *              HeaderWidth
  ***********************************************************************
- * ZWECK:       Breite des Zeilenanfangs: Schluessel, Tonart und (nur in
- *              der ersten Zeile) Taktart.
+ * ZWECK:       Breite des Zeilenanfangs: Schluessel, Tonart und (in der
+ *              ersten Zeile und wo sie wechselt) Taktart.
+ * PARAMETER:   c     erste Spalte des Systems (Sys.c0)
  ***********************************************************************/
-sword HeaderWidth(Boolean first)
+sword HeaderWidth(word c)
 {
+    dword t = ColumnStart(c);
     sword w = g_staffLineSpacing * 4;                           /* Schluessel */
-    sword k = g_scoreHeader.key < 0 ? -g_scoreHeader.key : g_scoreHeader.key;
+    sword k = KeyAt(t);
 
+    if (k < 0) k = -k;
     if (k) w += k * g_staffLineSpacing + g_staffLineSpacing / 2;
-    if (first) w += g_staffLineSpacing * 3;
+    if (HeaderMeter(c)) w += g_staffLineSpacing * 3;
     return w;
+}
+
+/* Steht am Anfang des Systems mit der ersten Spalte c die Taktart? */
+Boolean HeaderMeter(word c)
+{
+    return (Boolean) (!c || (g_regions[ChangeAt(ColumnStart(c))].RG_flags & CHF_METER));
 }
 
 #pragma code_seg()
@@ -955,11 +969,11 @@ static void StaffExtent(word s, const Sys *y, sword *above, sword *below)
 void Layout(void)
 {
     word   s, e, c, k, b, i, first, pos[MAX_PARTS];
-    dword  T = 0, t, tmin, tb, L, used, target, cum;
+    dword  T = 0, t, tmin, tb, used, target, cum;
     sword  avail0, avail, hw, lead, x0, minimumColumnWidth, yPos, h, gTop, gap, minGap;
     sword  ab[MAX_STAVES], be[MAX_STAVES], off[MAX_STAVES];
     word   page, meas, firstOnPage, v, len;
-    sword  lo[MAX_STAVES], need, dummy;
+    sword  lo[MAX_STAVES], need, dummy, tail;
     GStateHandle mg;
     byte   acc, nAcc, sf, hw2;
     const char *lp, *sy;
@@ -969,7 +983,7 @@ void Layout(void)
 
     g_staffLineSpacing = (sword) g_scoreHeader.size * UNITS_PER_POINT;
     if (g_staffLineSpacing < 4 * UNITS_PER_POINT) g_staffLineSpacing = 4 * UNITS_PER_POINT;     /* mikro ist die kleinste Groesse */
-    KeySignatureTableInit();
+    ChangesResolve();
     LayoutSize();                           /* Bloecke passend machen */
     LockAll();
 
@@ -985,10 +999,9 @@ void Layout(void)
     }
 
     /* 2. Spalten: Zeitpunkte und Taktstriche */
-    L = MeasureTicks();
     g_layoutColumnCount = 0;
     for (s = 0; s < MAX_PARTS; s++) pos[s] = 0;
-    tb = PickupTicks() ? PickupTicks() : L;
+    tb = NextBar(0);
     for (;;) {
         tmin = 0xffffffffUL;
         FOR_EACH_PART(s) {
@@ -996,7 +1009,7 @@ void Layout(void)
         }
         if (tb < T && tb <= tmin) {
             AddCol(tb, COL_BAR);
-            tb += L;
+            tb = NextBar(tb);
             continue;
         }
         if (tmin == 0xffffffffUL || g_layoutColumnCount >= layoutColumnCapacity - 1) break;
@@ -1010,11 +1023,11 @@ void Layout(void)
     /* 3a. Was steht in jeder Spalte? (Vorzeichen, Punkte, Faehnchen) */
     FOR_EACH_PART(s) {
         c = 0;
-        AccidentalReset();
+        AccidentalReset(0);
         for (e = 0; e < g_staffEventCount[s]; e++) {
             t = ON(s, e);
             while (c < g_layoutColumnCount && (g_layoutColumns[c].t < t || (g_layoutColumns[c].t == t && g_layoutColumns[c].kind != COL_NOTE))) {
-                if (g_layoutColumns[c].kind == COL_BAR) AccidentalReset();
+                if (g_layoutColumns[c].kind == COL_BAR) AccidentalReset(g_layoutColumns[c].t);
                 c++;
             }
             if (c >= g_layoutColumnCount) break;
@@ -1101,6 +1114,7 @@ void Layout(void)
                 if (minimumColumnWidth < need) minimumColumnWidth = need;
             }
             if (BarFlagsAfter(c) & MB_START) minimumColumnWidth += g_staffLineSpacing * 3 / 2;
+            minimumColumnWidth += ChangeWidth(g_layoutColumns[c].t);
             break;
         default:
             minimumColumnWidth = 0;
@@ -1116,16 +1130,17 @@ void Layout(void)
     avail0 = PG_W - MG_L - MG_R - BraceWidth();
     g_layoutSystemCount = 0;
     c = 0;
-    meas = PickupTicks() ? 0 : 1;
+    meas = MeasNum(0);
     for (s = 0; s < MAX_PARTS; s++) pos[s] = 0;
     while (c < g_layoutColumnCount && g_layoutSystemCount < layoutSystemCapacity) {
         y = &g_layoutSystems[g_layoutSystemCount];
-        hw = HeaderWidth(g_layoutSystemCount == 0);
+        hw = HeaderWidth(c);
         avail = avail0 - hw;
         lead = g_staffLineSpacing + AccidentalWidth(c);
         /* Wiederholung am Zeilenanfang: Striche und Punkte */
         if (BarFlagsAfter(c ? c - 1 : 0xffff) & MB_START) lead += g_staffLineSpacing * 2;
         used = lead;
+        tail = 0;
         b = 0xffff;                             /* letzter Strich der Zeile */
         k = c;
         while (k < g_layoutColumnCount) {
@@ -1136,7 +1151,11 @@ void Layout(void)
                 minimumColumnWidth += g_layoutColumns[e].x;
                 e++;
             }
-            if (b != 0xffff && (sdword) used + g_layoutColumns[b].x + minimumColumnWidth > avail) break;
+            /* Ein Wechsel hinter dem letzten Strich wird schon am Ende
+             * dieser Zeile angekuendigt: Platz dafuer (tail) */
+            dummy = ChangeWidth(g_layoutColumns[e].t);
+            if (b != 0xffff && (sdword) used + g_layoutColumns[b].x + minimumColumnWidth + dummy > avail) break;
+            tail = dummy;
             if (b != 0xffff) used += g_layoutColumns[b].x;
             used += minimumColumnWidth;
             b = e;
@@ -1146,6 +1165,7 @@ void Layout(void)
         if (b == 0xffff) b = g_layoutColumnCount - 1;
         isLast = (g_layoutColumns[b].kind == COL_END);
         target = used;
+        avail -= tail;
         if (!isLast || used * 10 > (dword) avail * 7) target = avail;
         if (T == 0) target = g_staffLineSpacing * 2;            /* leer: Cursor gleich vorn */
         if (target < 1) target = 1;

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     nselect.goc - Mehrere markierte Noten bearbeiten
  *
  *  Markiert sind immer aufeinander folgende Noten und Pausen einer
@@ -230,7 +230,7 @@ Boolean EventsShift(word staff, word first, word count, sword steps,
                 break;
             }
             if (!write) continue;
-            al = steps ? KeyAlt(StepDeg(step)) : e->al[k];
+            al = steps ? KeyAlt(StepDeg(step), KeyAt(EventOnset(staff, first + i))) : e->al[k];
             al += alteration;
             if (al > 2) al = 2;
             if (al < -2) al = -2;

@@ -1,6 +1,10 @@
-NOTENSATZ 2.9 FšR FREEGEOS (31.12.2026)
+NOTENSATZ 2.10 FšR FREEGEOS (31.12.2026)
 ============================================================
-Neu in 2.9: Werkzeugleiste links neben den Noten (Optionen,
+Neu in 2.10: Takt- und Tonartwechsel mitten im Stck.
+Cursor in den Takt, Taste M. Gilt bis zum n„chsten
+Wechsel. ltere Fassungen zeigen die Wechsel nicht und
+verlieren sie beim Speichern.
+Seit 2.9: Werkzeugleiste links neben den Noten (Optionen,
 Werkzeugleisten einrichten, Move Tool Group).
 Seit 2.8: Staccato (Taste I) und Akzente (Taste Y);
 Fermaten werden beim Abspielen gehalten.

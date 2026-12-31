@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -52,12 +52,12 @@ word PageColumns(void);
 void LayoutAlloc(void);
 void LockAll(void);
 void UnlockAll(void);
+dword PickupTicks(void);
 dword MeasureStart(dword t);
 dword NextBar(dword t);
 word MeasNum(dword t);
 Boolean BeamedWithNext(word s, word e);
-void KeySignatureTableInit(void);
-void AccidentalReset(void);
+void AccidentalReset(dword t);
 byte AccidentalShow(sword st, sword al, Boolean tied);
 Boolean TiedFromPrev(word s, word e, sword st);
 void TextElementFormat(byte el, FontID *fid, sword *pt, TextStyle *st);
@@ -93,7 +93,11 @@ void UpdateStatus(void);
 void LayerMenuUpdate(void);         /* Haken "Aktive Ebene", notensat.goc */
 
 byte BarFlagsAfter(word c);         /* Zeichen des Takts hinter Spalte c */
-sword HeaderWidth(Boolean first);
+sword HeaderWidth(word c);
+Boolean HeaderMeter(word c);
+dword ColumnStart(word c);
+sword KeyChangeSigns(word r);
+sword ChangeWidth(dword t);
 
 /* Segmentuebergreifend (LyricCode -> LayoutCode): nicht static. */
 word VerseCount(word s);

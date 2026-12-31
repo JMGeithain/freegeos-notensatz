@@ -24,7 +24,7 @@
               @NTopBar, @NToolbar, @NGfxBar, @NMainArea, @NStatus,
               @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog, @NVerseDialog, @NChordDialog,
-              @NRepeatDialog, @NExprDialog, @NTransDialog;
+              @NRepeatDialog, @NMeterDialog, @NExprDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
     HINT_SIZE_WINDOW_AS_RATIO_OF_PARENT = { SWSS_RATIO | PCT_90, SWSS_RATIO | PCT_85 };
     HINT_CENTER_WINDOW;
@@ -463,6 +463,7 @@
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
     GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NChordTrigger,
               @NVoiceTrigger, @NSlurTrigger, @NExprTrigger, @NRepeatTrigger,
+              @NMeterTrigger,
               @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
@@ -516,6 +517,13 @@
     GI_visMoniker = @K_NREPEATTRIGGER, @M_NREPEATTRIGGER;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REPEAT_LOAD;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+/* Andere Taktart oder Tonart ab dem Takt mit dem Cursor (Taste M) */
+@object GenTriggerClass NMeterTrigger = {
+    GI_visMoniker = @K_NMETERTRIGGER, @M_NMETERTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_METER_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Takt mit dem Cursor als Schleife zum Abspielen (nloop.goc) */

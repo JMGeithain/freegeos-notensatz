@@ -225,11 +225,114 @@ static void WrMarks(void)
         }
 }
 
-/* Tempowechsel nach delta MIDI-Ticks: us Mikrosekunden je Viertel */
+/* Meta-Ereignisse nach delta MIDI-Ticks. Tempo: us Mikrosekunden je
+ * Viertel */
 static void WrTempo(dword delta, dword us)
 {
     WrVlq(delta);
     WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
+}
+
+static void WrMeter(dword delta, byte num, byte den)
+{
+    byte power = 0;
+
+    for (; den > 1; den >>= 1) power++;         /* Nenner als 2^x */
+    WrVlq(delta);
+    WrByte(0xff); WrByte(0x58); WrByte(4);
+    WrByte(num); WrByte(power); WrByte(24); WrByte(8);
+}
+
+static void WrKey(dword delta, sbyte key)
+{
+    WrVlq(delta);
+    WrByte(0xff); WrByte(0x59); WrByte(2);
+    WrByte((byte) key); WrByte(0);
+}
+
+/* Was in Spur 0 im Lauf des Stuecks geschieht (WrTimeline) */
+typedef struct {
+    dword TL_at;                /* Ticks im Ablauf */
+    byte  TL_kind;              /* TLK_... */
+    byte  TL_region;            /* Abschnitt mit Taktart und Tonart */
+} TimelineEntry;
+#define TLK_SLOW    0           /* Fermate: halbes Tempo */
+#define TLK_NORMAL  1           /* wieder das alte Tempo */
+#define TLK_REGION  2           /* andere Taktart, Tonart */
+#define MAX_TIMELINE 400
+
+/* Eintrag der Zeit nach einreihen; was dazukommt, wenn die Liste voll
+ * ist, faellt weg */
+static void TimelineAdd(TimelineEntry *list, word *n, dword at, byte kind, byte region)
+{
+    word i;
+
+    if (*n >= MAX_TIMELINE) return;
+    for (i = (*n)++; i && list[i - 1].TL_at > at; i--) list[i] = list[i - 1];
+    list[i].TL_at = at;
+    list[i].TL_kind = kind;
+    list[i].TL_region = region;
+}
+
+/***********************************************************************
+ *              WrTimeline
+ ***********************************************************************
+ * ZWECK:       Tempo-, Takt- und Tonartwechsel in Spur 0 schreiben.
+ * PARAMETER:   us   Mikrosekunden je Viertel
+ * VORGEHEN:    Fermate: das letzte Stueck der Note im halben Tempo, damit
+ *              auch andere Programme sie halten; der Import nimmt das
+ *              erste Tempo. Taktart und Tonart: Der Ablauf ist mit
+ *              Wiederholungen ausgeschrieben, sie koennen also auch
+ *              zurueckspringen. Alles nach der Zeit ordnen, schreiben.
+ ***********************************************************************/
+static void WrTimeline(dword us)
+{
+    MemHandle block = MemAlloc(MAX_TIMELINE * sizeof(TimelineEntry), HF_SWAPABLE, 0);
+    TimelineEntry *list;
+    const PlaySeg *g;
+    const MeterRegion  *r, *now = &g_regions[0];
+    word  i, k, n = 0;
+    dword t, last = 0;
+
+    if (!block) return;
+    list = (TimelineEntry *) MemLock(block);
+    HoldsBuild();
+    for (i = 0; i < g_holdCount; i++) {
+        t = g_holds[i].HO_at - g_holds[i].HO_extra;
+        if (g_holds[i].HO_at < g_holds[i].HO_extra || t < last) t = last;
+        TimelineAdd(list, &n, t, TLK_SLOW, 0);
+        TimelineAdd(list, &n, g_holds[i].HO_at, TLK_NORMAL, 0);
+        last = g_holds[i].HO_at;
+    }
+    for (i = 0; i < g_playSegCount && g_changeCount; i++) {
+        g = &g_playSegs[i];
+        k = RegionAt(g->PS_from);
+        TimelineAdd(list, &n, g->PS_at, TLK_REGION, (byte) k);
+        for (k++; k < g_regionCount && g_regions[k].RG_start < g->PS_to; k++)
+            TimelineAdd(list, &n, g->PS_at + g_regions[k].RG_start - g->PS_from, TLK_REGION, (byte) k);
+    }
+    last = 0;
+    for (i = 0; i < n; i++) {
+        t = (list[i].TL_at - last) * 10;
+        if (list[i].TL_kind != TLK_REGION) {
+            WrTempo(t, (list[i].TL_kind == TLK_SLOW) ? us * 2 : us);
+            last = list[i].TL_at;
+            continue;
+        }
+        r = &g_regions[list[i].TL_region];
+        if (r->RG_num != now->RG_num || r->RG_den != now->RG_den) {
+            WrMeter(t, r->RG_num, r->RG_den);
+            last = list[i].TL_at;
+            t = 0;
+        }
+        if (r->RG_key != now->RG_key) {
+            WrKey(t, r->RG_key);
+            last = list[i].TL_at;
+        }
+        now = r;
+    }
+    MemUnlock(block);
+    MemFree(block);
 }
 
 /***********************************************************************
@@ -296,7 +399,7 @@ static Boolean WriteMidi(void)
     word   s, e, j, k, ch, i;
     dword  t, last, lenPos, start, d;
     dword  us = 60000000UL / g_scoreHeader.tempo;
-    byte   den = 0, m;
+    byte   m;
     const NEvent *p, *q;
     Boolean tiedNext;
     const char *lp, *sy;
@@ -318,7 +421,6 @@ static Boolean WriteMidi(void)
         g_playSegs[0].PS_pass = 0;
     }
     LockAll();
-    for (d = g_scoreHeader.tsDen; d > 1; d >>= 1) den++;
     tracks = g_scoreHeader.nStaff + 1;
     for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_staffEventCount[VOICE2(s)]) tracks++;
 
@@ -334,10 +436,8 @@ static Boolean WriteMidi(void)
     WrBig(0, 4);
     start = g_bytesWritten;
     WrVlq(0); WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
-    WrVlq(0); WrByte(0xff); WrByte(0x58); WrByte(4);
-    WrByte(g_scoreHeader.tsNum); WrByte(den); WrByte(24); WrByte(8);
-    WrVlq(0); WrByte(0xff); WrByte(0x59); WrByte(2);
-    WrByte((byte) g_scoreHeader.key); WrByte(0);
+    WrMeter(0, g_scoreHeader.tsNum, g_scoreHeader.tsDen);
+    WrKey(0, g_scoreHeader.key);
     WrMeta0(0x03, g_scoreHeader.title);                   /* Name der Spur */
     WrMeta0(0x02, g_scoreText.rights);                  /* Rechte */
     WrMeta0(0x01, g_scoreText.subtitle);                /* Text */
@@ -353,17 +453,13 @@ static Boolean WriteMidi(void)
     for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &g_scoreText)[j]);
     if (g_markCount) WrMarks();
     WrArtics();
-    /* Fermate: das letzte Stueck der Note im halben Tempo, damit auch
-     * andere Programme sie halten. Der Import nimmt das erste Tempo. */
-    HoldsBuild();
-    last = 0;
-    for (i = 0; i < g_holdCount; i++) {
-        t = g_holds[i].HO_at - g_holds[i].HO_extra;
-        if (g_holds[i].HO_at < g_holds[i].HO_extra || t < last) t = last;
-        WrTempo((t - last) * 10, us * 2);
-        WrTempo((g_holds[i].HO_at - t) * 10, us);
-        last = g_holds[i].HO_at;
+    if (g_changeCount) {                        /* Block 7D "NC": Wechsel */
+        WrVlq(0); WrByte(0xff); WrByte(0x7f);
+        WrVlq(3 + g_changeCount * sizeof(Change));
+        WrByte(0x7d); WrByte('N'); WrByte('C');
+        for (j = 0; j < g_changeCount * sizeof(Change); j++) WrByte(((const byte *) g_changes)[j]);
     }
+    WrTimeline(us);
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, g_bytesWritten - start);
 
@@ -624,7 +720,8 @@ static Boolean SecondVoiceUsed(void)
 dword SnapshotNeed(void)
 {
     dword need = sizeof(SnapHead) + 8 + sizeof(g_scoreHeader) + sizeof(g_scoreText) +
-                 4 + g_markCount * sizeof(Mark);
+                 4 + g_markCount * sizeof(Mark) +
+                 4 + g_changeCount * sizeof(Change);
     word  s;
 
     for (s = 0; s < g_scoreHeader.nStaff; s++)
@@ -831,6 +928,7 @@ Boolean SnapshotRestore(MemHandle h)
 #pragma code_seg("FileCode")
 #define MARKS_TAG   0x4b4d      /* "MK": Tabelle der Zeichen folgt */
 #define VOICES_TAG  0x3256      /* "V2": zweite Stimmen folgen */
+#define CHANGES_TAG 0x4843      /* "CH": Takt- und Tonartwechsel folgen */
 
 /* Zahl der Ereignisse und die Ereignisse eines Parts schreiben */
 static Boolean WriteEvents(word part)
@@ -928,6 +1026,13 @@ static Boolean WriteScore(void)
         n = VOICES_TAG;
         if (IoWrite(&n, 2) != 2) ok = FALSE;
         for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteEvents(VOICE2(s));
+    }
+    /* Wechsel (2.10) zuletzt: 2.7 bis 2.9 hoeren an der fremden Kennung auf */
+    if (ok && g_ioBlockHandle && g_changeCount) {
+        n = CHANGES_TAG;
+        if (IoWrite(&n, 2) != 2 || IoWrite(&g_changeCount, 2) != 2) ok = FALSE;
+        n = g_changeCount * sizeof(Change);
+        if (ok && IoWrite(g_changes, n) != n) ok = FALSE;
     }
     /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
      * Dokuments bzw. als Transferketten im Schnappschuss und in
@@ -1039,12 +1144,20 @@ static word ReadScore(void)
     }
     g_scoreHeader = h;
     g_scoreText = x;
+    ChangesClear();
     /* Zeichen und zweite Stimmen (nur im Speicherblock, siehe WriteScore) */
     if (v4 && g_ioBlockHandle) {
         while (IoRead(&k, 2) == 2) {
             if (k == VOICES_TAG) {
                 for (s = 0; s < h.nStaff; s++)
                     if (!ReadEvents(VOICE2(s))) return FERR_FORMAT;
+                continue;
+            }
+            if (k == CHANGES_TAG) {
+                if (IoRead(&n, 2) != 2 || n > MAX_CHANGES ||
+                    IoRead(g_changes, n * sizeof(Change)) != n * sizeof(Change)) return FERR_FORMAT;
+                /* prueft an Ort und Stelle; bis dahin gilt g_changeCount = 0 */
+                ChangesSet(g_changes, n);
                 continue;
             }
             if (k != MARKS_TAG || IoRead(&n, 2) != 2 || !n || n > MAXMARK) break;
@@ -1082,6 +1195,8 @@ typedef struct {
                                  * frueherer Fassungen endet davor */
     word voices[MAX_STAVES];    /* Bloecke mit den zweiten Stimmen (2.7) */
     word voiceN[MAX_STAVES];    /* Zahl ihrer Ereignisse */
+    word changeN;               /* Takt- und Tonartwechsel (2.10) */
+    Change changes[MAX_CHANGES];
 } NotMap;
 
 static Boolean WriteNotFile(void)
@@ -1102,6 +1217,9 @@ static Boolean WriteNotFile(void)
     mb = VMAlloc(vf, sizeof(NotMap), 0);
     nm = (NotMap *) VMLock(vf, mb, &mh);
     memset(nm, 0, sizeof(*nm));
+    nm->changeN = g_changeCount;
+    memcpy(nm->changes, g_changes, g_changeCount * sizeof(Change));
+    VMDirty(mh);
     VMUnlock(mh);
     /* Ketten in die Zwischendatei (Auswahl bleibt erhalten) */
     {
@@ -1218,6 +1336,7 @@ static word ReadNotTail(void)
         memcpy(&nm, mp, (size < sizeof(nm)) ? size : sizeof(nm));
         VMUnlock(mh);
     }
+    if (nm.changeN && nm.changeN <= MAX_CHANGES) ChangesSet(nm.changes, nm.changeN);
     if (nm.marks && nm.markN && nm.markN <= MAXMARK) {
         Mark *kp = (Mark *) VMLock(vf, nm.marks, &mh);
         if ((word) MemGetInfo(mh, MGIT_SIZE) >= nm.markN * sizeof(Mark))

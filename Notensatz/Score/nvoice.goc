@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     nvoice.goc - Zwei Stimmen in einer Notenzeile
  *
  *  Die zweite Stimme ist eine eigene Folge von Ereignissen (ntypes.goh,
@@ -89,7 +89,7 @@ word VoiceAccidentals(word part, word e)
     dword t = ON(part, e), start = MeasureStart(t), on[2];
     const NEvent *p;
 
-    AccidentalReset();
+    AccidentalReset(start);
     pos[0] = VoiceFind(staff, start);
     pos[1] = VoiceFind(VOICE2(staff), start);
     for (;;) {

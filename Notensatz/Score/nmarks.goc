@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.res), das in allen
@@ -549,12 +549,9 @@ PlaySeg g_playSegs[MAX_PLAY_SEGMENTS];
 word    g_playSegCount;
 static dword planLen;           /* bisherige Laenge in Ticks */
 
-/* Beginn von Takt i (mit Auftakt ist Takt 0 der Auftakt) */
-static dword PlanBar(word i, dword p, dword L)
-{
-    if (!p) return i * L;
-    return i ? p + (i - 1) * L : 0;
-}
+/* Beginn von Takt i, vom Anfang an gezaehlt (mit Auftakt ist Takt 0 der
+ * Auftakt, sonst Takt 1) */
+#define PlanBar(i)  MeasureTime((i) + MeasNum(0))
 
 /* Stueck anhaengen; FALSE: Liste voll */
 static Boolean PlanAdd(dword from, dword to, byte pass)
@@ -588,33 +585,33 @@ static Boolean PlanAdd(dword from, dword to, byte pass)
  *              Jeder Ruecksprung kommt nur einmal vor, die Schleife
  *              endet also immer.
  ***********************************************************************/
-static void PlanWalk(const byte *f, word nb, dword p, dword L, dword end)
+static void PlanWalk(const byte *f, word nb, dword end)
 {
     word    i = 0, start = 0, seg = 0;
     Boolean second = FALSE, dc = FALSE;
 
-#define BarEnd(k)   (((k) + 1 < nb) ? PlanBar((k) + 1, p, L) : end)
+#define BarEnd(k)   (((k) + 1 < nb) ? PlanBar((k) + 1) : end)
 #define Pass()      ((byte) ((second && !dc) ? 1 : 0))
     while (i < nb) {
         if ((f[i] & MB_START) && i != start && !dc) {
             /* neue Wiederholung: Stueck teilen, der Durchgang wechselt */
-            if (second && !PlanAdd(PlanBar(seg, p, L), PlanBar(i, p, L), Pass())) return;
+            if (second && !PlanAdd(PlanBar(seg), PlanBar(i), Pass())) return;
             if (second) seg = i;
             start = i;
             second = FALSE;
         }
         if ((f[i] & MB_VOLTA) == MB_VOLTA1 && (second || dc)) {
-            if (!PlanAdd(PlanBar(seg, p, L), PlanBar(i, p, L), Pass())) return;
+            if (!PlanAdd(PlanBar(seg), PlanBar(i), Pass())) return;
             while (i < nb && (f[i] & MB_VOLTA) == MB_VOLTA1) i++;
             seg = i;
             continue;
         }
         if ((f[i] & MB_FINE) && dc) {
-            (void) PlanAdd(PlanBar(seg, p, L), BarEnd(i), Pass());
+            (void) PlanAdd(PlanBar(seg), BarEnd(i), Pass());
             return;
         }
         if ((f[i] & MB_END) && !dc) {
-            if (!PlanAdd(PlanBar(seg, p, L), BarEnd(i), Pass())) return;
+            if (!PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
             if (!second) {
                 second = TRUE;
                 seg = i = start;
@@ -625,12 +622,12 @@ static void PlanWalk(const byte *f, word nb, dword p, dword L, dword end)
         } else if (second && (f[i] & MB_VOLTA) == MB_VOLTA2 &&
                    (i + 1 >= nb || !(f[i + 1] & MB_VOLTA2))) {
             /* 2. Schluss zu Ende: die Wiederholung ist vorbei */
-            if (!PlanAdd(PlanBar(seg, p, L), BarEnd(i), Pass())) return;
+            if (!PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
             second = FALSE;
             seg = start = i + 1;
         }
         if ((f[i] & MB_DC) && !dc) {
-            if (seg <= i && !PlanAdd(PlanBar(seg, p, L), BarEnd(i), Pass())) return;
+            if (seg <= i && !PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
             dc = TRUE;
             second = FALSE;
             seg = start = i = 0;
@@ -638,7 +635,7 @@ static void PlanWalk(const byte *f, word nb, dword p, dword L, dword end)
         }
         i++;
     }
-    if (seg < nb) (void) PlanAdd(PlanBar(seg, p, L), end, Pass());
+    if (seg < nb) (void) PlanAdd(PlanBar(seg), end, Pass());
 #undef BarEnd
 #undef Pass
 }
@@ -657,7 +654,7 @@ static void PlanWalk(const byte *f, word nb, dword p, dword L, dword end)
  ***********************************************************************/
 void PlanBuild(dword from)
 {
-    dword     T = 0, L = MeasureTicks(), p, end, cut;
+    dword     T = 0, end, cut;
     word      s, e, nb, i, k;
     MemHandle h = NullHandle;
     byte     *f, r;
@@ -665,11 +662,10 @@ void PlanBuild(dword from)
     g_playSegCount = 0;
     planLen = 0;
     LockAll();
-    p = MeasureStart(0xffffff) % L;     /* Auftakt in Ticks */
     FOR_EACH_PART(s)
         if (ON(s, g_staffEventCount[s]) > T) T = ON(s, g_staffEventCount[s]);
     if (T && MarksAny(MB_ALL)) {
-        nb = (T <= p) ? 1 : (word) ((T - p + L - 1) / L) + (p ? 1 : 0);
+        nb = MeasNum(T - 1) - MeasNum(0) + 1;
         h = MemAlloc(nb, HF_SWAPABLE, HAF_ZERO_INIT);
         if (h) {
             f = (byte *) MemLock(h);
@@ -677,11 +673,11 @@ void PlanBuild(dword from)
                 for (e = 0; e < g_staffEventCount[s]; e++) {
                     r = g_lockedStaffEvents[s][e].res;
                     if (!r || r > g_markCount) continue;
-                    i = (ON(s, e) < p) ? 0 : (word) ((ON(s, e) - p) / L) + (p ? 1 : 0);
+                    i = MeasNum(ON(s, e)) - MeasNum(0);
                     if (i < nb) f[i] |= g_lockedMarks[r - 1].MK_bar;
                 }
-            end = p ? T : PlanBar(nb, p, L);
-            PlanWalk(f, nb, p, L, end);
+            end = PickupTicks() ? T : PlanBar(nb);
+            PlanWalk(f, nb, end);
             MemUnlock(h);
             MemFree(h);
         }

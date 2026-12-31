@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -248,6 +248,7 @@
 @chunk char StrVerse[]    = "There is no room left below the music on the last page. "
                             "The verses now overlap the notes; please drag them "
                             "to a free spot.";
+@chunk char StrMeterFrom[] = "From bar ";
 @chunk char StrNoNote[]   = "There is no note here yet. Please enter notes first.";
 @chunk char StrNoSelection[] = "Please select notes first (Shift and arrow keys, "
                             "or click with Shift).";
@@ -304,6 +305,7 @@
 @chunk char StrVerse[]    = "Unter den Noten ist auf der letzten Seite kein Platz "
                             "mehr. Die Strophen liegen jetzt \237ber den Noten; "
                             "bitte an eine freie Stelle ziehen.";
+@chunk char StrMeterFrom[] = "Ab Takt ";
 @chunk char StrNoNote[]   = "Hier steht noch keine Note. Bitte zuerst Noten "
                             "eingeben.";
 @chunk char StrNoSelection[] = "Bitte zuerst Noten markieren (Umschalt und "
@@ -1219,7 +1221,7 @@ void    DocTokenInstall(void);
 
 /* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
 #define ViewFocus()     do { if (OptrToHandle(g_curView)) @send g_curView::MSG_META_GRAB_FOCUS_EXCL(); } while (0)
-sbyte   KeyAlt(word deg);
+sbyte   KeyAlt(word deg, sbyte key);
 byte    StepMidi(sword st, sword al);
 word    MeasureTicks(void);
 
@@ -2151,7 +2153,7 @@ static void ModifyTone(sword dStep, sword dAl, Boolean setNat)
         st += dStep;
         if (st < ST_MIN) st = ST_MIN;
         if (st > ST_MAX) st = ST_MAX;
-        al = KeyAlt(StepDeg(st));
+        al = KeyAlt(StepDeg(st), KeyAt(EventOnset(g_curPart, t)));
     }
     al += dAl;
     if (al > 2) al = 2;
@@ -2723,6 +2725,7 @@ static Boolean Transpose(byte iv, Boolean down, word what)
         if (!ok) return FALSE;
     }
     if (what == TW_SCORE) MarksTranspose(steps, semis);     /* Akkordsymbole */
+    if (what == TW_SCORE) ChangesTranspose(steps, semis);
     g_scoreHeader.key = k;
     g_activeChordStep = 127;                        /* wieder der hoechste Akkordton */
     Changed(TRUE);
@@ -2753,6 +2756,14 @@ static void ToggleHidden(void)
     rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[t].fl & EF_REST) != 0);
     MemUnlock(g_staffEventsHandle[g_curPart]);
     if (rest) SetEventFlags(t, 0xff, 0, 0, EF_HIDDEN);
+}
+
+/* Zeit der Note, zu der AddChordTone den naechsten Ton stellt */
+static dword ChordTime(void)
+{
+    word t = Target();
+
+    return (t == 0xffff) ? 0 : EventOnset(g_curPart, t);
 }
 
 /***********************************************************************
@@ -2944,8 +2955,8 @@ static Boolean HandleKey(word character, word flags)
     for (t = 0; t < 7; t++) {
         if (lo8 == (byte) names[t] || lo8 == (byte) (names[t] - 'a' + 'A')) {
             sword st = GuessStep(t);
-            if (lo8 >= 'A' && lo8 <= 'Z') AddChordTone(st, KeyAlt(t));
-            else InsertEvent(FALSE, st, KeyAlt(t));
+            if (lo8 >= 'A' && lo8 <= 'Z') AddChordTone(st, KeyAlt(t, KeyAt(ChordTime())));
+            else InsertEvent(FALSE, st, KeyAlt(t, KeyAt(VoiceCursorTime())));
             return TRUE;
         }
     }
@@ -2974,6 +2985,9 @@ static Boolean HandleKey(word character, word flags)
         return TRUE;
     case 'w': case 'W':
         @send process::MSG_NC_REPEAT_LOAD();
+        return TRUE;
+    case 'm': case 'M':
+        @send process::MSG_NC_METER_LOAD();
         return TRUE;
     case 's': case 'S':
         @send process::MSG_NC_SLUR();
@@ -3153,6 +3167,7 @@ static void SelectAll(void)
     if (v >= 1 && v <= 12) g_scoreHeader.tsNum = (byte) v;
     v = @call NPTsDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v == 2 || v == 4 || v == 8) g_scoreHeader.tsDen = (byte) v;
+    ChangesResolve();
     v = @call NPPickup::MSG_GEN_ITEM_GROUP_GET_SELECTION();     /* in Achteln */
     if (v > 23) v = g_scoreHeader.pickup;       /* nichts gewaehlt: wie bisher */
     if (v && v * 24 >= MeasureTicks()) {        /* muss kuerzer als ein Takt sein */
@@ -3484,6 +3499,64 @@ static byte ArticOf(word e)
     if (n > 1 && !g_loopActive)         /* Takte der markierten Noten */
         (void) LoopSet(EventOnset(g_curPart, first), EventOnset(g_curPart, first + n - 1));
     else LoopToggle(EventOnset(g_curPart, e));
+}
+
+/* Takt, fuer den der Dialog "Takt- und Tonartwechsel" gilt: der mit der
+ * markierten Note, sonst der, in dem der Cursor steht. Am Ende des Stuecks
+ * kann das ein Takt sein, der noch leer ist. */
+static word MeterMeasure(void)
+{
+    word first;
+
+    if (SelectionGet(&first)) return MeasNum(EventOnset(g_curPart, first));
+    return MeasNum(VoiceCursorTime());
+}
+
+/***********************************************************************
+ *              MSG_NC_METER_LOAD
+ ***********************************************************************
+ * ZWECK:       Dialog "Takt- und Tonartwechsel" oeffnen (Taste M).
+ * VORGEHEN:    Er zeigt, was in diesem Takt gilt. Was man daran aendert,
+ *              gilt ab hier bis zum naechsten Wechsel; stellt man wieder
+ *              die Werte des Takts davor ein, ist der Wechsel weg
+ *              (ChangePut).
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_METER_LOAD
+{
+    char  buf[80], *p;
+    word  measure;
+    const MeterRegion *r;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    measure = MeterMeasure();
+    if (!measure) measure = 1;          /* im Auftakt: fuer das ganze Stueck */
+    r = &g_regions[RegionAt(MeasureTime(measure))];
+    p = AppendStringField(buf, @StrMeterFrom, 0);
+    p = AppendNumber(p, measure, 1);
+    *p = 0;
+    @call NMeterWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    @call NMeterNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(r->RG_num, FALSE);
+    @call NMeterDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(r->RG_den, FALSE);
+    @call NMeterKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(r->RG_key + 7, FALSE);
+    @call NMeterDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+@method NProcessClass, MSG_NC_METER_APPLY
+{
+    word num = (word) (@call NMeterNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    word den = @call NMeterDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    word key = @call NMeterKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    word measure = MeterMeasure();
+    const MeterRegion *r = &g_regions[RegionAt(MeasureTime(measure ? measure : 1))];
+
+    if (num < 1 || num > 12 || (den != 2 && den != 4 && den != 8) || key > 14) return;
+    if (num == r->RG_num && den == r->RG_den && (sbyte) key - 7 == r->RG_key) return;
+    UndoPush();
+    if (!ChangePut(measure, (sbyte) ((sword) key - 7), (byte) num, (byte) den))
+        @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
 }
 
 /* Menue Partitur, Wiederholungszeichen (Taste W) */
@@ -4218,14 +4291,14 @@ Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
         if (h.eventIndex != 0xffff && h.isNote) {
             SelectNote(h.eventIndex);
             g_curPos = h.eventIndex + 1;
-            AddChordTone(h.step, KeyAlt(StepDeg(h.step)));
+            AddChordTone(h.step, KeyAlt(StepDeg(h.step), KeyAt(ChordTime())));
             SelectNone();
             return TRUE;
         }
         g_curPos = h.pos;
         VoiceSetFill(h.time);
         SelectNone();
-        InsertEvent(FALSE, h.step, KeyAlt(StepDeg(h.step)));
+        InsertEvent(FALSE, h.step, KeyAlt(StepDeg(h.step), KeyAt(VoiceCursorTime())));
         return TRUE;
     }
     if (h.eventIndex != 0xffff) {

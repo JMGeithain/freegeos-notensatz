@@ -394,6 +394,78 @@
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
 }
 
+/* Dialog "Takt- und Tonartwechsel" (Taste M) fuer den Takt mit dem Cursor */
+@object GenInteractionClass NMeterDialog = {
+    ATTR_GEN_HELP_CONTEXT = "PARTITUR";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = @M_NMETERTRIGGER;
+    GI_comp = @NMeterWhere, @NMeterBox, @NMeterKeyBox, @NMeterHint, @NMeterOK, @NMeterCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NMeterWhere = { GI_visMoniker = @M_NCHORDWHERE; }
+@object GenInteractionClass NMeterBox = {
+    GI_visMoniker = @K_NPMETER, @M_NPMETER;
+    GI_comp = @NMeterNum, @NMeterDen;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_CHILDREN_VERTICALLY;
+}
+@object GenValueClass NMeterNum = {
+    GVLI_value = MakeWWFixed(4);
+    GVLI_minimum = MakeWWFixed(1);
+    GVLI_maximum = MakeWWFixed(12);
+    GVLI_increment = MakeWWFixed(1);
+}
+@object GenItemGroupClass NMeterDen = {
+    GI_comp = @NMDen2, @NMDen4, @NMDen8;
+    GIGI_selection = 4;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+}
+@object GenItemClass NMDen2 = { GI_visMoniker = "/2"; GII_identifier = 2; }
+@object GenItemClass NMDen4 = { GI_visMoniker = "/4"; GII_identifier = 4; }
+@object GenItemClass NMDen8 = { GI_visMoniker = "/8"; GII_identifier = 8; }
+@object GenInteractionClass NMeterKeyBox = {
+    GI_visMoniker = @K_NPKEYBOX, @M_NPKEYBOX;
+    GI_comp = @NMeterKey;
+}
+/* Kennung wie bei NPKey: Zahl der Vorzeichen + 7 */
+@object GenItemGroupClass NMeterKey = {
+    GI_comp = @NMK0, @NMK1, @NMK2, @NMK3, @NMK4, @NMK5, @NMK6, @NMK7,
+              @NMK8, @NMK9, @NMK10, @NMK11, @NMK12, @NMK13, @NMK14;
+    GIGI_selection = 7;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ITEM_GROUP_DISPLAY_CURRENT_SELECTION;
+}
+@object GenItemClass NMK0 = { GI_visMoniker = @M_NPK0; GII_identifier = 0; }
+@object GenItemClass NMK1 = { GI_visMoniker = @M_NPK1; GII_identifier = 1; }
+@object GenItemClass NMK2 = { GI_visMoniker = @M_NPK2; GII_identifier = 2; }
+@object GenItemClass NMK3 = { GI_visMoniker = @M_NPK3; GII_identifier = 3; }
+@object GenItemClass NMK4 = { GI_visMoniker = @M_NPK4; GII_identifier = 4; }
+@object GenItemClass NMK5 = { GI_visMoniker = @M_NPK5; GII_identifier = 5; }
+@object GenItemClass NMK6 = { GI_visMoniker = @M_NPK6; GII_identifier = 6; }
+@object GenItemClass NMK7 = { GI_visMoniker = @M_NPK7; GII_identifier = 7; }
+@object GenItemClass NMK8 = { GI_visMoniker = @M_NPK8; GII_identifier = 8; }
+@object GenItemClass NMK9 = { GI_visMoniker = @M_NPK9; GII_identifier = 9; }
+@object GenItemClass NMK10 = { GI_visMoniker = @M_NPK10; GII_identifier = 10; }
+@object GenItemClass NMK11 = { GI_visMoniker = @M_NPK11; GII_identifier = 11; }
+@object GenItemClass NMK12 = { GI_visMoniker = @M_NPK12; GII_identifier = 12; }
+@object GenItemClass NMK13 = { GI_visMoniker = @M_NPK13; GII_identifier = 13; }
+@object GenItemClass NMK14 = { GI_visMoniker = @M_NPK14; GII_identifier = 14; }
+@object GenGlyphClass NMeterHint = { GI_visMoniker = @M_NMETERHINT; }
+@object GenTriggerClass NMeterOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_METER_APPLY;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NMeterCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
 /* Dialog "Vortragszeichen" (Taste V) fuer die markierte Note. Die
  * Kennungen sind die Bits bzw. Nummern aus nexpr.goh. */
 @object GenInteractionClass NExprDialog = {

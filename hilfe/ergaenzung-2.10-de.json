@@ -1,0 +1,12 @@
+[
+ [
+  "Partitur einrichten",
+  "Wiederholungszeichen: Cursor in den Takt stellen und W drücken (oder Menü Partitur, \"Wiederholungszeichen\"). Zur Wahl stehen Anfang und Ende einer Wiederholung, 1. und 2. Schluss, Fine und D.C. Ohne Anfangszeichen geht es an den Anfang des Stücks zurück. Abspielen und MIDI machen die Wiederholungen mit.",
+  "\nTakt- und Tonartwechsel: Cursor in den Takt stellen und M drücken (oder Menü Partitur, \"Takt- und Tonartwechsel\"). Das Fenster zeigt, was in diesem Takt gilt. Eine andere Taktart oder Tonart gilt ab hier bis zum nächsten Wechsel. Stellen Sie wieder die Werte des Takts davor ein, verschwindet der Wechsel. Im ersten Takt ändern Sie damit die Angaben für den Anfang des Stücks. Bereits geschriebene Noten behalten ihre Tonhöhe. Der Wechsel gehört zur Taktnummer: Fügen Sie davor Takte ein, setzen Sie ihn danach neu.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- w: Wiederholungszeichen im Takt",
+  "- m: Takt- und Tonartwechsel ab diesem Takt\n"
+ ]
+]

@@ -1,0 +1,12 @@
+[
+ [
+  "Score Setup",
+  "Repeat signs: put the cursor in the bar and press W (or Score menu, \"Repeat Signs\"). You can choose start and end of a repeat, 1st and 2nd ending, Fine and D.C. Without a start sign, the repeat goes back to the beginning. Playback and MIDI follow the repeats.",
+  "\nMeter and key changes: Put the cursor in the bar and press M (or Score menu, \"Meter and Key Change\"). The window shows what applies in this bar. Another meter or key applies from here to the next change. Set the values of the bar before again, and the change disappears. In the first bar you change the settings for the start of the piece. Notes already written keep their pitch. The change belongs to the bar number: if you insert bars before it, set it again afterwards.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- w: repeat signs in this bar",
+  "- m: meter and key change from this bar\n"
+ ]
+]

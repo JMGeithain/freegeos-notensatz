@@ -470,40 +470,67 @@ static void DrawClef(byte clef, sword x, sword top)
 /***********************************************************************
  *              DrawKey
  ***********************************************************************
- * ZWECK:       Vorzeichen der Tonart am Zeilenanfang.
+ * ZWECK:       Vorzeichen der Tonart am Zeilenanfang oder bei einem
+ *              Wechsel.
+ * PARAMETER:   key      Tonart
+ *              natural  TRUE: Aufloesungszeichen an diesen Stellen
  * RUECKGABE:   x hinter den Vorzeichen
  * VORGEHEN:    Lage der Kreuze (f c g d a e h) und Be (h e a d g c f)
  *              im Violinschluessel als Stufen ueber der untersten
  *              Linie; Bass zwei, Alt eine Stufe tiefer.
  ***********************************************************************/
-static sword DrawKey(byte clef, sword x, sword top)
+static sword DrawKey(byte clef, sword x, sword top, sbyte key, Boolean natural)
 {
     static const sbyte shOff[7] = { 8, 5, 9, 6, 3, 7, 4 };
     static const sbyte flOff[7] = { 4, 7, 3, 6, 2, 5, 1 };
     static const sbyte clefDelta[NUM_CLEFS] = { 0, -2, -1, 0 };
-    sword i, n = g_scoreHeader.key < 0 ? -g_scoreHeader.key : g_scoreHeader.key, o;
+    sword i, n = key < 0 ? -key : key, o;
 
     for (i = 0; i < n; i++) {
-        o = (g_scoreHeader.key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
-        DrawAcc(g_scoreHeader.key > 0 ? ACC_SHARP : ACC_FLAT, x + g_staffLineSpacing / 2 + i * g_staffLineSpacing,
+        o = (key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
+        DrawAcc(natural ? ACC_NAT : key > 0 ? ACC_SHARP : ACC_FLAT, x + g_staffLineSpacing / 2 + i * g_staffLineSpacing,
                 top + g_staffLineSpacing * 4 - o * (g_staffLineSpacing / 2));
     }
     return x + (n ? n * g_staffLineSpacing + g_staffLineSpacing / 2 : 0);
 }
 
 /* Taktart: Zaehler und Nenner uebereinander */
-static void DrawMeter(sword x, sword top)
+static void DrawMeter(sword x, sword top, byte num, byte den)
 {
     char  buf[4], *p;
     word  w;
 
     Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 11 / 4, TS_BOLD);
-    p = AppendNumber(buf, g_scoreHeader.tsNum, 1);
+    p = AppendNumber(buf, num, 1);
     w = TextW(buf, (word) (p - buf));
     TextBase(x + g_staffLineSpacing * 5 / 4 - (sword) w / 2, top + g_staffLineSpacing * 2, buf, (word) (p - buf));
-    p = AppendNumber(buf, g_scoreHeader.tsDen, 1);
+    p = AppendNumber(buf, den, 1);
     w = TextW(buf, (word) (p - buf));
     TextBase(x + g_staffLineSpacing * 5 / 4 - (sword) w / 2, top + g_staffLineSpacing * 4, buf, (word) (p - buf));
+}
+
+/***********************************************************************
+ *              DrawChange
+ ***********************************************************************
+ * ZWECK:       Neue Tonart und Taktart hinter dem Taktstrich bei t in
+ *              allen Notenzeilen von System q.
+ * PARAMETER:   x    rechts vom Strich (Platz: ChangeWidth)
+ ***********************************************************************/
+static void DrawChange(const Sys *q, dword t, sword x)
+{
+    word   r = ChangeAt(t), s;
+    const MeterRegion *g = &g_regions[r];
+    sword  xm;
+    sbyte  key = g->RG_key;
+
+    if (!r) return;
+    if (!key) key = g[-1].RG_key;       /* C-Dur: die alten aufloesen */
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        xm = x;
+        if (g->RG_flags & CHF_KEY)
+            xm = DrawKey(g_scoreHeader.clef[s], x, q->sy[s], key, (Boolean) !g->RG_key);
+        if (g->RG_flags & CHF_METER) DrawMeter(xm, q->sy[s], g->RG_num, g->RG_den);
+    }
 }
 
 /***********************************************************************
@@ -787,7 +814,7 @@ static void DrawStaffEvents(word si, word s)
     /* 1. sammeln */
     selCount = SelectionGet(&selFirst);
     nIt = 0;
-    AccidentalReset();
+    AccidentalReset(q->t0);
     nb = NextBar(q->t0);
     for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1 && nIt < MAXITEM; e++) {
         a = &it[nIt++];
@@ -906,7 +933,7 @@ static void DrawStaffEvents(word si, word s)
             if (two) continue;
             /* Vorzeichen-Zustand trotzdem mitfuehren */
             t = ON(s, a->e);
-            if (t >= nb) { AccidentalReset(); nb = NextBar(t); }
+            if (t >= nb) { AccidentalReset(t); nb = NextBar(t); }
             p = &g_lockedStaffEvents[s][a->e];
             if (!(p->fl & EF_REST))
                 for (j = 0; j < (sword) p->n; j++)
@@ -918,7 +945,7 @@ static void DrawStaffEvents(word si, word s)
         if (two) {
             accBefore = VoiceAccidentals(s, a->e);      /* beide Stimmen */
         } else if (t >= nb) {
-            AccidentalReset();
+            AccidentalReset(t);
             nb = NextBar(t);
         }
         if ((p->fl & EF_HIDDEN) && !onScreen) continue;
@@ -1165,7 +1192,7 @@ static void DrawSlur(word si, word s, word a, word b, sword top, sword bot)
     y1 = EventEdge(s, i0, top, bot, up) + sg * d / 2;
     x2 = it[i1].x;
     y2 = EventEdge(s, i1, top, bot, up) + sg * d / 2;
-    if (it[i0].e > a) x1 = q->xL + HeaderWidth((Boolean) (si == 0)) - d;     /* von vorher */
+    if (it[i0].e > a) x1 = q->xL + HeaderWidth(q->c0) - d;     /* von vorher */
     if (it[i1].e < b) x2 = g_layoutColumns[q->c1].x - d / 3;                 /* geht weiter */
     if (x2 < x1 + d) x2 = x1 + d;
     /* nicht zu steil: das Ende naeher an den Noten nach aussen */
@@ -1279,7 +1306,7 @@ static void DrawHairpin(word si, word s, word e, sword y)
 
     if (t1 <= q->t0 || t0 >= q->t1 || len <= 0) return;
     if (t0 < q->t0) {                   /* kommt aus dem vorigen System */
-        x0 = q->xL + HeaderWidth((Boolean) (si == 0));
+        x0 = q->xL + HeaderWidth(q->c0);
         h0 = (sword) (((sdword) w * (sdword) (q->t0 - t0)) / len);
     } else {
         x0 = ColumnX(si, t0) - d / 2;
@@ -1549,7 +1576,7 @@ static void DrawMarks(word si)
     if (!q->vy) return;
     y = q->sy[0] - q->vy;
     LineW(g_staffLineSpacing / 8);
-    x0 = q->xL + HeaderWidth((Boolean) (si == 0));
+    x0 = q->xL + HeaderWidth(q->c0);
     prev = 0;
     if (q->c0 && g_layoutColumns[q->c0 - 1].kind != COL_NOTE) prev = g_layoutColumns[q->c0 - 1].fl;
     for (c = q->c0; c <= q->c1; c++) {
@@ -1595,9 +1622,11 @@ static void DrawSystem(word si)
     word    s, c, last = g_scoreHeader.nStaff - 1;
     char    buf[8], *p;
     Boolean vocal = (g_scoreHeader.preset == PR_CHOIR);
+    const MeterRegion *region = &g_regions[RegionAt(ColumnStart(q->c0))];
     Boolean empty = (g_layoutColumns[q->c1].t == 0);    /* noch keine Note: leere Zeile */
 
     if (empty) xR = PG_W - MG_R;
+    else xR += ChangeWidth(q->t1);      /* Wechsel am Zeilenende angekuendigt */
     Ink(INK_BLACK);
     /* Notenlinien */
     LineW(g_staffLineSpacing / 10);
@@ -1630,8 +1659,8 @@ static void DrawSystem(word si)
     for (s = 0; !g_playClipActive && s <= last && xL <= clipX1 + g_staffLineSpacing * 2; s++) {
         top = q->sy[s];
         DrawClef(g_scoreHeader.clef[s], xL + g_staffLineSpacing / 2, top);
-        x = DrawKey(g_scoreHeader.clef[s], xL + g_staffLineSpacing * 4, top);
-        if (si == 0) DrawMeter(x, top);
+        x = DrawKey(g_scoreHeader.clef[s], xL + g_staffLineSpacing * 4, top, region->RG_key, FALSE);
+        if (HeaderMeter(q->c0)) DrawMeter(x, top, region->RG_num, region->RG_den);
     }
     /* Taktnummer am Zeilenanfang (ausser in der ersten Zeile) */
     if (si > 0 && !g_playClipActive) {
@@ -1644,6 +1673,14 @@ static void DrawSystem(word si)
     for (c = q->c0; c <= q->c1 && !empty; c++) {
         if (g_layoutColumns[c].kind == COL_NOTE) continue;
         x = g_layoutColumns[c].x;
+        if ((!g_playClipActive || g_cursorClip) && ChangeAt(g_layoutColumns[c].t) &&
+            x <= clipX1 && x + g_staffLineSpacing * 14 >= clipX0) {
+            /* Punkte einer beginnenden Wiederholung stehen davor */
+            DrawChange(q, g_layoutColumns[c].t, x + g_staffLineSpacing / 3 +
+                       ((c < q->c1 && (BarFlagsAfter(c) & MB_START)) ? g_staffLineSpacing * 3 / 2 : 0));
+            Ink(INK_BLACK);
+            LineW(g_staffLineSpacing / 8);
+        }
         if (x < clipX0 - g_staffLineSpacing || x > clipX1 + g_staffLineSpacing) continue;
         /* Wiederholung: Ende dieses, Anfang des naechsten Takts. Am
          * Zeilenende steht der Anfang erst vorn in der neuen Zeile. */
@@ -1665,7 +1702,7 @@ static void DrawSystem(word si)
     }
     /* Wiederholung am Zeilenanfang */
     if (!empty && (BarFlagsAfter(q->c0 ? q->c0 - 1 : 0xffff) & MB_START)) {
-        x = xL + HeaderWidth((Boolean) (si == 0)) + g_staffLineSpacing / 2;
+        x = xL + HeaderWidth(q->c0) + g_staffLineSpacing / 2;
         if (x >= clipX0 - g_staffLineSpacing && x <= clipX1 + g_staffLineSpacing)
             DrawRepeat(q, x, FALSE, TRUE, vocal);
     }
@@ -1830,7 +1867,6 @@ void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
      * beim Drucker 1/8 Punkt */
     minimumLineWidth = screen ? (sword) ((UNITS_PER_POINT * 100 + g_settingZoom - 1) / g_settingZoom) : 1;
     LockAll();
-    KeySignatureTableInit();
     GrSetLineEnd(currentGState, LE_BUTTCAP);
     DrawLayerHere(gs, pg, TRUE, screen);    /* Grafik hinter den Noten */
     /* Kopf immer zeichnen (ausser beim Uebermalen einer Note): Was

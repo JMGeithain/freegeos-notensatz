@@ -133,6 +133,7 @@ static void wav(const char *name, long from, long to)
 static void newScore(byte preset, sbyte key_, byte num, byte den, byte pickup,
                      const char *title, const char *comp)
 {
+    g_inputDotted = 0;                  /* kann vom Zufallslauf davor an sein */
     NContentClass_MSG_NC_NEW();
     ApplyPreset(preset);
     g_scoreHeader.key = key_;
@@ -2471,7 +2472,7 @@ int main(void)
             if (g_scoreHeader.key > 6 || g_scoreHeader.key < -6) if (iv != TI_OCT) bad++;
             for (i = 0; i < g_staffEventCount[0]; i++) {
                 if (StepMidi(E(0, i)->st[0], E(0, i)->al[0]) != a[i] + se) bad++;
-                if (i < 7 && E(0, i)->al[0] != KeyAlt(StepDeg(E(0, i)->st[0]))) bad++;
+                if (i < 7 && E(0, i)->al[0] != KeyAlt(StepDeg(E(0, i)->st[0]), g_scoreHeader.key)) bad++;
             }
         }
         CHECK(!bad, "Transponieren: %d Fehler in 360 Faellen", bad);
@@ -2657,13 +2658,14 @@ int main(void)
             if (g_staffEventCount[0]) { SelectNote(rand() % g_staffEventCount[0]); SelectTo(rand() % g_staffEventCount[0]); }
             n = SelectionGet(&first);
             UndoClear();
-            switch (rand() % 6) {
+            switch (rand() % 7) {
             case 0: ClipCopy(FALSE); ClipPaste(); if (g_staffEventCount[0] != c0 + n) CHECK(0, "Einfuegen %d", i); break;
             case 1: ClipCopy(TRUE); if (g_staffEventCount[0] != c0 - n) CHECK(0, "Ausschneiden %d", i); break;
             case 2: ClipPaste(); break;
             case 3: ctl(VC_UP, 0); break;
             case 4: key('r'); break;
             case 5: if (n) SlurRange(0, first, first + n - 1); Changed(TRUE); break;
+            case 6: UndoPush(); ChangePut(1 + rand() % 14, rand() % 15 - 7, 1 + rand() % 12, 2 << (rand() % 3)); Changed(TRUE); break;
             }
             u = g_undoCount;
             if (u > 1) CHECK(0, "%d Undo-Schritte", u);
@@ -2747,7 +2749,7 @@ int main(void)
         LockAll();
         (void) VoiceAccidentals(4, 1);
         CHECK(!AccidentalShow(E(0, 0)->st[0], 1, FALSE), "Kreuz der ersten gilt nicht in der zweiten");
-AccidentalReset();
+AccidentalReset(0);
         (void) VoiceAccidentals(4, 0);
         CHECK(AccidentalShow(E(0, 0)->st[0], 0, FALSE), "gleichzeitig: Kreuz der ersten nicht gemerkt");
         UnlockAll();
@@ -2990,6 +2992,136 @@ AccidentalReset();
         Changed(TRUE);
         snap("30-artik-zwei", 0, 3.0, TRUE);
         printf("   Staccato, Akzent, Fermate: geprueft\n");
+    }
+
+    /* ---- 31. Takt- und Tonartwechsel (2.10) ---- */
+    {
+        static char a[20000], b[20000];
+        static Change ch[MAX_CHANGES];
+        FileHandle fh;
+        Mark m;
+        word i, k, n, r, cn, rn; dword end; static MeterRegion rg[MAX_CHANGES + 1];
+        dword t, u;
+
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4cdefgagfedcdcdef");
+        CHECK(ChangePut(3, 2, 3, 4), "ChangePut");
+        CHECK(g_changeCount == 1 && g_changes[0].CH_flags == (CHF_KEY | CHF_METER), "Wechsel fehlt");
+        CHECK(MeasureStart(383) == 192 && NextBar(383) == 384 && MeasureStart(384) == 384 && NextBar(384) == 528 &&
+              MeasureStart(700) == 672 && MeasNum(383) == 2 && MeasNum(384) == 3 && MeasNum(672) == 5, "Takte: %ld %d", (long) NextBar(384), MeasNum(672));
+        CHECK(MeasureTime(5) == 672 && MeasureTime(1) == 0 && MeasureTime(2) == 192, "MeasureTime");
+        ChangePut(5, 2, 4, 4);
+        CHECK(g_changeCount == 2 && g_changes[1].CH_flags == CHF_METER, "zweiter Wechsel");
+        ChangePut(3, 0, 4, 4);
+        CHECK(g_changeCount == 1, "Wechsel zurueckgenommen: %d", g_changeCount);
+        ChangesClear();
+        /* Umkehrung in zufaelligen Tabellen */
+        for (r = 0; r < 200; r++) {
+            newScore(PR_TREBLE, rand() % 15 - 7, 1 + rand() % 12, 2 << (rand() % 3), 0, "", "");
+            g_scoreHeader.pickup = rand() % 3; ChangesResolve();
+            for (i = 0; i < 12; i++) ChangePut(rand() % 30, rand() % 15 - 7, 1 + rand() % 12, 2 << (rand() % 3));
+            for (i = MeasNum(0), t = 0; i < 45; i++) {
+                CHECK(MeasureTime(i) == t && MeasNum(t) == i && MeasureStart(t) == t, "Runde %d Takt %d", r, i);
+                u = NextBar(t);
+                CHECK(u > t && NextBar(u - 1) == u && MeasureStart(u - 1) == t && MeasNum(u - 1) == i, "Strich %d/%d", r, i);
+                if (fails) break;
+                t = u;
+            }
+            if (fails) break;
+        }
+        /* Eingabe folgt der Tonart */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("1f"); ChangePut(2, 1, 4, 4); Changed(TRUE); type("1f");
+        CHECK(E(0, 0)->al[0] == 0 && E(0, 1)->al[0] == 1, "f wird in G-Dur fis");
+        LockAll(); AccidentalReset(192);
+        CHECK(!AccidentalShow(E(0, 1)->st[0], 1, FALSE), "fis braucht in G-Dur kein Zeichen"); UnlockAll();
+        /* Transponieren */
+        CHECK(Transpose(TI_MAJ2, FALSE, TW_SCORE), "Transponieren");
+        CHECK(g_scoreHeader.key == 2 && g_changes[0].CH_key == 3, "Tonarten %d %d", g_scoreHeader.key, g_changes[0].CH_key);
+        NProcessClass_MSG_NC_UNDO();
+        CHECK(g_scoreHeader.key == 0 && g_changes[0].CH_key == 1, "Undo der Tonart");
+        UndoPush(); ChangePut(2, 0, 4, 4); Changed(TRUE);
+        CHECK(!g_changeCount, "weg");
+        NProcessClass_MSG_NC_UNDO();
+        CHECK(g_changeCount == 1 && g_regionCount == 2, "Undo des Wechsels");
+        NProcessClass_MSG_NC_REDO();
+        CHECK(!g_changeCount, "Redo des Wechsels");
+
+        /* Bild: Klavier, viele Wechsel, einer am Zeilenende */
+        newScore(PR_PIANO, 1, 4, 4, 2, "Takt- und Tonartwechsel", "");
+        type("4g|gahd|ghag|8gahgahgah|8gahgah|4cdef|gahg|4cdef|4cdc|4def|2ga|2ch|1g|4cdef|1g|4cdef|1c");
+        g_curPart = 1; g_curPos = 0; SelectNone();
+        type("4g|1g|2gg|4g.g.g.|4g.g.|1c|1c|1c|2c.|2c.|1g|1g|1c|1c|1c|1c|1c");
+        ChangePut(3, 1, 9, 8); ChangePut(4, 1, 6, 8); ChangePut(5, -3, 4, 4); ChangePut(8, 0, 3, 4); ChangePut(10, 4, 4, 4); ChangePut(13, 4, 2, 2); ChangePut(16, -2, 2, 2);
+        memset(&m, 0, sizeof m); m.MK_bar = MB_START;
+        Changed(TRUE);
+        BarMarksPut(MeasureTime(5), MeasureTime(6), MB_START); BarMarksPut(MeasureTime(6), MeasureTime(7), MB_END);
+        Changed(TRUE);
+        snap("31-wechsel", 0, 3.0, FALSE);
+        for (i = 1; i < g_layoutSystemCount; i++) { LockAll(); printf("   System %d ab Takt %d, Kopf %d\n", i, g_layoutSystems[i].meas, HeaderMeter(g_layoutSystems[i].c0)); UnlockAll(); }
+
+        /* Rundreisen: Schnappschuss, *.NOT, MIDI mit Wiederholung */
+        for (r = 0; r < 240; r++) {
+            static const byte dn[] = { 2, 4, 4, 8 };
+            newScore(r & 1 ? PR_PIANO : PR_TREBLE, (r % 7) - 3, 4, 4, r % 3, "", "");
+            cn = rand() % 6;
+            for (i = 0; i < cn; i++) ChangePut(2 + rand() % 12, rand() % 13 - 6, 2 + rand() % 5, dn[rand() % 4]);
+            Changed(TRUE);
+            for (k = 0; k < 2; k++) {
+                if (k && !(r & 1)) break;
+                g_curPart = k; g_curPos = 0; SelectNone();
+                for (i = 0; i < 50; i++) { key("2448"[rand() % 4]); key("cdefgah "[rand() % 8]); }
+            }
+            if (r & 2) { BarMarksPut(MeasureTime(3), MeasureTime(4), MB_START); BarMarksPut(MeasureTime(5), MeasureTime(6), MB_END); }
+            Changed(TRUE);
+            fh = FileCreate("WECHSEL.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+            memcpy(ch, g_changes, sizeof ch); cn = g_changeCount;
+            CHECK(!ImportMid("WECHSEL.MID"), "Import");
+            CHECK(cn == g_changeCount && !memcmp(ch, g_changes, cn * sizeof(Change)), "MIDI: Wechsel %d statt %d", g_changeCount, cn);
+            DumpScore(a, sizeof a);
+            fh = FileCreate("WECHSEL.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+            CHECK(!ImportMid("WECHSEL.MID"), "Import 2");
+            DumpScore(b, sizeof b);
+            if (strcmp(a, b)) { CHECK(0, "MIDI-Runde %d ungleich\n%s\n%s", r, a, b); break; }
+            if (r < 6) {
+                fh = FileCreate("WECHSEL.NOT", 0, 0); NContentClass_MSG_NC_WRITE_FILE(fh); FileClose(fh, 0);
+                newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+                CHECK(!g_changeCount, "neu: noch Wechsel da");
+                fh = FileOpen("WECHSEL.NOT", 0); NContentClass_MSG_NC_READ_FILE(fh); FileClose(fh, 0);
+                DumpScore(b, sizeof b);
+                CHECK(!strcmp(a, b) && cn == g_changeCount && !memcmp(ch, g_changes, cn * sizeof(Change)), "NOT-Runde %d", r);
+            }
+            for (i = 0, end = 0; i < MAX_PARTS; i++) if (g_staffEventCount[i] && EventOnset(i, g_staffEventCount[i]) > end) end = EventOnset(i, g_staffEventCount[i]);
+            rn = g_regionCount; memcpy(rg, g_regions, sizeof rg);
+            /* fremde Datei: unsere Bloecke unkenntlich machen */
+            if (!(r & 2)) {
+                FILE *f = fopen("out/WECHSEL.MID", "rb+"); static byte raw[60000]; long len = fread(raw, 1, sizeof raw, f), q;
+                word on = 0;
+                for (q = 0; q + 3 < len; q++) if (raw[q] == 0x7d && raw[q + 1] == 'N') raw[q + 1] = 'x';
+                rewind(f); fwrite(raw, 1, len, f); fclose(f);
+                CHECK(!ImportMid("WECHSEL.MID"), "fremd");
+                for (i = 0, n = 0, cn = 0; i < rn; i++) {
+                    if (!rg[i].RG_flags || rg[i].RG_start >= end) continue;
+                    cn++;
+                    k = ChangeAt(rg[i].RG_start);
+                    if (k && g_regions[k].RG_flags == rg[i].RG_flags && g_regions[k].RG_key == rg[i].RG_key &&
+                        g_regions[k].RG_num == rg[i].RG_num && g_regions[k].RG_measure == rg[i].RG_measure) n++;
+                }
+                if (n != cn) { CHECK(0, "fremde Datei %d: %d von %d Wechseln", r, n, cn); for (i = 0; i < cn; i++) printf(" %d:%d/%d,%d(%d)", ch[i].CH_measure, ch[i].CH_num, ch[i].CH_den, ch[i].CH_key, ch[i].CH_flags);
+                    printf(" | %d/%d", g_scoreHeader.tsNum, g_scoreHeader.tsDen); for (i = 0; i < g_changeCount; i++) printf(" %d:%d/%d,%d(%d)", g_changes[i].CH_measure, g_changes[i].CH_num, g_changes[i].CH_den, g_changes[i].CH_key, g_changes[i].CH_flags); printf("\n"); }
+                (void) on;
+            }
+        }
+        /* fremder Auftakt: 1/4, dann 4/4 */
+        newScore(PR_TREBLE, 0, 1, 4, 0, "", "");
+        ChangePut(2, 0, 4, 4); Changed(TRUE);
+        type("4gcdefgagf");
+        fh = FileCreate("WECHSEL.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+        { FILE *f = fopen("out/WECHSEL.MID", "rb+"); static byte raw[9000]; long len = fread(raw, 1, sizeof raw, f), q;
+          for (q = 0; q + 3 < len; q++) if (raw[q] == 0x7d && raw[q + 1] == 'N') raw[q + 1] = 'x';
+          rewind(f); fwrite(raw, 1, len, f); fclose(f); }
+        CHECK(!ImportMid("WECHSEL.MID") && g_scoreHeader.pickup == 2 && g_scoreHeader.tsNum == 4 && !g_changeCount, "Auftakt als kurzer Takt: %d, %d/%d, %d", g_scoreHeader.pickup, g_scoreHeader.tsNum, g_scoreHeader.tsDen, g_changeCount);
+        printf("   Takt- und Tonartwechsel: geprueft\n");
     }
 
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */
