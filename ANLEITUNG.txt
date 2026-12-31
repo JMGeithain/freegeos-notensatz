@@ -1,6 +1,14 @@
-NOTENSATZ 2.6 FšR FREEGEOS (28.12.2026)
+NOTENSATZ 2.7 FšR FREEGEOS (31.12.2026)
 ============================================================
-Neu in 2.6: Mehrere Noten markieren mit Umschalt+Pfeil,
+Neu in 2.7: Zwei Stimmen in einer Notenzeile. Takt der
+ersten Stimme eingeben, Taste Z, Takt der zweiten
+eingeben, wieder Z. U macht eine Pause der zweiten
+Stimme unsichtbar. ltere Fassungen zeigen die zweite
+Stimme nicht und verlieren sie beim Speichern.
+Links/rechts drehen stimmt; "Ganz nach hinten" legt
+auch hinter die Noten; eigene *.NOT-Dateien lassen
+sich wieder importieren.
+Seit 2.6: Mehrere Noten markieren mit Umschalt+Pfeil,
 Klick oder Ziehen mit Umschalt oder Strg+A. Alle Tasten
 wirken dann auf alle markierten Noten. Strg+X, Strg+C und
 Strg+V schneiden aus, kopieren und fgen ein.

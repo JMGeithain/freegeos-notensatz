@@ -1,3 +1,4 @@
+#include <unistd.h>
 /* Pruefstand des Notensatzes: GEOS-Typen und -Funktionen fuer gcc
  * nachgebildet (aus dem Klavier uebernommen und erweitert).
  * Zeichenbefehle werden als Text protokolliert (render.py malt sie),
@@ -257,10 +258,14 @@ static inline void MemFree(MemHandle h) { if (memLocks[h]) { fprintf(stderr, "Me
 #define PATH_BUFFER_SIZE 256
 #define FILE_LONGNAME_BUFFER_SIZE 36
 static FILE *fileTab[8]; static int lastErr;
-static inline FileHandle FileOpen(const char *n, int f) { char p[128]; int i; sprintf(p, "out/%s", n); for (i = 1; i < 8; i++) if (!fileTab[i]) { fileTab[i] = fopen(p, "rb"); return fileTab[i] ? i : 0; } return 0; }
-static inline FileHandle FileCreate(const char *n, int f, int a) { char p[128]; int i; sprintf(p, "out/%s", n); for (i = 1; i < 8; i++) if (!fileTab[i]) { fileTab[i] = fopen(p, "wb+"); return fileTab[i] ? i : 0; } return 0; }
+static inline FileHandle FileOpen(const char *n, int f) { char p[128]; int i; sprintf(p, "out/%s", n); for (i = 1; i < 8; i++) if (!fileTab[i]) { fileTab[i] = fopen(p, "rb+"); if (!fileTab[i]) fileTab[i] = fopen(p, "rb"); return fileTab[i] ? i : 0; } return 0; }
+/* Dateityp der Zwischendatei: VMOpen (VMO_OPEN) nimmt wie der Kernel nur
+ * Dateien, die VMOpen angelegt hat (Typ GFT_VM), keine aus FileCreate */
+static int mockIsVMFile;
+static inline FileHandle FileCreate(const char *n, int f, int a) { mockIsVMFile = 0; char p[128]; int i; sprintf(p, "out/%s", n); for (i = 1; i < 8; i++) if (!fileTab[i]) { fileTab[i] = fopen(p, "wb+"); return fileTab[i] ? i : 0; } return 0; }
 static inline word FileRead(FileHandle h, void *b, word n, Boolean f) { return (word) fread(b, 1, n, fileTab[h]); }
 static inline word FileWrite(FileHandle h, const void *b, word n, Boolean f) { return (word) fwrite(b, 1, n, fileTab[h]); }
+static inline void FileTruncate(FileHandle h, dword n, Boolean e) { fflush(fileTab[h]); ftruncate(fileno(fileTab[h]), n); rewind(fileTab[h]); }
 static inline word FileClose(FileHandle h, Boolean f) { fclose(fileTab[h]); fileTab[h] = 0; return 0; }
 static inline dword FilePos(FileHandle h, dword p, int m) { fseek(fileTab[h], p, m == FILE_POS_END ? SEEK_END : SEEK_SET); return p; }
 static inline word FileGetAttributes(const char *n) { char p[128]; FILE *f; sprintf(p, "out/%s", n); f = fopen(p, "rb"); lastErr = f ? 0 : ERROR_FILE_NOT_FOUND; if (f) fclose(f); return 0; }
@@ -575,7 +580,7 @@ typedef struct { byte HP_type; byte HP_data; } GraphicPattern;
 #define CIF_GROBJ 2
 #define PEC_FORM_FEED 0
 #define VMAF_FORCE_READ_WRITE 0
-#define VMO_CREATE_TRUNCATE 0
+#define VMO_CREATE_TRUNCATE 4
 #define VMO_OPEN 0
 #define MSG_NC_FONT_SYNC 9999
 #define MSG_NC_GFX_REDRAW 9998
@@ -588,7 +593,8 @@ static inline void GrSetTextColorMap(GStateHandle g, word m) {}
 static inline void GrSetAreaPattern(GStateHandle g, GraphicPattern p) {}
 static char mockVMName[64];
 static inline FileHandle VMOpen(const char *n, word a, word b, word c)
-{ FILE *f; snprintf(mockVMName, sizeof(mockVMName), "out/%s", n);
+{ FILE *f; if (b == VMO_OPEN && !mockIsVMFile) return 0;
+  mockIsVMFile = 1; snprintf(mockVMName, sizeof(mockVMName), "out/%s", n);
   f = fopen(mockVMName, "ab"); if (f) fclose(f); return 9; }
 static inline void VMUpdate(FileHandle f) {}
 static inline void VMClose(FileHandle f, Boolean b)

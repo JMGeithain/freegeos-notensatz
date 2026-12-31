@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.6** (mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.7** (zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.6 (English)" / "Version 2.6 (Deutsch)"). Note
+("Version 2.7 (English)" / "Version 2.7 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -82,7 +82,9 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | Leertaste oder `p` | Pause |
 | Pfeil ↑ / ↓ | Note eine Stufe höher/tiefer, mit Umschalt eine Oktave |
 | Pfeil ← / → | Cursor; mit Umschalt mehrere Noten markieren (auch Pos1, Ende) |
-| Bild ↑ / Bild ↓ | Notenzeile darüber/darunter (der Cursor bleibt an derselben Stelle im Stück) |
+| Bild ↑ / Bild ↓ | Notenzeile oder Stimme darüber/darunter (der Cursor bleibt an derselben Stelle im Stück) |
+| z | zwischen erster und zweiter Stimme der Notenzeile wechseln |
+| u | Pause der zweiten Stimme unsichtbar / sichtbar |
 | Pos1 / Ende | Anfang/Ende der Notenzeile |
 | Rückschritt / Entf | Note vor bzw. hinter dem Cursor (oder die markierte) löschen |
 | Strg+Z | Rückgängig (noch einmal: wiederherstellen) |
@@ -133,6 +135,23 @@ verwechselt (Des- statt Cis-Dur). *Nur Notenzeile mit dem Cursor* lässt die
 Tonart stehen und setzt Vorzeichen vor die Noten – praktisch, um eine Stimme
 zu oktavieren. Würde ein Ton zu hoch oder zu tief, bleibt alles unverändert.
 Strg+Z nimmt es in einem Schritt zurück.
+
+## Zwei Stimmen in einer Notenzeile
+
+Einen Takt der ersten Stimme eingeben, **Z** drücken (oder *Partitur → Erste /
+zweite Stimme*): Der Cursor wird violett und steht am Anfang dieses Takts, die
+nächsten Noten gehören zur zweiten Stimme. Noch einmal Z führt zurück. Hälse,
+Bögen, Triolen und Fermaten der ersten Stimme stehen dann oben, die der zweiten
+unten; Pausen rücken auf ihre Seite. Takte ohne zweite Stimme sehen aus wie
+immer.
+
+![Sopran und Alt, Tenor und Bass](bilder/zwei-stimmen.png)
+
+Die zweite Stimme darf mitten im Stück beginnen: Cursor in ihr mit Pfeil
+links/rechts oder Klick an die Stelle setzen. Die Lücke davor füllen
+unsichtbare Pausen (am Bildschirm hellgrau, nicht gedruckt). **U** macht eine
+Pause der zweiten Stimme unsichtbar oder wieder sichtbar. Liedtext gehört immer
+zur ersten Stimme. Zum Ansehen: `beispiele/NUNDANK.MID` importieren.
 
 ## Partitur einrichten
 
@@ -302,7 +321,8 @@ allen Objekten umrahmt mehrere, Ziehen eines Objekts
 verschiebt, an den Griffen ändert man die Größe, Doppelklick auf einen
 Textrahmen bearbeitet den Text. Entf löscht, Pfeiltasten schieben um 1 Punkt
 (mit Umschalt 10). Menü **Grafik**: Alle Grafiken markieren, Duplizieren
-(Strg+D), Löschen; Nach vorn/hinten, Ganz nach vorn/hinten, *Hinter die
+(Strg+D), Löschen; Nach vorn/hinten (die Noten zählen als eine Stufe), Ganz
+nach vorn/hinten (vor bzw. hinter alles, auch die Noten), *Hinter die
 Noten legen* (z. B. farbige Flächen) und *Vor die Noten holen*;
 Ausrichten (links, mittig, rechts, oben, mittig, unten); Gruppieren und
 Gruppierung aufheben. Alles lässt sich rückgängig machen, wird gedruckt
@@ -452,9 +472,9 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Zweite Stimme in einer Notenzeile, Dynamik und
-Vortragszeichen, Wiederholungen, Taktart- oder Tonartwechsel mitten im Stück,
-Kopieren und Einfügen von Noten.
+Staccato und Akzente, Taktart- oder Tonartwechsel mitten im Stück, längeres
+Halten der Fermate beim Abspielen, mehr als zwei Stimmen je Notenzeile,
+Liedtext unter der zweiten Stimme.
 
 ---
 
@@ -1141,3 +1161,24 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   (locken statt sperren). `BLOCK`, `CHUNK`, `NH` und andere Konstanten haben
   sprechende Namen.
 - Grenze: Markiert wird immer in einer Notenzeile.
+
+## Version 2.7 (31. Dezember 2026)
+
+- **Zwei Stimmen je Notenzeile** (Taste Z), siehe oben. Vorzeichen gelten für
+  beide Stimmen; bei Sekunden, verschiedenen Köpfen und gekreuzten Stimmen
+  rückt die zweite nach rechts, ein Einklang teilt sich den Kopf. Abspielen,
+  Transponieren, Schleife, Kopieren und Rückgängig kennen beide Stimmen.
+- **MIDI:** jede zweite Stimme bekommt eine eigene Spur; unser Import holt sie
+  an ihren Platz zurück.
+- **Ältere Fassungen** (bis 2.6) öffnen solche Partituren ohne die zweite
+  Stimme; speichert man dort, ist sie verloren.
+- **Links/rechts drehen** war vertauscht (Wilfried).
+- **Ganz nach hinten / nach vorn** gilt jetzt über beide Grafikebenen hinweg.
+  Vorher blieb ein Objekt vor den Noten auch „ganz hinten“ vor den Noten und
+  vor allem, was hinter ihnen liegt (Wilfried).
+- **\*.NOT-Datei importieren:** Seit 2.0 ließ sich eine selbst exportierte
+  `*.NOT`-Datei nicht wieder einlesen („keine Notensatz-Datei“): Die
+  Zwischendatei für die Grafik entstand ohne GEOS-Kopf, `VMOpen` lehnte sie
+  ab. Die Dateien selbst waren immer in Ordnung und lassen sich jetzt lesen.
+- Grenze: Eine leere zweite Stimme aus lauter Pausen kommt aus MIDI unsichtbar
+  zurück, weil MIDI keine Pausen kennt.

@@ -1,6 +1,6 @@
-# Notensatz 2.6 – Architektur (28. Dezember 2026)
+# Notensatz 2.7 – Architektur (31. Dezember 2026)
 
-> **Stand:** Version 2.6 (mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.7 (zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -37,7 +37,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 |---|---|
 | `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
-| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect` |
+| `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
@@ -775,7 +775,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 
 ## Mehrere Noten markieren (2.6)
 
-- Markierung = `g_selectionAnchor` bis `g_selectedEvent` in `g_curStaff`.
+- Markierung = `g_selectionAnchor` bis `g_selectedEvent` in `g_curPart`.
   Immer über `SelectNone`, `SelectNote`, `SelectTo` setzen und mit
   `SelectionGet` lesen (`nselect.goc`, Resource `SelectCode`).
 - Cursor bewegen: `CursorSave`, ändern, `CursorChanged`. Neu gezeichnet wird
@@ -785,3 +785,26 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - Maus mit Umschalt: `ngrobj.goc` (`gPressExtend`) ruft `NoteMouseDown` oder
   `NoteDrag`, wenn keine Grafik getroffen oder markiert ist.
 - `ShiftedNavKey` macht aus der Ziffernblock-Ziffer wieder Umschalt+Pfeil.
+
+## Zwei Stimmen je Notenzeile (2.7)
+
+- **Part:** Jede Stimme ist eine eigene Folge von Ereignissen. Parts 0–3 sind
+  die ersten Stimmen der Notenzeilen 0–3, Parts 4–7 die zweiten
+  (`PART_STAFF`, `PART_VOICE`, `VOICE2`, `FOR_EACH_PART` in `ntypes.goh`).
+  Ereignisse, Zeiten, Wiedergabe und Rückgängig laufen über Parts; Lage im
+  Blatt, Schlüssel und Liedtext über Notenzeilen.
+- **`Score/nvoice.goc`** (`VoiceCode`): `VoiceStem` (gilt im Takt die
+  Zweistimmigkeit, wohin zeigen die Hälse), `VoiceShifted`,
+  `VoiceAccidentals` (Vorzeichen beider Stimmen in Zeitfolge),
+  `VoiceSharedRest`; für die Eingabe `VoiceToggle`, `VoiceStep`, `VoiceNext`.
+- **Unsichtbare Pausen** (`EF_HIDDEN`) füllen die zweite Stimme bis zu ihrem
+  ersten Ton. `g_voiceFillTime` merkt sich die Stelle; geschrieben werden die
+  Pausen erst mit der Note (`VoiceReach`, `UndoPush`, `VoiceReachWrite`).
+- **Datei:** Im Speicherblock folgt nach den Zeichen ein Abschnitt
+  `VOICES_TAG`, in der `*.NOT`-Datei je Stimme ein VM-Block (`NotMap.voices`).
+  Ältere Fassungen überlesen beides.
+- **MIDI:** Spuren hinter den Notenzeilen, gekennzeichnet mit dem Block
+  7D „NV“ und der Notenzeile. „NM“ nennt den Part statt der Zeile.
+- **Grafik anordnen:** `MoveInDepth` und `MoveToLayer` in `ngrobj.goc`.
+- **Zwischendatei `NSNOTTMP`:** immer mit `VMOpen` anlegen; `VMOpen` lehnt
+  Dateien aus `FileCreate` ab (kein GEOS-Kopf bzw. nicht vom Typ `GFT_VM`).

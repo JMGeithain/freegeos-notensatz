@@ -1,0 +1,17 @@
+[
+ [
+  "Noten eingeben",
+  "Bei mehreren Notenzeilen (Klavier, Chor) wechseln Sie mit Bild hoch und Bild runter die Zeile.",
+  "\nZwei Stimmen in einer Zeile (Sopran und Alt): Geben Sie einen Takt der ersten Stimme ein und drücken Sie Z. Der Cursor wird violett und steht am Anfang dieses Takts; was Sie jetzt eingeben, ist die zweite Stimme. Noch einmal Z führt zurück. Die Hälse der ersten Stimme zeigen dann nach oben, die der zweiten nach unten.\n\nDie zweite Stimme darf mitten im Stück beginnen: Stellen Sie in ihr den Cursor mit Pfeil links/rechts oder einem Klick an die Stelle. Davor stehen unsichtbare Pausen; am Bildschirm sind sie hellgrau, gedruckt werden sie nicht. U macht eine Pause der zweiten Stimme unsichtbar oder wieder sichtbar.\n\nDas Werkzeug \"Noten setzen\" bleibt in der Stimme, in der der Cursor steht. Liedtext gehört immer zur ersten Stimme.\n"
+ ],
+ [
+  "Grafik wie in GeoDraw",
+  "Menü Grafik: Alle Grafiken markieren, Duplizieren (Strg+D), Löschen, Nach vorn / Nach hinten, Ganz nach vorn / Ganz nach hinten, Hinter die Noten legen (farbige Flächen unter den Noten), Vor die Noten holen, Ausrichten, Gruppieren und Gruppierung aufheben.",
+  "\n\"Ganz nach hinten\" legt ein Objekt hinter alle anderen und hinter die Noten, \"Ganz nach vorn\" vor alles. Bei \"Nach vorn\" und \"Nach hinten\" zählen die Noten als eine Stufe.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- s: Bindebogen beginnen, beenden, entfernen",
+  "- z: zwischen erster und zweiter Stimme wechseln\n- u: Pause der zweiten Stimme unsichtbar / sichtbar\n"
+ ]
+]

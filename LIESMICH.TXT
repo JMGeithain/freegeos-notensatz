@@ -1,4 +1,4 @@
-NOTENSATZ 2.6 FöR FREEGEOS
+NOTENSATZ 2.7 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,7 +8,7 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.6 (neu: mehrere Noten markieren; Bindebîgen, Fermaten, LautstÑrke, Schleife, Triolen, Transponieren,
+  Version 2.7 (neu: zwei Stimmen je Notenzeile; mehrere Noten markieren; Bindebîgen, Fermaten, LautstÑrke, Schleife, Triolen, Transponieren,
   Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
@@ -42,7 +42,9 @@ EINGABE
   Pfeil hoch/runter Note eine Stufe (mit Umschalt: Oktave) verschieben
   Pfeil li/re       Cursor (mit Umschalt: Noten markieren)
   Strg+A            ganze Notenzeile markieren
-  Bild hoch/runter  andere Notenzeile
+  Bild hoch/runter  andere Notenzeile oder Stimme
+  Z                 erste / zweite Stimme der Notenzeile
+  U                 Pause der zweiten Stimme unsichtbar/sichtbar
   RÅckschritt/Entf  lîschen
   Strg+Z            RÅckgÑngig
   F5 / F6 / Esc     Abspielen / ab Cursor / Stopp

@@ -699,6 +699,13 @@ static void DrawTriplets(word s, sword top, sword bot)
     }
 }
 
+/* Der Kopf der ganzen Note ist breiter: Zugabe fuer die zweite Stimme, die
+ * rechts daneben steht */
+static sword WiderHead(word part, word e)
+{
+    return (sword) ((g_lockedStaffEvents[part][e].dur == DU_1) ? g_staffLineSpacing / 3 : 0);
+}
+
 /***********************************************************************
  *              DrawStaffEvents
  ***********************************************************************
@@ -746,7 +753,7 @@ static void DrawStaffEvents(word si, word s)
         a->stem = 0;
         if (two) {
             a->stem = VoiceStem(s, t);
-            if (VoiceShifted(s, e)) a->x += 2 * hw + lw;
+            if (VoiceShifted(s, e)) a->x += 2 * hw + lw + WiderHead(PART_STAFF(s), VoiceOther(s, t));
         }
         a->grp = 0xff;
         a->dir = 0;
@@ -946,7 +953,7 @@ static void DrawStaffEvents(word si, word s)
             k = 0;
             if (a->stem > 0) {
                 n = VoiceOther(s, t);
-                if (n != NO_EVENT && VoiceShifted(VOICE2(s), n)) k = 2 * hw + lw;
+                if (n != NO_EVENT && VoiceShifted(VOICE2(s), n)) k = 2 * hw + lw + WiderHead(s, a->e);
                 n = p->n;
             }
             for (j = 0; j < (sword) n; j++) {

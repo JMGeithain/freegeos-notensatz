@@ -2752,20 +2752,36 @@ AccidentalReset();
             }
         }
 
+        /* Sonderfaelle im Bild: Sekunden, Vorzeichen, Punkte, Pausen, Triolen,
+         * Einklang, ganze Noten, unsichtbare Pausen, Haltebogen */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Sonderfaelle", "");
+        type("4h#h-4h.8a|4 agg#|1a|4c8d d4ct4c|r8cder2c4 |4cahg#|2g#a");
+        g_inputTriplet = 0;
+        ctl(VC_HOME, 0); key('z');
+        type("4g#g4a.8a|4 a#fg|2g2h|4 8 f4gt4g|r8feft4f2 |");
+        g_inputTriplet = 0; key('u');
+        type("4  ge|2f#a");
+        for (i = 0; i < g_staffEventCount[4]; i++) if (E(4, i)->n) while (E(4, i)->st[0] < 2) E(4, i)->st[0] += 7;
+        SlurRange(4, 0, 2); SlurRange(0, 0, 2);
+        memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(4, g_staffEventCount[4] - 1, &m); MarkPut(0, g_staffEventCount[0] - 1, &m);
+        Changed(TRUE);
+        snap("29-sonder", 0, 3.0, TRUE);
+        snap("29-sonder-druck", 0, 3.0, FALSE);
+
         /* Choralanfang in zwei Zeilen: Sopran/Alt, Tenor/Bass */
         for (r = 0; r < 2; r++) {
-            newScore(PR_PIANO, -1, 4, 4, 2, "Nun danket alle Gott", "Johann Crueger, 1647");
+            newScore(PR_PIANO, -1, 4, 4, 2, "Nun danket alle Gott", "Johann Cr\237ger, 1647");
             type("4c^|ccdd|2c.4a|bagf|2g4f ");
             ctl(VC_HOME, 0); key('z');
-            type("4f|ffff|8fefg4f8fe|4dfec|4fef ");
+            type("4f|ffff|8fefg4f8fe|4dfed|4fef ");
             g_curPart = 1; g_curPos = 0; SelectNone();
-            type("4a|aabb|2a.4c|8bh4cch|2c4a ");
+            type("4a|aabb|2a.4c|8bh4cca|2c4a ");
             for (i = 0; i < g_staffEventCount[1]; i++) while (E(1, i)->st[0] < -3) E(1, i)->st[0] += 7;
             Changed(TRUE);
             ctl(VC_HOME, 0); key('z');
-            type("4f|fdbb|2f.4f|gacg|2c4f ");
+            type("4f|fdbb|2f.4f|gacd|2c4f ");
             for (i = 0; i < g_staffEventCount[5]; i++) while (E(5, i)->n && E(5, i)->st[0] > -5) E(5, i)->st[0] -= 7;
-            LyricsSet(0, "Nun dan-ket al-le Gott mit Her-zen, Mund und H\212n-den", 51);
+            LyricsSet(0, "Nun dan-ket al-le Gott mit Her-zen, Mund und H\212n-den", strlen("Nun dan-ket al-le Gott mit Her-zen, Mund und H.n-den"));
             if (r) {                    /* mit Zeichen in beiden Stimmen */
                 SlurRange(0, 1, 3); SlurRange(4, 5, 7);
                 memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 5, &m); MarkPut(5, 5, &m);

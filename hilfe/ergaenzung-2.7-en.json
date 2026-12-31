@@ -1,0 +1,17 @@
+[
+ [
+  "Entering notes",
+  "With several staves (piano, choir) you change staff with Page Up and Page Down.",
+  "\nTwo voices on one staff (soprano and alto): Enter a bar of the first voice and press Z. The cursor turns violet and stands at the start of that bar; what you enter now is the second voice. Z again takes you back. The stems of the first voice then point up, those of the second down.\n\nThe second voice may start in the middle of the piece: in it, move the cursor to that place with the Left/Right arrow or a click. Before it there are hidden rests; on the screen they are light gray, they are not printed. U hides a rest of the second voice or shows it again.\n\nThe \"Entering notes\" tool stays in the voice the cursor is in. Lyrics always belong to the first voice.\n"
+ ],
+ [
+  "Graphics as in GeoDraw",
+  "Graphics menu: Select all graphics, Duplicate (Ctrl+D), Delete graphic, Bring forward / Send backward, Bring to front / Send to back, Place behind the notes (colored areas under the notes), Place in front of the notes, Align, Group and Ungroup.",
+  "\n\"Send to back\" puts an object behind all others and behind the notes, \"Bring to front\" in front of everything. For \"Bring forward\" and \"Send backward\" the notes count as one step.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- s: start, end or remove a slur",
+  "- z: switch between first and second voice\n- u: hide / show a rest of the second voice\n"
+ ]
+]

@@ -1106,25 +1106,33 @@ static word ReadNotTail(void)
     word n, s;
 
     if (IoRead(&total, 4) != 4) return FERR_FORMAT;
-    tf = FileCreate("NSNOTTMP", FILE_CREATE_TRUNCATE | FCF_NATIVE |
-                    FILE_ACCESS_W | FILE_DENY_RW, 0);
+    /* VMOpen nimmt nur Dateien mit GEOS-Kopf und dem Typ GFT_VM, darum
+     * legt VMOpen selbst die Zwischendatei an; danach wird ihr Inhalt
+     * ersetzt. Bis 2.6 entstand hier eine DOS-Datei, und das Einlesen
+     * jeder *.NOT-Datei ab NOTSATZ4 scheiterte (31.12.2026). */
+    FileDelete("NSNOTTMP");             /* Rest eines Abbruchs */
+    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_CREATE_TRUNCATE, 0);
+    if (!vf) return FERR_FORMAT;
+    VMClose(vf, FALSE);
+    tf = FileOpen("NSNOTTMP", FILE_ACCESS_W | FILE_DENY_RW);
+    if (tf) FileTruncate(tf, 0, FALSE);
     if (!tf) return FERR_FORMAT;
     pos = 0;
     while (pos < total) {
         n = (word)((total - pos > sizeof(buf)) ? sizeof(buf)
                                                : total - pos);
-        if (IoRead(buf, n) != n) { FileClose(tf, FALSE); return FERR_FORMAT; }
-        if (FileWrite(tf, buf, n, FALSE) != n) {
+        if (IoRead(buf, n) != n || FileWrite(tf, buf, n, FALSE) != n) {
             FileClose(tf, FALSE);
+            FileDelete("NSNOTTMP");
             return FERR_FORMAT;
         }
         pos += n;
     }
     FileClose(tf, FALSE);
     vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_OPEN, 0);
-    if (!vf) return FERR_FORMAT;
+    if (!vf) { FileDelete("NSNOTTMP"); return FERR_FORMAT; }
     mb = VMGetMapBlock(vf);
-    if (!mb) { VMClose(vf, FALSE); return FERR_FORMAT; }
+    if (!mb) { VMClose(vf, FALSE); FileDelete("NSNOTTMP"); return FERR_FORMAT; }
     memset(&nm, 0, sizeof(nm));
     {
         byte *mp = (byte *) VMLock(vf, mb, &mh);
