@@ -161,12 +161,14 @@ Boolean VoiceSharedRest(word part, word e)
     return (Boolean) (a->dur == b->dur && a->fl == b->fl);
 }
 
-/* Zeit am Cursor: Beginn der Note, die dort eingefuegt wuerde */
+/* EventOnset() lockt selbst; hier darf nichts gelockt sein.
+ * Zeit am Cursor: Beginn der Note, die dort eingefuegt wuerde */
 dword VoiceCursorTime(void)
 {
     dword t = EventOnset(g_curPart, g_curPos);
 
-    if (g_curPos == g_staffEventCount[g_curPart] && g_voiceFillTime > t) return g_voiceFillTime;
+    if (PART_VOICE(g_curPart) && g_curPos == g_staffEventCount[g_curPart] && g_voiceFillTime > t)
+        return g_voiceFillTime;
     return t;
 }
 
@@ -182,7 +184,7 @@ dword VoiceCursorTime(void)
  *              Triole), beginnt die Stimme um so viel frueher.
  * VORAUSSETZUNG: StaffEnsure() hat Platz geschaffen, wenn write
  ***********************************************************************/
-word VoiceFill(word part, dword to, Boolean write)
+static word VoiceFill(word part, dword to, Boolean write)
 {
     NEvent rest, *events;
     dword  t = EventOnset(part, g_staffEventCount[part]), limit;
@@ -207,6 +209,116 @@ word VoiceFill(word part, dword to, Boolean write)
         n++;
     }
     return n;
+}
+
+/* Die naechste Note der zweiten Stimme soll bei t beginnen, auch wenn die
+ * Stimme noch nicht so weit ist. Auf ganze Zweiunddreissigstel gerundet,
+ * sonst liesse sich die Luecke nicht mit Pausen fuellen (Triolen). */
+void VoiceSetFill(dword t)
+{
+    g_voiceFillTime = PART_VOICE(g_curPart) ? t - t % (TICKS_PER_QUARTER / 8) : 0;
+}
+
+/* Passen count Ereignisse am Cursor und die Pausen davor noch hinein?
+ * Schafft den Platz dafuer. */
+Boolean VoiceReach(word count)
+{
+    return StaffEnsure(g_curPart, g_staffEventCount[g_curPart] + count +
+                                  VoiceFill(g_curPart, VoiceCursorTime(), FALSE));
+}
+
+/* Vor dem Einfuegen (nach VoiceReach und UndoPush): die Luecke bis zum
+ * Cursor mit unsichtbaren Pausen schliessen */
+void VoiceReachWrite(void)
+{
+    dword t = VoiceCursorTime();
+
+    if (g_curPos == g_staffEventCount[g_curPart]) {
+        (void) VoiceFill(g_curPart, t, TRUE);
+        g_curPos = g_staffEventCount[g_curPart];
+    }
+    g_voiceFillTime = 0;
+}
+
+/***********************************************************************
+ *              VoiceToggle
+ ***********************************************************************
+ * ZWECK:       Cursor in die andere Stimme derselben Notenzeile.
+ * VORGEHEN:    Beim Schreiben ist meist die erste Stimme eines Takts
+ *              fertig, und nun kommt die zweite dran: Ist sie noch nicht
+ *              so weit, beginnt sie am Anfang des Takts, in dem die Note
+ *              links vom Cursor steht. Sonst bleibt der Cursor zur
+ *              selben Zeit.
+ ***********************************************************************/
+void VoiceToggle(void)
+{
+    dword t = VoiceCursorTime(), start, end;
+
+    if (PART_VOICE(g_curPart)) {
+        g_curPart = (byte) PART_STAFF(g_curPart);
+        g_curPos = EventAtTime(g_curPart, t);
+        g_voiceFillTime = 0;
+        return;
+    }
+    start = MeasureStart(g_curPos ? EventOnset(g_curPart, g_curPos - 1) : 0);
+    g_curPart = (byte) VOICE2(g_curPart);
+    end = EventOnset(g_curPart, g_staffEventCount[g_curPart]);
+    if (end <= t) {                     /* zweite Stimme hoert vorher auf */
+        g_curPos = g_staffEventCount[g_curPart];
+        VoiceSetFill(start);
+    } else {
+        g_curPos = EventAtTime(g_curPart, t);
+    }
+}
+
+/***********************************************************************
+ *              VoiceNext
+ ***********************************************************************
+ * ZWECK:       Welche Stimme steht ueber (d < 0) oder unter part?
+ *              Zweite Stimmen zaehlen nur, wenn sie Noten haben.
+ * RUECKGABE:   Part, oder part selbst, wenn es keine weitere gibt
+ ***********************************************************************/
+word VoiceNext(word part, sword d)
+{
+    word staff = PART_STAFF(part);
+
+    if (d > 0) {
+        if (!PART_VOICE(part) && g_staffEventCount[VOICE2(staff)]) return VOICE2(staff);
+        return (word) ((staff + 1 < g_scoreHeader.nStaff) ? staff + 1 : part);
+    }
+    if (PART_VOICE(part)) return staff;
+    if (!staff) return part;
+    staff--;
+    return (word) (g_staffEventCount[VOICE2(staff)] ? VOICE2(staff) : staff);
+}
+
+/***********************************************************************
+ *              VoiceStep
+ ***********************************************************************
+ * ZWECK:       Pfeil links/rechts am Ende der zweiten Stimme: weiter zum
+ *              Beginn der naechsten Note der ersten Stimme bzw. zurueck.
+ *              Dort faengt die zweite dann an.
+ * RUECKGABE:   FALSE: nichts zu tun, der Cursor wandert wie sonst
+ ***********************************************************************/
+Boolean VoiceStep(sword d)
+{
+    word  first = PART_STAFF(g_curPart), e;
+    dword t = VoiceCursorTime(), to = 0, end;
+
+    if (!PART_VOICE(g_curPart) || g_curPos != g_staffEventCount[g_curPart]) return FALSE;
+    end = EventOnset(g_curPart, g_curPos);
+    if (d < 0 && t <= end) return FALSE;
+    LockAll();
+    e = VoiceFind(first, t);
+    if (d > 0) {
+        while (e < g_staffEventCount[first] && ON(first, e) <= t) e++;
+        to = (e < g_staffEventCount[first]) ? ON(first, e) : t;
+    } else if (e) {
+        to = ON(first, e - 1);
+    }
+    UnlockAll();
+    VoiceSetFill((to > end) ? to : 0);
+    return TRUE;
 }
 
 /***********************************************************************

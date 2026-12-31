@@ -140,6 +140,8 @@
 @define K_NCHORDPREV             'P'
 @define M_NCHORDDONE             "Done"
 @define K_NCHORDDONE             'D'
+@define M_NVOICETRIGGER          "First / Second Voice (Z)"
+@define K_NVOICETRIGGER          'F'
 @define M_NSLURTRIGGER           "Slur: Start / End (S)"
 @define K_NSLURTRIGGER           'S'
 @define M_NEXPRTRIGGER           "Expression Marks"
@@ -514,6 +516,8 @@
 @define K_NCHORDPREV             'V'
 @define M_NCHORDDONE             "Fertig"
 @define K_NCHORDDONE             'F'
+@define M_NVOICETRIGGER          "Erste / zweite Stimme (Z)"
+@define K_NVOICETRIGGER          'z'
 @define M_NSLURTRIGGER           "Bindebogen: Anfang / Ende (S)"
 @define K_NSLURTRIGGER           'B'
 @define M_NEXPRTRIGGER           "Vortragszeichen"

@@ -23,7 +23,12 @@ Boolean  VoiceSharedRest(word part, word e);    /* Pause fuer beide */
 
 /* Eingabe (nichts darf gelockt sein) */
 dword    VoiceCursorTime(void);                 /* Zeit am Cursor */
-word     VoiceFill(word part, dword to, Boolean write);
+void     VoiceSetFill(dword t);                 /* zweite Stimme ab hier */
+Boolean  VoiceReach(word count);                /* Platz fuer count Noten? */
+void     VoiceReachWrite(void);                 /* Pausen bis zum Cursor */
+void     VoiceToggle(void);                     /* andere Stimme (Taste Z) */
+word     VoiceNext(word part, sword d);         /* Stimme darueber, darunter */
+Boolean  VoiceStep(sword d);                    /* Pfeil am Ende der Stimme */
 void     VoiceHideRests(word part);             /* nach dem MIDI-Import */
 
 #endif

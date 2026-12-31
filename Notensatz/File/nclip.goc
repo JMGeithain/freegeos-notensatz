@@ -331,10 +331,11 @@ static Boolean ClipPasteNotes(void)
         if (clip->NC_version != NOTE_CLIP_VERSION) {
             ;                           /* neuere Fassung: nichts tun */
         } else if (count > MAX_STAFF_EVENTS ||
-                   !StaffEnsure(g_curPart, g_staffEventCount[g_curPart] + count)) {
+                   !VoiceReach(count)) {
             @send process::MSG_NP_NOTIFY(@StrFull);
         } else {
             UndoPush();
+            VoiceReachWrite();
             if (!EventsInsert(g_curPart, g_curPos, events, count,
                               (const Mark *) (events + count), clip->NC_markCount))
                 @send process::MSG_NP_NOTIFY(@StrFull);

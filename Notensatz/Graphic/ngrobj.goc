@@ -1359,6 +1359,105 @@ static Boolean IsSelected(optr body, optr obj)
     }
     NoteKey(character, flags);
 }
+/***********************************************************************
+ *              MoveToLayer
+ ***********************************************************************
+ * ZWECK:       Auswahl in die andere Ebene legen (hinter bzw. vor die
+ *              Noten); dort liegt sie dann zuoberst.
+ * AUFGERUFEN:  GfxArrange, zwischen GfxGestureBegin und GfxGestureEnd
+ * VORGEHEN:    Ueber die Zwischenablage der Bibliothek (direktes
+ *              Umhaengen liess Objekte im Prototyp festgefahren zurueck);
+ *              Undo dabei ausklammern, sonst KR-09 beim Schliessen.
+ *              Nachteil: Die Zwischenablage wird ersetzt.
+ ***********************************************************************/
+static void MoveToLayer(word layer)
+{
+    optr from, to;
+    RectDWord b;
+
+    if (layer == gLayer) return;        /* liegt schon dort */
+    from = BodyOf(gLayer);
+    to = BodyOf(layer);
+    if (@call from::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0) return;
+    @call from::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
+    @call to::MSG_NB_SET_PASTE_POINT(
+        b.RD_left + ((b.RD_right - b.RD_left) >> 1),
+        b.RD_top + ((b.RD_bottom - b.RD_top) >> 1));
+    @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
+    @call from::MSG_META_CLIPBOARD_CUT();
+    gLayer = (byte)layer;
+    GfxActivateForMode();
+    @call to::MSG_META_CLIPBOARD_PASTE();
+    @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
+    GfxActivateForMode();
+    /* Das Verschobene bleibt markiert, sonst weiss man nicht, was
+     * gerade die Ebene gewechselt hat. */
+    if (@call to::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0)
+        SelectInRect((byte)layer, b.RD_left - 2, b.RD_top - 2,
+                     b.RD_right + 2, b.RD_bottom + 2);
+}
+
+/* Kennzahl dafuer, an welchen Stellen ihrer Ebene die markierten Objekte
+ * liegen: Bleibt sie beim Verschieben gleich, lagen sie schon am Rand. */
+static dword SelectionOrder(optr body)
+{
+    word  i, k, n = @call body::MSG_NB_CHILD_COUNT();
+    word  count = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
+    dword order = 0;
+    optr  obj;
+
+    for (i = 0; i < n; i++) {
+        obj = @call body::MSG_NB_CHILD_GET(i);
+        for (k = 0; k < count; k++)
+            if (@call body::MSG_NB_SEL_GET(k) == obj) order = order * 31 + i + 1;
+    }
+    return order;
+}
+
+/***********************************************************************
+ *              MoveInDepth
+ ***********************************************************************
+ * ZWECK:       Nach vorn, nach hinten, ganz nach vorn, ganz nach hinten.
+ * VORGEHEN:    Es gibt zwei Ebenen, hinter und vor den Noten. Frueher
+ *              blieb "ganz nach hinten" in seiner Ebene, das Objekt lag
+ *              dann weiter vor den Noten und vor allem hinter ihnen
+ *              (Wilfried, 31.12.2026). Jetzt sind die Noten nur eine
+ *              Stufe dazwischen: "ganz" geht bis in die andere Ebene,
+ *              schrittweise geht es am Rand der Ebene dorthin weiter.
+ ***********************************************************************/
+static void MoveInDepth(word cmd)
+{
+    optr  body = BodyOf(gLayer);
+    dword order;
+
+    switch (cmd) {
+    case GC_FRONT:
+    case GC_BACK:
+        order = SelectionOrder(body);
+        if (cmd == GC_FRONT) @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_UP();
+        else @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_DOWN();
+        if (order != SelectionOrder(body)) break;
+        if (cmd == GC_BACK) {
+            MoveToLayer(0);             /* zuoberst, dicht hinter die Noten */
+        } else if (gLayer == 0) {
+            MoveToLayer(1);             /* zuunterst, dicht vor die Noten */
+            body = BodyOf(1);
+            @call body::MSG_GB_PUSH_SELECTED_GROBJS_TO_BACK();
+        }
+        break;
+    case GC_TOFRONT:
+        MoveToLayer(1);
+        body = BodyOf(gLayer);
+        @call body::MSG_GB_PULL_SELECTED_GROBJS_TO_FRONT();
+        break;
+    case GC_TOBACK:
+        MoveToLayer(0);
+        body = BodyOf(gLayer);
+        @call body::MSG_GB_PUSH_SELECTED_GROBJS_TO_BACK();
+        break;
+    }
+}
+
 
 /* ---------------- Menue Grafik ---------------- */
 #pragma code_seg()
@@ -1380,20 +1479,11 @@ void GfxArrange(word cmd)
     case GC_DUP:
         @call body::MSG_GB_DUPLICATE_SELECTED_GROBJS();
         break;
-    case GC_FRONT:
-        @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_UP();
+    case GC_FRONT: case GC_BACK: case GC_TOFRONT: case GC_TOBACK:
+        MoveInDepth(cmd);
         break;
-    case GC_BACK:
-        @call body::MSG_GB_SHUFFLE_SELECTED_GROBJS_DOWN();
-        break;
-    case GC_TOFRONT:
-        @call body::MSG_GB_PULL_SELECTED_GROBJS_TO_FRONT();
-        break;
-    case GC_TOBACK:
-        @call body::MSG_GB_PUSH_SELECTED_GROBJS_TO_BACK();
-        break;
-    case GC_BEHIND: GfxToLayer(0); break;
-    case GC_BEFORE: GfxToLayer(1); break;
+    case GC_BEHIND: MoveToLayer(0); break;
+    case GC_BEFORE: MoveToLayer(1); break;
     case GC_GROUP:
         @call body::MSG_GB_GROUP_SELECTED_GROBJS();
         break;
@@ -1429,10 +1519,11 @@ void GfxArrange(word cmd)
         /* Auswahl um ihren Mittelpunkt drehen (15 Grad je
          * Menuepunkt; feiner geht es mit dem Dreh-Werkzeug der
          * Grafikleiste). Winkel als WWFixed, Bezugspunkt ist
-         * der Auswahl-Mittelpunkt (HANDLE_CENTER). */
+         * der Auswahl-Mittelpunkt (HANDLE_CENTER). GEOS zaehlt
+         * Winkel gegen den Uhrzeigersinn: links ist plus. */
         word i, n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
         WWFixedAsDWord deg =
-            MakeWWFixed((cmd == GC_ROT_LEFT) ? -15 : 15);
+            MakeWWFixed((cmd == GC_ROT_LEFT) ? 15 : -15);
         for (i = 0; i < n; i++) {
             optr obj = @call body::MSG_NB_SEL_GET(i);
             if (OptrToHandle(obj))
@@ -1484,46 +1575,6 @@ void GfxDeleteSel(void)
     pself->GBI_interestingPoint.PDF_x.DWF_frac = 0;
     pself->GBI_interestingPoint.PDF_y.DWF_int = y;
     pself->GBI_interestingPoint.PDF_y.DWF_frac = 0;
-}
-/* Auswahl in die andere Ebene legen. Weg ueber die Zwischen-
- * ablage der Bibliothek (direktes Umhaengen liess Objekte im
- * Prototyp festgefahren zurueck); Undo dabei ausklammern, sonst
- * KR-09 beim Schliessen. Nachteil: Zwischenablage wird ersetzt. */
-void GfxToLayer(word layer)
-{
-    optr from, to;
-    RectDWord b;
-    if (!gOpen || layer == gLayer) {
-        if (gOpen && GfxSelCount() == 0) return;
-        if (!gOpen) return;
-        /* Auswahl liegt schon auf der Zielebene */
-        return;
-    }
-    GfxGestureBegin();
-    from = BodyOf(gLayer);
-    to = BodyOf(layer);
-    if (@call from::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0) return;
-    @call from::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
-    @call to::MSG_NB_SET_PASTE_POINT(
-        b.RD_left + ((b.RD_right - b.RD_left) >> 1),
-        b.RD_top + ((b.RD_bottom - b.RD_top) >> 1));
-    @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-    @call from::MSG_META_CLIPBOARD_CUT();
-    gLayer = (byte)layer;
-    GfxActivateForMode();
-    @call to::MSG_META_CLIPBOARD_PASTE();
-    @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-    GfxActivateForMode();
-    /* Das Verschobene bleibt markiert, sonst weiss man nicht, was
-     * gerade die Ebene gewechselt hat. */
-    if (@call to::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0)
-        SelectInRect((byte)layer, b.RD_left - 2, b.RD_top - 2,
-                     b.RD_right + 2, b.RD_bottom + 2);
-    RefreshChildKnown();
-    /* Ein Aufbau am Gestenende (siehe GfxArrange). Frueher
-     * waren es hier, in GfxArrange, in Changed() und im
-     * Gestenende-Handler vier Aufbauten hintereinander. */
-    GfxGestureEnd();
 }
 /* Welche Taste gehoert der markierten Grafik? Nur Entf/
  * Rueckschritt (loeschen, wie die Bibliothek im Body),

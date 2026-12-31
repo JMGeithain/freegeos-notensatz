@@ -139,6 +139,7 @@ void ScoreInit(void)
     }
     g_curPart = 0;
     g_curPos = 0;
+    g_voiceFillTime = 0;
     SelectNone();
     g_activeChordStep = 127;
     g_textEditingActive = FALSE;

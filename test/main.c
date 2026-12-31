@@ -91,7 +91,7 @@ static void drawEv(word s, word e)
     Boolean ch[MAX_PARTS];
     word oldEv[MAX_PARTS], newEv[MAX_PARTS];
     int i;
-    for (i = 0; i < MAX_STAVES; i++) {
+    for (i = 0; i < MAX_PARTS; i++) {
         ch[i] = (Boolean)(i == s);
         oldEv[i] = e;
         newEv[i] = 0xffff;
@@ -157,18 +157,20 @@ DumpScore(char *b, size_t max)
     n += snprintf(b + n, max - n, "T%d K%d %d/%d A%d N%d P%d G%d F%d [%s|%s|%s] ", g_scoreHeader.tempo, g_scoreHeader.key,
                   g_scoreHeader.tsNum, g_scoreHeader.tsDen, g_scoreHeader.pickup, g_scoreHeader.nStaff, g_scoreHeader.preset, g_scoreHeader.size, g_scoreHeader.pageFmt,
                   g_scoreHeader.title, g_scoreHeader.composer, g_scoreText.rights);
-    for (s = 0; s < g_scoreHeader.nStaff && n < max - 200; s++) {
-        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, g_scoreHeader.clef[s]);
+    for (s = 0; s < MAX_PARTS && n < max - 200; s++) {
+        if (PART_STAFF(s) >= g_scoreHeader.nStaff || (PART_VOICE(s) && !g_staffEventCount[s])) continue;
+        n += snprintf(b + n, max - n, "\n S%d c%d: ", s, g_scoreHeader.clef[PART_STAFF(s)]);
         p = (const NEvent *) MemLock(g_staffEventsHandle[s]);
         for (e = 0; e < g_staffEventCount[s] && n < max - 100; e++, p++) {
             n += snprintf(b + n, max - n, "%d%s%s%s", p->dur, (p->fl & EF_DOT) ? "." : "",
                           (p->fl & EF_REST) ? "r" : "", (p->fl & EF_TIE) ? "~" : "");
             if (p->fl & EF_TRI) n += snprintf(b + n, max - n, "t");
+            if (p->fl & EF_HIDDEN) n += snprintf(b + n, max - n, "h");
             for (j = 0; j < p->n; j++) n += snprintf(b + n, max - n, ",%d%+d", p->st[j], p->al[j]);
             n += snprintf(b + n, max - n, " ");
         }
         MemUnlock(g_staffEventsHandle[s]);
-        if (g_lyricsLength[s]) {
+        if (!PART_VOICE(s) && g_lyricsLength[s]) {
             char *l = (char *) MemLock(g_lyricsHandle[s]);
             n += snprintf(b + n, max - n, " L:%.*s", (int) (g_lyricsLength[s] < 300 ? g_lyricsLength[s] : 300), l);
             MemUnlock(g_lyricsHandle[s]);
@@ -2666,6 +2668,198 @@ int main(void)
         SelectNote(0); SelectTo(n - 1); ctl(VC_DEL, 0);
         CHECK(!g_staffEventCount[0] && !g_curPos, "alles loeschen");
         printf("   Markieren: geprueft\n");
+    }
+
+    /* ---- 29. Zwei Stimmen in einer Zeile (2.7) ---- */
+    {
+        static char a[20000], b[20000];
+        word i, r, n, undo;
+        HitInfo h;
+        FileHandle fh;
+        Mark m;
+        long c0;
+
+        /* Eingabe: Takt der ersten, Z, Takt der zweiten */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4c^def|gagf");
+        CHECK(g_curPart == 0, "Stimme 1");
+        key('z');
+        CHECK(g_curPart == 4 && g_curPos == 0 && VoiceCursorTime() == 192, "Z: Anfang des letzten Takts, %ld", (long) VoiceCursorTime());
+        undo = g_undoCount;
+        type("e");
+        CHECK(g_staffEventCount[4] == 2 && (E(4, 0)->fl & EF_HIDDEN) && E(4, 0)->dur == DU_1 && E(4, 1)->dur == DU_4, "Pause davor: %d", g_staffEventCount[4]);
+        CHECK(E(4, 1)->st[0] < E(0, 4)->st[0], "zweite Stimme nicht unter der ersten");
+        CHECK(g_undoCount == undo + 1, "Undo-Schritte");
+        NProcessClass_MSG_NC_UNDO();
+        CHECK(!g_staffEventCount[4], "Undo: %d", g_staffEventCount[4]);
+        NProcessClass_MSG_NC_REDO();
+        CHECK(g_staffEventCount[4] == 2 && g_curPart == 4, "Redo");
+        type("fed");
+        LockAll();
+        CHECK(!VoiceStem(0, 0) && VoiceStem(0, 192) == 1 && VoiceStem(4, 200) == -1, "Halsrichtung");
+        UnlockAll();
+        key('z');
+        CHECK(g_curPart == 0 && g_curPos == 8, "Z zurueck: %d", g_curPos);
+        ctl(VC_NEXT, 0);
+        CHECK(g_curPart == 4 && g_curPos == 5, "Bild runter in die zweite: %d %d", g_curPart, g_curPos);
+        ctl(VC_NEXT, 0);
+        CHECK(g_curPart == 4, "unter der letzten");
+        ctl(VC_PREVIOUS, 0);
+        CHECK(g_curPart == 0, "Bild hoch");
+        /* Pfeile am Ende der leeren zweiten Stimme */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4c^def"); ctl(VC_HOME, 0); key('z');
+        CHECK(VoiceCursorTime() == 0, "Anfang");
+        ctl(VC_RIGHT, 0); ctl(VC_RIGHT, 0);
+        CHECK(VoiceCursorTime() == 96, "Pfeil rechts: %ld", (long) VoiceCursorTime());
+        ctl(VC_LEFT, 0);
+        CHECK(VoiceCursorTime() == 48, "Pfeil links");
+        type("8ga");
+        CHECK(g_staffEventCount[4] == 3 && E(4, 0)->dur == DU_4 && (E(4, 0)->fl & EF_HIDDEN), "ab der zweiten Note");
+        type(" ");
+        CHECK(!(E(4, 3)->fl & EF_HIDDEN), "eingegebene Pause ist sichtbar");
+        key('u');
+        CHECK(E(4, 3)->fl & EF_HIDDEN, "U");
+        key('u');
+        CHECK(!(E(4, 3)->fl & EF_HIDDEN), "U zurueck");
+        ctl(VC_LEFT, 0); key('u');
+        CHECK(!(E(4, 2)->fl & EF_HIDDEN), "U auf Note");
+
+        /* Vorzeichen gelten fuer beide Stimmen */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("2c^#e"); key('z'); type("2ac#");
+        while (E(4, 1)->st[0] < E(0, 0)->st[0]) { SelectNote(1); ctl(VC_UP, 1); }
+        LockAll();
+        (void) VoiceAccidentals(4, 1);
+        CHECK(!AccidentalShow(E(0, 0)->st[0], 1, FALSE), "Kreuz der ersten gilt nicht in der zweiten");
+AccidentalReset();
+        (void) VoiceAccidentals(4, 0);
+        CHECK(AccidentalShow(E(0, 0)->st[0], 0, FALSE), "gleichzeitig: Kreuz der ersten nicht gemerkt");
+        UnlockAll();
+
+        /* Versatz: Sekunde ja, Terz nein, Einklang nein, Einklang Halbe/Viertel ja */
+        {
+            static const struct { const char *s1, *s2; Boolean sh; } t[] = {
+                { "4g", "4f", 1 }, { "4g", "4e", 0 }, { "4g", "4g", 0 }, { "4g", "2g", 1 }, { "4g", "8g", 0 },
+                { "2g", "1g", 1 }, { "4g", "4a", 1 }, { "4g", "4g#", 1 }, { "4g", "4 ", 0 } };
+            for (i = 0; i < sizeof t / sizeof *t; i++) {
+                newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+                type(t[i].s1); key('z'); type(t[i].s2);
+                if (E(4, 0)->n) { E(4, 0)->st[0] += (E(0, 0)->st[0] - E(4, 0)->st[0] + 3) / 7 * 7; }
+                LockAll();
+                CHECK(VoiceShifted(4, 0) == t[i].sh, "Versatz %s/%s (%d %d)", t[i].s1, t[i].s2, E(0,0)->st[0], E(4,0)->st[0]);
+                UnlockAll();
+            }
+        }
+
+        /* Choralanfang in zwei Zeilen: Sopran/Alt, Tenor/Bass */
+        for (r = 0; r < 2; r++) {
+            newScore(PR_PIANO, -1, 4, 4, 2, "Nun danket alle Gott", "Johann Crueger, 1647");
+            type("4c^|ccdd|2c.4a|bagf|2g4f ");
+            ctl(VC_HOME, 0); key('z');
+            type("4f|ffff|8fefg4f8fe|4dfec|4fef ");
+            g_curPart = 1; g_curPos = 0; SelectNone();
+            type("4a|aabb|2a.4c|8bh4cch|2c4a ");
+            for (i = 0; i < g_staffEventCount[1]; i++) while (E(1, i)->st[0] < -3) E(1, i)->st[0] += 7;
+            Changed(TRUE);
+            ctl(VC_HOME, 0); key('z');
+            type("4f|fdbb|2f.4f|gacg|2c4f ");
+            for (i = 0; i < g_staffEventCount[5]; i++) while (E(5, i)->n && E(5, i)->st[0] > -5) E(5, i)->st[0] -= 7;
+            LyricsSet(0, "Nun dan-ket al-le Gott mit Her-zen, Mund und H\212n-den", 51);
+            if (r) {                    /* mit Zeichen in beiden Stimmen */
+                SlurRange(0, 1, 3); SlurRange(4, 5, 7);
+                memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 5, &m); MarkPut(5, 5, &m);
+                strcpy(m.MK_chord, "F"); m.MK_expr = 0; MarkPut(4, 0, &m);
+            }
+            Changed(TRUE);
+            CHECK(g_staffEventCount[4] && EventOnset(4, g_staffEventCount[4]) == EventOnset(0, g_staffEventCount[0]) &&
+                  EventOnset(5, g_staffEventCount[5]) == EventOnset(1, g_staffEventCount[1]), "Choral: Laengen");
+            snap(r ? "29-choral-zeichen" : "29-choral", 0, 3.0, FALSE);
+            snap("29-choral-schirm", 0, 2.0, TRUE);
+            DumpScore(a, sizeof a);
+            fh = FileCreate("STIMMEN.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+            fh = FileCreate("STIMMEN.NOT", 0, 0); NContentClass_MSG_NC_WRITE_FILE(fh); FileClose(fh, 0);
+            /* Schnappschuss */
+            type("c"); NProcessClass_MSG_NC_UNDO();
+            DumpScore(b, sizeof b);
+            CHECK(!strcmp(a, b), "Schnappschuss ungleich\n%s\n%s", a, b);
+            n = g_markCount;
+            newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+            CHECK(!g_staffEventCount[4], "neu: zweite Stimme nicht leer");
+            fh = FileOpen("STIMMEN.NOT", 0); NContentClass_MSG_NC_READ_FILE(fh); FileClose(fh, 0);
+            DumpScore(b, sizeof b);
+            CHECK(!strcmp(a, b), "Speichern/Laden ungleich\n%s\n%s", a, b);
+            CHECK(g_markCount == n, "Zeichen nach dem Laden: %d statt %d", g_markCount, n);
+            if (r) { MarkGet(5, 5, &m); CHECK(m.MK_expr & MX_FERMATA, "Fermate der zweiten Stimme verloren"); }
+            CHECK(!ImportMid("STIMMEN.MID"), "Import");
+            DumpScore(b, sizeof b);
+            CHECK(!strcmp(a, b), "MIDI ungleich\n%s\n%s", a, b);
+            if (r) { MarkGet(5, 5, &m); CHECK(m.MK_expr & MX_FERMATA, "MIDI: Fermate verloren"); }
+        }
+        /* Transponieren nimmt alle Stimmen mit */
+        CHECK(Transpose(TI_MAJ2, FALSE, TW_SCORE) && Transpose(TI_MAJ2, TRUE, TW_SCORE), "Transponieren");
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b), "Transponieren hin und zurueck\n%s\n%s", a, b);
+
+        /* Wiedergabe: vier Toene zugleich */
+        c0 = capN; StartPlay(TRUE);
+        { int mx = 0; for (i = 0; i < 200 && g_playing; i++) { run(1); if (fmNotes > mx) mx = fmNotes; } }
+        LockAll(); UnlockAll();
+        StopPlay();
+
+        /* Mausklick: jede Note jeder Stimme laesst sich treffen */
+        g_mouseMode = MM_POINTER; n = 0;
+        for (r = 0; r < MAX_PARTS; r++) for (i = 0; i < g_staffEventCount[r]; i++) {
+            sword x, y, bot; word si, k;
+            if (E(r, i)->fl & EF_REST) continue;
+            LockAll();
+            si = SystemAt(ON(r, i)); k = g_layoutSystems[si].page;
+            x = ColumnX(si, ON(r, i)) + (VoiceShifted(r, i) ? g_staffLineSpacing * 6 / 5 : 0);
+            bot = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(r)]];
+            y = g_layoutSystems[si].sy[PART_STAFF(r)] + g_staffLineSpacing * 4 - (E(r, i)->st[0] - bot) * g_staffLineSpacing / 2;
+            UnlockAll();
+            if (!HitTest(PageLeft(k) + x / UNITS_PER_POINT, PageTop(k) + y / UNITS_PER_POINT, &h) || h.eventIndex != i || h.part != r) {
+                /* Einklang: beide Stimmen richtig */
+                if (h.eventIndex == 0xffff || E(h.part, h.eventIndex)->st[0] != E(r, i)->st[0]) { n++; printf("   verfehlt: %d/%d -> %d/%d\n", r, i, h.part, h.eventIndex); }
+            }
+        }
+        CHECK(!n, "%d Noten nicht getroffen", n);
+
+        /* Zufall in beiden Stimmen, Bloecke wandern; Undo/Redo, MIDI egal */
+        mockMove = 1;
+        newScore(PR_PIANO, 2, 3, 4, 0, "", "");
+        for (i = 0; i < 1500; i++) {
+            static const char ks[] = "cdefgahbCEG 1248.#-rtuzzszsu";
+            DumpScore(a, sizeof a);
+            UndoClear();
+            r = rand() % 40;
+            if (r < 28) key(ks[r]);
+            else if (r < 30) ctl(VC_NEXT, 0);
+            else if (r < 32) ctl(VC_PREVIOUS, 0);
+            else if (r < 33) ctl(VC_HOME, 0);
+            else if (r < 34) ctl(VC_END, 0);
+            else if (r < 36) ctl(VC_LEFT, rand() & 1);
+            else if (r < 38) ctl(VC_RIGHT, rand() & 1);
+            else if (r < 39) ctl(VC_DEL, 0);
+            else if (rand() & 1) ClipCopy(rand() & 1);
+            else if (g_staffEventCount[g_curPart] < 150) ClipPaste();
+            if (g_undoCount) {
+                DumpScore(b, sizeof b);
+                n = g_undoCount;
+                if (n == 1) {
+                    static char c[20000];
+                    NProcessClass_MSG_NC_UNDO(); DumpScore(c, sizeof c);
+                    if (strcmp(a, c)) { CHECK(0, "Undo nach Schritt %d (%d)\n%s\n%s", i, r, a, c); break; }
+                    NProcessClass_MSG_NC_REDO(); DumpScore(c, sizeof c);
+                    if (strcmp(b, c)) { CHECK(0, "Redo nach Schritt %d (%d)", i, r); break; }
+                }
+            }
+            if (i % 10 == 0) snap("29-zufall", 0, 1.0, TRUE);
+            if (HitTest(rand() % 600, rand() % 800, &h)) CHECK(h.part < MAX_PARTS && h.pos <= g_staffEventCount[h.part], "HitTest");
+        }
+        mockMove = 0;
+        snap("29-zufall", 0, 2.0, TRUE);
+        printf("   Zwei Stimmen: geprueft (%d %d %d %d Ereignisse)\n", g_staffEventCount[0], g_staffEventCount[4], g_staffEventCount[1], g_staffEventCount[5]);
     }
 
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */

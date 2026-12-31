@@ -197,7 +197,6 @@ void GfxDrawBackHandles(GStateHandle gs);
                                      * die Partitur gezeichnet hat */
 void GfxArrange(word cmd);          /* Menue Grafik (GC_...) */
 void GfxDeleteSel(void);
-void GfxToLayer(word layer);        /* Auswahl hinter/vor die Noten */
 void GfxDocLoaded(void);           /* Laden fertig: Ziel/Fokus setzen */
 void GfxSetLayer(word layer);       /* aktive Ebene waehlen */
 word GfxLayer(void);

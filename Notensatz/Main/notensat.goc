@@ -223,7 +223,7 @@
                             "Alto clef|Tenor clef";
 @chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet|"
                             "slur: press S again at its last note|"
-                            "notes and rests selected";
+                            "notes and rests selected|voice 1|voice 2";
 /* Status line while bars are marked as a loop */
 @chunk char StrLoop[]     = "Loop: bar|to|F5 = play again and again, Esc = remove";
 @chunk char StrErrOpen[]  = "The file could not be opened.";
@@ -279,7 +279,7 @@
                             "Altschl\237ssel|Tenorschl\237ssel";
 @chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole|"
                             "Bogen: an der letzten Note noch einmal S|"
-                            "Noten und Pausen markiert";
+                            "Noten und Pausen markiert|1. Stimme|2. Stimme";
 /* Statuszeile, solange Takte als Schleife markiert sind */
 @chunk char StrLoop[]     = "Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben";
 @chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
@@ -1526,6 +1526,7 @@ typedef struct {
     byte CS_staff;
     word CS_pos;
     word CS_first, CS_count;            /* markierte Ereignisse */
+    dword CS_fill;                      /* g_voiceFillTime */
 } CursorState;
 
 /* Vor dem Bewegen aufrufen, danach CursorChanged() */
@@ -1533,6 +1534,7 @@ static void CursorSave(CursorState *state)
 {
     state->CS_staff = g_curPart;
     state->CS_pos = g_curPos;
+    state->CS_fill = g_voiceFillTime;
     state->CS_first = 0;
     state->CS_count = SelectionGet(&state->CS_first);
 }
@@ -1558,13 +1560,18 @@ static void CursorChanged(const CursorState *old)
         Changed(FALSE);
         return;
     }
+    /* Cursor bewegt: der alte Anfang der zweiten Stimme gilt nicht mehr */
+    if ((old->CS_staff != g_curPart || old->CS_pos != g_curPos) &&
+        old->CS_fill == g_voiceFillTime) g_voiceFillTime = 0;
     CursorSave(&now);
-    if (old->CS_staff != now.CS_staff || old->CS_pos != now.CS_pos) {
+    if (old->CS_staff != now.CS_staff || old->CS_pos != now.CS_pos || old->CS_fill != now.CS_fill) {
         g_curPart = old->CS_staff;
         g_curPos = old->CS_pos;
+        g_voiceFillTime = old->CS_fill;
         CursorInvalidate();
         g_curPart = now.CS_staff;
         g_curPos = now.CS_pos;
+        g_voiceFillTime = now.CS_fill;
         CursorInvalidate();
     }
     oldEnd = old->CS_first + old->CS_count;
@@ -1937,6 +1944,15 @@ static sword GuessStep(word deg)
         }
     }
     MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (!i && PART_VOICE(g_curPart)) {  /* Anfang der zweiten: unter der ersten */
+        word first = PART_STAFF(g_curPart), e = EventAtTime(first, VoiceCursorTime());
+
+        if (e < g_staffEventCount[first]) {
+            localEvent = (NEvent *) MemLock(g_staffEventsHandle[first]) + e;
+            if (!(localEvent->fl & EF_REST) && localEvent->n) ref = localEvent->st[0] - 3;
+            MemUnlock(g_staffEventsHandle[first]);
+        }
+    }
     /* Stufe mit diesem Stammton, die ref am naechsten ist */
     best = ref - 3;
     while (StepDeg(best) != deg) best++;
@@ -1958,13 +1974,14 @@ static void InsertEvent(Boolean rest, sword st, sword al)
     NEvent *localEvent, ne;
     word    s = g_curPart, first;
 
-    if (!StaffEnsure(s, g_staffEventCount[s] + 1)) {
+    if (!VoiceReach(1)) {
         @send process::MSG_NP_NOTIFY(@StrFull);
         return;
     }
     /* neue Noten hinter die Markierung, nicht mitten hinein */
     if (SelectionGet(&first) > 1) g_curPos = first + SelectionGet(&first);
     UndoPush();
+    VoiceReachWrite();
     memset(&ne, 0, sizeof(ne));
     ne.dur = g_inputDuration;
     ne.fl = (byte) ((g_inputDotted ? EF_DOT : 0) | (g_inputTriplet ? EF_TRI : 0));
@@ -2007,7 +2024,7 @@ static void AddChordTone(sword st, sword al)
     UndoPush();
     e = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + t;
     if (e->fl & EF_REST) {
-        e->fl &= ~EF_REST;
+        e->fl &= ~(EF_REST | EF_HIDDEN);
         e->n = 0;
     }
     for (i = 0; i < e->n; i++) if (e->st[i] == st) break;
@@ -2664,22 +2681,34 @@ static Boolean Transpose(byte iv, Boolean down, word what)
     return TRUE;
 }
 
+/* Pause der zweiten Stimme unsichtbar oder wieder sichtbar machen (U) */
+static void ToggleHidden(void)
+{
+    word    t = Target();
+    Boolean rest;
+
+    if (t == 0xffff || !PART_VOICE(g_curPart)) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[t].fl & EF_REST) != 0);
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (rest) SetEventFlags(t, 0xff, 0, 0, EF_HIDDEN);
+}
+
 /***********************************************************************
  *              MoveStaff
  ***********************************************************************
- * ZWECK:       Cursor in die Notenzeile darueber/darunter; er bleibt
+ * ZWECK:       Cursor in die Stimme darueber/darunter; er bleibt
  *              dabei moeglichst an derselben Stelle im Stueck.
  ***********************************************************************/
 static void MoveStaff(sword d)
 {
-    sword ns = (sword) g_curPart + d;
+    word  next = VoiceNext(g_curPart, d);
     dword t;
     CursorState old;
 
     CursorSave(&old);
-    if (ns < 0 || ns >= g_scoreHeader.nStaff) return;
-    t = EventOnset(g_curPart, g_curPos);
-    g_curPart = (byte) ns;
+    if (next == g_curPart) return;
+    t = VoiceCursorTime();
+    g_curPart = (byte) next;
     g_curPos = EventAtTime(g_curPart, t);
     SelectNone();
     CursorChanged(&old);
@@ -2776,7 +2805,7 @@ static Boolean HandleKey(word character, word flags)
             } else if (count) {
                 g_curPos = first;
                 SelectNone();
-            } else if (g_curPos > 0) {
+            } else if (!VoiceStep(-1) && g_curPos > 0) {
                 g_curPos--;
             }
             CursorChanged(&old);
@@ -2788,7 +2817,7 @@ static Boolean HandleKey(word character, word flags)
             } else if (count) {
                 g_curPos = first + count;
                 SelectNone();
-            } else if (g_curPos < n) {
+            } else if (!VoiceStep(1) && g_curPos < n) {
                 g_curPos++;
             }
             CursorChanged(&old);
@@ -2889,6 +2918,12 @@ static Boolean HandleKey(word character, word flags)
         return TRUE;
     case 'v': case 'V':
         @send process::MSG_NC_EXPR_LOAD();
+        return TRUE;
+    case 'z': case 'Z':
+        @send process::MSG_NC_VOICE();
+        return TRUE;
+    case 'u': case 'U':
+        ToggleHidden();
         return TRUE;
     case 'l': case 'L':
         @send process::MSG_NC_LOOP();
@@ -3264,6 +3299,18 @@ static void ChordStore(void)
 {
     ChordStore();
     ViewFocus();                        /* Tasten wieder in die Partitur */
+}
+
+/* Menue Partitur, Erste / zweite Stimme (Taste Z): siehe VoiceToggle */
+@method NProcessClass, MSG_NC_VOICE
+{
+    CursorState old;
+
+    CursorSave(&old);
+    ViewFocus();
+    VoiceToggle();
+    SelectNone();
+    CursorChanged(&old);
 }
 
 /* Menue Partitur, Bindebogen (Taste S) an der markierten Note bzw. der
@@ -4089,6 +4136,7 @@ Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
             return TRUE;
         }
         g_curPos = h.pos;
+        VoiceSetFill(h.time);
         SelectNone();
         InsertEvent(FALSE, h.step, KeyAlt(StepDeg(h.step)));
         return TRUE;
@@ -4100,6 +4148,7 @@ Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
     } else {
         SelectNone();
         g_curPos = h.pos;
+        VoiceSetFill(h.time);
     }
     CursorChanged(&old);
     return TRUE;

@@ -240,6 +240,7 @@ static Boolean WriteMidi(void)
     const char *lp, *sy;
     word   len;
     byte   sf;
+    word   tracks;
 
     g_fileBufferPos = 0;
     g_fileError = FALSE;
@@ -256,11 +257,13 @@ static Boolean WriteMidi(void)
     }
     LockAll();
     for (d = g_scoreHeader.tsDen; d > 1; d >>= 1) den++;
+    tracks = g_scoreHeader.nStaff + 1;
+    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_staffEventCount[VOICE2(s)]) tracks++;
 
     WrBig(0x4d546864UL, 4);                     /* MThd */
     WrBig(6, 4);
     WrBig(1, 2);                                /* Format 1 */
-    WrBig(g_scoreHeader.nStaff + 1, 2);
+    WrBig(tracks, 2);
     WrBig(480, 2);                              /* Ticks je Viertel */
 
     /* Spur 0: Tempo, Takt, Tonart, Titel */
@@ -290,15 +293,20 @@ static Boolean WriteMidi(void)
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, g_bytesWritten - start);
 
-    /* je Notenzeile eine Spur */
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    /* je Notenzeile eine Spur, dahinter je zweite Stimme eine */
+    FOR_EACH_PART(s) {
+        if (PART_STAFF(s) >= g_scoreHeader.nStaff || (PART_VOICE(s) && !g_staffEventCount[s])) continue;
         ch = (s >= 9) ? s + 1 : s;              /* Kanal 10 ist Schlagzeug */
         WrBig(0x4d54726bUL, 4);
         lenPos = g_bytesWritten;
         WrBig(0, 4);
         start = g_bytesWritten;
         WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(g_generalMidiProgram[g_scoreHeader.instr]);
-        if (g_lyricsLength[s]) {
+        if (PART_VOICE(s)) {
+            /* Notensatz-Block 7D "NV": zweite Stimme dieser Notenzeile */
+            WrVlq(0); WrByte(0xff); WrByte(0x7f); WrVlq(4);
+            WrByte(0x7d); WrByte('N'); WrByte('V'); WrByte((byte) PART_STAFF(s));
+        } else if (g_lyricsLength[s]) {
             /* alle Strophen als Notensatz-Block (7D "NL"); g_lockedLyrics[]
              * ist durch LockAll gelockt, g_lyricsLength die Laenge */
             WrVlq(0); WrByte(0xff); WrByte(0x7f);
@@ -313,8 +321,8 @@ static Boolean WriteMidi(void)
             word skip;
             /* Liedtext: beim zweiten Mal die 2. Strophe, wenn es sie gibt.
              * Silben vor diesem Stueck ueberlesen. */
-            lp = g->PS_pass ? VerseStart(s, 1) : NULL;
-            if (!lp) lp = VerseStart(s, 0);
+            lp = (g->PS_pass && !PART_VOICE(s)) ? VerseStart(s, 1) : NULL;
+            if (!lp && !PART_VOICE(s)) lp = VerseStart(s, 0);
             skip = 0;
             while (skip < g_staffEventCount[s] && ON(s, skip) < g->PS_from) skip++;
             for (k = SlotIndex(s, skip); k && lp; k--)
@@ -525,6 +533,15 @@ static void ConvertOldGfx(void)
 
 #pragma code_seg()
 #pragma code_seg("SnapCode")
+/* Hat irgendeine Notenzeile eine zweite Stimme? */
+static Boolean SecondVoiceUsed(void)
+{
+    word s;
+
+    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_staffEventCount[VOICE2(s)]) return TRUE;
+    return FALSE;
+}
+
 /* Groesse eines Schnappschusses der jetzigen Partitur in Byte,
  * ohne etwas zu belegen. Damit kann CleanSnapshotRefresh alte
  * Rueckgaengig-Schritte schon vor dem Belegen hergeben, statt
@@ -538,6 +555,11 @@ dword SnapshotNeed(void)
 
     for (s = 0; s < g_scoreHeader.nStaff; s++)
         need += 2 + (dword) g_staffEventCount[s] * sizeof(NEvent) + 2 + g_lyricsLength[s];
+    if (SecondVoiceUsed()) {
+        need += 2;
+        for (s = 0; s < g_scoreHeader.nStaff; s++)
+            need += 2 + (dword) g_staffEventCount[VOICE2(s)] * sizeof(NEvent);
+    }
     return need;
 }
 
@@ -718,6 +740,7 @@ Boolean SnapshotRestore(MemHandle h)
     g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
     g_lyricSyllableIndex = sh.lyricSyllableIndex;
     g_activeTextElement = (sh.activeTextElement < NUM_TEXT_ELEMENTS) ? sh.activeTextElement : TE_LYRICS;
+    g_voiceFillTime = 0;
     SelectNone();
     /* Grafik: alte Objekte konvertieren oder Ebenen aus den
      * Transferketten des Schnappschusses wiederherstellen. */
@@ -732,6 +755,57 @@ Boolean SnapshotRestore(MemHandle h)
 
 #pragma code_seg()
 #pragma code_seg("FileCode")
+#define MARKS_TAG   0x4b4d      /* "MK": Tabelle der Zeichen folgt */
+#define VOICES_TAG  0x3256      /* "V2": zweite Stimmen folgen */
+
+/* Zahl der Ereignisse und die Ereignisse eines Parts schreiben */
+static Boolean WriteEvents(word part)
+{
+    word n = g_staffEventCount[part], done;
+
+    if (IoWrite(&n, 2) != 2) return FALSE;
+    if (!n) return TRUE;
+    n *= sizeof(NEvent);
+    done = IoWrite(MemLock(g_staffEventsHandle[part]), n);
+    MemUnlock(g_staffEventsHandle[part]);
+    return (Boolean) (done == n);
+}
+
+/* Gelesene Ereignisse in Ordnung bringen: unmoegliche Werte ersetzen */
+static void EventsCheck(NEvent *e, word n)
+{
+    word k;
+
+    for (; n; n--, e++) {
+        if (e->dur >= NUM_DURATIONS) e->dur = DU_4;
+        if (e->n > MAX_CHORD_TONES) e->n = MAX_CHORD_TONES;
+        if (e->fl & EF_REST) e->n = 0;
+        else e->fl &= ~EF_HIDDEN;
+        for (k = 0; k < e->n; k++) {
+            if (e->st[k] < ST_MIN || e->st[k] > ST_MAX) e->st[k] = 0;
+            if (e->al[k] < -2 || e->al[k] > 2) e->al[k] = 0;
+        }
+    }
+}
+
+/* Gegenstueck zu WriteEvents */
+static Boolean ReadEvents(word part)
+{
+    NEvent *e;
+    word    n, done;
+
+    if (IoRead(&n, 2) != 2 || n > MAX_STAFF_EVENTS || !StaffEnsure(part, n)) return FALSE;
+    if (n) {
+        e = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        done = IoRead(e, n * sizeof(NEvent));
+        EventsCheck(e, n);
+        MemUnlock(g_staffEventsHandle[part]);
+        if (done != n * sizeof(NEvent)) return FALSE;
+    }
+    g_staffEventCount[part] = n;
+    return TRUE;
+}
+
 /***********************************************************************
  *              WriteScore
  ***********************************************************************
@@ -741,8 +815,6 @@ Boolean SnapshotRestore(MemHandle h)
  *              Ereignisse (je 16 Byte), Laenge des Liedtexts (word),
  *              der Liedtext.
  ***********************************************************************/
-#define MARKS_TAG   0x4b4d      /* "MK": Tabelle der Zeichen folgt */
-
 static Boolean WriteScore(void)
 {
     word    s, n;
@@ -752,13 +824,7 @@ static Boolean WriteScore(void)
     if (IoWrite(&g_scoreHeader, sizeof(g_scoreHeader)) != sizeof(g_scoreHeader)) return FALSE;
     if (IoWrite(&g_scoreText, sizeof(g_scoreText)) != sizeof(g_scoreText)) return FALSE;
     for (s = 0; s < g_scoreHeader.nStaff && ok; s++) {
-        n = g_staffEventCount[s];
-        if (IoWrite(&n, 2) != 2) ok = FALSE;
-        if (ok && n) {
-            if (IoWrite(MemLock(g_staffEventsHandle[s]), n * sizeof(NEvent)) !=
-                n * sizeof(NEvent)) ok = FALSE;
-            MemUnlock(g_staffEventsHandle[s]);
-        }
+        ok = WriteEvents(s);
         /* Liedtext: Laenge, dann die Zeichen (ohne 0) */
         n = g_lyricsLength[s];
         if (ok && IoWrite(&n, 2) != 2) ok = FALSE;
@@ -778,6 +844,12 @@ static Boolean WriteScore(void)
             if (IoWrite(MemLock(g_marksHandle), n) != n) ok = FALSE;
             MemUnlock(g_marksHandle);
         }
+    }
+    /* Zweite Stimmen (2.7) ganz hinten, aus demselben Grund */
+    if (ok && g_ioBlockHandle && SecondVoiceUsed()) {
+        n = VOICES_TAG;
+        if (IoWrite(&n, 2) != 2) ok = FALSE;
+        for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteEvents(VOICE2(s));
     }
     /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
      * Dokuments bzw. als Transferketten im Schnappschuss und in
@@ -800,7 +872,6 @@ static word ReadScore(void)
     ScoreHdr h;
     ScoreText x;
     word     s, n, i, k;
-    NEvent  *e;
     Boolean  v2, v3, v4;
     MemHandle tb;
     char    *tp;
@@ -821,28 +892,11 @@ static word ReadScore(void)
     HeaderCheck(&h);
     MarksClear();
     for (s = 0; s < MAX_STAVES; s++) {
-        g_staffEventCount[s] = 0;
+        g_staffEventCount[s] = g_staffEventCount[VOICE2(s)] = 0;
         LyricsSet(s, "", 0);
     }
     for (s = 0; s < h.nStaff; s++) {
-        if (IoRead(&n, 2) != 2 || n > MAX_STAFF_EVENTS) return FERR_FORMAT;
-        if (!StaffEnsure(s, n)) return FERR_FORMAT;
-        if (n) {
-            e = (NEvent *) MemLock(g_staffEventsHandle[s]);
-            k = IoRead(e, n * sizeof(NEvent));
-            /* jedes Ereignis in Ordnung bringen */
-            for (i = 0; i < n; i++) {
-                if (e[i].dur >= NUM_DURATIONS) e[i].dur = DU_4;
-                if (e[i].n > MAX_CHORD_TONES) e[i].n = MAX_CHORD_TONES;
-                if (e[i].fl & EF_REST) e[i].n = 0;
-                for (k = 0; k < e[i].n; k++) {
-                    if (e[i].st[k] < ST_MIN || e[i].st[k] > ST_MAX) e[i].st[k] = 0;
-                    if (e[i].al[k] < -2 || e[i].al[k] > 2) e[i].al[k] = 0;
-                }
-            }
-            MemUnlock(g_staffEventsHandle[s]);
-        }
-        g_staffEventCount[s] = n;
+        if (!ReadEvents(s)) return FERR_FORMAT;
         if (v2) {
             /* Liedtext: ueber einen eigenen Block einlesen */
             if (IoRead(&n, 2) != 2 || n > LYR_MAX) return FERR_FORMAT;
@@ -907,17 +961,22 @@ static word ReadScore(void)
     }
     g_scoreHeader = h;
     g_scoreText = x;
-    /* Akkorde und Taktzeichen (nur im Speicherblock, siehe WriteScore) */
+    /* Zeichen und zweite Stimmen (nur im Speicherblock, siehe WriteScore) */
     if (v4 && g_ioBlockHandle) {
-        if (IoRead(&n, 2) == 2 && n == MARKS_TAG && IoRead(&n, 2) == 2 && n && n <= MAXMARK) {
-            tb = MemAlloc(n * sizeof(Mark), HF_SWAPABLE, 0);
-            if (tb) {
-                tp = (char *) MemLock(tb);
-                k = IoRead(tp, n * sizeof(Mark));
-                if (k == n * sizeof(Mark)) (void) MarksSet((Mark *) tp, n);
-                MemUnlock(tb);
-                MemFree(tb);
+        while (IoRead(&k, 2) == 2) {
+            if (k == VOICES_TAG) {
+                for (s = 0; s < h.nStaff; s++)
+                    if (!ReadEvents(VOICE2(s))) return FERR_FORMAT;
+                continue;
             }
+            if (k != MARKS_TAG || IoRead(&n, 2) != 2 || !n || n > MAXMARK) break;
+            tb = MemAlloc(n * sizeof(Mark), HF_SWAPABLE, 0);
+            if (!tb) return FERR_FORMAT;
+            tp = (char *) MemLock(tb);
+            k = IoRead(tp, n * sizeof(Mark));
+            if (k == n * sizeof(Mark)) (void) MarksSet((Mark *) tp, n);
+            MemUnlock(tb);
+            MemFree(tb);
         }
         MarksCheck();
     } else if (!v4) {
@@ -943,6 +1002,8 @@ typedef struct {
     word marks;                 /* Block mit der Tabelle der Zeichen (2.3) */
     word markN;                 /* Zahl der Eintraege; der Kartenblock
                                  * frueherer Fassungen endet davor */
+    word voices[MAX_STAVES];    /* Bloecke mit den zweiten Stimmen (2.7) */
+    word voiceN[MAX_STAVES];    /* Zahl ihrer Ereignisse */
 } NotMap;
 
 static Boolean WriteNotFile(void)
@@ -953,7 +1014,7 @@ static Boolean WriteNotFile(void)
     NotMap *nm;
     FileHandle tf;
     byte buf[512];
-    word n;
+    word n, s;
     Boolean ok = TRUE;
 
     if (!WriteScore()) return FALSE;
@@ -986,6 +1047,23 @@ static Boolean WriteNotFile(void)
         nm = (NotMap *) VMLock(vf, mb, &mh);
         nm->marks = kb;
         nm->markN = g_markCount;
+        VMDirty(mh);
+        VMUnlock(mh);
+    }
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        VMBlockHandle block;
+        MemHandle mem;
+
+        n = g_staffEventCount[VOICE2(s)];
+        if (!n) continue;
+        block = VMAlloc(vf, n * sizeof(NEvent), 0);
+        memcpy(VMLock(vf, block, &mem), MemLock(g_staffEventsHandle[VOICE2(s)]), n * sizeof(NEvent));
+        MemUnlock(g_staffEventsHandle[VOICE2(s)]);
+        VMDirty(mem);
+        VMUnlock(mem);
+        nm = (NotMap *) VMLock(vf, mb, &mh);
+        nm->voices[s] = block;
+        nm->voiceN[s] = n;
         VMDirty(mh);
         VMUnlock(mh);
     }
@@ -1025,7 +1103,7 @@ static word ReadNotTail(void)
     MemHandle mh;
     NotMap nm;
     byte buf[512];
-    word n;
+    word n, s;
 
     if (IoRead(&total, 4) != 4) return FERR_FORMAT;
     tf = FileCreate("NSNOTTMP", FILE_CREATE_TRUNCATE | FCF_NATIVE |
@@ -1058,6 +1136,22 @@ static word ReadNotTail(void)
         Mark *kp = (Mark *) VMLock(vf, nm.marks, &mh);
         if ((word) MemGetInfo(mh, MGIT_SIZE) >= nm.markN * sizeof(Mark))
             (void) MarksSet(kp, nm.markN);
+        VMUnlock(mh);
+    }
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        const NEvent *source;
+        NEvent *events;
+
+        n = nm.voiceN[s];
+        if (!nm.voices[s] || !n || n > MAX_STAFF_EVENTS || !StaffEnsure(VOICE2(s), n)) continue;
+        source = (const NEvent *) VMLock(vf, nm.voices[s], &mh);
+        if ((word) MemGetInfo(mh, MGIT_SIZE) >= n * sizeof(NEvent)) {
+            events = (NEvent *) MemLock(g_staffEventsHandle[VOICE2(s)]);
+            memcpy(events, source, n * sizeof(NEvent));
+            EventsCheck(events, n);
+            MemUnlock(g_staffEventsHandle[VOICE2(s)]);
+            g_staffEventCount[VOICE2(s)] = n;
+        }
         VMUnlock(mh);
     }
     MarksCheck();

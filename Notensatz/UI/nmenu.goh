@@ -462,7 +462,7 @@
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
     GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NChordTrigger,
-              @NSlurTrigger, @NExprTrigger, @NRepeatTrigger,
+              @NVoiceTrigger, @NSlurTrigger, @NExprTrigger, @NRepeatTrigger,
               @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
 }
@@ -493,6 +493,12 @@
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Wiederholungszeichen im Takt mit dem Cursor (Taste W) */
+/* Cursor in die andere Stimme der Notenzeile (Taste Z, nvoice.goc) */
+@object GenTriggerClass NVoiceTrigger = {
+    GI_visMoniker = @K_NVOICETRIGGER, @M_NVOICETRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_VOICE;
+}
 /* Bindebogen beginnen, beenden oder entfernen (Taste S, nexpr.goc) */
 @object GenTriggerClass NSlurTrigger = {
     GI_visMoniker = @K_NSLURTRIGGER, @M_NSLURTRIGGER;

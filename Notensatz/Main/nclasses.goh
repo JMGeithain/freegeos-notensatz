@@ -70,6 +70,7 @@
     @message void MSG_NC_EXPR_LOAD();
     @message void MSG_NC_EXPR_APPLY();
     @message void MSG_NC_SLUR();
+    @message void MSG_NC_VOICE();       /* andere Stimme (Taste Z) */
     @message void MSG_NC_LOOP();
     @message void MSG_NC_REPEAT_APPLY();
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_NC_SET_LEVEL;
