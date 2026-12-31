@@ -1,4 +1,4 @@
-NOTENSATZ 2.8 FšR FREEGEOS
+NOTENSATZ 2.9 FšR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,7 +8,7 @@ Pausen, Halteb”gen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den Kl„ngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.8 (neu: Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Bindeb”gen, Fermaten, Lautst„rke, Schleife, Triolen, Transponieren,
+  Version 2.9 (neu: Werkzeugleiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Bindeb”gen, Fermaten, Lautst„rke, Schleife, Triolen, Transponieren,
   Grafik auf grobj.geo). grobj.geo muss in
   SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
   (gleicher Token).
@@ -81,12 +81,13 @@ WERKZEUGLEISTEN (Optionen/Werkzeugleisten einrichten)
   GEOS-Werkzeuge fr Datei, Bearbeiten, Drucken, Schrift und die
   fnf eigene Gruppen (Notensatz: Notenwerte, Zeichen und Pause,
   Basiswerkzeuge, Zeichenwerkzeuge, Abspielen) - jede einzeln auf die
-  obere Leiste, die Notenleiste, die Grafikleiste oder in den
+  obere Leiste, die Notenleiste, die Grafikleiste, links
+  neben die Noten oder in den
   schwebenden Werkzeugkasten legen, Werkzeuge einzeln ein-/ausblenden.
   Wird der schwebende Kasten schmaler gezogen, rutschen die Gruppen
   als Ganzes in die n„chste Zeile; Werkzeuge bleiben aktiv, Kasten vorn. Optionen/Einstellungen speichern beh„lt die
   Einrichtung wie in GeoWrite, auch nach dem Neustart. šber
-  Optionen/Werkzeuge zeigen lassen sich die drei Leisten ganz ein-
+  Optionen/Werkzeuge zeigen lassen sich die vier Leisten ganz ein-
   und ausblenden (Grafikleiste nur fr Profis). Ein Klick in die
   Notenleiste l„sst den Cursor in der Partitur.
   Lange Partituren (bis 200 Seiten) stehen in Seiten-Spalten

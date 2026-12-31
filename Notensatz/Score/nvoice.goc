@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
  *  DATEI:     nvoice.goc - Zwei Stimmen in einer Notenzeile
  *
  *  Die zweite Stimme ist eine eigene Folge von Ereignissen (ntypes.goh,

@@ -2250,6 +2250,11 @@ int main(void)
         /* Leisten: zeigen-Maske und Benutzerebene zusammen */
         settingUserLevel = 2; settingShowBars = 7;
         CHECK(ApplyBars() == 7, "Leisten: alle zeigen != 7");
+        NProcessClass_MSG_NC_SET_SHOW_BARS(15);
+        CHECK(settingShowBars == 15 && ApplyBars() == 15, "Leisten: linke fehlt");
+        settingUserLevel = 0;
+        CHECK(ApplyBars() == 11, "Leisten: linke haengt an der Benutzerebene");
+        settingUserLevel = 2;
         settingShowBars = 2;
         CHECK(ApplyBars() == 2, "Leisten: nur Notenleiste != 2");
         settingShowBars = 7; settingUserLevel = 1;
@@ -2263,6 +2268,16 @@ int main(void)
               settingShowBars);
         settingShowBars = 7; settingUserLevel = 2;
         ApplyBars();
+        /* gespeicherte Leisten aus 2.8 bekommen die fuenfte dazu, einmal */
+        {
+            static const byte old[] = { 0x80, 0x81, 0xff, 0x86, 0xff, 0xff, 0x8e, 0xff };
+            ToolLayoutUpdate();
+            CHECK(!mockLayoutSize, "Leisten: Eintrag erfunden");
+            InitFileWriteData("", "", old, sizeof old);
+            ToolLayoutUpdate(); ToolLayoutUpdate();
+            CHECK(mockLayoutSize == 9 && mockLayout[8] == 0xff && !memcmp(mockLayout, old, 8), "Leisten: Eintrag %d Byte", mockLayoutSize);
+            mockLayoutSize = 0;
+        }
     }
 
     /* ---- 25. Werkzeug-Kopien freischalten + synchron halten ----

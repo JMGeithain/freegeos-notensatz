@@ -46,8 +46,10 @@
     { @NTopBar, @NTopBarName },
     { @NToolbar, @NNoteBarName },
     { @NFloatBox, @NFloatBoxName },
-    { @NGfxBar, @NGfxBarName }
+    { @NGfxBar, @NGfxBarName },
+    { @NLeftBar, @NLeftBarName }        /* 2.9, am Ende: Nummern stehen in der INI */
 };
+@chunk char NLeftBarName[] = @M_NLEFTBARNAME;
 @chunk char NGfxBarName[] = @M_NGFXBARNAME;
 @chunk char NTopBarName[] = @M_NTOPBARNAME;
 @chunk char NNoteBarName[] = @M_NNOTEBARNAME;
@@ -138,11 +140,11 @@
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenBooleanGroupClass NShowBarList = {
-    GI_comp = @NShowTop, @NShowNote, @NShowGfx;
-    GBGI_selectedBooleans = 7;
+    GI_comp = @NShowTop, @NShowNote, @NShowGfx, @NShowLeft;
+    GBGI_selectedBooleans = 15;
     GBGI_destination = process;
     GBGI_applyMsg = MSG_NC_SET_SHOW_BARS;
-    ATTR_GEN_INIT_FILE_KEY = "showBars";
+    ATTR_GEN_INIT_FILE_KEY = "showBars2";      /* siehe ReadSettings */
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
 @object GenBooleanClass NShowTop = {
@@ -156,6 +158,10 @@
 @object GenBooleanClass NShowGfx = {
     GI_visMoniker = @K_NSHOWGFX, @M_NSHOWGFX;
     GBI_identifier = 4;
+}
+@object GenBooleanClass NShowLeft = {
+    GI_visMoniker = @K_NSHOWLEFT, @M_NSHOWLEFT;
+    GBI_identifier = 8;
 }
 /* "Einstellungen speichern" wie in GeoWrite: schreibt die
  * Werkzeugleisten-Einrichtung (welche Werkzeuge auf welcher

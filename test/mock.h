@@ -210,6 +210,11 @@ static inline void HelpSendHelpNotification(word t, const char *c, const char *f
 static inline Boolean InitFileReadInteger(const char *c, const char *k, word *w) { return TRUE; }
 static inline void InitFileWriteInteger(const char *c, const char *k, word v) {}
 static inline void InitFileCommit(void) {}
+/* Eintrag toolLayout der GEOS.INI */
+static byte mockLayout[80]; static word mockLayoutSize;
+static inline Boolean InitFileReadDataBuffer(const char *c, const char *k, void *b, word n, word *s)
+{ if (!mockLayoutSize || mockLayoutSize > n) return TRUE; memcpy(b, mockLayout, mockLayoutSize); *s = mockLayoutSize; return FALSE; }
+static inline void InitFileWriteData(const char *c, const char *k, const void *b, word n) { memcpy(mockLayout, b, n); mockLayoutSize = n; }
 
 /* Speicherbloecke */
 static char mockIsVM[1024];

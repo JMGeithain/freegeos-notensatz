@@ -21,7 +21,7 @@
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
-              @NTopBar, @NToolbar, @NGfxBar, @NDisplayGroup, @NStatus,
+              @NTopBar, @NToolbar, @NGfxBar, @NMainArea, @NStatus,
               @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog, @NVerseDialog, @NChordDialog,
               @NRepeatDialog, @NExprDialog, @NTransDialog;

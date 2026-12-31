@@ -1,6 +1,6 @@
-# Notensatz 2.8 – Architektur (31. Dezember 2026)
+# Notensatz 2.9 – Architektur (31. Dezember 2026)
 
-> **Stand:** Version 2.8 (Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.9 (Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -822,3 +822,13 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - **MIDI-Block 7D „NA“** (`WrArtics`): Spur, Part, Merkmale, Partiturzeit,
   Zeit und Ende im Ablauf. `MiArticLength` verlängert die Töne vor `MiFold`,
   `MiArticFlags` setzt danach die Merkmale.
+
+## Leiste links neben den Noten (2.9)
+
+- `NMainArea` ordnet `NLeftBar` und `NDisplayGroup` nebeneinander an (wie
+  GeoDraw und IconEd). Die eigenen Werkzeuglisten haben
+  `HINT_SAME_ORIENTATION_AS_PARENT` und stehen links darum senkrecht.
+- **`toolLayout` in der GEOS.INI:** `GenToolControl` liest so viele Leisten,
+  wie `NToolboxList` hat, ohne die Länge zu prüfen. Kommt eine Leiste dazu:
+  ans Ende der Liste, `NUM_TOOLBARS` erhöhen; `ToolLayoutUpdate` ergänzt den
+  gespeicherten Eintrag. `showBars` heißt jetzt `showBars2`.

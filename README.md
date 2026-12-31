@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.8** (Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.9** (Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.8 (English)" / "Version 2.8 (Deutsch)"). Note
+("Version 2.9 (English)" / "Version 2.9 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -362,11 +362,12 @@ schmaler gezogen, rutschen die Gruppen als Ganzes in die nächste Zeile
 (Umbruch wie in GeoDraw); schmaler als die breiteste Gruppe
 (Zeichenwerkzeuge, sieben Symbole) wird er nicht. Die Werkzeuge bleiben
 dabei aktiv, und der Kasten bleibt vor der Partitur. Die Leisten
-heißen dort Obere Werkzeugleiste, Notenleiste, Grafikleiste und
-Schwebender Werkzeugkasten. Mit *Optionen → Einstellungen speichern*
+heißen dort Obere Werkzeugleiste, Notenleiste, Grafikleiste,
+Schwebender Werkzeugkasten und **Links neben den Noten**. Diese ist anfangs
+leer; ihre Knöpfe stehen untereinander, bei Platzmangel in zwei Spalten. Mit *Optionen → Einstellungen speichern*
 bleibt die Einrichtung wie in GeoWrite erhalten und ist beim nächsten
 Start wieder da (Abschnitt `[Notensatz]` der GEOS.INI). Über
-*Optionen → Werkzeuge zeigen …* lassen sich die drei Leisten ganz ein-
+*Optionen → Werkzeuge zeigen …* lassen sich die vier festen Leisten ganz ein-
 und ausblenden; auch das bleibt erhalten. Die Grafikleiste erscheint
 dabei nur auf der Benutzerebene Profi. Die Notenleiste und die
 Grafikleiste sind Werkzeugkästen: ein Klick auf einen Notenwert nimmt
@@ -1197,3 +1198,13 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   Tempo; so klingt beides auch in anderen Programmen. Unser Import stellt die
   geschriebenen Noten wieder her.
 - Fassung 2.7 öffnet solche Partituren, zeigt Staccato und Akzente aber nicht.
+
+## Version 2.9 (31. Dezember 2026)
+
+- **Werkzeugleiste links neben den Noten:** *Optionen → Werkzeugleisten
+  einrichten*, Gruppe wählen, *Move Tool Group*, *Links neben den Noten*,
+  *Apply*. Jede Gruppe darf dorthin. *Einstellungen speichern* behält es,
+  *Werkzeuge zeigen* blendet die Leiste aus.
+
+  ![Leiste links](bilder/leiste-links.png)
+- Eine unter 2.8 oder früher gespeicherte Einrichtung bleibt gültig.

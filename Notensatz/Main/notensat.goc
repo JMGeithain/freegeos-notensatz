@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -113,6 +113,8 @@
 #define HELP_FILE   "Notensatz Hilfe"
 #endif
 #define INI_CAT     "Notensatz"
+#define NUM_TOOLBARS    5       /* Eintraege in NToolboxList (nbar.goh) */
+#define TOOL_LAYOUT_MAX 64      /* toolLayout in der GEOS.INI, Byte */
 
 @include "ntypes.goh"
 @include "Main/nclasses.goh"
@@ -517,6 +519,23 @@
 
 /* ---------- Partiturseiten ---------- */
 
+/* Links neben den Noten: eine senkrechte Leiste wie in GeoDraw und
+ * IconEd. Sie ist anfangs leer; "Werkzeugleisten einrichten" legt
+ * Gruppen hierher. Leer nimmt sie keinen sichtbaren Platz ein. Reicht
+ * die Hoehe nicht, stehen die Gruppen in zwei Spalten. */
+@object GenInteractionClass NMainArea = {
+    GI_comp = @NLeftBar, @NDisplayGroup;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+}
+@object GenInteractionClass NLeftBar = {
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+
 @object GenDisplayGroupClass NDisplayGroup = {
     HINT_DEFAULT_FOCUS;
     HINT_DEFAULT_TARGET;
@@ -567,7 +586,7 @@
     GIGI_selection = DU_4;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_DUR;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
     HINT_MINIMIZE_CHILD_SPACING;
 }
 @object GenItemClass NDu1 = { GI_visMoniker = list { @NToolDu1Moniker }; GII_identifier = DU_1; }
@@ -649,7 +668,7 @@
     GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_MOUSE;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
     HINT_MINIMIZE_CHILD_SPACING;
 }
 @object GenItemGroupClass NDrawList = {
@@ -660,7 +679,7 @@
     GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NC_SET_MOUSE;
-    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
     HINT_MINIMIZE_CHILD_SPACING;
 }
 @object GenItemClass NMousePtr = {
@@ -1041,7 +1060,7 @@ optr           g_curView;             /* echte Ansicht des Dokuments: NDisplay/
                                      * Ansicht meldet der Inhalt beim
                                      * Anhaengen (VCNI_view). */
 static byte    settingUserLevel = 2;          /* Benutzerebene 0..2 */
-static word    settingShowBars = 7;       /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik */
+static word    settingShowBars = 15;      /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik, 8 links */
 Boolean g_textBatchInsert;             /* Einfuegen: erst am Ende neu setzen */
 
 /* Rueckgaengig/Wiederholen: Schnappschuesse der ganzen Partitur (wie in
@@ -1242,6 +1261,31 @@ static word ReadInt(const char *key, word def, word max)
 }
 
 /***********************************************************************
+ *              ToolLayoutUpdate
+ ***********************************************************************
+ * ZWECK:       Eine Leisten-Einrichtung aus frueheren Fassungen um die
+ *              Leiste links neben den Noten (2.9) ergaenzen.
+ * AUFGERUFEN:  ReadSettings, bevor die Werkzeugsteuerung den Eintrag liest
+ * VORGEHEN:    toolLayout enthaelt je Leiste die Nummern ihrer Gruppen und
+ *              ein Byte 0xff als Ende. GenToolControl liest so viele
+ *              Leisten, wie NToolboxList hat, ohne auf die Laenge zu
+ *              achten: Fehlt das Ende der letzten, liest sie dahinter
+ *              Zufallswerte und wirft die Gruppen durcheinander.
+ ***********************************************************************/
+static void ToolLayoutUpdate(void)
+{
+    byte data[TOOL_LAYOUT_MAX + NUM_TOOLBARS];
+    word size, i, bars = 0;
+
+    if (InitFileReadDataBuffer(INI_CAT, "toolLayout", data, TOOL_LAYOUT_MAX, &size)) return;
+    if (!size || size > TOOL_LAYOUT_MAX) return;
+    for (i = 0; i < size; i++) if (data[i] == 0xff) bars++;
+    if (bars >= NUM_TOOLBARS) return;
+    for (; bars < NUM_TOOLBARS; bars++) data[size++] = 0xff;    /* leere Leiste */
+    InitFileWriteData(INI_CAT, "toolLayout", data, size);
+}
+
+/***********************************************************************
  *              ReadSettings / WriteSettings
  ***********************************************************************
  * ZWECK:       Einstellungen aus dem Abschnitt [Notensatz] der GEOS.INI
@@ -1249,6 +1293,7 @@ static word ReadInt(const char *key, word def, word max)
  ***********************************************************************/
 static void ReadSettings(void)
 {
+    ToolLayoutUpdate();
     g_settingInstrument = (byte) ReadInt("Klang", 0, NUM_INSTRUMENTS - 1);
     g_settingHall = (byte) ReadInt("Hall", 1, 3);
     g_settingVolume = (byte) ReadInt("Lautstaerke", 75, 100);
@@ -1259,7 +1304,10 @@ static void ReadSettings(void)
         g_settingZoom != 200) g_settingZoom = 100;
     g_settingPreview = (byte) ReadInt("Anspielen", 1, 1);
     settingUserLevel = (byte) ReadInt("Benutzerebene", 2, 2);
-    settingShowBars = ReadInt("showBars", 7, 7);
+    /* Bis 2.8 hiess der Eintrag showBars und kannte die linke Leiste nicht.
+     * Von dort uebernommen, ist sie an: Sonst waeren Werkzeuge, die man
+     * dorthin legt, unsichtbar. */
+    settingShowBars = ReadInt("showBars2", ReadInt("showBars", 7, 7) | 8, 15);
 }
 
 /* Einstellungen des Benutzers (Klang, Hall, Lautstaerke, Ausgabe,
@@ -1274,7 +1322,7 @@ static void WriteSettings(void)
     InitFileWriteInteger(INI_CAT, "Ansicht", g_settingZoom);
     InitFileWriteInteger(INI_CAT, "Anspielen", g_settingPreview);
     InitFileWriteInteger(INI_CAT, "Benutzerebene", settingUserLevel);
-    InitFileWriteInteger(INI_CAT, "showBars", settingShowBars);
+    InitFileWriteInteger(INI_CAT, "showBars2", settingShowBars);
     InitFileCommit();
 }
 
@@ -3648,13 +3696,19 @@ static word ApplyBars(void)
     } else {
         @send NGfxBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
     }
+    if (settingShowBars & 8) {
+        @send NLeftBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 8;
+    } else {
+        @send NLeftBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
     return vis;
 }
 
 /* "Werkzeuge zeigen" geaendert (Optionen-Menue) */
 @method NProcessClass, MSG_NC_SET_SHOW_BARS
 {
-    settingShowBars = selectedBooleans & 7;
+    settingShowBars = selectedBooleans & 15;
     ApplyBars();
 }
 

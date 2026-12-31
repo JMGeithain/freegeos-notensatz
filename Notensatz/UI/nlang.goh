@@ -57,7 +57,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.8 (English)"
+@define M_NABOUTVERSION          "Version 2.9 (English)"
 @define M_NABOUTPROG             "Programmed with the help of AI (Muse, ChatGPT and Claude)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -300,6 +300,9 @@
 @define M_NTOOLCTRLBOX           "Set up toolbars"
 @define K_NTOOLCTRLBOX           't'
 @define M_NGFXBARNAME            "Graphics bar"
+@define M_NLEFTBARNAME           "Left of the notes"
+@define M_NSHOWLEFT              "Left of the notes"
+@define K_NSHOWLEFT              'L'
 @define M_NTOPBARNAME            "Top toolbar"
 @define M_NNOTEBARNAME           "Note bar"
 @define M_NFLOATBOXNAME          "Floating toolbox"
@@ -437,7 +440,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.8 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.9 (Deutsch)"
 @define M_NABOUTPROG             "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -680,6 +683,9 @@
 @define M_NTOOLCTRLBOX           "Werkzeugleisten einrichten"
 @define K_NTOOLCTRLBOX           'W'
 @define M_NGFXBARNAME            "Grafikleiste"
+@define M_NLEFTBARNAME           "Links neben den Noten"
+@define M_NSHOWLEFT              "Links neben den Noten"
+@define K_NSHOWLEFT              'L'
 @define M_NTOPBARNAME            "Obere Werkzeugleiste"
 @define M_NNOTEBARNAME           "Notenleiste"
 @define M_NFLOATBOXNAME          "Schwebender Werkzeugkasten"

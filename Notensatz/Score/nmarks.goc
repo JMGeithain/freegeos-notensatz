@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.9 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.res), das in allen

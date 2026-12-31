@@ -1,6 +1,8 @@
-NOTENSATZ 2.8 FšR FREEGEOS (31.12.2026)
+NOTENSATZ 2.9 FšR FREEGEOS (31.12.2026)
 ============================================================
-Neu in 2.8: Staccato (Taste I) und Akzente (Taste Y);
+Neu in 2.9: Werkzeugleiste links neben den Noten (Optionen,
+Werkzeugleisten einrichten, Move Tool Group).
+Seit 2.8: Staccato (Taste I) und Akzente (Taste Y);
 Fermaten werden beim Abspielen gehalten.
 Seit 2.7: Zwei Stimmen in einer Notenzeile. Takt der
 ersten Stimme eingeben, Taste Z, Takt der zweiten
