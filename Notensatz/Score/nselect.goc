@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     nselect.goc - Mehrere markierte Noten bearbeiten
  *
  *  Markiert sind immer aufeinander folgende Noten und Pausen einer
@@ -281,6 +281,8 @@ void EventsSetFlags(word staff, word first, word count, byte duration,
             }
             /* unsichtbar koennen nur Pausen sein */
             if ((toggle & EF_HIDDEN) && !(e[i].fl & EF_REST)) fits = FALSE;
+            /* Pausen haben weder Punkt noch Akzent */
+            if ((toggle & EF_ARTIC) && (e[i].fl & EF_REST)) fits = FALSE;
             if (!pass) {
                 if (fits && !(e[i].fl & toggle)) all = FALSE;
                 continue;
@@ -289,7 +291,7 @@ void EventsSetFlags(word staff, word first, word count, byte duration,
             e[i].fl = (byte) ((e[i].fl | set) & ~clear);
             if (all) e[i].fl &= ~toggle;
             else if (fits) e[i].fl |= toggle;
-            if (e[i].fl & EF_REST) e[i].fl &= ~EF_TIE;
+            if (e[i].fl & EF_REST) e[i].fl &= ~(EF_TIE | EF_ARTIC);
         }
     }
     MemUnlock(g_staffEventsHandle[staff]);

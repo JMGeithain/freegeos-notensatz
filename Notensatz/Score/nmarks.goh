@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     nmarks.goh - Schnittstelle des Moduls nmarks.goc
  *
  *  Zeichen an den Noten: Akkordsymbole (C, G7, Am), die Zeichen eines
@@ -43,6 +43,8 @@ typedef struct {
 #define MAX_PLAY_SEGMENTS      48
 
 /* Kopie der Tabelle fuer MIDI (Spur 0, Block 7D "NM"): je Eintrag */
+#define MIDI_ARTIC      15      /* ein Eintrag im Block "NA" (WrArtics) */
+#define MIDI_ARTICS_MAX 2000    /* so viele passen in einen Speicherblock */
 #define MIDI_MARKS_MAX 1500     /* hoechstens so viele Zeichen (Block < 32 KB) */
 #define MIDI_MARK   (1 + 4 + sizeof(Mark))  /* Zeile, Zeit, Eintrag */
 

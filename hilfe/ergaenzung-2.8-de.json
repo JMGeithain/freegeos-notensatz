@@ -1,0 +1,12 @@
+[
+ [
+  "Partitur einrichten",
+  "Vortragszeichen: V (oder Menü Partitur, \"Vortragszeichen\") öffnet für die Note am Cursor Fermate, Lautstärke (pp bis ff, sfz) und lauter oder leiser werden. Die Gabel reicht bis zum nächsten Lautstärkezeichen, sonst bis zum Taktende. Beim Abspielen und in der MIDI-Datei wird die Lautstärke beachtet; eine Notenzeile ohne eigene Zeichen folgt der Zeile darüber. Eine Fermate klingt doppelt so lange.   ",
+  "\nStaccato und Akzent: I setzt an der letzten oder der markierten Note einen Staccatopunkt, Y einen Akzent; noch einmal gedrückt, verschwindet er. Sind mehrere Noten markiert, gilt es für alle. Beides steht auch im Fenster \"Vortragszeichen\". Ein Staccato klingt halb so lang, ein Akzent etwas lauter.\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- s: Bindebogen beginnen, beenden, entfernen",
+  "- i: Staccato\n- y: Akzent\n"
+ ]
+]

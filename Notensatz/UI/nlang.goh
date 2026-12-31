@@ -57,7 +57,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.7 (English)"
+@define M_NABOUTVERSION          "Version 2.8 (English)"
 @define M_NABOUTPROG             "Programmed with the help of AI (Muse, ChatGPT and Claude)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -146,6 +146,10 @@
 @define K_NSLURTRIGGER           'S'
 @define M_NEXPRTRIGGER           "Expression Marks"
 @define K_NEXPRTRIGGER           'x'
+@define M_NEXSTACC               "Staccato (I)"
+@define K_NEXSTACC               't'
+@define M_NEXACCENT              "Accent (Y)"
+@define K_NEXACCENT              'A'
 @define M_NEXFERM                "Fermata"
 @define K_NEXFERM                'F'
 @define M_NEXSLUR                "Slur starts here"
@@ -433,7 +437,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.7 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.8 (Deutsch)"
 @define M_NABOUTPROG             "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -522,6 +526,10 @@
 @define K_NSLURTRIGGER           'B'
 @define M_NEXPRTRIGGER           "Vortragszeichen"
 @define K_NEXPRTRIGGER           'V'
+@define M_NEXSTACC               "Staccato (I)"
+@define K_NEXSTACC               't'
+@define M_NEXACCENT              "Akzent (Y)"
+@define K_NEXACCENT              'A'
 @define M_NEXFERM                "Fermate"
 @define K_NEXFERM                'F'
 @define M_NEXSLUR                "Bindebogen beginnt hier"

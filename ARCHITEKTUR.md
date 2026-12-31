@@ -1,6 +1,6 @@
-# Notensatz 2.7 – Architektur (31. Dezember 2026)
+# Notensatz 2.8 – Architektur (31. Dezember 2026)
 
-> **Stand:** Version 2.7 (zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.8 (Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -808,3 +808,17 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - **Grafik anordnen:** `MoveInDepth` und `MoveToLayer` in `ngrobj.goc`.
 - **Zwischendatei `NSNOTTMP`:** immer mit `VMOpen` anlegen; `VMOpen` lehnt
   Dateien aus `FileCreate` ab (kein GEOS-Kopf bzw. nicht vom Typ `GFT_VM`).
+
+## Staccato, Akzent, Fermate (2.8)
+
+- `EF_STACC` und `EF_ACCENT` stehen in `NEvent.fl`, nicht in der Tabelle der
+  Zeichen (die hat nur 255 Plätze). Seite: `ArticAbove`, Platz: `StaffExtent`,
+  Zeichnen und Rand für Bögen: `DrawArtic`.
+- Klang: `NoteVelocity`, `NoteEnd` (beide `nexpr.goc`), benutzt von `PlayStaff`
+  und `WriteMidi`.
+- **Fermaten:** `HoldsBuild` sammelt sie im Ablauf (`g_playSegs`).
+  `HoldShift` rechnet Ablaufzeit in Spielzeit um, `HoldUnshift` zurück (für die
+  grüne Note).
+- **MIDI-Block 7D „NA“** (`WrArtics`): Spur, Part, Merkmale, Partiturzeit,
+  Zeit und Ende im Ablauf. `MiArticLength` verlängert die Töne vor `MiFold`,
+  `MiArticFlags` setzt danach die Merkmale.

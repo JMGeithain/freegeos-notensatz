@@ -1,0 +1,12 @@
+[
+ [
+  "Score Setup",
+  "Expression marks: V (or Score menu, \"Expression Marks\") offers fermata, volume (pp to ff, sfz) and getting louder or softer for the note at the cursor. The hairpin reaches to the next volume mark, otherwise to the end of the bar. Playback and MIDI files follow the volume; a staff without marks of its own follows the staff above. A fermata lasts twice as long. ",
+  "\nStaccato and accent: I puts a staccato dot on the last or the selected note, Y an accent; press again to remove it. With several notes selected it applies to all of them. Both are also in the \"Expression Marks\" window. A staccato note sounds half as long, an accented one a little louder.\n"
+ ],
+ [
+  "All keys at a glance",
+  "- s: start, end or remove a slur",
+  "- i: staccato\n- y: accent\n"
+ ]
+]

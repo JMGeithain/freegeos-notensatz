@@ -2878,6 +2878,105 @@ AccidentalReset();
         printf("   Zwei Stimmen: geprueft (%d %d %d %d Ereignisse)\n", g_staffEventCount[0], g_staffEventCount[4], g_staffEventCount[1], g_staffEventCount[5]);
     }
 
+    /* ---- 30. Staccato, Akzent, Halt auf der Fermate (2.8) ---- */
+    {
+        static char a[20000], b[20000];
+        static dword on[2000], off[2000];
+        FileHandle fh;
+        PEvent *p;
+        Mark m;
+        word i, k, n, r;
+
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4c"); key('i');
+        CHECK(E(0, 0)->fl & EF_STACC, "I");
+        key('i');
+        CHECK(!(E(0, 0)->fl & EF_STACC), "I zurueck");
+        key('i'); key('y');
+        CHECK((E(0, 0)->fl & EF_ARTIC) == EF_ARTIC, "Y dazu");
+        type(" "); key('i');
+        CHECK(!(E(0, 1)->fl & EF_ARTIC), "Staccato auf Pause");
+        NProcessClass_MSG_NC_UNDO(); NProcessClass_MSG_NC_UNDO(); NProcessClass_MSG_NC_REDO();
+        CHECK((E(0, 0)->fl & EF_ARTIC) == EF_ARTIC, "Undo");
+        type("de"); ctl(VC_LEFT, 1); ctl(VC_LEFT, 1); ctl(VC_LEFT, 1); key('i');
+
+        /* Klang: Viertel c (kurz, betont), d, e mit Fermate, f; Tempo 100 */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4c"); key('i'); key('y'); type("def");
+        memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 2, &m); Changed(TRUE);
+        BuildPlay(0, 0);
+        p = (PEvent *) MemLock(g_playListHandle);
+        CHECK(g_playEventCount == 8, "Eintraege %d", g_playEventCount);
+        CHECK(p[0].t == 0 && p[1].t == 300 && p[2].t == 600, "Staccato: %ld %ld %ld", (long) p[0].t, (long) p[1].t, (long) p[2].t);
+        CHECK(p[0].d3 == p[2].d3 + 18, "Akzent: %d %d", p[0].d3, p[2].d3);
+        CHECK(p[4].t == 1200 && p[5].t == 2400 && p[6].t == 2400 && p[7].t == 3000, "Fermate: %ld %ld %ld", (long) p[4].t, (long) p[5].t, (long) p[7].t);
+        MemUnlock(g_playListHandle);
+        CHECK(HoldUnshift(100) == 100 && HoldUnshift(143) == 143 && HoldUnshift(144) == 143 &&
+              HoldUnshift(191) == 143 && HoldUnshift(192) == 144, "Zeit zurueck");
+        for (i = 0; i < 400; i++) if (HoldUnshift(HoldShift(i)) != i) { CHECK(0, "Hin und zurueck bei %d", i); break; }
+        /* Gebunden: kein Staccato, sonst risse der Bogen */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4c"); key('i'); key('t'); type("c");
+        LockAll(); CHECK(NoteEnd(0, 0) == 48, "Staccato am Haltebogen"); UnlockAll();
+
+        /* Rundreise durch MIDI und Datei, auch mit Wiederholung, Triolen
+         * und zweiter Stimme */
+        for (r = 0; r < 40; r++) {
+            static const char *du = "2488446";
+            newScore(r & 1 ? PR_PIANO : PR_TREBLE, (r % 5) - 2, 4, 4, r % 3, "", "");
+            for (k = 0; k < 2; k++) {
+                if (k && !(r & 1)) break;
+                g_curPart = k; g_curPos = 0; SelectNone();
+                for (i = 0; i < 24; i++) { key(du[rand() % 7]); key("cdefgah"[rand() % 7]);
+                    if (rand() % 3 == 0) key('i'); if (rand() % 4 == 0) key('y'); }
+            }
+            if (r & 2) { ctl(VC_HOME, 0); key('z'); for (i = 0; i < 12; i++) { key("48"[rand() & 1]); key("cdefgah"[rand() % 7]); if (rand() & 1) key('i'); } }
+            if (r & 4) { memset(&m, 0, sizeof m); m.MK_bar = MB_END; MarkPut(0, 10, &m); }
+            memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 5, &m); MarkPut(0, 15, &m);
+            Changed(TRUE);
+            /* den letzten Takt voll machen: MIDI kennt keine Pausen am Ende */
+            fh = FileCreate("ARTIK.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+            CHECK(!ImportMid("ARTIK.MID"), "Import");
+            DumpScore(a, sizeof a);
+            n = 0; for (k = 0; k < MAX_PARTS; k++) for (i = 0; i < g_staffEventCount[k]; i++) { on[n] = E(k, i)->fl & EF_ARTIC; off[n++] = E(k, i)->dur; }
+            CHECK(n > 24, "zu wenig");
+            fh = FileCreate("ARTIK.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+            if (r < 8) { fh = FileCreate("ARTIK.NOT", 0, 0); NContentClass_MSG_NC_WRITE_FILE(fh); FileClose(fh, 0); }  /* der Nachbau gibt VM-Bloecke nicht frei */
+            for (k = 0; k < (r < 8 ? 2 : 1); k++) {
+                word q, w = 0;
+                if (k) { fh = FileOpen("ARTIK.NOT", 0); NContentClass_MSG_NC_READ_FILE(fh); FileClose(fh, 0); }
+                else CHECK(!ImportMid("ARTIK.MID"), "Import 2");
+                DumpScore(b, sizeof b);
+                if (strcmp(a, b)) { CHECK(0, "Runde %d/%d ungleich\n%s\n%s", r, k, a, b); break; }
+                for (q = 0; q < MAX_PARTS; q++) for (i = 0; i < g_staffEventCount[q]; i++, w++)
+                    if (on[w] != (E(q, i)->fl & EF_ARTIC)) { CHECK(0, "Runde %d/%d: Zeichen an %d/%d", r, k, q, i); q = MAX_PARTS; break; }
+            }
+        }
+        /* erste Rundreise genau: volle Takte, bekannte Noten */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Staccato und Akzent", "");
+        type("4cega|8ccee4ga|1c|2ha|r8gfer4^c2h |8gfed4cd2 ");
+        g_inputTriplet = 0;
+        for (i = 0; i < g_staffEventCount[0]; i++) if (!(E(0, i)->fl & EF_REST)) E(0, i)->fl |= (i % 3 == 0) ? EF_ARTIC : (i % 3 == 1) ? EF_STACC : EF_ACCENT;
+        SlurRange(0, 4, 7);
+        memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 3, &m); MarkPut(0, 10, &m);
+        Changed(TRUE);
+        DumpScore(a, sizeof a);
+        fh = FileCreate("ARTIK.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+        snap("30-artik", 0, 3.0, TRUE);
+        CHECK(!ImportMid("ARTIK.MID"), "Import");
+        DumpScore(b, sizeof b);
+        CHECK(!strcmp(a, b), "Rundreise ungleich\n%s\n%s", a, b);
+        for (i = 0; i < g_staffEventCount[0]; i++) if (!(E(0, i)->fl & EF_REST)) CHECK((E(0, i)->fl & EF_ARTIC) == ((i % 3 == 0) ? EF_ARTIC : (i % 3 == 1) ? EF_STACC : EF_ACCENT), "Zeichen %d", i);
+        /* zwei Stimmen */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        type("4^gahg|2ga"); ctl(VC_HOME, 0); key('z'); type("4eff8ed|2ce");
+        for (k = 0; k < 8; k += 4) for (i = 0; i < g_staffEventCount[k]; i++) E(k, i)->fl |= (i & 1) ? EF_STACC : EF_ARTIC;
+        MarkPut(0, 5, &m); MarkPut(4, 6, &m);
+        Changed(TRUE);
+        snap("30-artik-zwei", 0, 3.0, TRUE);
+        printf("   Staccato, Akzent, Fermate: geprueft\n");
+    }
+
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */
     newScore(PR_TREBLE, 0, 4, 4, 2, "", "");
     type("4gcdef");

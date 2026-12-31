@@ -922,6 +922,22 @@ static void StaffExtent(word s, const Sys *y, sword *above, sword *below)
         }
         if (stem >= 0) top += tri;
         if (stem ? stem < 0 : !g_verseCountPerStaff[s]) low -= tri;
+        if (p->fl & EF_ARTIC) {
+            /* Staccatopunkt und Akzent (DrawArtic). Unter einem Balken kann
+             * der Hals anders stehen als hier gedacht: beide Seiten. */
+            Boolean both = (Boolean) (!stem && p->dur >= DU_8);
+            Boolean over = ArticAbove(part, p, stem, (sbyte) ((hi + lo < 8) ? 1 : -1));
+            sword   room = ((p->fl & EF_STACC) ? 2 : 0) + ((p->fl & EF_ACCENT) ? 3 : 0);
+
+            if (over || both) {
+                if ((p->fl & EF_ACCENT) && top < 8) top = 8;
+                top += room;
+            }
+            if (!over || both) {
+                if ((p->fl & EF_ACCENT) && low > 0) low = 0;
+                low -= room;
+            }
+        }
         if (top - 8 > a) a = top - 8;
         if (-low > b) b = -low;
     }

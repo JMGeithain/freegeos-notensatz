@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -77,6 +77,9 @@ typedef struct {
                                  * aeltere Versionen spielen den vollen Wert) */
 #define EF_HIDDEN   16          /* unsichtbare Pause: fuellt die zweite Stimme
                                  * auf, wo sie noch nicht beginnt */
+#define EF_STACC    32          /* Staccato: klingt halb so lang (2.8) */
+#define EF_ACCENT   64          /* Akzent: etwas lauter (2.8) */
+#define EF_ARTIC    (EF_STACC | EF_ACCENT)
 
 /* Schluessel */
 #define CLEF_G      0           /* Violinschluessel */
@@ -285,7 +288,7 @@ typedef struct {
  * eines Akkords sind von tief nach hoch geordnet. */
 typedef struct {
     byte  dur;                  /* Notenwert DU_... */
-    byte  fl;                   /* EF_DOT | EF_REST | EF_TIE | EF_TRI */
+    byte  fl;                   /* EF_... */
     byte  n;                    /* Zahl der Toene (Pause: 0) */
     byte  res;                  /* Zeichen an der Note: Nummer in der
                                  * Tabelle (nmarks.goh), 0 = keine */

@@ -628,6 +628,51 @@ static sbyte StemDir(const NEvent *p, sword bot)
 }
 
 /***********************************************************************
+ *              DrawArtic
+ ***********************************************************************
+ * ZWECK:       Staccatopunkt und Akzent an Eintrag i von it[].
+ * PARAMETER:   draw  FALSE: nur rechnen
+ * RUECKGABE:   aeusserer Rand der Zeichen, fuer Boegen und Fermaten
+ * VORGEHEN:    Der Punkt steht dicht am Notenkopf und nie auf einer
+ *              Linie, der Akzent weiter aussen, ausserhalb der Linien.
+ ***********************************************************************/
+static sword DrawArtic(word s, word i, sword top, sword bot, Boolean draw)
+{
+    const NEvent *p = &g_lockedStaffEvents[s][it[i].e];
+    sbyte   dir = it[i].dir ? it[i].dir : StemDir(p, bot);
+    Boolean up = ArticAbove(s, p, it[i].stem, dir);
+    sword   d = g_staffLineSpacing, sg = up ? -1 : 1, x = it[i].x, y, r = d / 5;
+    sword   n = up ? p->st[p->n - 1] : p->st[0];
+    Boolean atStem = (Boolean) (it[i].dir && (it[i].dir > 0) == up);
+
+    if (draw) Ink(it[i].ink);
+    y = atStem ? it[i].yEnd : StepY(top, bot, n) + sg * d / 2;
+    if (p->fl & EF_STACC) {
+        if (atStem) {
+            y += sg * d * 2 / 3;
+        } else {
+            n -= sg * 2;
+            if (n >= bot && n <= bot + 8 && !((n - bot) & 1)) n -= sg;
+            y = StepY(top, bot, n);
+        }
+        if (draw) GrFillEllipse(currentGState, x - r, y - r, x + r, y + r);
+        y += sg * d / 3;
+    }
+    if (p->fl & EF_ACCENT) {
+        if (up && y > top) y = top;
+        if (!up && y < top + d * 4) y = top + d * 4;
+        y += sg * d * 3 / 4;
+        if (draw) {
+            LineW(d / 7);
+            Line(x - d * 3 / 4, y - d * 2 / 5, x + d * 3 / 4, y);
+            Line(x - d * 3 / 4, y + d * 2 / 5, x + d * 3 / 4, y);
+        }
+        y += sg * d / 2;
+    }
+    return y;
+}
+
+/***********************************************************************
  *              DrawTriplets
  ***********************************************************************
  * ZWECK:       "3" zu jeder Triole der Zeile, wenn noetig mit Klammer.
@@ -1031,6 +1076,12 @@ static void DrawStaffEvents(word si, word s)
         }
     }
 
+    /* Staccato, Akzente */
+    for (i = 0; i < (sword) nIt; i++) {
+        p = &g_lockedStaffEvents[s][it[i].e];
+        if ((p->fl & EF_ARTIC) && !(p->fl & EF_REST) && p->n) (void) DrawArtic(s, i, top, bot, TRUE);
+    }
+
     /* 5. Triolen; beim Abspielen aendert sich daran nichts */
     if (!g_playClipActive || g_cursorClip) {
         DrawTriplets(s, top, bot);
@@ -1056,6 +1107,9 @@ static sword EventEdge(word s, word i, sword top, sword bot, Boolean up)
         top -= it[i].stem * 2 * g_staffLineSpacing;     /* versetzte Pause */
         return up ? top : top + g_staffLineSpacing * 4;
     }
+    if ((p->fl & EF_ARTIC) &&
+        ArticAbove(s, p, it[i].stem, it[i].dir ? it[i].dir : StemDir(p, bot)) == up)
+        return DrawArtic(s, i, top, bot, FALSE);
     if (up) return (it[i].dir > 0) ? it[i].yEnd
                                    : StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing / 2;
     return (it[i].dir < 0) ? it[i].yEnd : StepY(top, bot, p->st[0]) + g_staffLineSpacing / 2;

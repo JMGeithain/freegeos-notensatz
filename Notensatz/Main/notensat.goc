@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -2681,6 +2681,20 @@ static Boolean Transpose(byte iv, Boolean down, word what)
     return TRUE;
 }
 
+/* Staccato (I) bzw. Akzent (Y) an der markierten Note oder der links vom
+ * Cursor an oder aus; sind mehrere markiert, an allen */
+static void ToggleArtic(byte flag)
+{
+    word    t = Target(), first;
+    Boolean rest;
+
+    if (t == 0xffff) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[t].fl & EF_REST) != 0);
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (rest && SelectionGet(&first) < 2) return;
+    SetEventFlags(t, 0xff, 0, 0, flag);
+}
+
 /* Pause der zweiten Stimme unsichtbar oder wieder sichtbar machen (U) */
 static void ToggleHidden(void)
 {
@@ -2921,6 +2935,12 @@ static Boolean HandleKey(word character, word flags)
         return TRUE;
     case 'z': case 'Z':
         @send process::MSG_NC_VOICE();
+        return TRUE;
+    case 'i': case 'I':                 /* Staccato, wie der i-Punkt */
+        ToggleArtic(EF_STACC);
+        return TRUE;
+    case 'y': case 'Y': case '>':       /* Akzent */
+        ToggleArtic(EF_ACCENT);
         return TRUE;
     case 'u': case 'U':
         ToggleHidden();
@@ -3331,6 +3351,15 @@ static void ChordStore(void)
     Changed(TRUE);
 }
 
+/* EF_STACC und EF_ACCENT von Ereignis e der Stimme mit dem Cursor */
+static byte ArticOf(word e)
+{
+    byte f = (byte) (((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[e].fl & EF_ARTIC);
+
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    return f;
+}
+
 /* Menue Partitur, Vortragszeichen (Taste V): Dialog fuellen */
 @method NProcessClass, MSG_NC_EXPR_LOAD
 {
@@ -3360,30 +3389,34 @@ static void ChordStore(void)
     (void) AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
     @call NExprWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
     MarkGet(g_curPart, e, &m);
-    @call NExprList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(m.MK_expr & MX_FLAGS, 0);
+    @call NExprList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(
+        (m.MK_expr & MX_FLAGS) | ((word) ArticOf(e) << MX_ARTIC_SHIFT), 0);
     @call NExDyn::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(m.MK_expr >> MX_DYN_SHIFT, FALSE);
     @call NExHair::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
         (m.MK_expr & MX_HAIR) >> MX_HAIR_SHIFT, FALSE);
     @call NExprDialog::MSG_GEN_INTERACTION_INITIATE();
     UpdateStatus();
 }
-/* "OK" im Dialog Vortragszeichen */
+/* "OK" im Dialog Vortragszeichen. Staccato und Akzent stehen nicht in der
+ * Tabelle der Zeichen, sondern an der Note selbst. */
 @method NProcessClass, MSG_NC_EXPR_APPLY
 {
     word e = MarkTarget(), v;
-    byte f;
+    byte f, artic;
     Mark m;
 
     if (e == 0xffff) return;
     v = @call NExprList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
     f = (byte) (v & MX_FLAGS);
+    artic = (byte) ((v >> MX_ARTIC_SHIFT) & EF_ARTIC);
     v = @call NExDyn::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v <= DYN_SFZ) f |= (byte) (v << MX_DYN_SHIFT);
     v = @call NExHair::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     if (v <= 3) f |= (byte) (v << MX_HAIR_SHIFT);
     MarkGet(g_curPart, e, &m);
-    if (m.MK_expr == f) return;
+    if (m.MK_expr == f && ArticOf(e) == artic) return;
     UndoPush();
+    EventsSetFlags(g_curPart, e, 1, 0xff, artic, (byte) (EF_ARTIC & ~artic), 0);
     m.MK_expr = f;
     if (!MarkPut(g_curPart, e, &m)) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);

@@ -406,9 +406,11 @@
 }
 @object GenGlyphClass NExprWhere = { GI_visMoniker = @M_NCHORDWHERE; }
 @object GenBooleanGroupClass NExprList = {
-    GI_comp = @NExFerm, @NExSlur, @NExSlurEnd;
+    GI_comp = @NExStacc, @NExAccent, @NExFerm, @NExSlur, @NExSlurEnd;
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
+@object GenBooleanClass NExStacc = { GI_visMoniker = @K_NEXSTACC, @M_NEXSTACC; GBI_identifier = EF_STACC << MX_ARTIC_SHIFT; }
+@object GenBooleanClass NExAccent = { GI_visMoniker = @K_NEXACCENT, @M_NEXACCENT; GBI_identifier = EF_ACCENT << MX_ARTIC_SHIFT; }
 @object GenBooleanClass NExFerm = { GI_visMoniker = @K_NEXFERM, @M_NEXFERM; GBI_identifier = MX_FERMATA; }
 @object GenBooleanClass NExSlur = { GI_visMoniker = @K_NEXSLUR, @M_NEXSLUR; GBI_identifier = MX_SLUR; }
 @object GenBooleanClass NExSlurEnd = { GI_visMoniker = @K_NEXSLUREND, @M_NEXSLUREND; GBI_identifier = MX_SLUREND; }

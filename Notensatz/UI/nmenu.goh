@@ -492,7 +492,6 @@
     GTI_actionMsg = MSG_NC_CHORD_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
-/* Wiederholungszeichen im Takt mit dem Cursor (Taste W) */
 /* Cursor in die andere Stimme der Notenzeile (Taste Z, nvoice.goc) */
 @object GenTriggerClass NVoiceTrigger = {
     GI_visMoniker = @K_NVOICETRIGGER, @M_NVOICETRIGGER;
@@ -512,6 +511,7 @@
     GTI_actionMsg = MSG_NC_EXPR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
+/* Wiederholungszeichen im Takt mit dem Cursor (Taste W) */
 @object GenTriggerClass NRepeatTrigger = {
     GI_visMoniker = @K_NREPEATTRIGGER, @M_NREPEATTRIGGER;
     GTI_destination = process;

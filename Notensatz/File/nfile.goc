@@ -225,6 +225,68 @@ static void WrMarks(void)
         }
 }
 
+/* Tempowechsel nach delta MIDI-Ticks: us Mikrosekunden je Viertel */
+static void WrTempo(dword delta, dword us)
+{
+    WrVlq(delta);
+    WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
+}
+
+/***********************************************************************
+ *              WrArtics
+ ***********************************************************************
+ * ZWECK:       Notensatz-Block 7D "NA": jede gespielte Note mit Staccato
+ *              oder Akzent. Der Ton ist in der Datei verkuerzt; hiermit
+ *              gibt der Import ihm den Notenwert zurueck (MiArticLength).
+ * VORGEHEN:    Je Eintrag Spur, Part, Merkmale, Zeit in der Partitur,
+ *              Zeit im Ablauf, Ende im Ablauf (Ticks). Geordnet nach Spur
+ *              und Ablauf. Erst zaehlen, dann schreiben.
+ ***********************************************************************/
+static void WrArtics(void)
+{
+    const PlaySeg *g;
+    const NEvent  *p;
+    word  pass, s, e, i, n = 0;
+    dword off;
+    byte  track;
+
+    for (pass = 0; pass < 2; pass++) {
+        if (pass) {
+            if (!n) return;
+            WrVlq(0); WrByte(0xff); WrByte(0x7f);
+            WrVlq(3 + (dword) n * MIDI_ARTIC);
+            WrByte(0x7d); WrByte('N'); WrByte('A');
+        }
+        track = 0;
+        FOR_EACH_PART(s) {
+            if (PART_STAFF(s) >= g_scoreHeader.nStaff || (PART_VOICE(s) && !g_staffEventCount[s])) continue;
+            track++;
+            for (i = 0; i < g_playSegCount; i++) {
+                g = &g_playSegs[i];
+                for (e = 0; e < g_staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
+                    p = &g_lockedStaffEvents[s][e];
+                    if (!(p->fl & EF_ARTIC) || (p->fl & EF_REST) || ON(s, e) < g->PS_from) continue;
+                    if (!pass) {
+                        if (n < MIDI_ARTICS_MAX) n++;
+                        continue;
+                    }
+                    if (!n) return;
+                    n--;
+                    off = ON(s, e + 1);
+                    if (off > g->PS_to) off = g->PS_to;
+                    WrByte(track);
+                    WrByte((byte) s);
+                    WrByte((byte) (p->fl & EF_ARTIC));
+                    WrBig(ON(s, e), 4);
+                    WrBig(g->PS_at + ON(s, e) - g->PS_from, 4);
+                    WrBig(g->PS_at + off - g->PS_from, 4);
+                }
+            }
+        }
+    }
+}
+
+
 /* Die Partitur als Standard-MIDI-Datei (Format 1) schreiben: eine Spur
  * fuer Tempo, Taktart, Titel und Liedtext, dann je Notenzeile eine Spur
  * mit den Noten (angebundene Noten klingen als ein Ton weiter). */
@@ -290,6 +352,18 @@ static Boolean WriteMidi(void)
     for (j = 0; j < sizeof(ScoreHdr); j++) WrByte(((const byte *) &g_scoreHeader)[j]);
     for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &g_scoreText)[j]);
     if (g_markCount) WrMarks();
+    WrArtics();
+    /* Fermate: das letzte Stueck der Note im halben Tempo, damit auch
+     * andere Programme sie halten. Der Import nimmt das erste Tempo. */
+    HoldsBuild();
+    last = 0;
+    for (i = 0; i < g_holdCount; i++) {
+        t = g_holds[i].HO_at - g_holds[i].HO_extra;
+        if (g_holds[i].HO_at < g_holds[i].HO_extra || t < last) t = last;
+        WrTempo((t - last) * 10, us * 2);
+        WrTempo((g_holds[i].HO_at - t) * 10, us);
+        last = g_holds[i].HO_at;
+    }
     WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
     PatchLen(lenPos, g_bytesWritten - start);
 
@@ -351,9 +425,9 @@ static Boolean WriteMidi(void)
                     last = t;
                     WrByte((byte) (0x90 | ch));
                     WrByte(StepMidi(p->st[j], p->al[j]));
-                    WrByte(DynAt(&dyn, ON(s, e)));
+                    WrByte(NoteVelocity(&dyn, s, e));
                 }
-                d = ON(s, e + 1);
+                d = NoteEnd(s, e);              /* Staccato: frueher */
                 t = (g->PS_at + ((d < g->PS_to) ? d : g->PS_to) - g->PS_from) * 10;
                 for (j = 0; j < p->n; j++) {
                     tiedNext = FALSE;
@@ -779,8 +853,12 @@ static void EventsCheck(NEvent *e, word n)
     for (; n; n--, e++) {
         if (e->dur >= NUM_DURATIONS) e->dur = DU_4;
         if (e->n > MAX_CHORD_TONES) e->n = MAX_CHORD_TONES;
-        if (e->fl & EF_REST) e->n = 0;
-        else e->fl &= ~EF_HIDDEN;
+        if (e->fl & EF_REST) {
+            e->n = 0;
+            e->fl &= ~EF_ARTIC;
+        } else {
+            e->fl &= ~EF_HIDDEN;
+        }
         for (k = 0; k < e->n; k++) {
             if (e->st[k] < ST_MIN || e->st[k] > ST_MAX) e->st[k] = 0;
             if (e->al[k] < -2 || e->al[k] > 2) e->al[k] = 0;
@@ -1313,7 +1391,7 @@ static dword PlayStaff(word s, Boolean write)
     const NEvent  *p, *q;
     const PlaySeg *g;
     word    e, j, k, i;
-    dword   t, off, n = 0;
+    dword   t, off, end, n = 0;
     Boolean tiedNext;
     DynState dyn;                       /* Lautstaerkezeichen */
     byte    vel = 0;
@@ -1327,7 +1405,7 @@ static dword PlayStaff(word s, Boolean write)
             t = ON(s, e);
             if (t >= g->PS_to) break;
             if ((p->fl & EF_REST) || !p->n || t < g->PS_from) continue;
-            if (write) vel = DynAt(&dyn, t);
+            if (write) vel = NoteVelocity(&dyn, s, e);
             for (j = 0; j < p->n; j++) {
                 if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
                 n++;
@@ -1345,7 +1423,8 @@ static dword PlayStaff(word s, Boolean write)
                 }
                 if (tiedNext) continue;
                 n++;
-                if (write) PlayAdd(g->PS_at + ((off < g->PS_to) ? off : g->PS_to) - g->PS_from,
+                end = NoteEnd(s, e);            /* Staccato: frueher */
+                if (write) PlayAdd(g->PS_at + ((end < g->PS_to) ? end : g->PS_to) - g->PS_from,
                                    EV_OFF, StepMidi(p->st[j], p->al[j]), (byte) s, 0);
             }
         }
@@ -1384,6 +1463,7 @@ static void BuildPlay(dword from, dword to)
      * Liste im Heap, und das Mischen holte einen zweiten
      * Block dazu (siehe PlayMergeRuns). */
     LockAll();
+    HoldsBuild();                       /* Fermaten */
     FOR_EACH_PART(s) capEv += PlayStaff(s, FALSE);
     UnlockAll();
     if (capEv > MAXPEV) capEv = MAXPEV;
@@ -1424,7 +1504,7 @@ static void BuildPlay(dword from, dword to)
     }
     /* Ticks -> ms */
     src = (PEvent *) MemLock(g_playListHandle);
-    for (i = 0; i < g_playEventCount; i++) src[i].t = (src[i].t * 1250UL) / g_scoreHeader.tempo;
+    for (i = 0; i < g_playEventCount; i++) src[i].t = (HoldShift(src[i].t) * 1250UL) / g_scoreHeader.tempo;
     MemUnlock(g_playListHandle);
 }
 
@@ -1438,7 +1518,7 @@ static word  playLoopRest;
 static dword PlayTicks(void)
 {
     dword elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
-    return PlanScoreTime((elapsedMs * g_scoreHeader.tempo) / 1250);
+    return PlanScoreTime(HoldUnshift((elapsedMs * g_scoreHeader.tempo) / 1250));
 }
 
 /***********************************************************************
@@ -1674,7 +1754,7 @@ void StartPlay(Boolean fromCursor)
     }
     BuildPlay(from, to);
     if (!g_playEventCount) return;
-    if (to) playLoopMs = ((to - from) * 1250UL) / g_scoreHeader.tempo;
+    if (to) playLoopMs = (HoldShift(to - from) * 1250UL) / g_scoreHeader.tempo;
     for (s = 0; s < MAX_PARTS; s++) g_playingEventPerPart[s] = 0xffff;
     g_playingSystem = 0xffff;
     g_playPosition = 0;

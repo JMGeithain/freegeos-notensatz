@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  HERKUNFT:  MIDI-Import aus Pull Request #5 (Branch
  *             midi-import-1.5, Stand 269542c, auf 1.4-Basis),
  *             fuer 2.0 (grobj.geo) portiert. Die Datei bleibt
@@ -87,6 +87,8 @@
 
 /* Notensatz-Block "NM" (Ablauf und Zeichen, siehe WrMarks) */
 static MemHandle midiMarksHandle;
+static MemHandle midiArticHandle;       /* Block "NA": Staccato, Akzente */
+static word      midiArticCount;
 static word      midiMarksSize;
 
 
@@ -300,6 +302,17 @@ static void MetaEvent(byte type, dword len, dword t, byte trk)
                 dst = (byte *) MemLock(midiMarksHandle);
                 for (i = 0; i < midiMarksSize; i++) dst[i] = TrByte();
                 MemUnlock(midiMarksHandle);
+                len = 0;
+            }
+        }
+        if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'A' && len >= MIDI_ARTIC &&
+            len <= (dword) MIDI_ARTICS_MAX * MIDI_ARTIC && !midiArticHandle) {
+            midiArticHandle = MemAlloc((word) len, HF_SWAPABLE, HAF_ZERO_INIT);
+            if (midiArticHandle) {
+                midiArticCount = (word) len / MIDI_ARTIC;
+                dst = (byte *) MemLock(midiArticHandle);
+                for (i = 0; i < (word) len; i++) dst[i] = TrByte();
+                MemUnlock(midiArticHandle);
                 len = 0;
             }
         }
@@ -1063,6 +1076,67 @@ static dword MiBig(const byte *p, word n)
 }
 
 /***********************************************************************
+ *              MiArticLength
+ ***********************************************************************
+ * ZWECK:       Staccatotoenen den Notenwert zurueckgeben: In der Datei
+ *              klingen sie nur halb so lang (WrArtics, nfile.goc).
+ * AUFGERUFEN:  ImportMidi, vor MiFold (Zeiten noch wie gespielt)
+ * VORGEHEN:    Die Eintraege sind nach Spur und Zeit geordnet: je Ton
+ *              halbieren.
+ ***********************************************************************/
+static void MiArticLength(void)
+{
+    const byte *d = (const byte *) MemLock(midiArticHandle), *p;
+    word  i, lo, hi, mid;
+    byte  track;
+    dword t;
+
+    for (i = 0; i < g_midiNoteCount; i++) {
+        track = g_midiWork->g[g_midiNotes[i].grp].trk;
+        t = g_midiNotes[i].s / 10;              /* 10 MIDI-Ticks je Tick */
+        lo = 0;
+        hi = midiArticCount;
+        while (lo < hi) {
+            mid = (lo + hi) / 2;
+            p = d + mid * MIDI_ARTIC;
+            if (p[0] < track || (p[0] == track && MiBig(p + 7, 4) < t)) lo = mid + 1;
+            else hi = mid;
+        }
+        p = d + lo * MIDI_ARTIC;
+        if (lo >= midiArticCount || p[0] != track || MiBig(p + 7, 4) != t) continue;
+        t = MiBig(p + 11, 4) * 10;
+        if ((p[2] & EF_STACC) && g_midiNotes[i].e < t) g_midiNotes[i].e = t;
+    }
+    MemUnlock(midiArticHandle);
+}
+
+/* Staccato und Akzent an die fertigen Noten setzen */
+static void MiArticFlags(void)
+{
+    const byte *d = (const byte *) MemLock(midiArticHandle);
+    word    i, s, e = 0, last = 0xffff;
+    dword   t, on = 0;
+    NEvent *ev;
+
+    for (i = 0; i < midiArticCount; i++, d += MIDI_ARTIC) {
+        s = d[1];
+        if (s >= MAX_PARTS || PART_STAFF(s) >= g_scoreHeader.nStaff) continue;
+        t = MiBig(d + 3, 4);
+        if (s != last || t < on) {              /* andere Stimme, Wiederholung */
+            e = 0;
+            on = 0;
+            last = s;
+        }
+        ev = (NEvent *) MemLock(g_staffEventsHandle[s]);
+        while (e < g_staffEventCount[s] && on < t) on += EventTicks(&ev[e++]);
+        if (e < g_staffEventCount[s] && on == t && !(ev[e].fl & EF_REST))
+            ev[e].fl |= d[2] & EF_ARTIC;
+        MemUnlock(g_staffEventsHandle[s]);
+    }
+    MemUnlock(midiArticHandle);
+}
+
+/***********************************************************************
  *              MiFold
  ***********************************************************************
  * ZWECK:       Ausgeschriebene Wiederholungen wieder zusammenfalten:
@@ -1165,6 +1239,7 @@ static word ImportMidi(void)
     g_midiImportWarning = 0;
     g_midiNoteCount = g_midiSyllableCount = 0;
     midiMarksHandle = NullHandle;
+    midiArticHandle = NullHandle;
     memset(voiceTrack, 0, sizeof(voiceTrack));
     for (i = 0; i < MI_MAXGRP; i++) g_midiLyricsHandle[i] = NullHandle;
     g_midiNotesHandle = MemAlloc(MI_MAXNOTE * sizeof(MNote), HF_SWAPABLE, 0);
@@ -1219,6 +1294,7 @@ static word ImportMidi(void)
     }
     meas = (dword) MeasureTicks();
 
+    if (midiArticHandle && g_midiWork->haveNS) MiArticLength();
     if (midiMarksHandle && g_midiWork->haveNS) MiFold();
     /* Stimmen verteilen, Zeiten runden, Auftakt */
     nSt = AssignStaves(&split);
@@ -1263,6 +1339,7 @@ static word ImportMidi(void)
         MiBuildStaff(VOICE2(s), p, meas);
         VoiceHideRests(VOICE2(s));
     }
+    if (midiArticHandle && g_midiWork->haveNS) MiArticFlags();
     if (midiMarksHandle && g_midiWork->haveNS) MiMarks();
 
     /* Liedtext: aus dem Notensatz-Block, sonst aus den Silben (je Spur
@@ -1304,7 +1381,8 @@ done:
     if (g_midiWorkHandle) MemFree(g_midiWorkHandle);
     g_midiNotesHandle = g_midiSyllablesHandle = g_midiWorkHandle = NullHandle;
     if (midiMarksHandle) MemFree(midiMarksHandle);
-    midiMarksHandle = NullHandle;
+    if (midiArticHandle) MemFree(midiArticHandle);
+    midiMarksHandle = midiArticHandle = NullHandle;
     for (i = 0; i < MI_MAXGRP; i++) {
         if (g_midiLyricsHandle[i]) MemFree(g_midiLyricsHandle[i]);
         g_midiLyricsHandle[i] = NullHandle;

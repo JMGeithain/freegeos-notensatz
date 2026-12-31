@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.7** (zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.8** (Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.7 (English)" / "Version 2.7 (Deutsch)"). Note
+("Version 2.8 (English)" / "Version 2.8 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -90,7 +90,9 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | Strg+Z | Rückgängig (noch einmal: wiederherstellen) |
 | F5 / F6 | Abspielen / ab dem Takt des Cursors abspielen; Esc hält an |
 | s | Bindebogen: an der ersten Note beginnen, an der letzten beenden; unter einem Bogen: entfernen |
-| v | Vortragszeichen: Fermate, Lautstärke, lauter/leiser werden |
+| i | Staccato an / aus |
+| y (oder >) | Akzent an / aus |
+| v | Vortragszeichen: Staccato, Akzent, Fermate, Lautstärke, lauter/leiser werden |
 | l | Takt als Schleife markieren; F5 spielt sie immer wieder, Esc hebt sie auf |
 
 Vorzeichen, Pfeil ↑/↓, Punkt und Haltebogen wirken auf die **markierte** Note,
@@ -472,8 +474,7 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Staccato und Akzente, Taktart- oder Tonartwechsel mitten im Stück, längeres
-Halten der Fermate beim Abspielen, mehr als zwei Stimmen je Notenzeile,
+Taktart- oder Tonartwechsel mitten im Stück, mehr als zwei Stimmen je Notenzeile,
 Liedtext unter der zweiten Stimme.
 
 ---
@@ -1120,7 +1121,7 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 - **Abspielen und MIDI** beachten die Lautstärke. Eine Zeile ohne eigene
   Zeichen folgt der Zeile darüber (Klavier: beide Hände).
 - Beim Löschen einer Note bleiben Bogen und Lautstärke an den Nachbarn.
-- Grenzen: Eine Fermate wird nicht länger gespielt. Beginnt an der letzten
+- Grenzen: Eine Fermate wird nicht länger gespielt (ab 2.8 schon). Beginnt an der letzten
   Note eines Bogens gleich der nächste, geht das nur über V. Bögen in Bögen
   gibt es nicht. Beim MIDI-Import fremder Dateien entstehen keine Zeichen.
 - 2.3 bis 2.4.1 öffnen die Dateien ohne diese Zeichen. Speichert man dort,
@@ -1182,3 +1183,17 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
   ab. Die Dateien selbst waren immer in Ordnung und lassen sich jetzt lesen.
 - Grenze: Eine leere zweite Stimme aus lauter Pausen kommt aus MIDI unsichtbar
   zurück, weil MIDI keine Pausen kennt.
+
+## Version 2.8 (31. Dezember 2026)
+
+- **Staccato** (Taste I) und **Akzent** (Taste Y), auch im Dialog
+  *Vortragszeichen* (V) und für mehrere markierte Noten. Sie stehen am
+  Notenkopf, bei zwei Stimmen außen; Bögen und Fermaten weichen aus.
+  Staccato klingt halb so lang, ein Akzent etwas lauter. An einem Haltebogen
+  zum nächsten Ton wirkt Staccato nicht.
+- **Fermaten werden gehalten:** Die Note klingt doppelt so lang, höchstens eine
+  Halbe länger. Alle Stimmen warten so lange, auch in der Schleife.
+- **MIDI:** Staccato ist verkürzt geschrieben, die Fermate als langsameres
+  Tempo; so klingt beides auch in anderen Programmen. Unser Import stellt die
+  geschriebenen Noten wieder her.
+- Fassung 2.7 öffnet solche Partituren, zeigt Staccato und Akzente aber nicht.

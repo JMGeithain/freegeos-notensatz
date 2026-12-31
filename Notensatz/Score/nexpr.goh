@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     nexpr.goh - Schnittstelle des Moduls nexpr.goc
  *
  *  Vortragszeichen an einer Note: Bindebogen, Fermate, Lautstaerke,
@@ -23,6 +23,7 @@
 #define MX_HAIR_SHIFT 3
 #define MX_DYN_SHIFT  5
 #define DYN_SFZ      7
+#define MX_ARTIC_SHIFT 4        /* im Dialog: EF_STACC, EF_ACCENT oberhalb des Bytes */
 
 #define NO_EVENT     0xffff
 
@@ -63,5 +64,21 @@ void     ExprKeep(word s, word e, byte f);      /* e wird geloescht */
 void     ExprRoom(Sys *y, sword *above, sword *below);
 void     DynStart(DynState *d, word s, byte base);
 byte     DynAt(DynState *d, dword t);
+Boolean  ArticAbove(word part, const NEvent *p, sbyte stem, sbyte dir);
+byte     NoteVelocity(DynState *d, word part, word e);  /* mit Akzent */
+dword    NoteEnd(word part, word e);            /* Ende des Klangs */
+
+/* Fermaten beim Abspielen: an der Stelle HO_at (Ticks im Ablauf,
+ * g_playSegs) steht die Uhr um HO_extra Ticks still. */
+#define MAX_HOLDS   64
+typedef struct {
+    dword   HO_at;
+    word    HO_extra;
+} Hold;
+extern Hold g_holds[MAX_HOLDS];
+extern word g_holdCount;
+void     HoldsBuild(void);                      /* nach PlanBuild, PlanRange */
+dword    HoldShift(dword at);                   /* Ablauf -> Spielzeit */
+dword    HoldUnshift(dword at);                 /* Spielzeit -> Ablauf */
 
 #endif

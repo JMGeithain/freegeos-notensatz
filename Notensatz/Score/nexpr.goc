@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.7 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.8 fuer FreeGEOS
  *  DATEI:     nexpr.goc - Vortragszeichen: Boegen, Fermaten, Lautstaerke
  *
  *  Hier steht, was die Zeichen bedeuten: Wo endet ein Bogen, wie weit
@@ -27,6 +27,8 @@
 #define VEL_MIN     30
 #define VEL_MAX     120
 #define VEL_SFZ     118
+#define VEL_ACCENT  18          /* Akzent: so viel lauter */
+#define HOLD_MAX    (2 * TICKS_PER_QUARTER)     /* Fermate: laengster Halt */
 #define HAIR_STEP   20          /* Gabel ohne Ziel: so viel lauter/leiser */
 
 /* Vortragszeichen von Ereignis e der Notenzeile s, 0 = keine */
@@ -373,6 +375,121 @@ byte DynAt(DynState *d, dword t)
     if (t >= d->DS_t1) return d->DS_v1;
     return (byte) ((sword) d->DS_v0 + (sword) (((sdword) ((sword) d->DS_v1 - (sword) d->DS_v0) *
                    (sdword) (t - d->DS_t0)) / (sdword) (d->DS_t1 - d->DS_t0)));
+}
+
+/* ---- Staccato und Akzent ---- */
+
+/***********************************************************************
+ *              ArticAbove
+ ***********************************************************************
+ * ZWECK:       Stehen Staccatopunkt und Akzent ueber der Note?
+ * PARAMETER:   stem  +1/-1 obere/untere von zwei Stimmen, 0 = eine
+ *              dir   Halsrichtung
+ * VORGEHEN:    Am Notenkopf, also gegenueber vom Hals. Bei zwei Stimmen
+ *              aussen. In Triolen auf der Seite ohne die "3".
+ ***********************************************************************/
+Boolean ArticAbove(word part, const NEvent *p, sbyte stem, sbyte dir)
+{
+    if (stem) return (Boolean) ((stem > 0) == !(p->fl & EF_TRI));
+    if ((p->fl & EF_TRI) && g_verseCountPerStaff[PART_STAFF(part)]) return FALSE;
+    return (Boolean) (dir < 0);
+}
+
+/* Anschlagstaerke von Ereignis e */
+byte NoteVelocity(DynState *d, word part, word e)
+{
+    word v = DynAt(d, ON(part, e));
+
+    if (g_lockedStaffEvents[part][e].fl & EF_ACCENT) v += VEL_ACCENT;
+    return (byte) ((v > VEL_MAX) ? VEL_MAX : v);
+}
+
+/* Wann verstummt Ereignis e? Staccato nach der Haelfte, ausser es ist an
+ * das naechste gebunden. */
+dword NoteEnd(word part, word e)
+{
+    dword on = ON(part, e), off = ON(part, e + 1);
+
+    if ((g_lockedStaffEvents[part][e].fl & (EF_STACC | EF_TIE)) != EF_STACC) return off;
+    return on + (off - on) / 2;
+}
+
+/* ---- Fermaten beim Abspielen ---- */
+
+Hold g_holds[MAX_HOLDS];                /* nach HO_at geordnet */
+word g_holdCount;
+
+/* Halt an der Stelle at einreihen; stehen dort schon Fermaten anderer
+ * Stimmen, gilt die laengste */
+static void HoldAdd(dword at, word extra)
+{
+    word i, k;
+
+    for (i = 0; i < g_holdCount && g_holds[i].HO_at < at; i++) ;
+    if (i < g_holdCount && g_holds[i].HO_at == at) {
+        if (g_holds[i].HO_extra < extra) g_holds[i].HO_extra = extra;
+        return;
+    }
+    if (g_holdCount >= MAX_HOLDS) return;
+    for (k = g_holdCount++; k > i; k--) g_holds[k] = g_holds[k - 1];
+    g_holds[i].HO_at = at;
+    g_holds[i].HO_extra = extra;
+}
+
+/***********************************************************************
+ *              HoldsBuild
+ ***********************************************************************
+ * ZWECK:       Alle Fermaten im Ablauf sammeln (mit LockAll).
+ * AUFGERUFEN:  BuildPlay, WriteMidi
+ * VORGEHEN:    Eine Note mit Fermate klingt doppelt so lang, hoechstens
+ *              eine Halbe laenger. Am Ende der Note steht die Uhr fuer
+ *              alle Stimmen still.
+ ***********************************************************************/
+void HoldsBuild(void)
+{
+    const PlaySeg *g;
+    word  s, e, i;
+    dword off, len;
+
+    g_holdCount = 0;
+    if (!g_markCount) return;
+    for (i = 0; i < g_playSegCount; i++) {
+        g = &g_playSegs[i];
+        FOR_EACH_PART(s) {
+            if (PART_STAFF(s) >= g_scoreHeader.nStaff) continue;
+            for (e = 0; e < g_staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
+                if (ON(s, e) < g->PS_from || !(ExprOf(s, e) & MX_FERMATA)) continue;
+                off = ON(s, e + 1);
+                len = off - ON(s, e);
+                if (off > g->PS_to) off = g->PS_to;
+                HoldAdd(g->PS_at + off - g->PS_from,
+                        (word) ((len > HOLD_MAX) ? HOLD_MAX : len));
+            }
+        }
+    }
+}
+
+/* Was im Ablauf bei at geschieht, wann ist das beim Abspielen? */
+dword HoldShift(dword at)
+{
+    dword sum = 0;
+    word  i;
+
+    for (i = 0; i < g_holdCount && g_holds[i].HO_at <= at; i++) sum += g_holds[i].HO_extra;
+    return at + sum;
+}
+
+/* Umkehrung; waehrend des Halts noch die Note mit der Fermate */
+dword HoldUnshift(dword at)
+{
+    dword sum = 0;
+    word  i;
+
+    for (i = 0; i < g_holdCount && g_holds[i].HO_at + sum <= at; i++) {
+        if (at < g_holds[i].HO_at + sum + g_holds[i].HO_extra) return g_holds[i].HO_at - 1;
+        sum += g_holds[i].HO_extra;
+    }
+    return at - sum;
 }
 
 /***********************************************************************
