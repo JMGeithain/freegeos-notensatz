@@ -1,4 +1,4 @@
-NOTENSATZ 2.12 FšR FREEGEOS
+NOTENSATZ 2.12.1 FšR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der

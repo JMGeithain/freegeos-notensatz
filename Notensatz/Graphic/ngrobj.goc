@@ -286,6 +286,11 @@ static ClassStruct *ToolClassOf(word mouse, word *init)
     return (ClassStruct *)&PointerClass;
 }
 
+/* gPointerTool heisst: Die Bibliothek hat einen Zeiger. Das gilt auch fuer
+ * Noten und Gesangstext. Klicks kommen naemlich immer zuerst bei der
+ * vorderen Grafikebene an, und nur mit gPointerTool gibt sie die, die kein
+ * Objekt treffen, an NoteMouseDown weiter. In 2.12 galt es zuerst nur fuer
+ * MM_POINTER: Mit Note und "La" geschah bei einem Klick nichts. */
 /* Umgekehrt: Werkzeug MM_... zu Klasse und Startdaten */
 static word ToolOfClass(ClassStruct *class, word init)
 {
@@ -304,7 +309,7 @@ static word ToolOfClass(ClassStruct *class, word init)
     word mouse = ToolOfClass(toolClass, initData);
 
     @callsuper();
-    gPointerTool = (Boolean)(mouse == MM_POINTER);
+    gPointerTool = (Boolean)!IS_GFX_TOOL(mouse);
     GfxToolChanged(mouse);
 }
 
@@ -323,7 +328,7 @@ void GfxSetTool(word mouse)
     word init;
     ClassStruct *tool = ToolClassOf(mouse, &init);
 
-    gPointerTool = (Boolean)(mouse == MM_POINTER);
+    gPointerTool = (Boolean)!IS_GFX_TOOL(mouse);
     gGesture = FALSE;               /* Werkzeugwechsel: keine Geste offen */
     @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, init);
 }

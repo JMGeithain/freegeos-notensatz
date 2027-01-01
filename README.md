@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.12** (Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.12.1** (Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -1261,3 +1261,8 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 - Die Grafik-Werkzeuge lassen sich **einzeln ein- und ausblenden**.
 - Eine gespeicherte Leisten-Einrichtung wird einmal umgestellt: Die neue Gruppe
   liegt dort, wo vorher Zeiger, Note und Text lagen.
+
+### 2.12.1
+
+- Behoben: Mit den Werkzeugen Note und „La“ geschah bei einem Klick in die
+  Partitur nichts.

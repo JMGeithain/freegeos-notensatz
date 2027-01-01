@@ -57,7 +57,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.12 (English)"
+@define M_NABOUTVERSION          "Version 2.12.1 (English)"
 @define M_NABOUTPROG             "Programmed with the help of AI (Muse, ChatGPT and Claude)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -441,7 +441,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.12 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.12.1 (Deutsch)"
 @define M_NABOUTPROG             "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
