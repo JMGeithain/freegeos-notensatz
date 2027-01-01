@@ -14,57 +14,58 @@
 
 #define IO_MAX      65000       /* groesster Speicherblock */
 
+/* Kartenblock des Dokuments: wo liegt was in der VM-Datei? */
 typedef struct {
     char magic[8];              /* "NSMAP2\0\0" */
-    word scoreBlock;
-    word bodyBlock;
-    word chain[2];
-    sword cx[2], cy[2];
+    word scoreBlock;            /* Partitur (WriteScore) */
+    word bodyBlock;             /* Bodies der beiden Grafikebenen */
+    word chain[2];              /* Transferkette hinten/vorn, 0 = leer */
+    sword cx[2], cy[2];         /* Mittelpunkt der Grafik je Ebene */
     word version;               /* 2 */
 } DocMap;
 
 /* Gemeinsame Variablen (Definition in notensat.goc) */
-extern const byte g_generalMidiProgram[NUM_INSTRUMENTS];
-extern FileHandle g_midiFileHandle;
-extern byte    g_fileBuffer[512];
-extern word    g_fileBufferPos;
-extern Boolean g_fileError;
-extern dword   g_bytesWritten;
-extern MemHandle g_ioBlockHandle;
-extern word    g_ioBlockPos, g_ioBlockLength, g_ioBlockCapacity;
-extern Boolean g_ioBlockError;
-extern MemHandle g_oldGfxHandle;
-extern word g_oldGfxCount, g_oldGfxDataLength;
-extern Boolean g_oldGfxPending;
-extern Boolean g_scoreOnly;
-extern FileHandle g_docLoadFile;
-extern MemHandle g_docLoadScore;
-extern word g_docLoadBodyBlock;
-extern word g_docLoadChain[2];
-extern sword g_docLoadCx[2], g_docLoadCy[2];
-extern Boolean g_docLoadRestore;
-extern Boolean g_docLoadNew;
-extern Boolean g_docLoadSave;
-extern Boolean g_docLoadRepaired;
-extern word g_docChain[2];
-extern sword g_docCx[2], g_docCy[2];
-extern word g_runStart[MAX_PARTS + 1];
-extern char g_fileSelectorPath[PATH_BUFFER_SIZE];
-extern char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6];
-extern Boolean g_docRepaired;
-extern DocMap g_curMap;
-extern Boolean g_curMapValid;
+extern const byte g_generalMidiProgram[NUM_INSTRUMENTS]; /* General-MIDI-Nummer je Klang (Export) */
+extern FileHandle g_midiFileHandle;                 /* offene Datei (Partitur oder MIDI) */
+extern byte    g_fileBuffer[512];                   /* Puffer zum Lesen und Schreiben */
+extern word    g_fileBufferPos;                     /* belegte Bytes darin */
+extern Boolean g_fileError;                         /* Schreiben oder Lesen missglueckt */
+extern dword   g_bytesWritten;                      /* bisher geschriebene Bytes (MIDI) */
+extern MemHandle g_ioBlockHandle;                   /* Speicherblock statt Datei; NullHandle: g_midiFileHandle */
+extern word    g_ioBlockPos, g_ioBlockLength, g_ioBlockCapacity; /* ... Stelle, Laenge, Platz */
+extern Boolean g_ioBlockError;                      /* ... Speicher hat nicht gereicht */
+extern MemHandle g_oldGfxHandle;                    /* alte Grafik: GObj[] + Daten dahinter */
+extern word g_oldGfxCount, g_oldGfxDataLength;      /* ... Zahl der Objekte, Laenge der Daten */
+extern Boolean g_oldGfxPending;                     /* ... GfxConvertOld noch noetig */
+extern Boolean g_scoreOnly;                         /* SnapshotTake ohne Grafik (Dokument) */
+extern FileHandle g_docLoadFile;                    /* Dokument laden: VM-Datei, */
+extern MemHandle g_docLoadScore;                    /* ... Partitur als Schnappschuss, */
+extern word g_docLoadBodyBlock;                     /* ... Block der Grafikebenen, */
+extern word g_docLoadChain[2];                      /* ... Transferkette je Ebene */
+extern sword g_docLoadCx[2], g_docLoadCy[2];        /* ... und ihr Mittelpunkt, */
+extern Boolean g_docLoadRestore;                    /* ... Ketten wiederherstellen, */
+extern Boolean g_docLoadNew;                        /* ... leere Partitur statt g_docLoadScore, */
+extern Boolean g_docLoadSave;                       /* ... danach gleich speichern (neu), */
+extern Boolean g_docLoadRepaired;                   /* ... alte Fassung: geaendert merken */
+extern word g_docChain[2];                          /* Dokument speichern: Ketten je Ebene */
+extern sword g_docCx[2], g_docCy[2];                /* ... und ihr Mittelpunkt */
+extern word g_runStart[MAX_PARTS + 1];              /* Abspielliste: Anfang je Stimme vor dem Mischen */
+extern char g_fileSelectorPath[PATH_BUFFER_SIZE];   /* Dateiauswahl: Ordner und ... */
+extern char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6]; /* ... Name */
+extern Boolean g_docRepaired;                       /* beim Oeffnen musste die Partitur gesucht werden */
+extern DocMap g_curMap;                             /* Kartenblock des offenen Dokuments */
+extern Boolean g_curMapValid;                       /* ... ist gelesen */
 
 /* Dienste dieses Moduls */
-void HeaderCheck(ScoreHdr *h);
+void HeaderCheck(ScoreHdr *header);
 dword SnapshotNeed(void);
 MemHandle SnapshotTake(void);
-Boolean SnapshotEqual(MemHandle a, MemHandle b);
-Boolean SnapshotSameGfx(MemHandle h);
-word SnapshotSize(MemHandle h);
-word SnapshotGfxKB(MemHandle h);     /* Groesse der Grafikketten in KB */
-void SnapshotFree(MemHandle h);
-Boolean SnapshotRestore(MemHandle h);
+Boolean SnapshotEqual(MemHandle blockA, MemHandle blockB);
+Boolean SnapshotSameGfx(MemHandle block);
+word SnapshotSize(MemHandle block);
+word SnapshotGfxKB(MemHandle block);     /* Groesse der Grafikketten in KB */
+void SnapshotFree(MemHandle block);
+Boolean SnapshotRestore(MemHandle block);
 void StopPlay(void);
 void StartPlay(Boolean fromCursor);
 void SequenceTick(void);
@@ -81,15 +82,15 @@ void KMessage(optr text, word type);   /* Meldungsdialog */
  * Kopie werden nie gerufen (graues Blatt, 25.12.2026). */
 void FileNC_NEW(NContentInstance *pself, optr oself, word message);
 Boolean FileNC_IS_MODIFIED(NContentInstance *pself, optr oself, word message);
-Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
-word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
+Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, FileHandle file);
+word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHandle file);
 MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, FileHandle file);
 Boolean FileNC_DOC_ATTACH(NContentInstance *pself, optr oself, word message, FileHandle file, word bodyBlock);
 void FileNC_DOC_DETACH(NContentInstance *pself, optr oself, word message);
-Boolean FileNC_DOC_UNPACK(NContentInstance *pself, optr oself, word message, MemHandle h);
+Boolean FileNC_DOC_UNPACK(NContentInstance *pself, optr oself, word message, MemHandle block);
 void FileNC_DOC_LOAD_UI(NContentInstance *pself, optr oself, word message);
-word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh);
-Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle fh);
+word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileHandle file);
+Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle file);
 void FileNP_OPEN(optr oself, word message);
 void FileNP_OPEN_SELECTED(optr oself, word message, word entryNum, GenFileSelectorEntryFlags entryFlags);
 void FileNP_MIDI_OPEN(optr oself, word message);

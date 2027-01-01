@@ -85,7 +85,7 @@
 
 #pragma code_seg("MidiInCode")
 
-/* Notensatz-Block "NM" (Ablauf und Zeichen, siehe WrMarks) */
+/* Notensatz-Block "NM" (Ablauf und Zeichen, siehe WriteMidiMarks) */
 static MemHandle midiMarksHandle;
 static MemHandle midiArticHandle;       /* Block "NA": Staccato, Akzente */
 static word      midiArticCount;
@@ -108,55 +108,55 @@ static word      midiMarksSize;
 /* ---- Lesen ---- */
 
 /* Naechstes Byte der Datei (0 und eof am Ende) */
-static byte RdByte(void)
+static byte ReadByte(void)
 {
-    if (g_midiWork->rbPos >= g_midiWork->rbLen) {
-        g_midiWork->rbLen = FileRead(g_midiFileHandle, g_midiWork->rb, MI_RBUF, FALSE);
-        g_midiWork->rbPos = 0;
-        if (!g_midiWork->rbLen || g_midiWork->rbLen == 0xffff) {
-            g_midiWork->rbLen = 0;
-            g_midiWork->eof = TRUE;
+    if (g_midiWork->MW_bufferPos >= g_midiWork->MW_bufferLength) {
+        g_midiWork->MW_bufferLength = FileRead(g_midiFileHandle, g_midiWork->MW_buffer, MI_RBUF, FALSE);
+        g_midiWork->MW_bufferPos = 0;
+        if (!g_midiWork->MW_bufferLength || g_midiWork->MW_bufferLength == 0xffff) {
+            g_midiWork->MW_bufferLength = 0;
+            g_midiWork->MW_endOfFile = TRUE;
             return 0;
         }
     }
-    return g_midiWork->rb[g_midiWork->rbPos++];
+    return g_midiWork->MW_buffer[g_midiWork->MW_bufferPos++];
 }
 
 /* Byte innerhalb der Spur (zaehlt die Restlaenge herunter) */
-static byte TrByte(void)
+static byte TrackByte(void)
 {
-    if (!g_midiWork->left) {
-        g_midiWork->eof = TRUE;
+    if (!g_midiWork->MW_trackLeft) {
+        g_midiWork->MW_endOfFile = TRUE;
         return 0;
     }
-    g_midiWork->left--;
-    return RdByte();
+    g_midiWork->MW_trackLeft--;
+    return ReadByte();
 }
 
-/* Zahl mit n Bytes, hoechstes zuerst */
-static dword RdBig(word n)
+/* Zahl mit bytes Bytes, hoechstes zuerst */
+static dword ReadBig(word bytes)
 {
-    dword v = 0;
-    while (n--) v = (v << 8) | RdByte();
-    return v;
+    dword value = 0;
+    while (bytes--) value = (value << 8) | ReadByte();
+    return value;
 }
 
 /* Zahl variabler Laenge (7 Bit je Byte, hoechstes Bit = es geht weiter) */
-static dword TrVlq(void)
+static dword TrackVlq(void)
 {
-    dword v = 0;
-    byte  b;
+    dword value = 0;
+    byte  next;
     word  k = 0;
 
     do {
-        b = TrByte();
-        v = (v << 7) | (b & 0x7f);
-    } while ((b & 0x80) && ++k < 4 && !g_midiWork->eof);
-    return v;
+        next = TrackByte();
+        value = (value << 7) | (next & 0x7f);
+    } while ((next & 0x80) && ++k < 4 && !g_midiWork->MW_endOfFile);
+    return value;
 }
 
-/* MIDI-Text (meist ISO 8859-1) -> GEOS-Zeichensatz; Gegenstueck zu MidiCh */
-static char GeosCh(byte c)
+/* MIDI-Text (meist ISO 8859-1) -> GEOS-Zeichensatz; Gegenstueck zu MidiChar */
+static char GeosChar(byte c)
 {
     switch (c) {
     case 0xc4: return (char) 0x80;      /* Ae */
@@ -176,74 +176,74 @@ static char GeosCh(byte c)
 }
 
 /* Spur/Kanal-Paar suchen oder anlegen; 0xff, wenn alle belegt */
-static byte GrpOf(byte trk, byte ch)
+static byte GroupOf(byte track, byte channel)
 {
     word i;
 
-    for (i = 0; i < g_midiWork->nG; i++) {
-        if (g_midiWork->g[i].trk == trk && g_midiWork->g[i].ch == ch) return (byte) i;
+    for (i = 0; i < g_midiWork->MW_groupCount; i++) {
+        if (g_midiWork->MW_groups[i].GR_track == track && g_midiWork->MW_groups[i].GR_channel == channel) return (byte) i;
     }
-    if (g_midiWork->nG >= MI_MAXGRP) return 0xff;
-    memset(&g_midiWork->g[i], 0, sizeof(MGrp));
-    g_midiWork->g[i].trk = trk;
-    g_midiWork->g[i].ch = ch;
-    g_midiWork->g[i].lo = 127;
-    g_midiWork->g[i].prog = 0xff;
-    g_midiWork->g[i].staff = 0xff;
-    g_midiWork->nG++;
+    if (g_midiWork->MW_groupCount >= MI_MAXGRP) return 0xff;
+    memset(&g_midiWork->MW_groups[i], 0, sizeof(MGrp));
+    g_midiWork->MW_groups[i].GR_track = track;
+    g_midiWork->MW_groups[i].GR_channel = channel;
+    g_midiWork->MW_groups[i].GR_lowest = 127;
+    g_midiWork->MW_groups[i].GR_program = 0xff;
+    g_midiWork->MW_groups[i].GR_staff = 0xff;
+    g_midiWork->MW_groupCount++;
     return (byte) i;
 }
 
 /* Ton fertig: in die Liste */
-static void NoteDone(dword s, dword e, byte ch, byte pitch, byte trk)
+static void NoteDone(dword start, dword end, byte channel, byte pitch, byte track)
 {
-    byte  gi;
-    MGrp *g;
+    byte  groupIndex;
+    MGrp *group;
 
-    if (ch == 9) return;                /* Schlagzeug */
+    if (channel == 9) return;                /* Schlagzeug */
     if (g_midiNoteCount >= MI_MAXNOTE) {
         g_midiImportWarning |= MIW_LONG;
         return;
     }
-    gi = GrpOf(trk, ch);
-    if (gi == 0xff) return;
-    g_midiNotes[g_midiNoteCount].s = s;
-    g_midiNotes[g_midiNoteCount].e = (e > s) ? e : s + 1;
-    g_midiNotes[g_midiNoteCount].pitch = pitch;
-    g_midiNotes[g_midiNoteCount].grp = gi;
+    groupIndex = GroupOf(track, channel);
+    if (groupIndex == 0xff) return;
+    g_midiNotes[g_midiNoteCount].MN_start = start;
+    g_midiNotes[g_midiNoteCount].MN_end = (end > start) ? end : start + 1;
+    g_midiNotes[g_midiNoteCount].MN_pitch = pitch;
+    g_midiNotes[g_midiNoteCount].MN_group = groupIndex;
     g_midiNoteCount++;
-    g = &g_midiWork->g[gi];
-    g->n++;
-    g->sum += pitch;
-    if (pitch < g->lo) g->lo = pitch;
-    if (pitch > g->hi) g->hi = pitch;
+    group = &g_midiWork->MW_groups[groupIndex];
+    group->GR_count++;
+    group->GR_pitchSum += pitch;
+    if (pitch < group->GR_lowest) group->GR_lowest = pitch;
+    if (pitch > group->GR_highest) group->GR_highest = pitch;
 }
 
 /* Taste aus: den passenden klingenden Ton beenden */
-static void NoteOff(dword t, byte ch, byte pitch, byte trk)
+static void NoteOff(dword time, byte channel, byte pitch, byte track)
 {
     word i;
 
-    for (i = 0; i < g_midiWork->nOp; i++) {
-        if (g_midiWork->op[i].ch == ch && g_midiWork->op[i].pitch == pitch) {
-            NoteDone(g_midiWork->op[i].t, t, ch, pitch, trk);
-            g_midiWork->op[i] = g_midiWork->op[--g_midiWork->nOp];
+    for (i = 0; i < g_midiWork->MW_openCount; i++) {
+        if (g_midiWork->MW_open[i].MO_channel == channel && g_midiWork->MW_open[i].MO_pitch == pitch) {
+            NoteDone(g_midiWork->MW_open[i].MO_time, time, channel, pitch, track);
+            g_midiWork->MW_open[i] = g_midiWork->MW_open[--g_midiWork->MW_openCount];
             return;
         }
     }
 }
 
-/* Silbe merken (Text t, Laenge n) */
-static void SylAdd(dword t, const char *txt, word n, byte trk)
+/* Silbe merken (Text time, Laenge n) */
+static void SyllableAdd(dword time, const char *txt, word n, byte track)
 {
     word i;
 
-    if (g_midiSyllableCount >= MI_MAXSYL || g_midiWork->sylLen + n > MI_SYLTEXT || n > 250) return;
-    g_midiSyllables[g_midiSyllableCount].t = t;
-    g_midiSyllables[g_midiSyllableCount].ofs = g_midiWork->sylLen;
-    g_midiSyllables[g_midiSyllableCount].len = (byte) n;
-    g_midiSyllables[g_midiSyllableCount].trk = trk;
-    for (i = 0; i < n; i++) g_midiWork->syl[g_midiWork->sylLen++] = txt[i];
+    if (g_midiSyllableCount >= MI_MAXSYL || g_midiWork->MW_syllablesLength + n > MI_SYLTEXT || n > 250) return;
+    g_midiSyllables[g_midiSyllableCount].MS_time = time;
+    g_midiSyllables[g_midiSyllableCount].MS_offset = g_midiWork->MW_syllablesLength;
+    g_midiSyllables[g_midiSyllableCount].MS_length = (byte) n;
+    g_midiSyllables[g_midiSyllableCount].MS_track = track;
+    for (i = 0; i < n; i++) g_midiWork->MW_syllables[g_midiWork->MW_syllablesLength++] = txt[i];
     g_midiSyllableCount++;
 }
 
@@ -274,18 +274,18 @@ static Boolean MeterFit(word *num, word *den)
 }
 
 /* Wechsel fuer MiChanges merken */
-static void MetaRemember(byte type, dword t, word num, word den, sbyte key)
+static void MetaRemember(byte type, dword time, word num, word den, sbyte key)
 {
-    MetaChange *m = &metaChanges[metaCount];
+    MetaChange *meta = &metaChanges[metaCount];
 
     if (metaCount >= MAX_META) return;
     if (type == 0x58 && !MeterFit(&num, &den)) return;
     if (type == 0x59 && (key < -7 || key > 7)) return;
-    m->ME_time = t;
-    m->ME_type = type;
-    m->ME_num = (byte) num;
-    m->ME_den = (byte) den;
-    m->ME_key = key;
+    meta->ME_time = time;
+    meta->ME_type = type;
+    meta->ME_num = (byte) num;
+    meta->ME_den = (byte) den;
+    meta->ME_key = key;
     metaCount++;
 }
 
@@ -294,51 +294,51 @@ static void MetaRemember(byte type, dword t, word num, word den, sbyte key)
  ***********************************************************************
  * ZWECK:       Ein Meta-Ereignis (FF typ laenge daten) auswerten:
  *              Tempo, Taktart, Tonart, Texte, Liedtext, Notensatz-Block.
- * PARAMETER:   type, len, t (Zeit), trk (Spur)
+ * PARAMETER:   type, len, time (Zeit), track (Spur)
  ***********************************************************************/
-static void MetaEvent(byte type, dword len, dword t, byte trk)
+static void MetaEvent(byte type, dword len, dword time, byte track)
 {
     char   buf[256];
     word   n = 0, i;
-    byte   b;
+    byte   next;
     byte  *dst;
 
     /* Notensatz-Bloecke. 7D 'N' 'S' Version, ScoreHdr, ScoreText */
     if (type == 0x7f && len >= 4) {
-        buf[0] = TrByte(); buf[1] = TrByte(); buf[2] = TrByte();
+        buf[0] = TrackByte(); buf[1] = TrackByte(); buf[2] = TrackByte();
         len -= 3;
         if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'S' &&
             len >= 1 + sizeof(ScoreHdr) + sizeof(ScoreText)) {
-            (void) TrByte();            /* Version */
+            (void) TrackByte();            /* Version */
             len--;
-            dst = (byte *) &g_midiWork->nsHdr;
-            for (i = 0; i < sizeof(ScoreHdr); i++) dst[i] = TrByte();
-            dst = (byte *) &g_midiWork->nsTxt;
-            for (i = 0; i < sizeof(ScoreText); i++) dst[i] = TrByte();
+            dst = (byte *) &g_midiWork->MW_ownHeader;
+            for (i = 0; i < sizeof(ScoreHdr); i++) dst[i] = TrackByte();
+            dst = (byte *) &g_midiWork->MW_ownText;
+            for (i = 0; i < sizeof(ScoreText); i++) dst[i] = TrackByte();
             len -= sizeof(ScoreHdr) + sizeof(ScoreText);
-            g_midiWork->haveNS = TRUE;
+            g_midiWork->MW_isOwnFile = TRUE;
         } else if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'L' &&
-                   trk < MI_MAXGRP && len <= LYR_MAX && !g_midiLyricsHandle[trk]) {
+                   track < MI_MAXGRP && len <= LYR_MAX && !g_midiLyricsHandle[track]) {
             /* ganzer Liedtext dieser Spur (GEOS-Zeichensatz) */
-            g_midiLyricsHandle[trk] = MemAlloc((word) len + 1, HF_SWAPABLE, HAF_ZERO_INIT);
-            if (g_midiLyricsHandle[trk]) {
-                dst = (byte *) MemLock(g_midiLyricsHandle[trk]);
-                for (i = 0; i < (word) len; i++) dst[i] = TrByte();
+            g_midiLyricsHandle[track] = MemAlloc((word) len + 1, HF_SWAPABLE, HAF_ZERO_INIT);
+            if (g_midiLyricsHandle[track]) {
+                dst = (byte *) MemLock(g_midiLyricsHandle[track]);
+                for (i = 0; i < (word) len; i++) dst[i] = TrackByte();
                 dst[len] = 0;
-                MemUnlock(g_midiLyricsHandle[trk]);
+                MemUnlock(g_midiLyricsHandle[track]);
                 len = 0;
             }
         }
         if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'C' &&
             len <= sizeof(midiChanges) && !midiChangeCount) {
             midiChangeCount = (word) len / sizeof(Change);
-            for (i = 0; i < (word) len; i++) ((byte *) midiChanges)[i] = TrByte();
+            for (i = 0; i < (word) len; i++) ((byte *) midiChanges)[i] = TrackByte();
             len = 0;
         }
         if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'V' && len == 1) {
-            b = TrByte();                       /* zweite Stimme dieser Zeile */
+            next = TrackByte();                       /* zweite Stimme dieser Zeile */
             len = 0;
-            if (b < MAX_STAVES) voiceTrack[b] = trk;
+            if (next < MAX_STAVES) voiceTrack[next] = track;
         }
         if (buf[0] == 0x7d && buf[1] == 'N' && buf[2] == 'M' &&
             len >= 3 && len < 0x7ff0 && !midiMarksHandle) {
@@ -346,7 +346,7 @@ static void MetaEvent(byte type, dword len, dword t, byte trk)
             if (midiMarksHandle) {
                 midiMarksSize = (word) len;
                 dst = (byte *) MemLock(midiMarksHandle);
-                for (i = 0; i < midiMarksSize; i++) dst[i] = TrByte();
+                for (i = 0; i < midiMarksSize; i++) dst[i] = TrackByte();
                 MemUnlock(midiMarksHandle);
                 len = 0;
             }
@@ -357,66 +357,67 @@ static void MetaEvent(byte type, dword len, dword t, byte trk)
             if (midiArticHandle) {
                 midiArticCount = (word) len / MIDI_ARTIC;
                 dst = (byte *) MemLock(midiArticHandle);
-                for (i = 0; i < (word) len; i++) dst[i] = TrByte();
+                for (i = 0; i < (word) len; i++) dst[i] = TrackByte();
                 MemUnlock(midiArticHandle);
                 len = 0;
             }
         }
-        while (len-- && !g_midiWork->eof) (void) TrByte();
+        while (len-- && !g_midiWork->MW_endOfFile) (void) TrackByte();
         return;
     }
     /* sonst: kurze Daten in buf */
-    while (len && !g_midiWork->eof) {
-        b = TrByte();
+    while (len && !g_midiWork->MW_endOfFile) {
+        next = TrackByte();
         len--;
-        if (n < sizeof(buf) - 1) buf[n++] = (char) b;
+        if (n < sizeof(buf) - 1) buf[n++] = (char) next;
     }
     buf[n] = 0;
     switch (type) {
     case 0x51:                          /* Tempo: Mikrosekunden je Viertel */
-        if (!g_midiWork->usq && n >= 3) {
-            g_midiWork->usq = ((dword) (byte) buf[0] << 16) | ((word) (byte) buf[1] << 8) | (byte) buf[2];
+        if (!g_midiWork->MW_usPerQuarter && n >= 3) {
+            g_midiWork->MW_usPerQuarter = ((dword) (byte) buf[0] << 16) | ((word) (byte) buf[1] << 8) | (byte) buf[2];
         }
         break;
     case 0x58:                          /* Taktart: Zaehler, Nenner als 2^x */
-        if (n >= 2 && (byte) buf[1] <= 5) MetaRemember(type, t, (byte) buf[0], 1 << (byte) buf[1], 0);
-        if (!g_midiWork->tsN && n >= 2 && (byte) buf[1] <= 5) {
-            g_midiWork->tsN = (byte) buf[0];
-            g_midiWork->tsD = (byte) (1 << (byte) buf[1]);
+        if (n >= 2 && (byte) buf[1] <= 5) MetaRemember(type, time, (byte) buf[0], 1 << (byte) buf[1], 0);
+        if (!g_midiWork->MW_meterNum && n >= 2 && (byte) buf[1] <= 5) {
+            g_midiWork->MW_meterNum = (byte) buf[0];
+            g_midiWork->MW_meterDen = (byte) (1 << (byte) buf[1]);
         }
         break;
     case 0x59:                          /* Tonart: Kreuze (+) oder Be (-) */
-        if (n >= 1) MetaRemember(type, t, 0, 0, (sbyte) buf[0]);
-        if (!g_midiWork->haveKey && n >= 1) {
-            g_midiWork->key = (sbyte) buf[0];
-            g_midiWork->haveKey = TRUE;
+        if (n >= 1) MetaRemember(type, time, 0, 0, (sbyte) buf[0]);
+        if (!g_midiWork->MW_haveKey && n >= 1) {
+            g_midiWork->MW_key = (sbyte) buf[0];
+            g_midiWork->MW_haveKey = TRUE;
         }
         break;
     case 0x03:                          /* Name der Spur: Titel aus Spur 0 */
-        if (trk == 0 && !g_midiWork->title[0]) {
-            for (i = 0; i < n && i < sizeof(g_midiWork->title) - 1; i++) g_midiWork->title[i] = GeosCh(buf[i]);
-            g_midiWork->title[i] = 0;
+        if (track == 0 && !g_midiWork->MW_title[0]) {
+            for (i = 0; i < n && i < sizeof(g_midiWork->MW_title) - 1; i++) g_midiWork->MW_title[i] = GeosChar(buf[i]);
+            g_midiWork->MW_title[i] = 0;
         }
         break;
     case 0x02:                          /* Rechte */
-        if (!g_midiWork->rights[0]) {
-            for (i = 0; i < n && i < sizeof(g_midiWork->rights) - 1; i++) g_midiWork->rights[i] = GeosCh(buf[i]);
-            g_midiWork->rights[i] = 0;
+        if (!g_midiWork->MW_rights[0]) {
+            for (i = 0; i < n && i < sizeof(g_midiWork->MW_rights) - 1; i++) g_midiWork->MW_rights[i] = GeosChar(buf[i]);
+            g_midiWork->MW_rights[i] = 0;
         }
         break;
     case 0x05:                          /* Liedtext-Silbe */
-        if (!g_midiWork->anyLyric) {
+        if (!g_midiWork->MW_anyLyric) {
             g_midiSyllableCount = 0;                    /* Karaoke-Texte (FF 01) verwerfen */
-            g_midiWork->sylLen = 0;
-            g_midiWork->anyLyric = TRUE;
+            g_midiWork->MW_syllablesLength = 0;
+            g_midiWork->MW_anyLyric = TRUE;
         }
-        for (i = 0; i < n; i++) buf[i] = GeosCh(buf[i]);
-        SylAdd(t, buf, n, trk);
+        for (i = 0; i < n; i++) buf[i] = GeosChar(buf[i]);
+        SyllableAdd(time, buf, n, track);
         break;
     case 0x01:                          /* Text: in Karaoke-Dateien Liedtext */
-        if (!g_midiWork->anyLyric && (t > 0 || trk > 0) && n && buf[0] != 0x40 && buf[0] != '%') {   /* 0x40: Kopfangaben der Karaoke-Datei */
-            for (i = 0; i < n; i++) buf[i] = GeosCh(buf[i]);
-            SylAdd(t, buf, n, (byte) (trk | 0x80));     /* 0x80: nur Karaoke */
+        /* 0x40: Kopfangaben der Karaoke-Datei */
+        if (!g_midiWork->MW_anyLyric && (time > 0 || track > 0) && n && buf[0] != 0x40 && buf[0] != '%') {
+            for (i = 0; i < n; i++) buf[i] = GeosChar(buf[i]);
+            SyllableAdd(time, buf, n, (byte) (track | 0x80));     /* 0x80: nur Karaoke */
         }
         break;
     }
@@ -425,75 +426,77 @@ static void MetaEvent(byte type, dword len, dword t, byte trk)
 /***********************************************************************
  *              ReadTrack
  ***********************************************************************
- * ZWECK:       Eine Spur (MTrk, Laenge len) lesen: Toene sammeln
+ * ZWECK:       Eine Spur (MTrk, Laenge trackLength) lesen: Toene sammeln
  *              (Laufstatus beachten: das Statusbyte darf fehlen, wenn
  *              es dasselbe wie vorher ist), Meta-Ereignisse auswerten.
  ***********************************************************************/
-static void ReadTrack(dword len, byte trk)
+static void ReadTrack(dword trackLength, byte track)
 {
-    dword t = 0;
-    byte  st = 0, b, d1, d2, type;
-    dword n;
-    byte  gi;
+    dword time = 0;
+    byte  running = 0, status, data1, data2, type;
+    dword length;
+    byte  groupIndex;
 
-    g_midiWork->left = len;
-    g_midiWork->nOp = 0;
-    while (g_midiWork->left && !g_midiWork->eof) {
-        t += TrVlq();
-        b = TrByte();
-        if (b & 0x80) {
-            if (b < 0xf0) st = b;       /* Laufstatus merken */
-            d1 = (b < 0xf0) ? TrByte() : 0;
+    g_midiWork->MW_trackLeft = trackLength;
+    g_midiWork->MW_openCount = 0;
+    while (g_midiWork->MW_trackLeft && !g_midiWork->MW_endOfFile) {
+        time += TrackVlq();
+        status = TrackByte();
+        if (status & 0x80) {
+            if (status < 0xf0) running = status;       /* Laufstatus merken */
+            data1 = (status < 0xf0) ? TrackByte() : 0;
         } else {
-            d1 = b;                     /* Laufstatus: b ist schon Datenbyte */
-            b = st;
-            if (!b) break;              /* kaputte Datei */
+            data1 = status;                     /* Laufstatus: b ist schon Datenbyte */
+            status = running;
+            if (!status) break;              /* kaputte Datei */
         }
-        switch (b & 0xf0) {
+        switch (status & 0xf0) {
         case 0x80:                      /* Taste aus */
-            (void) TrByte();
-            NoteOff(t, b & 15, d1, trk);
+            (void) TrackByte();
+            NoteOff(time, status & 15, data1, track);
             break;
         case 0x90:                      /* Taste an (Anschlag 0 = aus) */
-            d2 = TrByte();
-            NoteOff(t, b & 15, d1, trk);        /* schon klingend: neu anschlagen */
-            if (d2 && g_midiWork->nOp < MI_MAXOPEN) {
-                g_midiWork->op[g_midiWork->nOp].t = t;
-                g_midiWork->op[g_midiWork->nOp].ch = b & 15;
-                g_midiWork->op[g_midiWork->nOp].pitch = d1 & 127;
-                g_midiWork->nOp++;
+            data2 = TrackByte();
+            NoteOff(time, status & 15, data1, track);        /* schon klingend: neu anschlagen */
+            if (data2 && g_midiWork->MW_openCount < MI_MAXOPEN) {
+                g_midiWork->MW_open[g_midiWork->MW_openCount].MO_time = time;
+                g_midiWork->MW_open[g_midiWork->MW_openCount].MO_channel = status & 15;
+                g_midiWork->MW_open[g_midiWork->MW_openCount].MO_pitch = data1 & 127;
+                g_midiWork->MW_openCount++;
             }
             break;
         case 0xa0: case 0xb0: case 0xe0:
-            (void) TrByte();
+            (void) TrackByte();
             break;
         case 0xc0:                      /* Klang (Program Change) */
-            if ((b & 15) != 9) {
-                gi = GrpOf(trk, b & 15);
-                if (gi != 0xff && g_midiWork->g[gi].prog == 0xff) g_midiWork->g[gi].prog = d1;
+            if ((status & 15) != 9) {
+                groupIndex = GroupOf(track, status & 15);
+                if (groupIndex != 0xff && g_midiWork->MW_groups[groupIndex].GR_program == 0xff)
+                        g_midiWork->MW_groups[groupIndex].GR_program = data1;
             }
             break;
         case 0xd0:
             break;
         case 0xf0:
-            if (b == 0xff) {            /* Meta-Ereignis */
-                type = TrByte();
-                n = TrVlq();
+            if (status == 0xff) {            /* Meta-Ereignis */
+                type = TrackByte();
+                length = TrackVlq();
                 if (type == 0x2f) {     /* Ende der Spur */
-                    while (g_midiWork->left && !g_midiWork->eof) (void) TrByte();
+                    while (g_midiWork->MW_trackLeft && !g_midiWork->MW_endOfFile) (void) TrackByte();
                 } else {
-                    MetaEvent(type, n, t, trk);
+                    MetaEvent(type, length, time, track);
                 }
             } else {                    /* SysEx: ueberspringen */
-                n = TrVlq();
-                while (n-- && !g_midiWork->eof) (void) TrByte();
+                length = TrackVlq();
+                while (length-- && !g_midiWork->MW_endOfFile) (void) TrackByte();
             }
             break;
         }
     }
-    while (g_midiWork->nOp) {                   /* nicht beendete Toene: bis zum Spurende */
-        g_midiWork->nOp--;
-        NoteDone(g_midiWork->op[g_midiWork->nOp].t, t, g_midiWork->op[g_midiWork->nOp].ch, g_midiWork->op[g_midiWork->nOp].pitch, trk);
+    while (g_midiWork->MW_openCount) {                   /* nicht beendete Toene: bis zum Spurende */
+        g_midiWork->MW_openCount--;
+        NoteDone(g_midiWork->MW_open[g_midiWork->MW_openCount].MO_time, time,
+                g_midiWork->MW_open[g_midiWork->MW_openCount].MO_channel, g_midiWork->MW_open[g_midiWork->MW_openCount].MO_pitch, track);
     }
 }
 
@@ -508,28 +511,28 @@ static word ReadMidiFile(void)
     dword id, len, skip;
     word  fmt, ntrk, k;
 
-    id = RdBig(4);
-    len = RdBig(4);
-    if (id != 0x4d546864UL || len < 6 || g_midiWork->eof) return FERR_FORMAT;     /* "MThd" */
-    fmt = (word) RdBig(2);
-    ntrk = (word) RdBig(2);
-    g_midiWork->div = (word) RdBig(2);
-    for (skip = 6; skip < len; skip++) (void) RdByte();
-    if (fmt > 2 || !ntrk || !g_midiWork->div || (g_midiWork->div & 0x8000)) return FERR_FORMAT;  /* SMPTE: nein */
-    for (k = 0; k < ntrk && !g_midiWork->eof; k++) {
-        id = RdBig(4);
-        len = RdBig(4);
-        if (g_midiWork->eof) break;
+    id = ReadBig(4);
+    len = ReadBig(4);
+    if (id != 0x4d546864UL || len < 6 || g_midiWork->MW_endOfFile) return FERR_FORMAT;     /* "MThd" */
+    fmt = (word) ReadBig(2);
+    ntrk = (word) ReadBig(2);
+    g_midiWork->MW_division = (word) ReadBig(2);
+    for (skip = 6; skip < len; skip++) (void) ReadByte();
+    if (fmt > 2 || !ntrk || !g_midiWork->MW_division || (g_midiWork->MW_division & 0x8000)) return FERR_FORMAT;  /* SMPTE: nein */
+    for (k = 0; k < ntrk && !g_midiWork->MW_endOfFile; k++) {
+        id = ReadBig(4);
+        len = ReadBig(4);
+        if (g_midiWork->MW_endOfFile) break;
         if (id != 0x4d54726bUL) {       /* fremder Block: ueberspringen */
-            while (len-- && !g_midiWork->eof) (void) RdByte();
+            while (len-- && !g_midiWork->MW_endOfFile) (void) ReadByte();
             k--;
             continue;
         }
         ReadTrack(len, (byte) ((k < 127) ? k : 127));
-        g_midiWork->eof = FALSE;                /* Spurende ist kein Dateiende */
-        while (g_midiWork->left) {              /* Rest der Spur (falls kaputt) */
-            g_midiWork->left--;
-            (void) RdByte();
+        g_midiWork->MW_endOfFile = FALSE;                /* Spurende ist kein Dateiende */
+        while (g_midiWork->MW_trackLeft) {              /* Rest der Spur (falls kaputt) */
+            g_midiWork->MW_trackLeft--;
+            (void) ReadByte();
         }
     }
     return g_midiNoteCount ? FERR_OK : FERR_FORMAT;
@@ -543,20 +546,20 @@ static word ReadMidiFile(void)
 static void SortNotes(void)
 {
     static const word gaps[] = { 1750, 701, 301, 132, 57, 23, 10, 4, 1 };
-    word  gi, i, j, gap;
-    MNote x;
+    word  step, i, j, gap;
+    MNote note;
 
-    for (gi = 0; gi < sizeof(gaps) / sizeof(gaps[0]); gi++) {
-        gap = gaps[gi];
+    for (step = 0; step < sizeof(gaps) / sizeof(gaps[0]); step++) {
+        gap = gaps[step];
         for (i = gap; i < g_midiNoteCount; i++) {
-            x = g_midiNotes[i];
+            note = g_midiNotes[i];
             for (j = i; j >= gap; j -= gap) {
-                MNote *y = &g_midiNotes[j - gap];
-                if (y->grp < x.grp || (y->grp == x.grp &&
-                    (y->s < x.s || (y->s == x.s && y->pitch <= x.pitch)))) break;
-                g_midiNotes[j] = *y;
+                MNote *before = &g_midiNotes[j - gap];
+                if (before->MN_group < note.MN_group || (before->MN_group == note.MN_group &&
+                    (before->MN_start < note.MN_start || (before->MN_start == note.MN_start && before->MN_pitch <= note.MN_pitch)))) break;
+                g_midiNotes[j] = *before;
             }
-            g_midiNotes[j] = x;
+            g_midiNotes[j] = note;
         }
     }
 }
@@ -577,52 +580,54 @@ static word AssignStaves(Boolean *split)
     byte  map[MI_MAXGRP];
 
     *split = FALSE;
-    if (g_midiWork->haveNS) {
+    if (g_midiWork->MW_isOwnFile) {
         /* von Notensatz: Spur 1 = Notenzeile 1 usw. (auch leere Zeilen) */
-        for (i = 0; i < g_midiWork->nG; i++) {
-            j = g_midiWork->g[i].trk;
+        for (i = 0; i < g_midiWork->MW_groupCount; i++) {
+            j = g_midiWork->MW_groups[i].GR_track;
             map[i] = 0xff;
-            if (g_midiWork->g[i].n) {
-                if (j >= 1 && j <= g_scoreHeader.nStaff) map[i] = (byte) (j - 1);
-                else for (best = 0; j && best < g_scoreHeader.nStaff; best++)
+            if (g_midiWork->MW_groups[i].GR_count) {
+                if (j >= 1 && j <= g_scoreHeader.SH_staffCount) map[i] = (byte) (j - 1);
+                else for (best = 0; j && best < g_scoreHeader.SH_staffCount; best++)
                     if (voiceTrack[best] == j) map[i] = (byte) VOICE2(best);
             }
-            g_midiWork->g[i].staff = map[i];
+            g_midiWork->MW_groups[i].GR_staff = map[i];
         }
-        for (i = 0; i < g_midiNoteCount; i++) g_midiNotes[i].grp = map[g_midiNotes[i].grp];
-        return g_scoreHeader.nStaff;
+        for (i = 0; i < g_midiNoteCount; i++) g_midiNotes[i].MN_group = map[g_midiNotes[i].MN_group];
+        return g_scoreHeader.SH_staffCount;
     }
-    for (i = 0; i < g_midiWork->nG; i++) if (g_midiWork->g[i].n) nUse++;
+    for (i = 0; i < g_midiWork->MW_groupCount; i++) if (g_midiWork->MW_groups[i].GR_count) nUse++;
     if (nUse > MAX_STAVES) {
         g_midiImportWarning |= MIW_PARTS;
         /* die mit den wenigsten Toenen streichen, bis 4 uebrig sind */
         while (nUse > MAX_STAVES) {
             best = 0xffff;
-            for (i = 0; i < g_midiWork->nG; i++) {
-                if (g_midiWork->g[i].n && (best == 0xffff || g_midiWork->g[i].n < g_midiWork->g[best].n)) best = i;
+            for (i = 0; i < g_midiWork->MW_groupCount; i++) {
+                if (g_midiWork->MW_groups[i].GR_count && (best == 0xffff ||
+                        g_midiWork->MW_groups[i].GR_count < g_midiWork->MW_groups[best].GR_count)) best = i;
             }
-            g_midiWork->g[best].n = 0;
+            g_midiWork->MW_groups[best].GR_count = 0;
             nUse--;
         }
     }
     j = 0;
-    for (i = 0; i < g_midiWork->nG; i++) {
+    for (i = 0; i < g_midiWork->MW_groupCount; i++) {
         map[i] = 0xff;
-        if (g_midiWork->g[i].n) {
-            g_midiWork->g[i].staff = (byte) j;
+        if (g_midiWork->MW_groups[i].GR_count) {
+            g_midiWork->MW_groups[i].GR_staff = (byte) j;
             map[i] = (byte) j++;
         }
     }
-    for (i = 0; i < g_midiNoteCount; i++) g_midiNotes[i].grp = map[g_midiNotes[i].grp];
+    for (i = 0; i < g_midiNoteCount; i++) g_midiNotes[i].MN_group = map[g_midiNotes[i].MN_group];
 
     /* eine Stimme, Toene weit ueber und unter c': Klavier */
     if (j == 1) {
         for (i = 0; i < g_midiNoteCount; i++) {
-            if (g_midiNotes[i].grp != 0) continue;
-            if (g_midiNotes[i].pitch < 60) lowN++; else highN++;
+            if (g_midiNotes[i].MN_group != 0) continue;
+            if (g_midiNotes[i].MN_pitch < 60) lowN++; else highN++;
         }
         if (lowN * 6 >= g_midiNoteCount && highN * 6 >= g_midiNoteCount) {
-            for (i = 0; i < g_midiNoteCount; i++) if (g_midiNotes[i].grp == 0 && g_midiNotes[i].pitch < 60) g_midiNotes[i].grp = 1;
+            for (i = 0; i < g_midiNoteCount; i++) if (g_midiNotes[i].MN_group == 0 &&
+                    g_midiNotes[i].MN_pitch < 60) g_midiNotes[i].MN_group = 1;
             *split = TRUE;
             j = 2;
         }
@@ -631,82 +636,83 @@ static word AssignStaves(Boolean *split)
 }
 
 /* MIDI-Ticks -> TICKS_PER_QUARTER (48 je Viertel), gerundet */
-static dword MiTicks(dword t)
+static dword MiTicks(dword time)
 {
-    return (t * TICKS_PER_QUARTER + g_midiWork->div / 2) / g_midiWork->div;
+    return (time * TICKS_PER_QUARTER + g_midiWork->MW_division / 2) / g_midiWork->MW_division;
 }
 
 /* auf das Raster runden */
-static dword MiGrid(dword t, word grid)
+static dword MiGrid(dword time, word grid)
 {
-    return (t + grid / 2) / grid * grid;
+    return (time + grid / 2) / grid * grid;
 }
 
 /* Raster je Viertel und Notenzeile (Triolen-Erkennung): dazu sammelt
- * MiTriScan, wie weit die Tonanfaenge von jedem Raster entfernt sind. */
+ * MiTripletScan, wie weit die Tonanfaenge von jedem Raster entfernt sind. */
 typedef struct {
-    byte dS, d16, d8;           /* Summe der Abstaende: gerade, 16er, 8er Raster */
-    byte h16, h8;               /* Treffer nur im Triolenraster (16/32, 8/40) */
+    byte BT_straight;           /* Summe der Abstaende zum geraden Raster, */
+    byte BT_triplet16, BT_triplet8;     /* ... zum 16tel-, Achteltriolenraster */
+    byte BT_hits16, BT_hits8;   /* Treffer nur im Triolenraster (16/32, 8/40) */
 } MBeat;
 #define MI_MAXBEAT  3000        /* Viertel je Notenzeile (Block < 64 KB) */
-static MemHandle mbH;           /* MBeat[mbParts][mbN] */
-static MBeat *mb;
-static word   mbParts;          /* MAX_PARTS, wenn es zweite Stimmen gibt */
-static word   mbN;              /* 0: keine Erkennung (kein Speicher) */
-static word   mbPhase;          /* Lage der Viertel (Auftakt), 0..47 Ticks */
+static MemHandle beatsHandle;           /* MBeat[beatParts][beatCount] */
+static MBeat *beats;
+static word   beatParts;                /* MAX_PARTS, wenn es zweite Stimmen gibt */
+static word   beatCount;                /* 0: keine Erkennung (kein Speicher) */
+static word   beatPhase;                /* Lage der Viertel (Auftakt), 0..47 Ticks */
 
-/* Abstand von t zum Raster, auf einen Bytewert addiert (gesaettigt) */
-static void MiDist(byte *sum, word t, word grid)
+/* Abstand von time zum Raster, auf einen Bytewert addiert (gesaettigt) */
+static void MiDistance(byte *sum, word time, word grid)
 {
-    word d = t % grid;
-    if (d > grid - d) d = grid - d;
-    d += *sum;
-    *sum = (byte) ((d > 255) ? 255 : d);
+    word distance = time % grid;
+    if (distance > grid - distance) distance = grid - distance;
+    distance += *sum;
+    *sum = (byte) ((distance > 255) ? 255 : distance);
 }
 
 /***********************************************************************
- *              MiTriScan
+ *              MiTripletScan
  ***********************************************************************
  * ZWECK:       Vor dem Runden: in welchen Vierteln stehen Triolen?
  * PARAMETER:   grid   gerades Raster (12 oder 6 Ticks)
  * VORGEHEN:    Je Notenzeile und Viertel die Abstaende der Tonanfaenge
  *              zu allen Rastern zusammenzaehlen; MiGridAt entscheidet.
  ***********************************************************************/
-static void MiTriScan(word grid)
+static void MiTripletScan(word grid)
 {
     word   i, off;
-    dword  t, last = 0, k;
-    MBeat *b;
+    dword  time, last = 0, k;
+    MBeat *beat;
 
-    mbN = 0;
-    mbParts = MAX_STAVES;
+    beatCount = 0;
+    beatParts = MAX_STAVES;
     for (i = 0; i < g_midiNoteCount; i++)
-        if (g_midiNotes[i].grp >= MAX_STAVES && g_midiNotes[i].grp < MAX_PARTS) mbParts = MAX_PARTS;
+        if (g_midiNotes[i].MN_group >= MAX_STAVES && g_midiNotes[i].MN_group < MAX_PARTS) beatParts = MAX_PARTS;
     for (i = 0; i < g_midiNoteCount; i++) {
-        if (g_midiNotes[i].grp >= mbParts) continue;
-        t = MiTicks(g_midiNotes[i].s);
-        if (t > last) last = t;
+        if (g_midiNotes[i].MN_group >= beatParts) continue;
+        time = MiTicks(g_midiNotes[i].MN_start);
+        if (time > last) last = time;
     }
     k = last / TICKS_PER_QUARTER + 2;
-    if (k > MI_MAXBEAT * MAX_STAVES / mbParts) k = MI_MAXBEAT * MAX_STAVES / mbParts;
-    mbH = MemAlloc((word) (k * mbParts * sizeof(MBeat)), HF_SWAPABLE, HAF_ZERO_INIT);
-    if (!mbH) return;
-    mbN = (word) k;
-    mb = (MBeat *) MemLock(mbH);
+    if (k > MI_MAXBEAT * MAX_STAVES / beatParts) k = MI_MAXBEAT * MAX_STAVES / beatParts;
+    beatsHandle = MemAlloc((word) (k * beatParts * sizeof(MBeat)), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!beatsHandle) return;
+    beatCount = (word) k;
+    beats = (MBeat *) MemLock(beatsHandle);
     for (i = 0; i < g_midiNoteCount; i++) {
-        if (g_midiNotes[i].grp >= mbParts) continue;
-        t = MiTicks(g_midiNotes[i].s) + TICKS_PER_QUARTER - mbPhase;
-        k = (t + 2) / TICKS_PER_QUARTER;              /* knapp davor zaehlt zum naechsten */
-        if (k >= mbN) continue;
-        off = (word) (t % TICKS_PER_QUARTER);
-        b = &mb[g_midiNotes[i].grp * mbN + (word) k];
-        MiDist(&b->dS, off, grid);
-        MiDist(&b->d16, off, 16);
-        MiDist(&b->d8, off, 8);
+        if (g_midiNotes[i].MN_group >= beatParts) continue;
+        time = MiTicks(g_midiNotes[i].MN_start) + TICKS_PER_QUARTER - beatPhase;
+        k = (time + 2) / TICKS_PER_QUARTER;              /* knapp davor zaehlt zum naechsten */
+        if (k >= beatCount) continue;
+        off = (word) (time % TICKS_PER_QUARTER);
+        beat = &beats[g_midiNotes[i].MN_group * beatCount + (word) k];
+        MiDistance(&beat->BT_straight, off, grid);
+        MiDistance(&beat->BT_triplet16, off, 16);
+        MiDistance(&beat->BT_triplet8, off, 8);
         if ((off >= 15 && off <= 17) || (off >= 31 && off <= 33)) {
-            if (b->h16 < 255) b->h16++;
+            if (beat->BT_hits16 < 255) beat->BT_hits16++;
         } else if ((off >= 7 && off <= 9) || (off >= 39 && off <= 41)) {
-            if (b->h8 < 255) b->h8++;
+            if (beat->BT_hits8 < 255) beat->BT_hits8++;
         }
     }
 }
@@ -714,39 +720,39 @@ static void MiTriScan(word grid)
 /***********************************************************************
  *              MiGridAt
  ***********************************************************************
- * ZWECK:       Raster, das in Notenzeile s zur Zeit t gilt.
- * PARAMETER:   t      Zeit in TICKS_PER_QUARTER (ungerundet)
- *              end    TRUE: t ist ein Tonende und gehoert zu dem
- *                     Viertel davor
- *              grid   gerades Raster
+ * ZWECK:       Raster, das in Notenzeile staff zur Zeit time gilt.
+ * PARAMETER:   time  Zeit in TICKS_PER_QUARTER (ungerundet)
+ *              end   TRUE: time ist ein Tonende und gehoert zu dem
+ *                    Viertel davor
+ *              grid  gerades Raster
  * RUECKGABE:   16 (Achteltriolen), 8 (Sechzehnteltriolen) oder grid
  * VORGEHEN:    Triolen nur, wenn Toene fast genau auf Triolenplaetzen
  *              stehen und dieses Raster deutlich besser passt - von Hand
  *              eingespielte gerade Noten sollen gerade bleiben.
  ***********************************************************************/
-static word MiGridAt(word s, dword t, Boolean end, word grid)
+static word MiGridAt(word staff, dword time, Boolean end, word grid)
 {
-    MBeat *b;
+    MBeat *beat;
     dword  k;
 
-    if (!mbN || s >= mbParts) return grid;
-    t += TICKS_PER_QUARTER - mbPhase;
-    k = end ? (t - 3) / TICKS_PER_QUARTER : (t + 2) / TICKS_PER_QUARTER;
-    if (k >= mbN) return grid;
-    b = &mb[s * mbN + (word) k];
-    if (b->h16 && !b->h8 && b->dS > 2 * (word) b->d16 + 1) return 16;
-    if (b->h8 && b->h8 + b->h16 >= 2 && b->dS > 2 * (word) b->d8 + 1) return 8;
+    if (!beatCount || staff >= beatParts) return grid;
+    time += TICKS_PER_QUARTER - beatPhase;
+    k = end ? (time - 3) / TICKS_PER_QUARTER : (time + 2) / TICKS_PER_QUARTER;
+    if (k >= beatCount) return grid;
+    beat = &beats[staff * beatCount + (word) k];
+    if (beat->BT_hits16 && !beat->BT_hits8 && beat->BT_straight > 2 * (word) beat->BT_triplet16 + 1) return 16;
+    if (beat->BT_hits8 && beat->BT_hits8 + beat->BT_hits16 >= 2 && beat->BT_straight > 2 * (word) beat->BT_triplet8 + 1) return 8;
     return grid;
 }
 
-/* Zeit t auf das Raster runden, das dort gilt. Achteltriolen (16) werden
+/* Zeit time auf das Raster runden, das dort gilt. Achteltriolen (16) werden
  * vom Viertel aus gezaehlt: Nach einem Achtel-Auftakt liegen die Viertel
  * auf 24, 72 ..., und das sind keine Vielfachen von 16. */
-static dword MiSnap(word s, dword t, Boolean end, word grid)
+static dword MiSnap(word staff, dword time, Boolean end, word grid)
 {
-    word g = MiGridAt(s, t, end, grid);
-    if (g != 16) return MiGrid(t, g);
-    return MiGrid(t + TICKS_PER_QUARTER - mbPhase, 16) - (TICKS_PER_QUARTER - mbPhase);
+    word step = MiGridAt(staff, time, end, grid);
+    if (step != 16) return MiGrid(time, step);
+    return MiGrid(time + TICKS_PER_QUARTER - beatPhase, 16) - (TICKS_PER_QUARTER - beatPhase);
 }
 
 /***********************************************************************
@@ -761,40 +767,40 @@ static dword MiSnap(word s, dword t, Boolean end, word grid)
 static word MiQuantize(dword meas, dword *shift, Boolean fromStart)
 {
     word  i, on12 = 0, on6 = 0, grid;
-    dword s, first = 0xffffffffUL;
+    dword start, first = 0xffffffffUL;
 
     for (i = 0; i < g_midiNoteCount; i++) {
-        if (g_midiNotes[i].grp == 0xff) continue;
-        s = MiTicks(g_midiNotes[i].s);
-        if (s % 12 < 2 || s % 12 > 10) on12++;
-        else if (s % 6 < 2 || s % 6 > 4) on6++;
+        if (g_midiNotes[i].MN_group == 0xff) continue;
+        start = MiTicks(g_midiNotes[i].MN_start);
+        if (start % 12 < 2 || start % 12 > 10) on12++;
+        else if (start % 6 < 2 || start % 6 > 4) on6++;
     }
     grid = (on6 * 8 > on12 + on6) ? 6 : 12;
-    MiTriScan(grid);
+    MiTripletScan(grid);
     for (i = 0; i < g_midiNoteCount; i++) {
-        word gs;
-        dword en = MiTicks(g_midiNotes[i].e);
+        word step;
+        dword end = MiTicks(g_midiNotes[i].MN_end);
 
-        s = MiTicks(g_midiNotes[i].s);
-        gs = MiGridAt(g_midiNotes[i].grp, s, FALSE, grid);
-        g_midiNotes[i].s = MiSnap(g_midiNotes[i].grp, s, FALSE, grid);
-        g_midiNotes[i].e = (en > 2) ? MiSnap(g_midiNotes[i].grp, en, TRUE, grid) : 0;
-        if (g_midiNotes[i].e <= g_midiNotes[i].s) g_midiNotes[i].e = g_midiNotes[i].s + gs;
-        if (g_midiNotes[i].grp != 0xff && g_midiNotes[i].s < first) first = g_midiNotes[i].s;
+        start = MiTicks(g_midiNotes[i].MN_start);
+        step = MiGridAt(g_midiNotes[i].MN_group, start, FALSE, grid);
+        g_midiNotes[i].MN_start = MiSnap(g_midiNotes[i].MN_group, start, FALSE, grid);
+        g_midiNotes[i].MN_end = (end > 2) ? MiSnap(g_midiNotes[i].MN_group, end, TRUE, grid) : 0;
+        if (g_midiNotes[i].MN_end <= g_midiNotes[i].MN_start) g_midiNotes[i].MN_end = g_midiNotes[i].MN_start + step;
+        if (g_midiNotes[i].MN_group != 0xff && g_midiNotes[i].MN_start < first) first = g_midiNotes[i].MN_start;
     }
     *shift = (fromStart || first == 0xffffffffUL) ? 0 : first / meas * meas;
     for (i = 0; i < g_midiNoteCount; i++) {
-        g_midiNotes[i].s -= *shift;
-        g_midiNotes[i].e -= *shift;
+        g_midiNotes[i].MN_start -= *shift;
+        g_midiNotes[i].MN_end -= *shift;
     }
     return grid;
 }
 
-/* Takt, in dem Zeitpunkt t liegt (Auftakt p: erster Takt ist p lang) */
-static sdword MiBar(dword t, dword p, dword meas)
+/* Takt, in dem Zeitpunkt time liegt (Auftakt p: erster Takt ist p lang) */
+static sdword MiBar(dword time, dword p, dword meas)
 {
-    if (p && t < p) return -1;
-    return (sdword) ((t - p) / meas);
+    if (p && time < p) return -1;
+    return (sdword) ((time - p) / meas);
 }
 
 /***********************************************************************
@@ -809,26 +815,26 @@ static sdword MiBar(dword t, dword p, dword meas)
  ***********************************************************************/
 static dword MiFirstChange(void)
 {
-    const MetaChange *m, *first = NULL;
+    const MetaChange *meta, *first = NULL;
     word  i;
-    dword t = 0xffffffffUL, at;
+    dword time = 0xffffffffUL, at;
 
     for (i = 0; i < metaCount; i++) {
-        m = &metaChanges[i];
-        at = MiTicks(m->ME_time);
-        if (!at || at > t || (at == t && m->ME_type != 0x58)) continue;
-        if (m->ME_type == 0x58 ? (m->ME_num == g_scoreHeader.tsNum && m->ME_den == g_scoreHeader.tsDen)
-                               : (m->ME_key == g_scoreHeader.key)) continue;
-        t = at;
-        first = m;
+        meta = &metaChanges[i];
+        at = MiTicks(meta->ME_time);
+        if (!at || at > time || (at == time && meta->ME_type != 0x58)) continue;
+        if (meta->ME_type == 0x58 ? (meta->ME_num == g_scoreHeader.SH_meterNum && meta->ME_den == g_scoreHeader.SH_meterDen)
+                               : (meta->ME_key == g_scoreHeader.SH_key)) continue;
+        time = at;
+        first = meta;
     }
-    if (first && first->ME_type == 0x58 && t <= 3 * TICKS_PER_QUARTER && t <= MeasureTicks() && !(t % (TICKS_PER_QUARTER / 2)) &&
-        t < (dword) first->ME_num * (4 * TICKS_PER_QUARTER / first->ME_den)) {
-        g_scoreHeader.tsNum = first->ME_num;
-        g_scoreHeader.tsDen = first->ME_den;
-        g_scoreHeader.pickup = (byte) (t / (TICKS_PER_QUARTER / 2));
+    if (first && first->ME_type == 0x58 && time <= 3 * TICKS_PER_QUARTER && time <= MeasureTicks() && !(time % (TICKS_PER_QUARTER / 2)) &&
+        time < (dword) first->ME_num * (4 * TICKS_PER_QUARTER / first->ME_den)) {
+        g_scoreHeader.SH_meterNum = first->ME_num;
+        g_scoreHeader.SH_meterDen = first->ME_den;
+        g_scoreHeader.SH_pickup = (byte) (time / (TICKS_PER_QUARTER / 2));
     }
-    return t;
+    return time;
 }
 
 /***********************************************************************
@@ -842,30 +848,30 @@ static dword MiFirstChange(void)
  ***********************************************************************/
 static void MiChanges(dword shift)
 {
-    MetaChange m;
-    const MeterRegion *r;
+    MetaChange meta;
+    const MeterRegion *region;
     word  i, k, measure;
-    dword t, from;
+    dword time, from;
 
     for (i = 1; i < metaCount; i++) {           /* ordnen (mehrere Spuren) */
-        m = metaChanges[i];
-        for (k = i; k && metaChanges[k - 1].ME_time > m.ME_time; k--) metaChanges[k] = metaChanges[k - 1];
-        metaChanges[k] = m;
+        meta = metaChanges[i];
+        for (k = i; k && metaChanges[k - 1].ME_time > meta.ME_time; k--) metaChanges[k] = metaChanges[k - 1];
+        metaChanges[k] = meta;
     }
     for (i = 0; i < metaCount; i++) {
-        m = metaChanges[i];
-        t = MiTicks(m.ME_time);
-        if (!m.ME_time) continue;               /* steht schon im Kopf */
-        t = (t > shift) ? t - shift : 0;
-        from = MeasureStart(t);
-        measure = MeasNum(t);
-        if (t - from > NextBar(t) - t) {        /* naeher am naechsten Strich */
+        meta = metaChanges[i];
+        time = MiTicks(meta.ME_time);
+        if (!meta.ME_time) continue;               /* steht schon im Kopf */
+        time = (time > shift) ? time - shift : 0;
+        from = MeasureStart(time);
+        measure = MeasureNumber(time);
+        if (time - from > NextBar(time) - time) {        /* naeher am naechsten Strich */
             measure++;
-            from = NextBar(t);
+            from = NextBar(time);
         }
-        r = &g_regions[RegionAt(from)];
-        if (m.ME_type == 0x58) (void) ChangePut(measure, r->RG_key, m.ME_num, m.ME_den);
-        else (void) ChangePut(measure, m.ME_key, r->RG_num, r->RG_den);
+        region = &g_regions[RegionAt(from)];
+        if (meta.ME_type == 0x58) (void) ChangePut(measure, region->RG_key, meta.ME_num, meta.ME_den);
+        else (void) ChangePut(measure, meta.ME_key, region->RG_num, region->RG_den);
     }
 }
 
@@ -880,18 +886,19 @@ static void MiChanges(dword shift)
  ***********************************************************************/
 static dword MiPickup(dword meas)
 {
-    dword p, bestP = 0, e;
+    dword p, bestP = 0, end;
     sdword cost, best = 0x7fffffffL, cost0 = 0;
     word  i;
 
     for (p = 0; p < meas; p += TICKS_PER_QUARTER / 2) {
         cost = 0;
         for (i = 0; i < g_midiNoteCount; i++) {
-            if (g_midiNotes[i].grp == 0xff) continue;
-            if (i && g_midiNotes[i - 1].grp == g_midiNotes[i].grp && g_midiNotes[i - 1].s == g_midiNotes[i].s) continue;  /* Akkord */
-            e = g_midiNotes[i].e - 1;
-            if (MiBar(g_midiNotes[i].s, p, meas) != MiBar(e, p, meas)) cost += 4;
-            if ((p && g_midiNotes[i].s == p) || (g_midiNotes[i].s >= p && (g_midiNotes[i].s - p) % meas == 0)) cost -= 1;
+            if (g_midiNotes[i].MN_group == 0xff) continue;
+            if (i && g_midiNotes[i - 1].MN_group == g_midiNotes[i].MN_group && g_midiNotes[i - 1].MN_start == g_midiNotes[i].MN_start) continue;  /* Akkord */
+            end = g_midiNotes[i].MN_end - 1;
+            if (MiBar(g_midiNotes[i].MN_start, p, meas) != MiBar(end, p, meas)) cost += 4;
+            if ((p && g_midiNotes[i].MN_start == p) || (g_midiNotes[i].MN_start >= p &&
+                    (g_midiNotes[i].MN_start - p) % meas == 0)) cost -= 1;
         }
         if (!p) cost0 = cost;
         if (cost < best) {
@@ -906,65 +913,65 @@ static dword MiPickup(dword meas)
 /* ---- Noten bilden ---- */
 
 /* Notenwerte von lang nach kurz: Ticks, DU_..., punktiert */
-static const struct { word t; byte du, dot; } miVal[] = {
+static const struct { word t; byte du, dot; } noteValues[] = {
     { 288, DU_1, 1 }, { 192, DU_1, 0 }, { 144, DU_2, 1 }, { 96, DU_2, 0 },
     { 72, DU_4, 1 }, { 48, DU_4, 0 }, { 36, DU_8, 1 }, { 24, DU_8, 0 },
     { 18, DU_16, 1 }, { 12, DU_16, 0 }, { 9, DU_32, 1 }, { 6, DU_32, 0 }
 };
 
 /* Tonhoehe -> Stufe und Alteration, Kreuz oder b nach der Tonart */
-static void MiSpell(byte m, sbyte *st, sbyte *al, sbyte key)
+static void MiSpell(byte pitch, sbyte *steps, sbyte *alters, sbyte key)
 {
     /* Stammton und Alteration je Halbton: mit Kreuzen, mit Be, neutral */
-    static const sbyte dSh[12] = { 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6 };
-    static const sbyte aSh[12] = { 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0 };
-    static const sbyte dFl[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
-    static const sbyte aFl[12] = { 0, -1, 0, -1, 0, 0, -1, 0, -1, 0, -1, 0 };
-    static const sbyte dC[12]  = { 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6 };
-    static const sbyte aC[12]  = { 0, 1, 0, -1, 0, 0, 1, 0, 1, 0, -1, 0 };
-    word pc = m % 12;
-    sword oct = (sword) (m / 12) - 5;
+    static const sbyte sharpSteps[12] = { 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6 };
+    static const sbyte sharpAlters[12] = { 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0 };
+    static const sbyte flatSteps[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
+    static const sbyte flatAlters[12] = { 0, -1, 0, -1, 0, 0, -1, 0, -1, 0, -1, 0 };
+    static const sbyte plainSteps[12]  = { 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6 };
+    static const sbyte plainAlters[12]  = { 0, 1, 0, -1, 0, 0, 1, 0, 1, 0, -1, 0 };
+    word pitchClass = pitch % 12;
+    sword octave = (sword) (pitch / 12) - 5;
 
     if (key > 0) {
-        *st = (sbyte) (oct * 7 + dSh[pc]);
-        *al = aSh[pc];
+        *steps = (sbyte) (octave * 7 + sharpSteps[pitchClass]);
+        *alters = sharpAlters[pitchClass];
     } else if (key < 0) {
-        *st = (sbyte) (oct * 7 + dFl[pc]);
-        *al = aFl[pc];
+        *steps = (sbyte) (octave * 7 + flatSteps[pitchClass]);
+        *alters = flatAlters[pitchClass];
     } else {
-        *st = (sbyte) (oct * 7 + dC[pc]);
-        *al = aC[pc];
+        *steps = (sbyte) (octave * 7 + plainSteps[pitchClass]);
+        *alters = plainAlters[pitchClass];
     }
     /* Tonart-eigene Toene, die die Tabelle anders schreibt (eis, ces ...) */
-    if (key >= 6 && pc == 5) { *st = (sbyte) (oct * 7 + 2); *al = 1; }          /* eis */
-    if (key >= 7 && pc == 0) { *st = (sbyte) (oct * 7 - 1); *al = 1; }          /* his */
-    if (key <= -6 && pc == 11) { *st = (sbyte) (oct * 7 + 7); *al = -1; }       /* ces */
-    if (key <= -7 && pc == 4) { *st = (sbyte) (oct * 7 + 3); *al = -1; }        /* fes */
+    if (key >= 6 && pitchClass == 5) { *steps = (sbyte) (octave * 7 + 2); *alters = 1; }          /* eis */
+    if (key >= 7 && pitchClass == 0) { *steps = (sbyte) (octave * 7 - 1); *alters = 1; }          /* his */
+    if (key <= -6 && pitchClass == 11) { *steps = (sbyte) (octave * 7 + 7); *alters = -1; }       /* ces */
+    if (key <= -7 && pitchClass == 4) { *steps = (sbyte) (octave * 7 + 3); *alters = -1; }        /* fes */
 }
 
 /* Ein Ereignis in der Tonart key anhaengen; FALSE, wenn die Notenzeile voll ist */
-static Boolean MiPut(word s, byte du, byte fl, const byte *pitch, word np, sbyte key)
+static Boolean MiPut(word part, byte duration, byte flags, const byte *pitch, word pitchCount, sbyte key)
 {
-    NEvent *e;
+    NEvent *event;
     word    i;
 
-    if (g_staffEventCount[s] >= MAX_STAFF_EVENTS || !StaffEnsure(s, g_staffEventCount[s] + 1)) {
+    if (g_staffEventCount[part] >= MAX_STAFF_EVENTS || !StaffEnsure(part, g_staffEventCount[part] + 1)) {
         g_midiImportWarning |= MIW_LONG;
         return FALSE;
     }
-    e = (NEvent *) MemLock(g_staffEventsHandle[s]) + g_staffEventCount[s];
-    memset(e, 0, sizeof(NEvent));
-    e->dur = du;
-    e->fl = fl;
-    e->n = (byte) np;
-    for (i = 0; i < np; i++) MiSpell(pitch[i], &e->st[i], &e->al[i], key);
-    MemUnlock(g_staffEventsHandle[s]);
-    g_staffEventCount[s]++;
+    event = (NEvent *) MemLock(g_staffEventsHandle[part]) + g_staffEventCount[part];
+    memset(event, 0, sizeof(NEvent));
+    event->NE_duration = duration;
+    event->NE_flags = flags;
+    event->NE_count = (byte) pitchCount;
+    for (i = 0; i < pitchCount; i++) MiSpell(pitch[i], &event->NE_step[i], &event->NE_alter[i], key);
+    MemUnlock(g_staffEventsHandle[part]);
+    g_staffEventCount[part]++;
     return TRUE;
 }
 
 /***********************************************************************
- *              MiTriPiece
+ *              MiTripletPiece
  ***********************************************************************
  * ZWECK:       Ein Stueck x .. end schreiben, das auf einem Triolenplatz
  *              beginnt oder endet (kein Vielfaches von 6 Ticks).
@@ -978,81 +985,82 @@ static Boolean MiPut(word s, byte du, byte fl, const byte *pitch, word np, sbyte
  *              Viertel davor; beginnt es auf einem Triolenplatz, bis
  *              zum naechsten Viertel.
  ***********************************************************************/
-static word MiTriPiece(word s, dword len, word pos, Boolean one, const byte *pitch, word np, Boolean more, sbyte key)
+static word MiTripletPiece(word staff, dword len, word pos, Boolean one, const byte *pitch, word pitchCount, Boolean more, sbyte key)
 {
     static const struct { word t; byte du; } tv[] = {
         { 128, DU_1 }, { 64, DU_2 }, { 32, DU_4 }, { 16, DU_8 }, { 8, DU_16 }
     };
-    word  k;
-    byte  fl = EF_TRI;
+    word  value;
+    byte  flags = EF_TRI;
     dword want = len;
 
     if (one) {
-        for (k = 0; k < 4 && tv[k].t != len; k++) ;
+        for (value = 0; value < 4 && tv[value].t != len; value++) ;
     } else {
         if (pos + want > TICKS_PER_QUARTER) want = TICKS_PER_QUARTER - pos;     /* hoechstens bis zum Viertel */
-        for (k = 0; k < 4 && tv[k].t > want; k++) ;
+        for (value = 0; value < 4 && tv[value].t > want; value++) ;
     }
-    if (!np) fl |= EF_REST;
-    if (np && (more || tv[k].t < len)) fl |= EF_TIE;
-    return MiPut(s, tv[k].du, fl, pitch, np, key) ? tv[k].t : 0;
+    if (!pitchCount) flags |= EF_REST;
+    if (pitchCount && (more || tv[value].t < len)) flags |= EF_TIE;
+    return MiPut(staff, tv[value].du, flags, pitch, pitchCount, key) ? tv[value].t : 0;
 }
 
 /***********************************************************************
  *              MiSegment
  ***********************************************************************
- * ZWECK:       Eine Note (oder Pause) von a bis b schreiben: an den
+ * ZWECK:       Eine Note (oder Pause) von start bis end schreiben: an den
  *              Taktstrichen teilen, jedes Stueck in Notenwerte zerlegen
  *              (immer den groessten, der passt); die Stuecke einer Note
  *              werden mit Haltebogen verbunden.
  ***********************************************************************/
-static Boolean MiSegment(word s, dword a, dword b, const byte *pitch, word np)
+static Boolean MiSegment(word staff, dword start, dword end, const byte *pitch, word pitchCount)
 {
-    dword x, barStart, barEnd, len, p;
-    sbyte key = KeyAt(a);       /* gehaltene Toene behalten ihren Namen */
-    word  k;
-    byte  fl;
+    dword time, barStart, barEnd, len, pickup;
+    sbyte key = KeyAt(start);       /* gehaltene Toene behalten ihren Namen */
+    word  value;
+    byte  flags;
 
-    p = PickupTicks();
-    x = a;
-    while (x < b) {
-        barStart = MeasureStart(x);
-        barEnd = NextBar(x);
-        len = ((b < barEnd) ? b : barEnd) - x;
+    pickup = PickupTicks();
+    time = start;
+    while (time < end) {
+        barStart = MeasureStart(time);
+        barEnd = NextBar(time);
+        len = ((end < barEnd) ? end : barEnd) - time;
         while (len >= 6) {
             /* Lage im Viertel, vom Taktanfang (Auftakt: vom Taktende) her */
-            word pos = (word) ((x + TICKS_PER_QUARTER * 8 - ((x < p) ? p : barStart) % TICKS_PER_QUARTER) % TICKS_PER_QUARTER);
+            word pos = (word) ((time + TICKS_PER_QUARTER * 8 - ((time < pickup) ? pickup :
+                    barStart) % TICKS_PER_QUARTER) % TICKS_PER_QUARTER);
             /* Triole? Beginn oder Ende liegt nicht im geraden Raster.
              * Ein gerader Anfang ueber mehrere Viertel wird erst gerade
              * geschrieben (unten), nur das letzte Viertel als Triole. */
             dword cut = len;
-            if (x % 6 || (x + len) % 6) {
+            if (time % 6 || (time + len) % 6) {
                 word done;
                 /* eine einzige Triolennote? Halbe und Ganze nur auf den
                  * Plaetzen einer Halbentriole - sonst ist es eine
                  * Achteltriole mit Bogen an einem Viertel */
                 Boolean one = (len == 32 || len == 16 || len == 8 ||
-                               ((len == 128 || len == 64) && x >= p &&
-                                (x - barStart) % 64 == 0));
-                if (one || x % 6 || pos + len <= TICKS_PER_QUARTER) {
+                               ((len == 128 || len == 64) && time >= pickup &&
+                                (time - barStart) % 64 == 0));
+                if (one || time % 6 || pos + len <= TICKS_PER_QUARTER) {
                     if (len < 8) break;     /* kuerzer als jede Triolennote */
-                    done = MiTriPiece(s, len, pos, one, pitch, np, (Boolean) (x + len < b), key);
+                    done = MiTripletPiece(staff, len, pos, one, pitch, pitchCount, (Boolean) (time + len < end), key);
                     if (!done) return FALSE;
-                    x += done;
+                    time += done;
                     len -= done;
                     continue;
                 }
                 cut = len - (pos + len) % TICKS_PER_QUARTER;      /* gerader Teil */
             }
-            for (k = 0; k < sizeof(miVal) / sizeof(miVal[0]) - 1 && miVal[k].t > cut; k++) ;
-            fl = (byte) (miVal[k].dot ? EF_DOT : 0);
-            if (!np) fl |= EF_REST;
-            x += miVal[k].t;
-            len -= miVal[k].t;
-            if (np && x < b) fl |= EF_TIE;      /* geht weiter: Haltebogen */
-            if (!MiPut(s, miVal[k].du, fl, pitch, np, key)) return FALSE;
+            for (value = 0; value < sizeof(noteValues) / sizeof(noteValues[0]) - 1 && noteValues[value].t > cut; value++) ;
+            flags = (byte) (noteValues[value].dot ? EF_DOT : 0);
+            if (!pitchCount) flags |= EF_REST;
+            time += noteValues[value].t;
+            len -= noteValues[value].t;
+            if (pitchCount && time < end) flags |= EF_TIE;      /* geht weiter: Haltebogen */
+            if (!MiPut(staff, noteValues[value].du, flags, pitch, pitchCount, key)) return FALSE;
         }
-        x += len;                       /* Rest unter einem 32tel: faellt weg */
+        time += len;                       /* Rest unter einem 32tel: faellt weg */
     }
     return TRUE;
 }
@@ -1060,50 +1068,50 @@ static Boolean MiSegment(word s, dword a, dword b, const byte *pitch, word np)
 /***********************************************************************
  *              MiBuildStaff
  ***********************************************************************
- * ZWECK:       Noten der Notenzeile s aus den (sortierten, gerundeten)
+ * ZWECK:       Noten der Notenzeile staff aus den (sortierten, gerundeten)
  *              Toenen bilden: gleiche Anfangszeit = Akkord; er klingt
  *              bis zum naechsten Anfang (oder seinem Ende, wenn das
  *              frueher ist); Luecken werden Pausen; am Schluss wird der
  *              Takt mit einer Pause gefuellt.
  ***********************************************************************/
-static void MiBuildStaff(word s)
+static void MiBuildStaff(word staff)
 {
-    word  i = 0, j, np, k;
-    dword cur = 0, S, E, next;
+    word  i = 0, j, pitchCount, k;
+    dword written = 0, start, end, next;
     byte  pitch[MAX_CHORD_TONES];
-    Boolean dup;
+    Boolean known;
 
-    while (i < g_midiNoteCount && g_midiNotes[i].grp != s) i++;
-    while (i < g_midiNoteCount && g_midiNotes[i].grp == s) {
-        S = g_midiNotes[i].s;
-        E = 0;
-        np = 0;
-        for (j = i; j < g_midiNoteCount && g_midiNotes[j].grp == s && g_midiNotes[j].s == S; j++) {
-            if (g_midiNotes[j].e > E) E = g_midiNotes[j].e;
-            dup = FALSE;
-            for (k = 0; k < np; k++) if (pitch[k] == g_midiNotes[j].pitch) dup = TRUE;
-            if (dup) continue;
-            if (np < MAX_CHORD_TONES) {
-                pitch[np++] = g_midiNotes[j].pitch;
+    while (i < g_midiNoteCount && g_midiNotes[i].MN_group != staff) i++;
+    while (i < g_midiNoteCount && g_midiNotes[i].MN_group == staff) {
+        start = g_midiNotes[i].MN_start;
+        end = 0;
+        pitchCount = 0;
+        for (j = i; j < g_midiNoteCount && g_midiNotes[j].MN_group == staff && g_midiNotes[j].MN_start == start; j++) {
+            if (g_midiNotes[j].MN_end > end) end = g_midiNotes[j].MN_end;
+            known = FALSE;
+            for (k = 0; k < pitchCount; k++) if (pitch[k] == g_midiNotes[j].MN_pitch) known = TRUE;
+            if (known) continue;
+            if (pitchCount < MAX_CHORD_TONES) {
+                pitch[pitchCount++] = g_midiNotes[j].MN_pitch;
             } else {                    /* Akkord voll: die hoechsten behalten */
                 for (k = 1; k < MAX_CHORD_TONES; k++) pitch[k - 1] = pitch[k];
-                pitch[MAX_CHORD_TONES - 1] = g_midiNotes[j].pitch;
+                pitch[MAX_CHORD_TONES - 1] = g_midiNotes[j].MN_pitch;
             }
         }
-        next = (j < g_midiNoteCount && g_midiNotes[j].grp == s) ? g_midiNotes[j].s : 0xffffffffUL;
-        if (S < cur) S = cur;           /* (kommt nach dem Runden vor) */
-        if (E > next) E = next;
-        if (E > S) {
-            if (S > cur && !MiSegment(s, cur, S, NULL, 0)) return;
-            if (!MiSegment(s, S, E, pitch, np)) return;
-            cur = E;
+        next = (j < g_midiNoteCount && g_midiNotes[j].MN_group == staff) ? g_midiNotes[j].MN_start : 0xffffffffUL;
+        if (start < written) start = written;           /* (kommt nach dem Runden vor) */
+        if (end > next) end = next;
+        if (end > start) {
+            if (start > written && !MiSegment(staff, written, start, NULL, 0)) return;
+            if (!MiSegment(staff, start, end, pitch, pitchCount)) return;
+            written = end;
         }
         i = j;
     }
     /* letzten Takt mit Pause auffuellen */
-    if (cur) {
-        next = (MeasureStart(cur) == cur) ? cur : NextBar(cur);
-        if (next > cur) MiSegment(s, cur, next, NULL, 0);
+    if (written) {
+        next = (MeasureStart(written) == written) ? written : NextBar(written);
+        if (next > written) MiSegment(staff, written, next, NULL, 0);
     }
 }
 
@@ -1115,93 +1123,94 @@ static void MiBuildStaff(word s)
  * ZWECK:       Silben der Spur(en) einer Notenzeile nach ihrer Zeit auf
  *              die Noten legen und als Liedtext ("Al-le mei-ne ...")
  *              schreiben; Noten ohne Silbe bekommen "_".
- * PARAMETER:   s Notenzeile, trk Spur (+ 0x80: Karaoke-Text aus FF 01),
+ * PARAMETER:   part Notenzeile, track Spur (+ 0x80: Karaoke-Text aus FF 01),
  *              grid, shift wie bei MiQuantize
  ***********************************************************************/
-static void MiLyrics(word s, byte trk, word grid, dword shift)
+static void MiLyrics(word part, byte track, word grid, dword shift)
 {
-#define SylT(k) MiSnap(s, MiTicks(g_midiSyllables[k].t), FALSE, grid)
-    MemHandle h;
-    char     *out, *t;
-    word      n = 0, e, k, len, slot = 0;
-    dword     on = 0, st;
-    NEvent   *ev0;
-    Boolean   tiedPrev = FALSE, hyph, endSp;
-    word      k2;
-    char      c;
+#define SyllableTime(syllable) MiSnap(part, MiTicks(g_midiSyllables[syllable].MS_time), FALSE, grid)
+    MemHandle block;
+    char     *out, *source;
+    word      used = 0, index, syllable, len, slot = 0;
+    dword     onset = 0, syllableTime;
+    NEvent   *events;
+    Boolean   tiedPrev = FALSE, hyphen, endsWord;
+    word      following;
+    char      ch;
 
-    h = MemAlloc(LYR_MAX + 1, HF_SWAPABLE, 0);
-    if (!h) return;
-    out = (char *) MemLock(h);
-    ev0 = (NEvent *) MemLock(g_staffEventsHandle[s]);
-    k = 0;
-    for (e = 0; e < g_staffEventCount[s] && n + 4 < LYR_MAX; e++) {
-        if (!(ev0[e].fl & EF_REST) && ev0[e].n && !tiedPrev) {
+    block = MemAlloc(LYR_MAX + 1, HF_SWAPABLE, 0);
+    if (!block) return;
+    out = (char *) MemLock(block);
+    events = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    syllable = 0;
+    for (index = 0; index < g_staffEventCount[part] && used + 4 < LYR_MAX; index++) {
+        if (!(events[index].NE_flags & EF_REST) && events[index].NE_count && !tiedPrev) {
             /* naechste Silbe dieser Spur suchen, die hierher gehoert */
-            while (k < g_midiSyllableCount && (g_midiSyllables[k].trk != trk ||
-                   SylT(k) < shift)) k++;
-            if (k < g_midiSyllableCount) {
-                st = SylT(k) - shift;
-                if (st <= on + 3) {    /* beide gerundet: gleiche Zeit */
-                    t = g_midiWork->syl + g_midiSyllables[k].ofs;
-                    len = g_midiSyllables[k].len;
+            while (syllable < g_midiSyllableCount && (g_midiSyllables[syllable].MS_track != track ||
+                   SyllableTime(syllable) < shift)) syllable++;
+            if (syllable < g_midiSyllableCount) {
+                syllableTime = SyllableTime(syllable) - shift;
+                if (syllableTime <= onset + 3) {    /* beide gerundet: gleiche Zeit */
+                    source = g_midiWork->MW_syllables + g_midiSyllables[syllable].MS_offset;
+                    len = g_midiSyllables[syllable].MS_length;
                     /* Karaoke-Zeichen: "/" und "\" = neue Zeile, vorn weg */
-                    while (len && (*t == '/' || *t == '\\' || *t == ' ')) { t++; len--; }
-                    endSp = (len && (t[len - 1] == ' ' || t[len - 1] == '\r' || t[len - 1] == '\n'));
-                    while (len && (t[len - 1] == ' ' || t[len - 1] == '\r' || t[len - 1] == '\n')) len--;
-                    hyph = (len && t[len - 1] == '-');
-                    if (hyph) len--;
+                    while (len && (*source == '/' || *source == '\\' || *source == ' ')) { source++; len--; }
+                    endsWord = (len && (source[len - 1] == ' ' || source[len - 1] == '\r' || source[len - 1] == '\n'));
+                    while (len && (source[len - 1] == ' ' || source[len - 1] == '\r' || source[len - 1] == '\n')) len--;
+                    hyphen = (len && source[len - 1] == '-');
+                    if (hyphen) len--;
                     /* "Kuk" "kuck": ohne Leerzeichen dazwischen geht das
                      * Wort weiter - bei uns mit Bindestrich */
-                    if (!hyph && !endSp && len) {
-                        for (k2 = k + 1; k2 < g_midiSyllableCount && g_midiSyllables[k2].trk != trk; k2++) ;
-                        if (k2 < g_midiSyllableCount) {
-                            c = g_midiWork->syl[g_midiSyllables[k2].ofs];
-                            if (g_midiSyllables[k2].len && c != ' ' && c != '/' && c != '\\' &&
-                                c != '\r' && c != '\n') hyph = TRUE;
+                    if (!hyphen && !endsWord && len) {
+                        for (following = syllable + 1; following < g_midiSyllableCount &&
+                                g_midiSyllables[following].MS_track != track; following++) ;
+                        if (following < g_midiSyllableCount) {
+                            ch = g_midiWork->MW_syllables[g_midiSyllables[following].MS_offset];
+                            if (g_midiSyllables[following].MS_length && ch != ' ' && ch != '/' && ch != '\\' &&
+                                ch != '\r' && ch != '\n') hyphen = TRUE;
                         }
                     }
-                    if (len && n + len + 2 < LYR_MAX) {
-                        for (; len; len--, t++) {
-                            out[n++] = (*t == ' ' || *t == '_') ? '~' : *t;
+                    if (len && used + len + 2 < LYR_MAX) {
+                        for (; len; len--, source++) {
+                            out[used++] = (*source == ' ' || *source == '_') ? '~' : *source;
                         }
-                        out[n++] = hyph ? '-' : ' ';
-                        slot = n;
+                        out[used++] = hyphen ? '-' : ' ';
+                        slot = used;
                     } else {
-                        out[n++] = '_';
-                        out[n++] = ' ';
+                        out[used++] = '_';
+                        out[used++] = ' ';
                     }
-                    k++;
+                    syllable++;
                 } else {
-                    out[n++] = '_';     /* Note ohne Silbe */
-                    out[n++] = ' ';
+                    out[used++] = '_';     /* Note ohne Silbe */
+                    out[used++] = ' ';
                 }
             }
         }
-        on += EventTicks(&ev0[e]);
-        tiedPrev = (ev0[e].fl & EF_TIE) != 0;
+        onset += EventTicks(&events[index]);
+        tiedPrev = (events[index].NE_flags & EF_TIE) != 0;
     }
-    MemUnlock(g_staffEventsHandle[s]);
-    n = slot;                           /* "_" nach der letzten Silbe weg */
-    while (n && out[n - 1] == ' ') n--;
-    if (n) LyricsSet(s, out, n);
-    MemUnlock(h);
-    MemFree(h);
+    MemUnlock(g_staffEventsHandle[part]);
+    used = slot;                           /* "_" nach der letzten Silbe weg */
+    while (used && out[used - 1] == ' ') used--;
+    if (used) LyricsSet(part, out, used);
+    MemUnlock(block);
+    MemFree(block);
 }
 
-/* Zahl mit n Bytes aus dem Block "NM", hoechstes zuerst */
-static dword MiBig(const byte *p, word n)
+/* Zahl mit bytes Bytes aus dem Block "NM", hoechstes zuerst */
+static dword BigEndian(const byte *p, word bytes)
 {
-    dword v = 0;
-    while (n--) v = (v << 8) | *p++;
-    return v;
+    dword value = 0;
+    while (bytes--) value = (value << 8) | *p++;
+    return value;
 }
 
 /***********************************************************************
  *              MiArticLength
  ***********************************************************************
  * ZWECK:       Staccatotoenen den Notenwert zurueckgeben: In der Datei
- *              klingen sie nur halb so lang (WrArtics, nfile.goc).
+ *              klingen sie nur halb so lang (WriteMidiArtics, nfile.goc).
  * AUFGERUFEN:  ImportMidi, vor MiFold (Zeiten noch wie gespielt)
  * VORGEHEN:    Die Eintraege sind nach Spur und Zeit geordnet: je Ton
  *              halbieren.
@@ -1211,23 +1220,23 @@ static void MiArticLength(void)
     const byte *d = (const byte *) MemLock(midiArticHandle), *p;
     word  i, lo, hi, mid;
     byte  track;
-    dword t;
+    dword time;
 
     for (i = 0; i < g_midiNoteCount; i++) {
-        track = g_midiWork->g[g_midiNotes[i].grp].trk;
-        t = g_midiNotes[i].s / 10;              /* 10 MIDI-Ticks je Tick */
+        track = g_midiWork->MW_groups[g_midiNotes[i].MN_group].GR_track;
+        time = g_midiNotes[i].MN_start / 10;              /* 10 MIDI-Ticks je Tick */
         lo = 0;
         hi = midiArticCount;
         while (lo < hi) {
             mid = (lo + hi) / 2;
             p = d + mid * MIDI_ARTIC;
-            if (p[0] < track || (p[0] == track && MiBig(p + 7, 4) < t)) lo = mid + 1;
+            if (p[0] < track || (p[0] == track && BigEndian(p + 7, 4) < time)) lo = mid + 1;
             else hi = mid;
         }
         p = d + lo * MIDI_ARTIC;
-        if (lo >= midiArticCount || p[0] != track || MiBig(p + 7, 4) != t) continue;
-        t = MiBig(p + 11, 4) * 10;
-        if ((p[2] & EF_STACC) && g_midiNotes[i].e < t) g_midiNotes[i].e = t;
+        if (lo >= midiArticCount || p[0] != track || BigEndian(p + 7, 4) != time) continue;
+        time = BigEndian(p + 11, 4) * 10;
+        if ((p[2] & EF_STACC) && g_midiNotes[i].MN_end < time) g_midiNotes[i].MN_end = time;
     }
     MemUnlock(midiArticHandle);
 }
@@ -1236,24 +1245,24 @@ static void MiArticLength(void)
 static void MiArticFlags(void)
 {
     const byte *d = (const byte *) MemLock(midiArticHandle);
-    word    i, s, e = 0, last = 0xffff;
-    dword   t, on = 0;
-    NEvent *ev;
+    word    i, part, index = 0, last = 0xffff;
+    dword   time, onset = 0;
+    NEvent *event;
 
     for (i = 0; i < midiArticCount; i++, d += MIDI_ARTIC) {
-        s = d[1];
-        if (s >= MAX_PARTS || PART_STAFF(s) >= g_scoreHeader.nStaff) continue;
-        t = MiBig(d + 3, 4);
-        if (s != last || t < on) {              /* andere Stimme, Wiederholung */
-            e = 0;
-            on = 0;
-            last = s;
+        part = d[1];
+        if (part >= MAX_PARTS || PART_STAFF(part) >= g_scoreHeader.SH_staffCount) continue;
+        time = BigEndian(d + 3, 4);
+        if (part != last || time < onset) {              /* andere Stimme, Wiederholung */
+            index = 0;
+            onset = 0;
+            last = part;
         }
-        ev = (NEvent *) MemLock(g_staffEventsHandle[s]);
-        while (e < g_staffEventCount[s] && on < t) on += EventTicks(&ev[e++]);
-        if (e < g_staffEventCount[s] && on == t && !(ev[e].fl & EF_REST))
-            ev[e].fl |= d[2] & EF_ARTIC;
-        MemUnlock(g_staffEventsHandle[s]);
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        while (index < g_staffEventCount[part] && onset < time) onset += EventTicks(&event[index++]);
+        if (index < g_staffEventCount[part] && onset == time && !(event[index].NE_flags & EF_REST))
+            event[index].NE_flags |= d[2] & EF_ARTIC;
+        MemUnlock(g_staffEventsHandle[part]);
     }
     MemUnlock(midiArticHandle);
 }
@@ -1264,33 +1273,33 @@ static void MiArticFlags(void)
  * ZWECK:       Ausgeschriebene Wiederholungen wieder zusammenfalten:
  *              Jede Note kommt an ihre Stelle in der Partitur; was dort
  *              schon einmal erklang, faellt weg.
- * VORAUSSETZUNG: Block "NM" von WrMarks, Toene noch in MIDI-Ticks
+ * VORAUSSETZUNG: Block "NM" von WriteMidiMarks, Toene noch in MIDI-Ticks
  ***********************************************************************/
 static void MiFold(void)
 {
-    const byte *d = (const byte *) MemLock(midiMarksHandle);
-    word    nSeg = d[0], i, k, j, n = 0;
-    dword   t, from, to, at, dur;
+    const byte *data = (const byte *) MemLock(midiMarksHandle);
+    word    segCount = data[0], i, k, j, n = 0;
+    dword   time, from, to, at, duration;
     Boolean keep;
 
-    if (nSeg > 1 && 1 + nSeg * 12 <= midiMarksSize) {
+    if (segCount > 1 && 1 + segCount * 12 <= midiMarksSize) {
         for (i = 0; i < g_midiNoteCount; i++) {
-            t = MiTicks(g_midiNotes[i].s);
-            for (k = nSeg - 1; k && t < MiBig(d + 1 + k * 12 + 8, 4); k--) ;
-            from = MiBig(d + 1 + k * 12, 4);
-            at = MiBig(d + 1 + k * 12 + 8, 4);
-            t = from + (t - at);                /* Stelle in der Partitur */
+            time = MiTicks(g_midiNotes[i].MN_start);
+            for (k = segCount - 1; k && time < BigEndian(data + 1 + k * 12 + 8, 4); k--) ;
+            from = BigEndian(data + 1 + k * 12, 4);
+            at = BigEndian(data + 1 + k * 12 + 8, 4);
+            time = from + (time - at);                /* Stelle in der Partitur */
             keep = TRUE;
             for (j = 0; j < k; j++) {
-                to = MiBig(d + 1 + j * 12 + 4, 4);
-                if (t >= MiBig(d + 1 + j * 12, 4) && t < to) keep = FALSE;
+                to = BigEndian(data + 1 + j * 12 + 4, 4);
+                if (time >= BigEndian(data + 1 + j * 12, 4) && time < to) keep = FALSE;
             }
             if (!keep) continue;
-            dur = g_midiNotes[i].e - g_midiNotes[i].s;
+            duration = g_midiNotes[i].MN_end - g_midiNotes[i].MN_start;
             g_midiNotes[n] = g_midiNotes[i];
             /* genau verschieben: 10 MIDI-Ticks je Tick (WriteMidi) */
-            g_midiNotes[n].s = g_midiNotes[i].s - at * 10 + from * 10;
-            g_midiNotes[n].e = g_midiNotes[n].s + dur;
+            g_midiNotes[n].MN_start = g_midiNotes[i].MN_start - at * 10 + from * 10;
+            g_midiNotes[n].MN_end = g_midiNotes[n].MN_start + duration;
             n++;
         }
         g_midiNoteCount = n;
@@ -1303,23 +1312,23 @@ static void MiFold(void)
 static void MiMarks(void)
 {
     const byte *d = (const byte *) MemLock(midiMarksHandle);
-    word    pos = 1 + d[0] * 12, n, s, e;
-    dword   t, on;
-    NEvent *ev;
-    Mark    m;
+    word    pos = 1 + d[0] * 12, n, part, index;
+    dword   time, onset;
+    NEvent *event;
+    Mark    mark;
 
     if (pos + 2 <= midiMarksSize) {
-        n = (word) MiBig(d + pos, 2);
+        n = (word) BigEndian(d + pos, 2);
         for (pos += 2; n && pos + MIDI_MARK <= midiMarksSize; n--, pos += MIDI_MARK) {
-            s = d[pos];
-            if (s >= MAX_PARTS || PART_STAFF(s) >= g_scoreHeader.nStaff) continue;
-            t = MiBig(d + pos + 1, 4);
-            ev = (NEvent *) MemLock(g_staffEventsHandle[s]);
-            for (e = 0, on = 0; e < g_staffEventCount[s] && on < t; e++) on += EventTicks(&ev[e]);
-            MemUnlock(g_staffEventsHandle[s]);
-            memcpy(&m, d + pos + 5, sizeof(m));
-            m.MK_chord[CHORD_MAX] = 0;
-            (void) MarkPut(s, e, &m);
+            part = d[pos];
+            if (part >= MAX_PARTS || PART_STAFF(part) >= g_scoreHeader.SH_staffCount) continue;
+            time = BigEndian(d + pos + 1, 4);
+            event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+            for (index = 0, onset = 0; index < g_staffEventCount[part] && onset < time; index++) onset += EventTicks(&event[index]);
+            MemUnlock(g_staffEventsHandle[part]);
+            memcpy(&mark, d + pos + 5, sizeof(mark));
+            mark.MK_chord[CHORD_MAX] = 0;
+            (void) MarkPut(part, index, &mark);
         }
     }
     MemUnlock(midiMarksHandle);
@@ -1327,15 +1336,15 @@ static void MiMarks(void)
 
 /* Klang aus einer Program-Change-Nummer (General MIDI): gleicher oder
  * aehnlicher Klang aus unserer Liste */
-static byte MiInstr(byte prog)
+static byte MiInstrument(byte prog)
 {
-    word i, best = 0, d, bd = 0xffff;
+    word i, best = 0, distance, bestDistance = 0xffff;
 
-    if (prog == 0xff) return g_scoreHeader.instr;
+    if (prog == 0xff) return g_scoreHeader.SH_instrument;
     for (i = 0; i < NUM_INSTRUMENTS; i++) {
-        d = (g_generalMidiProgram[i] > prog) ? g_generalMidiProgram[i] - prog : prog - g_generalMidiProgram[i];
-        if (d < bd) {
-            bd = d;
+        distance = (g_generalMidiProgram[i] > prog) ? g_generalMidiProgram[i] - prog : prog - g_generalMidiProgram[i];
+        if (distance < bestDistance) {
+            bestDistance = distance;
             best = i;
         }
     }
@@ -1351,11 +1360,11 @@ static byte MiInstr(byte prog)
  ***********************************************************************/
 static word ImportMidi(void)
 {
-    word   err, nSt, s, i, k, grid;
+    word   err, nSt, staff, i, k, grid;
     dword  meas, p, limit, shift = 0;
     Boolean split;
     word   tsN, tsD;
-    char  *lp;
+    char  *text;
     word   lplen;
 
     g_midiImportWarning = 0;
@@ -1385,34 +1394,34 @@ static word ImportMidi(void)
 
     /* Kopf: neue, leere Partitur mit den Angaben aus der Datei */
     ScoreInit();
-    if (g_midiWork->haveNS) {
+    if (g_midiWork->MW_isOwnFile) {
         /* von Notensatz geschrieben: Kopf, Texte, Besetzung uebernehmen */
-        g_midiWork->nsTxt.subtitle[sizeof(g_midiWork->nsTxt.subtitle) - 1] = 0;
-        g_midiWork->nsTxt.lyricist[sizeof(g_midiWork->nsTxt.lyricist) - 1] = 0;
-        g_midiWork->nsTxt.rights[sizeof(g_midiWork->nsTxt.rights) - 1] = 0;
-        g_scoreHeader = g_midiWork->nsHdr;
-        g_scoreText = g_midiWork->nsTxt;
+        g_midiWork->MW_ownText.subtitle[sizeof(g_midiWork->MW_ownText.subtitle) - 1] = 0;
+        g_midiWork->MW_ownText.lyricist[sizeof(g_midiWork->MW_ownText.lyricist) - 1] = 0;
+        g_midiWork->MW_ownText.rights[sizeof(g_midiWork->MW_ownText.rights) - 1] = 0;
+        g_scoreHeader = g_midiWork->MW_ownHeader;
+        g_scoreText = g_midiWork->MW_ownText;
         HeaderCheck(&g_scoreHeader);                 /* wie beim Lesen einer *.NOT-Datei */
-        if (g_scoreHeader.nStaff < 1 || g_scoreHeader.nStaff > MAX_STAVES) g_scoreHeader.nStaff = 1;
-        for (s = 0; s < NUM_TEXT_ELEMENTS; s++) if (g_scoreText.fmt[s].size > 127) g_scoreText.fmt[s].size = 0;
+        if (g_scoreHeader.SH_staffCount < 1 || g_scoreHeader.SH_staffCount > MAX_STAVES) g_scoreHeader.SH_staffCount = 1;
+        for (staff = 0; staff < NUM_TEXT_ELEMENTS; staff++) if (g_scoreText.fmt[staff].size > 127) g_scoreText.fmt[staff].size = 0;
     } else {
-        if (g_midiWork->usq) {
-            dword bpm = (60000000UL + g_midiWork->usq / 2) / g_midiWork->usq;
-            g_scoreHeader.tempo = (word) ((bpm < 30) ? 30 : (bpm > 240) ? 240 : bpm);
+        if (g_midiWork->MW_usPerQuarter) {
+            dword bpm = (60000000UL + g_midiWork->MW_usPerQuarter / 2) / g_midiWork->MW_usPerQuarter;
+            g_scoreHeader.SH_tempo = (word) ((bpm < 30) ? 30 : (bpm > 240) ? 240 : bpm);
         }
-        if (g_midiWork->haveKey && g_midiWork->key >= -7 && g_midiWork->key <= 7) g_scoreHeader.key = g_midiWork->key;
-        if (g_midiWork->tsN) {
-            tsN = g_midiWork->tsN;
-            tsD = g_midiWork->tsD;
+        if (g_midiWork->MW_haveKey && g_midiWork->MW_key >= -7 && g_midiWork->MW_key <= 7) g_scoreHeader.SH_key = g_midiWork->MW_key;
+        if (g_midiWork->MW_meterNum) {
+            tsN = g_midiWork->MW_meterNum;
+            tsD = g_midiWork->MW_meterDen;
             if (MeterFit(&tsN, &tsD)) {
-                g_scoreHeader.tsNum = (byte) tsN;
-                g_scoreHeader.tsDen = (byte) tsD;
+                g_scoreHeader.SH_meterNum = (byte) tsN;
+                g_scoreHeader.SH_meterDen = (byte) tsD;
             }
         }
-        if (g_midiWork->title[0]) strcpy(g_scoreHeader.title, g_midiWork->title);
-        if (g_midiWork->rights[0]) strcpy(g_scoreText.rights, g_midiWork->rights);
+        if (g_midiWork->MW_title[0]) strcpy(g_scoreHeader.SH_title, g_midiWork->MW_title);
+        if (g_midiWork->MW_rights[0]) strcpy(g_scoreText.rights, g_midiWork->MW_rights);
     }
-    if (g_midiWork->haveNS) {
+    if (g_midiWork->MW_isOwnFile) {
         ChangesSet(midiChanges, midiChangeCount);
         limit = 0xffffffffUL;
     } else {
@@ -1420,98 +1429,99 @@ static word ImportMidi(void)
     }
     meas = (dword) MeasureTicks();
 
-    if (midiArticHandle && g_midiWork->haveNS) MiArticLength();
-    if (midiMarksHandle && g_midiWork->haveNS) MiFold();
+    if (midiArticHandle && g_midiWork->MW_isOwnFile) MiArticLength();
+    if (midiMarksHandle && g_midiWork->MW_isOwnFile) MiFold();
     /* Stimmen verteilen, Zeiten runden, Auftakt */
     nSt = AssignStaves(&split);
-    mbPhase = g_midiWork->haveNS ? g_scoreHeader.pickup * (TICKS_PER_QUARTER / 2) % TICKS_PER_QUARTER : 0;
+    beatPhase = g_midiWork->MW_isOwnFile ? g_scoreHeader.SH_pickup * (TICKS_PER_QUARTER / 2) % TICKS_PER_QUARTER : 0;
     /* Mit Wechseln bleibt der Anfang, wo er ist: Fielen leere Takte
      * weg, stimmten die Taktnummern nicht mehr. */
-    grid = MiQuantize(meas, &shift, (Boolean) (g_midiWork->haveNS || limit != 0xffffffffUL));
+    grid = MiQuantize(meas, &shift, (Boolean) (g_midiWork->MW_isOwnFile || limit != 0xffffffffUL));
     SortNotes();                        /* nach dem Runden: Akkordtoene geordnet */
-    if (g_midiWork->haveNS) {
-        p = (dword) g_scoreHeader.pickup * (TICKS_PER_QUARTER / 2);
-        if (p >= meas) { p = 0; g_scoreHeader.pickup = 0; }
+    if (g_midiWork->MW_isOwnFile) {
+        p = (dword) g_scoreHeader.SH_pickup * (TICKS_PER_QUARTER / 2);
+        if (p >= meas) { p = 0; g_scoreHeader.SH_pickup = 0; }
     } else {
-        if (g_scoreHeader.pickup) p = PickupTicks();
+        if (g_scoreHeader.SH_pickup) p = PickupTicks();
         else if (limit != 0xffffffffUL && !(limit % meas % (TICKS_PER_QUARTER / 2)))
             p = limit % meas;           /* der Wechsel steht an einem Strich */
         else p = MiPickup(meas);
-        g_scoreHeader.pickup = (byte) (p / (TICKS_PER_QUARTER / 2));
+        g_scoreHeader.SH_pickup = (byte) (p / (TICKS_PER_QUARTER / 2));
         /* Besetzung und Schluessel nach Zahl und Lage der Stimmen */
-        g_scoreHeader.nStaff = (byte) nSt;
-        for (s = 0; s < nSt; s++) {
+        g_scoreHeader.SH_staffCount = (byte) nSt;
+        for (staff = 0; staff < nSt; staff++) {
             dword sum = 0, cnt = 0;
-            for (i = 0; i < g_midiNoteCount; i++) if (g_midiNotes[i].grp == s) { sum += g_midiNotes[i].pitch; cnt++; }
+            for (i = 0; i < g_midiNoteCount; i++) if (g_midiNotes[i].MN_group == staff) { sum += g_midiNotes[i].MN_pitch; cnt++; }
             sum = cnt ? sum / cnt : 64;
             /* tief: Bass; unterste von mehreren Zeilen bis c': Bass;
              * dritte Chorstimme: Tenor; sonst Violinschluessel */
-            g_scoreHeader.clef[s] = (byte) ((sum < 57) ? CLEF_F :
-                          (nSt == 4 && s == 2 && sum < 64) ? CLEF_G8 :
-                          (nSt >= 2 && s == nSt - 1 && sum < 62) ? CLEF_F : CLEF_G);
+            g_scoreHeader.SH_clef[staff] = (byte) ((sum < 57) ? CLEF_F :
+                          (nSt == 4 && staff == 2 && sum < 64) ? CLEF_G8 :
+                          (nSt >= 2 && staff == nSt - 1 && sum < 62) ? CLEF_F : CLEF_G);
         }
-        g_scoreHeader.preset = (nSt == 1) ? ((g_scoreHeader.clef[0] == CLEF_F) ? PR_BASS : PR_TREBLE) :
-                     (nSt == 2) ? ((g_scoreHeader.clef[1] == CLEF_F) ? PR_PIANO : PR_DUO) :
+        g_scoreHeader.SH_preset = (nSt == 1) ? ((g_scoreHeader.SH_clef[0] == CLEF_F) ? PR_BASS : PR_TREBLE) :
+                     (nSt == 2) ? ((g_scoreHeader.SH_clef[1] == CLEF_F) ? PR_PIANO : PR_DUO) :
                      (nSt == 3) ? PR_SOLO_PNO : PR_CHOIR;
-        for (i = 0; i < g_midiWork->nG; i++) {
-            if (g_midiWork->g[i].staff == 0) g_scoreHeader.instr = MiInstr(g_midiWork->g[i].prog);
+        for (i = 0; i < g_midiWork->MW_groupCount; i++) {
+            if (g_midiWork->MW_groups[i].GR_staff == 0) g_scoreHeader.SH_instrument = MiInstrument(g_midiWork->MW_groups[i].GR_program);
         }
         if (split) {
-            g_scoreHeader.clef[0] = CLEF_G;
-            g_scoreHeader.clef[1] = CLEF_F;
-            g_scoreHeader.preset = PR_PIANO;
+            g_scoreHeader.SH_clef[0] = CLEF_G;
+            g_scoreHeader.SH_clef[1] = CLEF_F;
+            g_scoreHeader.SH_preset = PR_PIANO;
         }
     }
 
     ChangesResolve();                   /* der Auftakt steht jetzt fest */
-    if (!g_midiWork->haveNS) MiChanges(shift);
+    if (!g_midiWork->MW_isOwnFile) MiChanges(shift);
 
     /* Noten bilden */
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        MiBuildStaff(s);
-        if (!voiceTrack[s]) continue;
-        MiBuildStaff(VOICE2(s));
-        VoiceHideRests(VOICE2(s));
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+        MiBuildStaff(staff);
+        if (!voiceTrack[staff]) continue;
+        MiBuildStaff(VOICE2(staff));
+        VoiceHideRests(VOICE2(staff));
     }
-    if (midiArticHandle && g_midiWork->haveNS) MiArticFlags();
-    if (midiMarksHandle && g_midiWork->haveNS) MiMarks();
+    if (midiArticHandle && g_midiWork->MW_isOwnFile) MiArticFlags();
+    if (midiMarksHandle && g_midiWork->MW_isOwnFile) MiMarks();
 
     /* Liedtext: aus dem Notensatz-Block, sonst aus den Silben (je Spur
      * nur fuer die erste ihrer Notenzeilen) */
-    for (i = 0; i < g_midiWork->nG; i++) {
-        s = g_midiWork->g[i].staff;
-        if (s >= g_scoreHeader.nStaff) continue;
+    for (i = 0; i < g_midiWork->MW_groupCount; i++) {
+        staff = g_midiWork->MW_groups[i].GR_staff;
+        if (staff >= g_scoreHeader.SH_staffCount) continue;
         for (k = 0; k < i; k++) {
-            if (g_midiWork->g[k].trk == g_midiWork->g[i].trk && g_midiWork->g[k].staff < g_scoreHeader.nStaff) break;
+            if (g_midiWork->MW_groups[k].GR_track == g_midiWork->MW_groups[i].GR_track &&
+                    g_midiWork->MW_groups[k].GR_staff < g_scoreHeader.SH_staffCount) break;
         }
         if (k < i) continue;
-        if (g_midiLyricsHandle[g_midiWork->g[i].trk]) {
-            lp = (char *) MemLock(g_midiLyricsHandle[g_midiWork->g[i].trk]);
-            lplen = strlen(lp);
-            LyricsSet(s, lp, lplen);
-            MemUnlock(g_midiLyricsHandle[g_midiWork->g[i].trk]);
-        } else if (!g_lyricsLength[s]) {
-            MiLyrics(s, g_midiWork->g[i].trk, grid, shift);
+        if (g_midiLyricsHandle[g_midiWork->MW_groups[i].GR_track]) {
+            text = (char *) MemLock(g_midiLyricsHandle[g_midiWork->MW_groups[i].GR_track]);
+            lplen = strlen(text);
+            LyricsSet(staff, text, lplen);
+            MemUnlock(g_midiLyricsHandle[g_midiWork->MW_groups[i].GR_track]);
+        } else if (!g_lyricsLength[staff]) {
+            MiLyrics(staff, g_midiWork->MW_groups[i].GR_track, grid, shift);
         }
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {        /* zweite Stimmen */
-        i = voiceTrack[s];
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {        /* zweite Stimmen */
+        i = voiceTrack[staff];
         if (!i || i >= MI_MAXGRP || !g_midiLyricsHandle[i]) continue;
-        lp = (char *) MemLock(g_midiLyricsHandle[i]);
-        LyricsSet(VOICE2(s), lp, strlen(lp));
+        text = (char *) MemLock(g_midiLyricsHandle[i]);
+        LyricsSet(VOICE2(staff), text, strlen(text));
         MemUnlock(g_midiLyricsHandle[i]);
     }
-    if (!g_lyricsLength[0] && g_midiSyllableCount && !g_midiWork->haveNS) {
+    if (!g_lyricsLength[0] && g_midiSyllableCount && !g_midiWork->MW_isOwnFile) {
         /* Silben in einer Spur ohne Toene (Karaoke): zur ersten Notenzeile */
-        MiLyrics(0, g_midiSyllables[0].trk, grid, shift);
+        MiLyrics(0, g_midiSyllables[0].MS_track, grid, shift);
     }
 
 unlock:
-    if (mbH) {                          /* Triolen-Erkennung: fertig */
-        MemUnlock(mbH);
-        MemFree(mbH);
-        mbH = NullHandle;
-        mbN = 0;
+    if (beatsHandle) {                          /* Triolen-Erkennung: fertig */
+        MemUnlock(beatsHandle);
+        MemFree(beatsHandle);
+        beatsHandle = NullHandle;
+        beatCount = 0;
     }
     MemUnlock(g_midiNotesHandle);
     MemUnlock(g_midiSyllablesHandle);
@@ -1544,13 +1554,17 @@ done:
 /* pself/oself/message gehoeren zur Methoden-Signatur,
  * nicht jeder Koerper braucht alle drei (W303). */
 #pragma disable_message(303)
-word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileHandle fh)
+
+/* MSG_NC_IMPORT_MIDI: MIDI-Datei lesen und die Partitur ersetzen. Geht
+ * das schief, kommt die alte Partitur zurueck.
+ * RUECKGABE: FERR_... und Hinweise MIW_... */
+word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
     word err;
 
     StopPlay();
     UndoPush();
-    g_midiFileHandle = fh;
+    g_midiFileHandle = file;
     g_ioBlockHandle = NullHandle;                   /* Datei, kein Schnappschuss */
     err = ImportMidi();
     if (err & 0xff) {
@@ -1562,7 +1576,7 @@ word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileH
     g_curPos = 0;
     SelectNone();
     g_textEditingActive = FALSE;
-    @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
     /* Wie *.NOT-Import: geaendert melden. Changed(TRUE) setzt
      * g_scoreDirty, meldet dem Dokument MARK_DIRTY, setzt neu und
      * nimmt in 2.0 den sauberen Schnappschuss samt Grafik-

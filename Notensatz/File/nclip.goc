@@ -76,7 +76,7 @@
 #define CT_HDR      2               /* Kopfzeile */
 #define CT_FRAME    3               /* Textrahmen */
 
-static byte TxContext(void)
+static byte TextContext(void)
 {
     /* Textobjekte der Grafik bearbeitet grobj selbst; hier nur
      * Kopfzeile und Liedtext der Partitur. */
@@ -94,35 +94,35 @@ static byte TxContext(void)
  ***********************************************************************/
 static void SendNotify(word type, word list, const void *data, word size)
 {
-    MemHandle   h;
+    MemHandle   block;
     EventHandle notifyEvent;
 
-    h = MemAlloc(size, HF_DYNAMIC | HF_SHARABLE, HAF_STANDARD_NO_ERR);
-    if (!h) return;
-    memcpy(MemLock(h), data, size);
-    MemUnlock(h);
-    MemInitRefCount(h, 1);
-    notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);
-    @call application::MSG_META_GCN_LIST_SEND(GCNLSF_SET_STATUS, notifyEvent, h, list,
+    block = MemAlloc(size, HF_DYNAMIC | HF_SHARABLE, HAF_STANDARD_NO_ERR);
+    if (!block) return;
+    memcpy(MemLock(block), data, size);
+    MemUnlock(block);
+    MemInitRefCount(block, 1);
+    notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, block);
+    @call application::MSG_META_GCN_LIST_SEND(GCNLSF_SET_STATUS, notifyEvent, block, list,
                                               MANUFACTURER_ID_GEOWORKS);
 }
 
 /* Ist in der Zwischenablage etwas, das Notensatz einfuegen kann? */
 static Boolean ClipPasteable(void)
 {
-    ClipboardQueryArgs q;
+    ClipboardQueryArgs query;
     Boolean ok = FALSE;
 
-    ClipboardQueryItem(TIF_NORMAL, &q);
-    if (q.CQA_numFormats) {
-        ok = ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT) ||
-             ClipboardTestItemFormat(q.CQA_header, NOTE_FORMAT) ||
-             ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT) ||
-             ClipboardTestItemFormat(q.CQA_header,
+    ClipboardQueryItem(TIF_NORMAL, &query);
+    if (query.CQA_numFormats) {
+        ok = ClipboardTestItemFormat(query.CQA_header, TEXT_FORMAT) ||
+             ClipboardTestItemFormat(query.CQA_header, NOTE_FORMAT) ||
+             ClipboardTestItemFormat(query.CQA_header, NGFX_FORMAT) ||
+             ClipboardTestItemFormat(query.CQA_header,
                  FormatIDFromManufacturerAndType(
                      MANUFACTURER_ID_GEOWORKS, CIF_GROBJ));
     }
-    ClipboardDoneWithItem(q.CQA_header);
+    ClipboardDoneWithItem(query.CQA_header);
     return ok;
 }
 
@@ -135,25 +135,28 @@ static Boolean ClipPasteable(void)
  ***********************************************************************/
 static byte lastSelectionState = 0xff;
 
+/* Der Bearbeiten-Steuerung melden, was markiert ist und was die
+ * Zwischenablage hergibt; danach die eigenen Menuepunkte schalten. Ohne
+ * force nur, wenn sich seit der letzten Meldung etwas geaendert hat. */
 void SendSelectNotify(Boolean force)
 {
-    NotifySelectStateChange n;
-    byte ct = TxContext(), st;
+    NotifySelectStateChange notify;
+    byte context = TextContext(), state;
     word first, sel = GfxSelCount() || SelectionGet(&first);
 
-    n.NSSC_selectionType = ct ? SDT_TEXT : SDT_GRAPHICS;
-    n.NSSC_clipboardableSelection = (ct != CT_NONE) || sel;
-    n.NSSC_deleteableSelection = (ct != CT_NONE) || sel;
-    n.NSSC_selectAllAvailable = TRUE;
-    n.NSSC_pasteable = ClipPasteable();
-    st = (byte) ((n.NSSC_clipboardableSelection ? 1 : 0) | (n.NSSC_selectAllAvailable ? 2 : 0) |
-                 (n.NSSC_pasteable ? 4 : 0) | (ct ? 8 : 0));
-    if (!force && st == lastSelectionState) return;
-    lastSelectionState = st;
+    notify.NSSC_selectionType = context ? SDT_TEXT : SDT_GRAPHICS;
+    notify.NSSC_clipboardableSelection = (context != CT_NONE) || sel;
+    notify.NSSC_deleteableSelection = (context != CT_NONE) || sel;
+    notify.NSSC_selectAllAvailable = TRUE;
+    notify.NSSC_pasteable = ClipPasteable();
+    state = (byte) ((notify.NSSC_clipboardableSelection ? 1 : 0) | (notify.NSSC_selectAllAvailable ? 2 : 0) |
+                 (notify.NSSC_pasteable ? 4 : 0) | (context ? 8 : 0));
+    if (!force && state == lastSelectionState) return;
+    lastSelectionState = state;
     /* Eigene Menuepunkte selbst freischalten (siehe NEditMenu):
      * Ausschneiden/Kopieren/Loeschen nur mit Markierung oder
      * Schreibmarke, Einfuegen nur mit passendem Inhalt. */
-    if (n.NSSC_clipboardableSelection) {
+    if (notify.NSSC_clipboardableSelection) {
         @send NCutTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
         @send NCopyTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
         @send NDeleteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
@@ -162,12 +165,12 @@ void SendSelectNotify(Boolean force)
         @send NCopyTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
         @send NDeleteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     }
-    if (n.NSSC_pasteable)
+    if (notify.NSSC_pasteable)
         @send NPasteTrigger::MSG_GEN_SET_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     else
         @send NPasteTrigger::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
     SendNotify(GWNT_SELECT_STATE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_SELECT_STATE_CHANGE,
-               &n, sizeof(n));
+               &notify, sizeof(notify));
 }
 
 /***********************************************************************
@@ -176,70 +179,70 @@ void SendSelectNotify(Boolean force)
  * ZWECK:       Schriftart-, Groessen- und Stil-Steuerung zeigen die
  *              Schrift der aktiven Textart (Haken im Menue, Werkzeuge).
  ***********************************************************************/
-void SendFontNotify(FontID fid, sword pt, TextStyle st)
+void SendFontNotify(FontID font, sword pointSize, TextStyle style)
 {
-    NotifyFontChange      nf;
-    NotifyPointSizeChange np;
-    NotifyTextStyleChange ns;
+    NotifyFontChange      fontNotify;
+    NotifyPointSizeChange sizeNotify;
+    NotifyTextStyleChange styleNotify;
 
-    nf.NFC_fontID = fid;
-    nf.NFC_diffs = 0;
-    SendNotify(GWNT_FONT_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_FONT_CHANGE, &nf, sizeof(nf));
-    np.NPSC_pointSize = MakeWWFixed(pt);
-    np.NPSC_diffs = 0;
-    SendNotify(GWNT_POINT_SIZE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_POINT_SIZE_CHANGE, &np, sizeof(np));
-    ns.NTSC_styles = st;
-    ns.NTSC_indeterminates = 0;
-    SendNotify(GWNT_TEXT_STYLE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_TEXT_STYLE_CHANGE, &ns, sizeof(ns));
+    fontNotify.NFC_fontID = font;
+    fontNotify.NFC_diffs = 0;
+    SendNotify(GWNT_FONT_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_FONT_CHANGE, &fontNotify, sizeof(fontNotify));
+    sizeNotify.NPSC_pointSize = MakeWWFixed(pointSize);
+    sizeNotify.NPSC_diffs = 0;
+    SendNotify(GWNT_POINT_SIZE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_POINT_SIZE_CHANGE, &sizeNotify, sizeof(sizeNotify));
+    styleNotify.NTSC_styles = style;
+    styleNotify.NTSC_indeterminates = 0;
+    SendNotify(GWNT_TEXT_STYLE_CHANGE, GAGCNLT_APP_TARGET_NOTIFY_TEXT_STYLE_CHANGE, &styleNotify, sizeof(styleNotify));
 }
 
 /* ---- Text ---- */
 
 /* Text in die Zwischenablage (GEOS-Textformat) */
-static void ClipCopyText(const char *t, word len)
+static void ClipCopyText(const char *text, word len)
 {
-    optr o = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
+    optr object = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
 
-    if (!o) return;
-    @call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len);
-    TextFinishWithClipboardObject(o, TCO_COPY, @NApp, T("Notensatz-Text", "Notensatz text"));
+    if (!object) return;
+    @call object::MSG_VIS_TEXT_REPLACE_ALL_PTR(text, len);
+    TextFinishWithClipboardObject(object, TCO_COPY, @NApp, T("Notensatz-Text", "Notensatz text"));
 }
 
 /* Text aus der Zwischenablage; Block (mit 0 am Ende) gibt der Aufrufer
  * frei, NullHandle: kein Text da */
 static MemHandle ClipGetText(word *len)
 {
-    ClipboardQueryArgs   q;
-    ClipboardRequestArgs r;
-    optr                 o;
-    MemHandle            h = NullHandle;
+    ClipboardQueryArgs   query;
+    ClipboardRequestArgs request;
+    optr                 object;
+    MemHandle            block = NullHandle;
 
     *len = 0;
-    ClipboardQueryItem(TIF_NORMAL, &q);
-    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, TEXT_FORMAT)) {
-        ClipboardRequestItemFormat(TEXT_FORMAT, q.CQA_header, &r);
-        o = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
-        if (o) {
-            @call o::MSG_VIS_TEXT_REPLACE_WITH_TEXT_TRANSFER_FORMAT(
-                      VMCHAIN_GET_VM_BLOCK(r.CRA_data), r.CRA_file, 0,
+    ClipboardQueryItem(TIF_NORMAL, &query);
+    if (query.CQA_numFormats && ClipboardTestItemFormat(query.CQA_header, TEXT_FORMAT)) {
+        ClipboardRequestItemFormat(TEXT_FORMAT, query.CQA_header, &request);
+        object = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
+        if (object) {
+            @call object::MSG_VIS_TEXT_REPLACE_WITH_TEXT_TRANSFER_FORMAT(
+                      VMCHAIN_GET_VM_BLOCK(request.CRA_data), request.CRA_file, 0,
                       TEXT_ADDRESS_PAST_END, 0);
-            *len = (word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE();
-            h = @call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
-            TextFinishWithClipboardObject(o, TCO_RETURN_NOTHING, 0, 0);
+            *len = (word) @call object::MSG_VIS_TEXT_GET_TEXT_SIZE();
+            block = @call object::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+            TextFinishWithClipboardObject(object, TCO_RETURN_NOTHING, 0, 0);
         }
     }
-    ClipboardDoneWithItem(q.CQA_header);
-    return h;
+    ClipboardDoneWithItem(query.CQA_header);
+    return block;
 }
 
-/* Text der Strophe v von Notenzeile s nach buf (hoechstens max - 1) */
-static word VerseText(word s, word v, char *buf, word max)
+/* Text der Strophe verse von Notenzeile staff nach buf (hoechstens max - 1) */
+static word VerseText(word staff, word verse, char *buf, word max)
 {
     const char *p;
     word        n = 0;
 
     LockAll();
-    p = VerseStart(s, v);
+    p = VerseStart(staff, verse);
     while (p && *p && *p != '\r' && n + 1 < max) buf[n++] = *p++;
     UnlockAll();
     buf[n] = 0;
@@ -278,7 +281,7 @@ static Boolean ClipCopyNotes(void)
     events = (NEvent *) (clip + 1);
     memcpy(events, (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + first, bytes);
     MemUnlock(g_staffEventsHandle[g_curPart]);
-    events[count - 1].fl &= ~EF_TIE;    /* die Note dahinter fehlt */
+    events[count - 1].NE_flags &= ~EF_TIE;    /* die Note dahinter fehlt */
     if (g_markCount) {
         memcpy(events + count, MemLock(g_marksHandle), g_markCount * sizeof(Mark));
         MemUnlock(g_marksHandle);
@@ -311,19 +314,19 @@ static Boolean ClipCopyNotes(void)
  ***********************************************************************/
 static Boolean ClipPasteNotes(void)
 {
-    ClipboardQueryArgs   q;
-    ClipboardRequestArgs r;
+    ClipboardQueryArgs   query;
+    ClipboardRequestArgs request;
     MemHandle            mem;
     NoteClipHeader      *clip;
     const NEvent        *events;
     word                 first, count;
     Boolean              found = FALSE;
 
-    ClipboardQueryItem(TIF_NORMAL, &q);
-    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, NOTE_FORMAT)) {
+    ClipboardQueryItem(TIF_NORMAL, &query);
+    if (query.CQA_numFormats && ClipboardTestItemFormat(query.CQA_header, NOTE_FORMAT)) {
         found = TRUE;
-        ClipboardRequestItemFormat(NOTE_FORMAT, q.CQA_header, &r);
-        clip = (NoteClipHeader *) VMLock(r.CRA_file, VMCHAIN_GET_VM_BLOCK(r.CRA_data), &mem);
+        ClipboardRequestItemFormat(NOTE_FORMAT, query.CQA_header, &request);
+        clip = (NoteClipHeader *) VMLock(request.CRA_file, VMCHAIN_GET_VM_BLOCK(request.CRA_data), &mem);
         events = (const NEvent *) (clip + 1);
         count = SelectionGet(&first);
         if (count) g_curPos = first + count;
@@ -345,7 +348,7 @@ static Boolean ClipPasteNotes(void)
         }
         VMUnlock(mem);
     }
-    ClipboardDoneWithItem(q.CQA_header);
+    ClipboardDoneWithItem(query.CQA_header);
     return found;
 }
 
@@ -358,28 +361,31 @@ static Boolean ClipPasteNotes(void)
  ***********************************************************************/
 static void ClipCopyGfx(void);
 
+/* Bearbeiten > Kopieren bzw. (cut) Ausschneiden. Was gemeint ist, haengt
+ * davon ab, wo der Benutzer gerade arbeitet (TextContext): Kopfzeile,
+ * Liedtext, sonst markierte Grafik oder Noten. */
 void ClipCopy(Boolean cut)
 {
-    char   buf[GTEXT_MAX + 2], *t;
-    word   n = 0, max, i;
-    byte   ct = TxContext();
+    char   buf[GTEXT_MAX + 2], *text;
+    word   len = 0, max, i;
+    byte   context = TextContext();
 
-    switch (ct) {
+    switch (context) {
     case CT_HDR:
-        t = TextElementText(g_activeTextElement, &max);
-        if (!t) return;
-        ClipCopyText(t, strlen(t));
-        if (cut && t[0]) {
+        text = TextElementText(g_activeTextElement, &max);
+        if (!text) return;
+        ClipCopyText(text, strlen(text));
+        if (cut && text[0]) {
             TextUndoSave();
-            t[0] = 0;
+            text[0] = 0;
             g_headerCaret = 0;
             Changed(TRUE);
         }
         break;
     case CT_LYR:
-        n = VerseText(g_lyricPart, g_lyricVerse, buf, sizeof(buf));
-        ClipCopyText(buf, n);
-        if (cut && n) {
+        len = VerseText(g_lyricPart, g_lyricVerse, buf, sizeof(buf));
+        ClipCopyText(buf, len);
+        if (cut && len) {
             /* Strophe leeren: Silbe fuer Silbe heraus */
             TextUndoSave();
             for (i = 0; i < 2000 && VerseText(g_lyricPart, g_lyricVerse, buf, 4); i++) {
@@ -401,9 +407,9 @@ void ClipCopy(Boolean cut)
  * Grafik oder die markierten Noten */
 void ClipDelete(void)
 {
-    byte ct = TxContext();
+    byte context = TextContext();
 
-    if (ct != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
+    if (context != CT_NONE) TextKey(VC_DEL | (CS_CONTROL << 8), 0);
     else if (GfxSelCount() || !DeleteSelection()) GfxDeleteSel();
     SendSelectNotify(TRUE);
 }
@@ -414,45 +420,45 @@ void ClipDelete(void)
  * ueber den Konverter als grobj-Objekte anlegen. */
 static Boolean ClipPasteGfx(void)
 {
-    ClipboardQueryArgs   q;
-    ClipboardRequestArgs r;
-    MemHandle            mh;
-    byte                *d;
-    word                 n, dl, i, k;
-    MemHandle            oh;            /* Zwischenspeicher der Objekte */
-    GObj                *objs;          /* (frueher 11 KB fest im Datenblock) */
+    ClipboardQueryArgs   query;
+    ClipboardRequestArgs request;
+    MemHandle            mem;
+    byte                *data;
+    word                 n, dataLength, i, used;
+    MemHandle            objectsHandle;            /* Zwischenspeicher der Objekte */
+    GObj                *objects;          /* (frueher 11 KB fest im Datenblock) */
     Boolean              done = FALSE;
 
-    ClipboardQueryItem(TIF_NORMAL, &q);
-    if (q.CQA_numFormats && ClipboardTestItemFormat(q.CQA_header, NGFX_FORMAT)) {
-        ClipboardRequestItemFormat(NGFX_FORMAT, q.CQA_header, &r);
-        d = (byte *) VMLock(r.CRA_file, VMCHAIN_GET_VM_BLOCK(r.CRA_data), &mh);
-        n = *(word *) d;
+    ClipboardQueryItem(TIF_NORMAL, &query);
+    if (query.CQA_numFormats && ClipboardTestItemFormat(query.CQA_header, NGFX_FORMAT)) {
+        ClipboardRequestItemFormat(NGFX_FORMAT, query.CQA_header, &request);
+        data = (byte *) VMLock(request.CRA_file, VMCHAIN_GET_VM_BLOCK(request.CRA_data), &mem);
+        n = *(word *) data;
         if (n > MAXGOBJ) n = MAXGOBJ;
-        dl = *(word *) (d + 2 + n * sizeof(GObj));
-        oh = n ? MemAlloc(n * sizeof(GObj), HF_SWAPABLE, 0) : NullHandle;
-        if (!oh) {                      /* leer oder kein Speicher */
-            VMUnlock(mh);
-            ClipboardDoneWithItem(q.CQA_header);
+        dataLength = *(word *) (data + 2 + n * sizeof(GObj));
+        objectsHandle = n ? MemAlloc(n * sizeof(GObj), HF_SWAPABLE, 0) : NullHandle;
+        if (!objectsHandle) {                      /* leer oder kein Speicher */
+            VMUnlock(mem);
+            ClipboardDoneWithItem(query.CQA_header);
             return FALSE;
         }
-        objs = (GObj *) MemLock(oh);
-        for (i = 0, k = 0; i < n; i++) {
-            GObj o = ((GObj *) (d + 2))[i];
-            if (o.type < GO_LINE || o.type > GO_TEXT) continue;
-            if ((dword)o.dOfs + o.dLen > dl) continue;
-            if (o.page >= g_pageCount) o.page = 0;
-            o.flags |= GF_SEL;
-            objs[k++] = o;
+        objects = (GObj *) MemLock(objectsHandle);
+        for (i = 0, used = 0; i < n; i++) {
+            GObj object = ((GObj *) (data + 2))[i];
+            if (object.type < GO_LINE || object.type > GO_TEXT) continue;
+            if ((dword)object.dOfs + object.dLen > dataLength) continue;
+            if (object.page >= g_pageCount) object.page = 0;
+            object.flags |= GF_SEL;
+            objects[used++] = object;
         }
         UndoPush();
         GfxSelNone();
-        done = GfxConvertOld(objs, k, d + 4 + n * sizeof(GObj), dl);
-        MemUnlock(oh);
-        MemFree(oh);
-        VMUnlock(mh);
+        done = GfxConvertOld(objects, used, data + 4 + n * sizeof(GObj), dataLength);
+        MemUnlock(objectsHandle);
+        MemFree(objectsHandle);
+        VMUnlock(mem);
     }
-    ClipboardDoneWithItem(q.CQA_header);
+    ClipboardDoneWithItem(query.CQA_header);
     if (done) Changed(TRUE);
     return done;
 }
@@ -468,38 +474,38 @@ static Boolean ClipPasteGfx(void)
  ***********************************************************************/
 void ClipPaste(void)
 {
-    MemHandle h;
-    char     *t, *ht;
-    word      len, i, n, max;
-    byte      ct = TxContext(), c;
+    MemHandle block;
+    char     *text, *header;
+    word      len, i, headerLength, max;
+    byte      context = TextContext(), ch;
 
-    if (ct == CT_NONE && ClipPasteNotes()) {
+    if (context == CT_NONE && ClipPasteNotes()) {
         SendSelectNotify(TRUE);
         return;
     }
-    if (ct == CT_NONE && GfxClipboardPaste()) {
+    if (context == CT_NONE && GfxClipboardPaste()) {
         SendSelectNotify(TRUE);
         return;
     }
-    if (ct == CT_NONE && ClipPasteGfx()) {
+    if (context == CT_NONE && ClipPasteGfx()) {
         SendSelectNotify(TRUE);
         return;
     }
-    h = ClipGetText(&len);
-    if (!h) return;
-    t = (char *) MemLock(h);
-    switch (ct) {
+    block = ClipGetText(&len);
+    if (!block) return;
+    text = (char *) MemLock(block);
+    switch (context) {
     case CT_HDR:
-        ht = TextElementText(g_activeTextElement, &max);
-        n = strlen(ht);
-        if (g_headerCaret > n) g_headerCaret = n;
+        header = TextElementText(g_activeTextElement, &max);
+        headerLength = strlen(header);
+        if (g_headerCaret > headerLength) g_headerCaret = headerLength;
         TextUndoSave();
-        for (i = 0; i < len && n + 1 < max; i++) {
-            c = (byte) t[i];
-            if (c < ' ') c = ' ';
-            memmove(ht + g_headerCaret + 1, ht + g_headerCaret, n - g_headerCaret + 1);
-            ht[g_headerCaret++] = (char) c;
-            n++;
+        for (i = 0; i < len && headerLength + 1 < max; i++) {
+            ch = (byte) text[i];
+            if (ch < ' ') ch = ' ';
+            memmove(header + g_headerCaret + 1, header + g_headerCaret, headerLength - g_headerCaret + 1);
+            header[g_headerCaret++] = (char) ch;
+            headerLength++;
         }
         Changed(TRUE);
         break;
@@ -508,9 +514,9 @@ void ClipPaste(void)
         TextUndoSave();
         g_textBatchInsert = TRUE;
         for (i = 0; i < len; i++) {
-            c = (byte) t[i];
-            if (c < ' ') c = ' ';
-            TextKey(c, 0);
+            ch = (byte) text[i];
+            if (ch < ' ') ch = ' ';
+            TextKey(ch, 0);
         }
         g_textBatchInsert = FALSE;
         Changed(TRUE);
@@ -518,14 +524,14 @@ void ClipPaste(void)
     default:
         /* neuer Textrahmen (grobj-Textobjekt) */
         UndoPush();
-        for (i = 0; i < len; i++) if (t[i] == '\n') t[i] = ' ';
+        for (i = 0; i < len; i++) if (text[i] == '\n') text[i] = ' ';
         GfxSelNone();
-        GfxAddTextFrame(t, len);
+        GfxAddTextFrame(text, len);
         Changed(TRUE);
         break;
     }
-    MemUnlock(h);
-    MemFree(h);
+    MemUnlock(block);
+    MemFree(block);
     SendSelectNotify(TRUE);
 }
 

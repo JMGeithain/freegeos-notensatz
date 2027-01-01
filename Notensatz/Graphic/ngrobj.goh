@@ -56,9 +56,9 @@
 @endif
 
 /* ---- Was die Grafikschicht von der Partitur braucht ---- */
-extern ScoreHdr g_scoreHeader;                /* Seitenformat steht im Kopf */
-extern byte     g_mouseMode;             /* MM_POINTER/MM_NOTE/MM_TEXT */
-extern word     g_pageCount;             /* Seitenzahl aus dem Satz */
+extern ScoreHdr g_scoreHeader;          /* Seitenformat steht im Kopf */
+extern byte     g_mouseMode;            /* MM_POINTER/MM_NOTE/MM_TEXT */
+extern word     g_pageCount;            /* Seitenzahl aus dem Satz */
 word PageWidthPt(void);                   /* Seitenbreite in Punkten */
 word PageHeightPt(void);                   /* Seitenhoehe in Punkten */
 sword PageLeft(word p);             /* linke Kante Seite p (Punkte);
@@ -66,7 +66,7 @@ sword PageLeft(word p);             /* linke Kante Seite p (Punkte);
                                      * mehreren Seitenspalten */
 sword PageTop(word p);              /* Oberkante Seite p (Punkte) */
 word PageColumns(void);                /* Seitenspalten am Bildschirm */
-Boolean PageInRect(word p, sword l, sword t, sword r, sword b);
+Boolean PageInRect(word p, sword areaLeft, sword areaTop, sword right, sword bottom);
                                     /* beruehrt Seite p das Rechteck
                                      * (Dokumentpunkte)? */
 sword DocumentWidth(void);                   /* Dokumentbreite (Punkte) */
@@ -155,7 +155,7 @@ Boolean GfxDocAttach(FileHandle file); /* Bodies aus VM-Datei holen/
 void GfxDocDetach(void);            /* Bodies aus dem Baum nehmen */
 word GfxDocBodyBlock(void);         /* VM-Block der Bodies (Map) */
 void GfxSetBodyBlock(word block);   /* aus der Map uebernehmen */
-Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen);
+Boolean GfxConvertOld(GObj *objects, word count, byte *data, word dLen);
                                     /* NOTSATZ1-3-Grafik -> grobj */
 void GfxClearAll(void);             /* alle Objekte loeschen (Neu) */
 word GfxSelCount(void);             /* markierte Objekte (beide Ebenen) */
@@ -183,7 +183,7 @@ void GfxLayoutChanged(word oldW, word oldH);
                                      * kein Wechsel): Objekte an die
                                      * neue Lage ihrer Seite ziehen,
                                      * Grenzen anpassen */
-Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
+Boolean GfxDrawLayer(GStateHandle gstate, word page, Boolean back,
                      Boolean print,
                      sword cx0, sword cy0, sword cx1, sword cy1);
                                     /* Ebene einer Seite zeichnen,
@@ -192,7 +192,7 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
                                      * beruehrt; Rueckgabe TRUE,
                                      * wenn wirklich gezeichnet
                                      * wurde (Druck/Abspielen) */
-void GfxDrawBackHandles(GStateHandle gs);
+void GfxDrawBackHandles(GStateHandle gstate);
                                     /* Griffe hinter den Noten, nachdem
                                      * die Partitur gezeichnet hat */
 void GfxArrange(word cmd);          /* Menue Grafik (GC_...) */
@@ -216,15 +216,15 @@ Boolean GfxClipboardHasGrobj(void);
 /* Transferbloecke fuer Rueckgaengig und *.NOT (NOTSATZ4):
  * Auswahl aller Objekte je Ebene als VM-Kette in der Zwischen-
  * ablage-Datei; Rueckgabe Block oder 0 (Ebene leer). */
-word GfxTransferTake(word layer, sword *cx, sword *cy);
-Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy);
+word GfxTransferTake(word layer, sword *centerX, sword *centerY);
+Boolean GfxTransferRestore(word layer, word chain, sword centerX, sword centerY);
 void GfxTransferFree(word chain);
 word GfxTransferKB(word chain);      /* Groesse einer Kette in KB */
 /* Dieselben Transferketten in einer anderen VM-Datei (Dokument-
  * datei fuer die Map, Zwischendatei fuer *.NOT): */
-word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy);
+word GfxTransferTakeTo(word layer, FileHandle file, sword *centerX, sword *centerY);
 Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
-                               sword cx, sword cy);
+                               sword centerX, sword centerY);
 void GfxTransferFreeIn(FileHandle file, word chain);
 Boolean GfxIsOpen(void);
 void GfxPositionBodies(void);
@@ -232,8 +232,8 @@ void GfxInvalidateAll(void);
 void GfxInvalidateBodies(void);
 void GfxAddTextFrame(const char *text, word len);
 /* Textrahmen an fester Stelle (Strophen); Masse intern, ab Seitenecke */
-void GfxAddVerse(word page, sword x, sword y, sword w, sword h,
-                 const char *text, word len, const TextFmt *tf);
+void GfxAddVerse(word page, sword x, sword y, sword width, sword height,
+                 const char *text, word len, const TextFmt *format);
 /* Tiefste Unterkante der Grafik, die im Rechteck beginnt (0 = keine) */
 sdword GfxLowest(sdword x0, sdword y0, sdword x1, sdword y1);
     /* Text aus Zwischenablage als neues Textobjekt */

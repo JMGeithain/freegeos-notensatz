@@ -7,7 +7,7 @@
  *  PARTITURDATEI (*.NOT, DOS-Datei, Intel-Bytefolge)
  *    8 Byte   "NOTSATZ1"
  *    128 Byte ScoreHdr (Titel, Komponist, Tempo, Tonart, Takt, ...)
- *    je Notenzeile (g_scoreHeader.nStaff mal):
+ *    je Notenzeile (g_scoreHeader.SH_staffCount mal):
  *      2 Byte  Zahl der Ereignisse n
  *      n * 16 Byte NEvent
  *
@@ -95,7 +95,7 @@ const byte g_generalMidiProgram[NUM_INSTRUMENTS] = { 0, 4, 6, 19, 16, 20, 21, 8,
 
 
 /* Den Schreibpuffer in die Datei schreiben (MIDI-Ausgabe). */
-static void WrFlush(void)
+static void WriteFlush(void)
 {
     if (g_fileBufferPos && !g_fileError) {
         if (FileWrite(g_midiFileHandle, g_fileBuffer, g_fileBufferPos, FALSE) != g_fileBufferPos) g_fileError = TRUE;
@@ -104,41 +104,41 @@ static void WrFlush(void)
 }
 
 /* Ein Byte in den Schreibpuffer; ist er voll, wird er geschrieben. */
-static void WrByte(byte b)
+static void WriteByte(byte b)
 {
     g_fileBuffer[g_fileBufferPos++] = b;
     g_bytesWritten++;
-    if (g_fileBufferPos >= sizeof(g_fileBuffer)) WrFlush();
+    if (g_fileBufferPos >= sizeof(g_fileBuffer)) WriteFlush();
 }
 
-/* Zahl mit n Bytes, hoechstes zuerst (MIDI) */
-static void WrBig(dword v, word n)
+/* Zahl mit bytes Bytes, hoechstes zuerst (MIDI) */
+static void WriteBig(dword value, word bytes)
 {
-    while (n--) WrByte((byte) (v >> (8 * n)));
+    while (bytes--) WriteByte((byte) (value >> (8 * bytes)));
 }
 
 /* Zahl variabler Laenge (MIDI-Zeitabstaende) */
-static void WrVlq(dword v)
+static void WriteVlq(dword value)
 {
-    byte b[4];
+    byte next[4];
     word n = 0;
-    b[n++] = (byte) (v & 0x7f);
-    while ((v >>= 7) != 0 && n < 4) b[n++] = (byte) (0x80 | (v & 0x7f));
-    while (n) WrByte(b[--n]);
+    next[n++] = (byte) (value & 0x7f);
+    while ((value >>= 7) != 0 && n < 4) next[n++] = (byte) (0x80 | (value & 0x7f));
+    while (n) WriteByte(next[--n]);
 }
 
 /* Spurlaenge an Stelle pos nachtragen */
-static void PatchLen(dword pos, dword len)
+static void PatchLength(dword pos, dword len)
 {
-    byte b[4];
+    byte bytes[4];
 
-    WrFlush();
-    b[0] = (byte) (len >> 24);
-    b[1] = (byte) (len >> 16);
-    b[2] = (byte) (len >> 8);
-    b[3] = (byte) len;
+    WriteFlush();
+    bytes[0] = (byte) (len >> 24);
+    bytes[1] = (byte) (len >> 16);
+    bytes[2] = (byte) (len >> 8);
+    bytes[3] = (byte) len;
     FilePos(g_midiFileHandle, pos, FILE_POS_START);
-    if (FileWrite(g_midiFileHandle, b, 4, FALSE) != 4) g_fileError = TRUE;
+    if (FileWrite(g_midiFileHandle, bytes, 4, FALSE) != 4) g_fileError = TRUE;
     FilePos(g_midiFileHandle, 0, FILE_POS_END);
 }
 
@@ -156,7 +156,7 @@ static void PatchLen(dword pos, dword len)
  ***********************************************************************/
 /* Zeichen fuer MIDI-Texte: GEOS-Zeichensatz -> ISO 8859-1 (Umlaute,
  * ss, haeufige Akzente), "~" -> Leerzeichen, sonst Unbekanntes -> "?" */
-static byte MidiCh(char c)
+static byte MidiChar(char c)
 {
     switch ((byte) c) {
     case 0x80: return 0xc4;     /* Ae */
@@ -176,18 +176,18 @@ static byte MidiCh(char c)
 }
 
 /* Text-Ereignis (FF typ) zur Zeit 0 in Spur 0 */
-static void WrMeta0(byte type, const char *txt)
+static void WriteMetaText(byte type, const char *txt)
 {
     word j;
 
     if (!txt[0]) return;
-    WrVlq(0); WrByte(0xff); WrByte(type);
-    WrVlq(strlen(txt));
-    for (j = 0; txt[j]; j++) WrByte(MidiCh(txt[j]));
+    WriteVlq(0); WriteByte(0xff); WriteByte(type);
+    WriteVlq(strlen(txt));
+    for (j = 0; txt[j]; j++) WriteByte(MidiChar(txt[j]));
 }
 
 /***********************************************************************
- *              WrMarks
+ *              WriteMidiMarks
  ***********************************************************************
  * ZWECK:       Block 7D "NM" (Spur 0): Ablauf und Zeichen, damit der
  *              Import Wiederholungen und Akkorde zurueckholt.
@@ -195,62 +195,64 @@ static void WrMeta0(byte type, const char *txt)
  *              Byte, Ticks); Zahl der Zeichen (2 Byte), je Zeichen
  *              Notenzeile (1), Zeit (4) und der Eintrag (Mark)
  ***********************************************************************/
-static void WrMarks(void)
+static void WriteMidiMarks(void)
 {
-    word s, e, j, n = 0;
-    byte r;
+    word part, index, j, n = 0;
+    byte number;
 
-    FOR_EACH_PART(s)
-        for (e = 0; e < g_staffEventCount[s]; e++) if (g_lockedStaffEvents[s][e].res) n++;
+    FOR_EACH_PART(part)
+        for (index = 0; index < g_staffEventCount[part]; index++) if (g_lockedStaffEvents[part][index].NE_mark) n++;
     if (n > MIDI_MARKS_MAX) n = MIDI_MARKS_MAX;
-    WrVlq(0); WrByte(0xff); WrByte(0x7f);
-    WrVlq(3 + 1 + (dword) g_playSegCount * 12 + 2 + (dword) n * MIDI_MARK);
-    WrByte(0x7d); WrByte('N'); WrByte('M');
-    WrByte((byte) g_playSegCount);
+    WriteVlq(0); WriteByte(0xff); WriteByte(0x7f);
+    WriteVlq(3 + 1 + (dword) g_playSegCount * 12 + 2 + (dword) n * MIDI_MARK);
+    WriteByte(0x7d); WriteByte('N'); WriteByte('M');
+    WriteByte((byte) g_playSegCount);
     for (j = 0; j < g_playSegCount; j++) {
-        WrBig(g_playSegs[j].PS_from, 4);
-        WrBig(g_playSegs[j].PS_to, 4);
-        WrBig(g_playSegs[j].PS_at, 4);
+        WriteBig(g_playSegs[j].PS_from, 4);
+        WriteBig(g_playSegs[j].PS_to, 4);
+        WriteBig(g_playSegs[j].PS_at, 4);
     }
-    WrBig(n, 2);
-    FOR_EACH_PART(s)
-        for (e = 0; e < g_staffEventCount[s] && n; e++) {
-            r = g_lockedStaffEvents[s][e].res;
-            if (!r) continue;
-            WrByte((byte) s);          /* Part */
-            WrBig(ON(s, e), 4);
+    WriteBig(n, 2);
+    FOR_EACH_PART(part)
+        for (index = 0; index < g_staffEventCount[part] && n; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (!number) continue;
+            WriteByte((byte) part);          /* Part */
+            WriteBig(ONSET(part, index), 4);
             for (j = 0; j < sizeof(Mark); j++)
-                WrByte((r <= g_markCount) ? ((const byte *) &g_lockedMarks[r - 1])[j] : 0);
+                WriteByte((number <= g_markCount) ? ((const byte *) &g_lockedMarks[number - 1])[j] : 0);
             n--;
         }
 }
 
-/* Meta-Ereignisse nach delta MIDI-Ticks. Tempo: us Mikrosekunden je
+/* Meta-Ereignisse nach delta MIDI-Ticks. Tempo: usPerQuarter Mikrosekunden je
  * Viertel */
-static void WrTempo(dword delta, dword us)
+static void WriteTempo(dword delta, dword usPerQuarter)
 {
-    WrVlq(delta);
-    WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
+    WriteVlq(delta);
+    WriteByte(0xff); WriteByte(0x51); WriteByte(3); WriteBig(usPerQuarter, 3);
 }
 
-static void WrMeter(dword delta, byte num, byte den)
+/* MIDI-Ereignis FF 58: Taktart num/den nach delta Ticks */
+static void WriteMeter(dword delta, byte num, byte den)
 {
     byte power = 0;
 
     for (; den > 1; den >>= 1) power++;         /* Nenner als 2^x */
-    WrVlq(delta);
-    WrByte(0xff); WrByte(0x58); WrByte(4);
-    WrByte(num); WrByte(power); WrByte(24); WrByte(8);
+    WriteVlq(delta);
+    WriteByte(0xff); WriteByte(0x58); WriteByte(4);
+    WriteByte(num); WriteByte(power); WriteByte(24); WriteByte(8);
 }
 
-static void WrKey(dword delta, sbyte key)
+/* MIDI-Ereignis FF 59: Tonart (-7 .. 7 Vorzeichen, Dur) nach delta Ticks */
+static void WriteKey(dword delta, sbyte key)
 {
-    WrVlq(delta);
-    WrByte(0xff); WrByte(0x59); WrByte(2);
-    WrByte((byte) key); WrByte(0);
+    WriteVlq(delta);
+    WriteByte(0xff); WriteByte(0x59); WriteByte(2);
+    WriteByte((byte) key); WriteByte(0);
 }
 
-/* Was in Spur 0 im Lauf des Stuecks geschieht (WrTimeline) */
+/* Was in Spur 0 im Lauf des Stuecks geschieht (WriteTimeline) */
 typedef struct {
     dword TL_at;                /* Ticks im Ablauf */
     byte  TL_kind;              /* TLK_... */
@@ -275,68 +277,68 @@ static void TimelineAdd(TimelineEntry *list, word *n, dword at, byte kind, byte 
 }
 
 /***********************************************************************
- *              WrTimeline
+ *              WriteTimeline
  ***********************************************************************
  * ZWECK:       Tempo-, Takt- und Tonartwechsel in Spur 0 schreiben.
- * PARAMETER:   us   Mikrosekunden je Viertel
+ * PARAMETER:   usPerQuarter   Mikrosekunden je Viertel
  * VORGEHEN:    Fermate: das letzte Stueck der Note im halben Tempo, damit
  *              auch andere Programme sie halten; der Import nimmt das
  *              erste Tempo. Taktart und Tonart: Der Ablauf ist mit
  *              Wiederholungen ausgeschrieben, sie koennen also auch
  *              zurueckspringen. Alles nach der Zeit ordnen, schreiben.
  ***********************************************************************/
-static void WrTimeline(dword us)
+static void WriteTimeline(dword usPerQuarter)
 {
     MemHandle block = MemAlloc(MAX_TIMELINE * sizeof(TimelineEntry), HF_SWAPABLE, 0);
     TimelineEntry *list;
-    const PlaySeg *g;
-    const MeterRegion  *r, *now = &g_regions[0];
-    word  i, k, n = 0;
-    dword t, last = 0;
+    const PlaySeg *seg;
+    const MeterRegion  *region, *now = &g_regions[0];
+    word  i, regionIndex, n = 0;
+    dword time, last = 0;
 
     if (!block) return;
     list = (TimelineEntry *) MemLock(block);
     HoldsBuild();
     for (i = 0; i < g_holdCount; i++) {
-        t = g_holds[i].HO_at - g_holds[i].HO_extra;
-        if (g_holds[i].HO_at < g_holds[i].HO_extra || t < last) t = last;
-        TimelineAdd(list, &n, t, TLK_SLOW, 0);
+        time = g_holds[i].HO_at - g_holds[i].HO_extra;
+        if (g_holds[i].HO_at < g_holds[i].HO_extra || time < last) time = last;
+        TimelineAdd(list, &n, time, TLK_SLOW, 0);
         TimelineAdd(list, &n, g_holds[i].HO_at, TLK_NORMAL, 0);
         last = g_holds[i].HO_at;
     }
     for (i = 0; i < g_playSegCount && g_changeCount; i++) {
-        g = &g_playSegs[i];
-        k = RegionAt(g->PS_from);
-        TimelineAdd(list, &n, g->PS_at, TLK_REGION, (byte) k);
-        for (k++; k < g_regionCount && g_regions[k].RG_start < g->PS_to; k++)
-            TimelineAdd(list, &n, g->PS_at + g_regions[k].RG_start - g->PS_from, TLK_REGION, (byte) k);
+        seg = &g_playSegs[i];
+        regionIndex = RegionAt(seg->PS_from);
+        TimelineAdd(list, &n, seg->PS_at, TLK_REGION, (byte) regionIndex);
+        for (regionIndex++; regionIndex < g_regionCount && g_regions[regionIndex].RG_start < seg->PS_to; regionIndex++)
+            TimelineAdd(list, &n, seg->PS_at + g_regions[regionIndex].RG_start - seg->PS_from, TLK_REGION, (byte) regionIndex);
     }
     last = 0;
     for (i = 0; i < n; i++) {
-        t = (list[i].TL_at - last) * 10;
+        time = (list[i].TL_at - last) * 10;
         if (list[i].TL_kind != TLK_REGION) {
-            WrTempo(t, (list[i].TL_kind == TLK_SLOW) ? us * 2 : us);
+            WriteTempo(time, (list[i].TL_kind == TLK_SLOW) ? usPerQuarter * 2 : usPerQuarter);
             last = list[i].TL_at;
             continue;
         }
-        r = &g_regions[list[i].TL_region];
-        if (r->RG_num != now->RG_num || r->RG_den != now->RG_den) {
-            WrMeter(t, r->RG_num, r->RG_den);
+        region = &g_regions[list[i].TL_region];
+        if (region->RG_num != now->RG_num || region->RG_den != now->RG_den) {
+            WriteMeter(time, region->RG_num, region->RG_den);
             last = list[i].TL_at;
-            t = 0;
+            time = 0;
         }
-        if (r->RG_key != now->RG_key) {
-            WrKey(t, r->RG_key);
+        if (region->RG_key != now->RG_key) {
+            WriteKey(time, region->RG_key);
             last = list[i].TL_at;
         }
-        now = r;
+        now = region;
     }
     MemUnlock(block);
     MemFree(block);
 }
 
 /***********************************************************************
- *              WrArtics
+ *              WriteMidiArtics
  ***********************************************************************
  * ZWECK:       Notensatz-Block 7D "NA": jede gespielte Note mit Staccato
  *              oder Akzent. Der Ton ist in der Datei verkuerzt; hiermit
@@ -345,44 +347,44 @@ static void WrTimeline(dword us)
  *              Zeit im Ablauf, Ende im Ablauf (Ticks). Geordnet nach Spur
  *              und Ablauf. Erst zaehlen, dann schreiben.
  ***********************************************************************/
-static void WrArtics(void)
+static void WriteMidiArtics(void)
 {
-    const PlaySeg *g;
-    const NEvent  *p;
-    word  pass, s, e, i, n = 0;
+    const PlaySeg *seg;
+    const NEvent  *event;
+    word  pass, part, index, i, n = 0;
     dword off;
     byte  track;
 
     for (pass = 0; pass < 2; pass++) {
         if (pass) {
             if (!n) return;
-            WrVlq(0); WrByte(0xff); WrByte(0x7f);
-            WrVlq(3 + (dword) n * MIDI_ARTIC);
-            WrByte(0x7d); WrByte('N'); WrByte('A');
+            WriteVlq(0); WriteByte(0xff); WriteByte(0x7f);
+            WriteVlq(3 + (dword) n * MIDI_ARTIC);
+            WriteByte(0x7d); WriteByte('N'); WriteByte('A');
         }
         track = 0;
-        FOR_EACH_PART(s) {
-            if (PART_STAFF(s) >= g_scoreHeader.nStaff || (PART_VOICE(s) && !g_staffEventCount[s])) continue;
+        FOR_EACH_PART(part) {
+            if (PART_STAFF(part) >= g_scoreHeader.SH_staffCount || (PART_VOICE(part) && !g_staffEventCount[part])) continue;
             track++;
             for (i = 0; i < g_playSegCount; i++) {
-                g = &g_playSegs[i];
-                for (e = 0; e < g_staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
-                    p = &g_lockedStaffEvents[s][e];
-                    if (!(p->fl & EF_ARTIC) || (p->fl & EF_REST) || ON(s, e) < g->PS_from) continue;
+                seg = &g_playSegs[i];
+                for (index = 0; index < g_staffEventCount[part] && ONSET(part, index) < seg->PS_to; index++) {
+                    event = &g_lockedStaffEvents[part][index];
+                    if (!(event->NE_flags & EF_ARTIC) || (event->NE_flags & EF_REST) || ONSET(part, index) < seg->PS_from) continue;
                     if (!pass) {
                         if (n < MIDI_ARTICS_MAX) n++;
                         continue;
                     }
                     if (!n) return;
                     n--;
-                    off = ON(s, e + 1);
-                    if (off > g->PS_to) off = g->PS_to;
-                    WrByte(track);
-                    WrByte((byte) s);
-                    WrByte((byte) (p->fl & EF_ARTIC));
-                    WrBig(ON(s, e), 4);
-                    WrBig(g->PS_at + ON(s, e) - g->PS_from, 4);
-                    WrBig(g->PS_at + off - g->PS_from, 4);
+                    off = ONSET(part, index + 1);
+                    if (off > seg->PS_to) off = seg->PS_to;
+                    WriteByte(track);
+                    WriteByte((byte) part);
+                    WriteByte((byte) (event->NE_flags & EF_ARTIC));
+                    WriteBig(ONSET(part, index), 4);
+                    WriteBig(seg->PS_at + ONSET(part, index) - seg->PS_from, 4);
+                    WriteBig(seg->PS_at + off - seg->PS_from, 4);
                 }
             }
         }
@@ -395,16 +397,16 @@ static void WrArtics(void)
  * mit den Noten (angebundene Noten klingen als ein Ton weiter). */
 static Boolean WriteMidi(void)
 {
-    DynState dyn;                       /* Lautstaerkezeichen */
-    word   s, e, j, k, ch, i;
-    dword  t, last, lenPos, start, d;
-    dword  us = 60000000UL / g_scoreHeader.tempo;
-    byte   m;
-    const NEvent *p, *q;
+    DynState state;                       /* Lautstaerkezeichen */
+    word   part, index, j, tone, channel, i;
+    dword  time, last, lenPos, start, duration;
+    dword  usPerQuarter = 60000000UL / g_scoreHeader.SH_tempo;
+    byte   pitch;
+    const NEvent *event, *other;
     Boolean tiedNext;
-    const char *lp, *sy;
+    const char *text, *syllable;
     word   len;
-    byte   sf;
+    byte   syllableFlags;
     word   tracks;
 
     g_fileBufferPos = 0;
@@ -421,133 +423,133 @@ static Boolean WriteMidi(void)
         g_playSegs[0].PS_pass = 0;
     }
     LockAll();
-    tracks = g_scoreHeader.nStaff + 1;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_staffEventCount[VOICE2(s)]) tracks++;
+    tracks = g_scoreHeader.SH_staffCount + 1;
+    for (part = 0; part < g_scoreHeader.SH_staffCount; part++) if (g_staffEventCount[VOICE2(part)]) tracks++;
 
-    WrBig(0x4d546864UL, 4);                     /* MThd */
-    WrBig(6, 4);
-    WrBig(1, 2);                                /* Format 1 */
-    WrBig(tracks, 2);
-    WrBig(480, 2);                              /* Ticks je Viertel */
+    WriteBig(0x4d546864UL, 4);                     /* MThd */
+    WriteBig(6, 4);
+    WriteBig(1, 2);                                /* Format 1 */
+    WriteBig(tracks, 2);
+    WriteBig(480, 2);                              /* Ticks je Viertel */
 
     /* Spur 0: Tempo, Takt, Tonart, Titel */
-    WrBig(0x4d54726bUL, 4);
+    WriteBig(0x4d54726bUL, 4);
     lenPos = g_bytesWritten;
-    WrBig(0, 4);
+    WriteBig(0, 4);
     start = g_bytesWritten;
-    WrVlq(0); WrByte(0xff); WrByte(0x51); WrByte(3); WrBig(us, 3);
-    WrMeter(0, g_scoreHeader.tsNum, g_scoreHeader.tsDen);
-    WrKey(0, g_scoreHeader.key);
-    WrMeta0(0x03, g_scoreHeader.title);                   /* Name der Spur */
-    WrMeta0(0x02, g_scoreText.rights);                  /* Rechte */
-    WrMeta0(0x01, g_scoreText.subtitle);                /* Text */
-    WrMeta0(0x01, g_scoreText.lyricist);
-    WrMeta0(0x01, g_scoreHeader.composer);
+    WriteVlq(0); WriteByte(0xff); WriteByte(0x51); WriteByte(3); WriteBig(usPerQuarter, 3);
+    WriteMeter(0, g_scoreHeader.SH_meterNum, g_scoreHeader.SH_meterDen);
+    WriteKey(0, g_scoreHeader.SH_key);
+    WriteMetaText(0x03, g_scoreHeader.SH_title);                   /* Name der Spur */
+    WriteMetaText(0x02, g_scoreText.rights);                  /* Rechte */
+    WriteMetaText(0x01, g_scoreText.subtitle);                /* Text */
+    WriteMetaText(0x01, g_scoreText.lyricist);
+    WriteMetaText(0x01, g_scoreHeader.SH_composer);
     /* Notensatz-Block (FF 7F, Kennung 7D "NS"): Kopf und Texte, damit
      * "MIDI-Datei importieren" die Partitur vollstaendig zurueckholt;
      * andere Programme ueberlesen ihn (aus PR #5) */
-    WrVlq(0); WrByte(0xff); WrByte(0x7f);
-    WrVlq(4 + sizeof(ScoreHdr) + sizeof(ScoreText));
-    WrByte(0x7d); WrByte('N'); WrByte('S'); WrByte(1);
-    for (j = 0; j < sizeof(ScoreHdr); j++) WrByte(((const byte *) &g_scoreHeader)[j]);
-    for (j = 0; j < sizeof(ScoreText); j++) WrByte(((const byte *) &g_scoreText)[j]);
-    if (g_markCount) WrMarks();
-    WrArtics();
+    WriteVlq(0); WriteByte(0xff); WriteByte(0x7f);
+    WriteVlq(4 + sizeof(ScoreHdr) + sizeof(ScoreText));
+    WriteByte(0x7d); WriteByte('N'); WriteByte('S'); WriteByte(1);
+    for (j = 0; j < sizeof(ScoreHdr); j++) WriteByte(((const byte *) &g_scoreHeader)[j]);
+    for (j = 0; j < sizeof(ScoreText); j++) WriteByte(((const byte *) &g_scoreText)[j]);
+    if (g_markCount) WriteMidiMarks();
+    WriteMidiArtics();
     if (g_changeCount) {                        /* Block 7D "NC": Wechsel */
-        WrVlq(0); WrByte(0xff); WrByte(0x7f);
-        WrVlq(3 + g_changeCount * sizeof(Change));
-        WrByte(0x7d); WrByte('N'); WrByte('C');
-        for (j = 0; j < g_changeCount * sizeof(Change); j++) WrByte(((const byte *) g_changes)[j]);
+        WriteVlq(0); WriteByte(0xff); WriteByte(0x7f);
+        WriteVlq(3 + g_changeCount * sizeof(Change));
+        WriteByte(0x7d); WriteByte('N'); WriteByte('C');
+        for (j = 0; j < g_changeCount * sizeof(Change); j++) WriteByte(((const byte *) g_changes)[j]);
     }
-    WrTimeline(us);
-    WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
-    PatchLen(lenPos, g_bytesWritten - start);
+    WriteTimeline(usPerQuarter);
+    WriteVlq(0); WriteByte(0xff); WriteByte(0x2f); WriteByte(0);
+    PatchLength(lenPos, g_bytesWritten - start);
 
     /* je Notenzeile eine Spur, dahinter je zweite Stimme eine */
-    FOR_EACH_PART(s) {
-        if (PART_STAFF(s) >= g_scoreHeader.nStaff || (PART_VOICE(s) && !g_staffEventCount[s])) continue;
-        ch = (s >= 9) ? s + 1 : s;              /* Kanal 10 ist Schlagzeug */
-        WrBig(0x4d54726bUL, 4);
+    FOR_EACH_PART(part) {
+        if (PART_STAFF(part) >= g_scoreHeader.SH_staffCount || (PART_VOICE(part) && !g_staffEventCount[part])) continue;
+        channel = (part >= 9) ? part + 1 : part;              /* Kanal 10 ist Schlagzeug */
+        WriteBig(0x4d54726bUL, 4);
         lenPos = g_bytesWritten;
-        WrBig(0, 4);
+        WriteBig(0, 4);
         start = g_bytesWritten;
-        WrVlq(0); WrByte((byte) (0xc0 | ch)); WrByte(g_generalMidiProgram[g_scoreHeader.instr]);
-        if (PART_VOICE(s)) {
+        WriteVlq(0); WriteByte((byte) (0xc0 | channel)); WriteByte(g_generalMidiProgram[g_scoreHeader.SH_instrument]);
+        if (PART_VOICE(part)) {
             /* Notensatz-Block 7D "NV": zweite Stimme dieser Notenzeile */
-            WrVlq(0); WrByte(0xff); WrByte(0x7f); WrVlq(4);
-            WrByte(0x7d); WrByte('N'); WrByte('V'); WrByte((byte) PART_STAFF(s));
+            WriteVlq(0); WriteByte(0xff); WriteByte(0x7f); WriteVlq(4);
+            WriteByte(0x7d); WriteByte('N'); WriteByte('V'); WriteByte((byte) PART_STAFF(part));
         }
-        if (g_lyricsLength[s]) {
+        if (g_lyricsLength[part]) {
             /* alle Strophen als Notensatz-Block (7D "NL"); g_lockedLyrics[]
              * ist durch LockAll gelockt, g_lyricsLength die Laenge */
-            WrVlq(0); WrByte(0xff); WrByte(0x7f);
-            WrVlq(3 + g_lyricsLength[s]);
-            WrByte(0x7d); WrByte('N'); WrByte('L');
-            for (j = 0; j < g_lyricsLength[s]; j++) WrByte((byte) g_lockedLyrics[s][j]);
+            WriteVlq(0); WriteByte(0xff); WriteByte(0x7f);
+            WriteVlq(3 + g_lyricsLength[part]);
+            WriteByte(0x7d); WriteByte('N'); WriteByte('L');
+            for (j = 0; j < g_lyricsLength[part]; j++) WriteByte((byte) g_lockedLyrics[part][j]);
         }
         last = 0;
-        DynStart(&dyn, s, 80);
+        DynStart(&state, part, 80);
         for (i = 0; i < g_playSegCount; i++) {
-            const PlaySeg *g = &g_playSegs[i];
+            const PlaySeg *seg = &g_playSegs[i];
             word skip;
             /* Liedtext: beim zweiten Mal die 2. Strophe, wenn es sie gibt.
              * Silben vor diesem Stueck ueberlesen. */
-            lp = g->PS_pass ? VerseStart(s, 1) : NULL;
-            if (!lp) lp = VerseStart(s, 0);
+            text = seg->PS_pass ? VerseStart(part, 1) : NULL;
+            if (!text) text = VerseStart(part, 0);
             skip = 0;
-            while (skip < g_staffEventCount[s] && ON(s, skip) < g->PS_from) skip++;
-            for (k = SlotIndex(s, skip); k && lp; k--)
-                if (!NextSyl(&lp, &len, &sf)) lp = NULL;
-            for (e = 0; e < g_staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
-                p = &g_lockedStaffEvents[s][e];
-                if ((p->fl & EF_REST) || !p->n || ON(s, e) < g->PS_from) continue;
-                t = (g->PS_at + ON(s, e) - g->PS_from) * 10;
-                if (lp && LyricSlot(s, e)) {
-                    sy = NextSyl(&lp, &len, &sf);
-                    if (!sy) {
-                        lp = NULL;
-                    } else if (!(sf & SY_SKIP)) {
+            while (skip < g_staffEventCount[part] && ONSET(part, skip) < seg->PS_from) skip++;
+            for (tone = SlotIndex(part, skip); tone && text; tone--)
+                if (!NextSyllable(&text, &len, &syllableFlags)) text = NULL;
+            for (index = 0; index < g_staffEventCount[part] && ONSET(part, index) < seg->PS_to; index++) {
+                event = &g_lockedStaffEvents[part][index];
+                if ((event->NE_flags & EF_REST) || !event->NE_count || ONSET(part, index) < seg->PS_from) continue;
+                time = (seg->PS_at + ONSET(part, index) - seg->PS_from) * 10;
+                if (text && LyricSlot(part, index)) {
+                    syllable = NextSyllable(&text, &len, &syllableFlags);
+                    if (!syllable) {
+                        text = NULL;
+                    } else if (!(syllableFlags & SY_SKIP)) {
                         /* Silbe (FF 05), mit "-" bzw. " " dahinter */
-                        WrVlq(t - last);
-                        last = t;
-                        WrByte(0xff); WrByte(0x05);
-                        WrVlq(len + 1);
-                        for (j = 0; j < len; j++) WrByte(MidiCh(sy[j]));
-                        WrByte((sf & SY_HYPH) ? '-' : ' ');
+                        WriteVlq(time - last);
+                        last = time;
+                        WriteByte(0xff); WriteByte(0x05);
+                        WriteVlq(len + 1);
+                        for (j = 0; j < len; j++) WriteByte(MidiChar(syllable[j]));
+                        WriteByte((syllableFlags & SY_HYPH) ? '-' : ' ');
                     }
                 }
-                for (j = 0; j < p->n; j++) {
-                    if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
-                    WrVlq(t - last);
-                    last = t;
-                    WrByte((byte) (0x90 | ch));
-                    WrByte(StepMidi(p->st[j], p->al[j]));
-                    WrByte(NoteVelocity(&dyn, s, e));
+                for (j = 0; j < event->NE_count; j++) {
+                    if (TiedFromPrevious(part, index, event->NE_step[j]) && index && ONSET(part, index - 1) >= seg->PS_from) continue;
+                    WriteVlq(time - last);
+                    last = time;
+                    WriteByte((byte) (0x90 | channel));
+                    WriteByte(StepMidi(event->NE_step[j], event->NE_alter[j]));
+                    WriteByte(NoteVelocity(&state, part, index));
                 }
-                d = NoteEnd(s, e);              /* Staccato: frueher */
-                t = (g->PS_at + ((d < g->PS_to) ? d : g->PS_to) - g->PS_from) * 10;
-                for (j = 0; j < p->n; j++) {
+                duration = NoteEnd(part, index);              /* Staccato: frueher */
+                time = (seg->PS_at + ((duration < seg->PS_to) ? duration : seg->PS_to) - seg->PS_from) * 10;
+                for (j = 0; j < event->NE_count; j++) {
                     tiedNext = FALSE;
-                    if ((p->fl & EF_TIE) && e + 1 < g_staffEventCount[s] && d < g->PS_to) {
-                        q = &g_lockedStaffEvents[s][e + 1];
-                        for (k = 0; k < q->n; k++) {
-                            if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                    if ((event->NE_flags & EF_TIE) && index + 1 < g_staffEventCount[part] && duration < seg->PS_to) {
+                        other = &g_lockedStaffEvents[part][index + 1];
+                        for (tone = 0; tone < other->NE_count; tone++) {
+                            if (!(other->NE_flags & EF_REST) && other->NE_step[tone] == event->NE_step[j]) tiedNext = TRUE;
                         }
                     }
                     if (tiedNext) continue;
-                    m = StepMidi(p->st[j], p->al[j]);
-                    WrVlq(t - last);
-                    last = t;
-                    WrByte((byte) (0x80 | ch));
-                    WrByte(m);
-                    WrByte(64);
+                    pitch = StepMidi(event->NE_step[j], event->NE_alter[j]);
+                    WriteVlq(time - last);
+                    last = time;
+                    WriteByte((byte) (0x80 | channel));
+                    WriteByte(pitch);
+                    WriteByte(64);
                 }
             }
         }
-        WrVlq(0); WrByte(0xff); WrByte(0x2f); WrByte(0);
-        PatchLen(lenPos, g_bytesWritten - start);
+        WriteVlq(0); WriteByte(0xff); WriteByte(0x2f); WriteByte(0);
+        PatchLength(lenPos, g_bytesWritten - start);
     }
-    WrFlush();
+    WriteFlush();
     UnlockAll();
     return !g_fileError;
 }
@@ -568,25 +570,25 @@ static Boolean WriteMidi(void)
  *              verwarf; Satz, Status und naechstes Speichern
  *              arbeiteten dann mit einem unmoeglichen Wert.
  ***********************************************************************/
-void HeaderCheck(ScoreHdr *h)
+void HeaderCheck(ScoreHdr *header)
 {
-    word s;
+    word staff;
 
-    h->title[sizeof(h->title) - 1] = 0;
-    h->composer[sizeof(h->composer) - 1] = 0;
-    if (h->tempo < 30 || h->tempo > 240) h->tempo = 100;
-    if (h->key < -7 || h->key > 7) h->key = 0;
-    if (h->tsNum < 1 || h->tsNum > 12) h->tsNum = 4;
-    if (h->tsDen != 2 && h->tsDen != 4 && h->tsDen != 8) h->tsDen = 4;
-    if (h->instr >= NUM_INSTRUMENTS) h->instr = 0;
-    if (h->preset >= NUM_PRESETS) h->preset = PR_TREBLE;
-    if (h->size < 4 || h->size > 8) h->size = 7;
+    header->SH_title[sizeof(header->SH_title) - 1] = 0;
+    header->SH_composer[sizeof(header->SH_composer) - 1] = 0;
+    if (header->SH_tempo < 30 || header->SH_tempo > 240) header->SH_tempo = 100;
+    if (header->SH_key < -7 || header->SH_key > 7) header->SH_key = 0;
+    if (header->SH_meterNum < 1 || header->SH_meterNum > 12) header->SH_meterNum = 4;
+    if (header->SH_meterDen != 2 && header->SH_meterDen != 4 && header->SH_meterDen != 8) header->SH_meterDen = 4;
+    if (header->SH_instrument >= NUM_INSTRUMENTS) header->SH_instrument = 0;
+    if (header->SH_preset >= NUM_PRESETS) header->SH_preset = PR_TREBLE;
+    if (header->SH_staffSize < 4 || header->SH_staffSize > 8) header->SH_staffSize = 7;
     /* Seitenformat: alte Dateien haben hier 0 (A4 hochkant); ein
      * unsinniger Wert wird ebenfalls zu A4 hochkant. */
-    if (h->pageFmt >= NUM_PAGE_FORMATS) h->pageFmt = PF_A4P;
-    for (s = 0; s < MAX_STAVES; s++) if (h->clef[s] >= NUM_CLEFS) h->clef[s] = CLEF_G;
+    if (header->SH_pageFormat >= NUM_PAGE_FORMATS) header->SH_pageFormat = PF_A4P;
+    for (staff = 0; staff < MAX_STAVES; staff++) if (header->SH_clef[staff] >= NUM_CLEFS) header->SH_clef[staff] = CLEF_G;
     /* Auftakt in Achteln muss kuerzer als ein Takt sein */
-    if (h->pickup >= h->tsNum * 8 / h->tsDen) h->pickup = 0;
+    if (header->SH_pickup >= header->SH_meterNum * 8 / header->SH_meterDen) header->SH_pickup = 0;
 }
 
 /***********************************************************************
@@ -599,7 +601,6 @@ void HeaderCheck(ScoreHdr *h)
  ***********************************************************************/
 
 
-/* g_ioBlockHandle: Definition im Hauptmodul (nstate) NullHandle: Datei g_midiFileHandle */
 
 /* Schreiben fuer WriteScore: in die Datei g_midiFileHandle oder - fuer Rueckgaengig
  * und Dokumente - in den wachsenden Speicherblock g_ioBlockHandle. */
@@ -665,9 +666,6 @@ typedef struct {
 #define SNAPHEAD_OLD 10
 
 /* Alte Grafik aus NOTSATZ3, wartet auf Konvertierung (ReadScore) */
-/* g_oldGfxHandle: Definition im Hauptmodul (nstate) GObj[] + Daten dahinter */
-/* g_oldGfxPending: Definition im Hauptmodul (nstate) TRUE: GfxConvertOld noch noetig */
-/* g_scoreOnly: Definition im Hauptmodul (nstate) SnapshotTake ohne Grafik (Dokument) */
 
 /* Dokument-Laden: Map und Partitur-Block werden gelesen und
  * die Werte hier abgelegt, der Inhalt haengt dann Bodies an
@@ -675,10 +673,6 @@ typedef struct {
  * im Dokument-Faden, bevor ATTACH_UI zurueckkehrt: Asynchron
  * kamen die Bodies erst in eine schon geoeffnete Ansicht und
  * blieben ungeoeffnet/grau (Haenger nach App-Wechsel). */
-/* g_docLoadRestore: Definition im Hauptmodul (nstate) Ketten wiederherstellen */
-/* g_docLoadNew: Definition im Hauptmodul (nstate) leere Partitur statt Score */
-/* g_docLoadSave: Definition im Hauptmodul (nstate) danach speichern (neu) */
-/* g_docLoadRepaired: Definition im Hauptmodul (nstate) alte Fassung: geaendert merken */
 /* Transferketten aus MSG_NC_DOC_PACK (UI-Faden) fuer DocSave */
 
 /* Alte Grafik (aus ReadScore) in grobj-Objekte verwandeln */
@@ -707,18 +701,18 @@ static void ConvertOldGfx(void)
 /* Hat irgendeine Notenzeile eine zweite Stimme? */
 static Boolean SecondVoiceUsed(void)
 {
-    word s;
+    word staff;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_staffEventCount[VOICE2(s)]) return TRUE;
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) if (g_staffEventCount[VOICE2(staff)]) return TRUE;
     return FALSE;
 }
 
 /* Hat irgendeine zweite Stimme Liedtext? */
 static Boolean SecondLyricsUsed(void)
 {
-    word s;
+    word staff;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_lyricsLength[VOICE2(s)]) return TRUE;
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) if (g_lyricsLength[VOICE2(staff)]) return TRUE;
     return FALSE;
 }
 
@@ -732,17 +726,17 @@ dword SnapshotNeed(void)
     dword need = sizeof(SnapHead) + 8 + sizeof(g_scoreHeader) + sizeof(g_scoreText) +
                  4 + g_markCount * sizeof(Mark) +
                  4 + g_changeCount * sizeof(Change);
-    word  s;
+    word  part;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++)
-        need += 2 + (dword) g_staffEventCount[s] * sizeof(NEvent) + 2 + g_lyricsLength[s];
+    for (part = 0; part < g_scoreHeader.SH_staffCount; part++)
+        need += 2 + (dword) g_staffEventCount[part] * sizeof(NEvent) + 2 + g_lyricsLength[part];
     if (SecondVoiceUsed()) {
         need += 2;
-        for (s = 0; s < g_scoreHeader.nStaff; s++)
-            need += 2 + (dword) g_staffEventCount[VOICE2(s)] * sizeof(NEvent);
+        for (part = 0; part < g_scoreHeader.SH_staffCount; part++)
+            need += 2 + (dword) g_staffEventCount[VOICE2(part)] * sizeof(NEvent);
     }
     need += 2;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) need += 2 + g_lyricsLength[VOICE2(s)];
+    for (part = 0; part < g_scoreHeader.SH_staffCount; part++) need += 2 + g_lyricsLength[VOICE2(part)];
     return need;
 }
 
@@ -755,8 +749,8 @@ dword SnapshotNeed(void)
  ***********************************************************************/
 MemHandle SnapshotTake(void)
 {
-    MemHandle h;
-    SnapHead  sh;
+    MemHandle block;
+    SnapHead  head;
     Boolean   ok;
     dword     need;
 
@@ -773,73 +767,73 @@ MemHandle SnapshotTake(void)
      * aber die Geste selbst laeuft ohne Speicherjagd. */
     need = SnapshotNeed();
     if (need > IO_MAX) return NullHandle;
-    h = MemAlloc((word) need, HF_SWAPABLE, 0);
-    if (!h) return NullHandle;
-    g_ioBlockHandle = h;
+    block = MemAlloc((word) need, HF_SWAPABLE, 0);
+    if (!block) return NullHandle;
+    g_ioBlockHandle = block;
     g_ioBlockPos = g_ioBlockLength = 0;
     g_ioBlockCapacity = (word) need;
     g_ioBlockError = FALSE;
-    sh.len = 0;
-    sh.curPos = g_curPos;
-    sh.lyricSyllableIndex = g_lyricSyllableIndex;
-    sh.curPart = g_curPart;
-    sh.lyricStaff = g_lyricPart;
-    sh.lyricVerse = g_lyricVerse;
-    sh.activeTextElement = g_activeTextElement;
-    sh.chain[0] = sh.chain[1] = 0;
-    sh.cx[0] = sh.cy[0] = sh.cx[1] = sh.cy[1] = 0;
-    sh.gfxHash[0] = sh.gfxHash[1] = 0;
+    head.len = 0;
+    head.curPos = g_curPos;
+    head.lyricSyllableIndex = g_lyricSyllableIndex;
+    head.curPart = g_curPart;
+    head.lyricStaff = g_lyricPart;
+    head.lyricVerse = g_lyricVerse;
+    head.activeTextElement = g_activeTextElement;
+    head.chain[0] = head.chain[1] = 0;
+    head.cx[0] = head.cy[0] = head.cx[1] = head.cy[1] = 0;
+    head.gfxHash[0] = head.gfxHash[1] = 0;
     if (!g_scoreOnly && GfxIsOpen()) {
-        sh.gfxHash[0] = GfxFingerprint(0);
-        sh.gfxHash[1] = GfxFingerprint(1);
-        sh.chain[0] = GfxTransferTake(0, &sh.cx[0], &sh.cy[0]);
-        sh.chain[1] = GfxTransferTake(1, &sh.cx[1], &sh.cy[1]);
+        head.gfxHash[0] = GfxFingerprint(0);
+        head.gfxHash[1] = GfxFingerprint(1);
+        head.chain[0] = GfxTransferTake(0, &head.cx[0], &head.cy[0]);
+        head.chain[1] = GfxTransferTake(1, &head.cx[1], &head.cy[1]);
     }
-    IoWrite(&sh, sizeof(sh));
+    IoWrite(&head, sizeof(head));
     ok = WriteScore() && !g_ioBlockError;
     g_ioBlockHandle = NullHandle;
     if (!ok) {
-        GfxTransferFree(sh.chain[0]);
-        GfxTransferFree(sh.chain[1]);
-        MemFree(h);
+        GfxTransferFree(head.chain[0]);
+        GfxTransferFree(head.chain[1]);
+        MemFree(block);
         return NullHandle;
     }
-    ((SnapHead *) MemLock(h))->len = g_ioBlockLength;
-    MemUnlock(h);
+    ((SnapHead *) MemLock(block))->len = g_ioBlockLength;
+    MemUnlock(block);
     /* Groesse der Grafikketten am Block merken: Sie wird fuer die
      * Grenze SNAP_GFX_KB oft gebraucht, und jedes Nachmessen holte die
      * ausgelagerten Ketten wieder in den Heap. Im Schnappschuss selbst
      * darf sie nicht stehen (Dateiformat). */
-    MemModifyOtherInfo(h, GfxTransferKB(sh.chain[0]) +
-                          GfxTransferKB(sh.chain[1]));
+    MemModifyOtherInfo(block, GfxTransferKB(head.chain[0]) +
+                          GfxTransferKB(head.chain[1]));
     /* Block ist schon exakt so gross wie der Schnappschuss
      * (siehe oben), kein Verkleinern noetig. */
-    return h;
+    return block;
 }
 
 /* Zwei Schnappschuesse gleich? Partitur-Bytes und Grafik-
  * Kennzahlen vergleichen (Kettennummern und Cursor zaehlen
  * nicht: Sie aendern sich bei jedem Schnappschuss). */
-Boolean SnapshotEqual(MemHandle a, MemHandle b)
+Boolean SnapshotEqual(MemHandle blockA, MemHandle blockB)
 {
-    SnapHead ha, hb;
-    byte *pa, *pb;
-    Boolean eq;
-    if (!a || !b) return FALSE;
-    ha = *(SnapHead *) MemLock(a); MemUnlock(a);
-    hb = *(SnapHead *) MemLock(b); MemUnlock(b);
-    if (ha.len != hb.len) return FALSE;
-    if (ha.gfxHash[0] != hb.gfxHash[0] ||
-        ha.gfxHash[1] != hb.gfxHash[1]) return FALSE;
-    if ((ha.chain[0] == 0) != (hb.chain[0] == 0) ||
-        (ha.chain[1] == 0) != (hb.chain[1] == 0)) return FALSE;
-    pa = (byte *) MemLock(a);
-    pb = (byte *) MemLock(b);
-    eq = (memcmp(pa + sizeof(SnapHead), pb + sizeof(SnapHead),
-                 ha.len - sizeof(SnapHead)) == 0);
-    MemUnlock(a);
-    MemUnlock(b);
-    return eq;
+    SnapHead headA, headB;
+    byte *dataA, *dataB;
+    Boolean equal;
+    if (!blockA || !blockB) return FALSE;
+    headA = *(SnapHead *) MemLock(blockA); MemUnlock(blockA);
+    headB = *(SnapHead *) MemLock(blockB); MemUnlock(blockB);
+    if (headA.len != headB.len) return FALSE;
+    if (headA.gfxHash[0] != headB.gfxHash[0] ||
+        headA.gfxHash[1] != headB.gfxHash[1]) return FALSE;
+    if ((headA.chain[0] == 0) != (headB.chain[0] == 0) ||
+        (headA.chain[1] == 0) != (headB.chain[1] == 0)) return FALSE;
+    dataA = (byte *) MemLock(blockA);
+    dataB = (byte *) MemLock(blockB);
+    equal = (memcmp(dataA + sizeof(SnapHead), dataB + sizeof(SnapHead),
+                 headA.len - sizeof(SnapHead)) == 0);
+    MemUnlock(blockA);
+    MemUnlock(blockB);
+    return equal;
 }
 
 /* Grafik-Kennzahlen eines Schnappschusses noch aktuell?
@@ -852,43 +846,43 @@ Boolean SnapshotEqual(MemHandle a, MemHandle b)
  * Verschieben bei grosser Partitur einen 40-bis-65-KB-Block
  * samt Ketten, der gleich wieder freigegeben wurde
  * (Heap-Zerklueftung, KR-16 am 22.12.2026). */
-Boolean SnapshotSameGfx(MemHandle h)
+Boolean SnapshotSameGfx(MemHandle block)
 {
-    SnapHead sh;
-    if (!h || !GfxIsOpen()) return FALSE;
-    sh = *(SnapHead *) MemLock(h);
-    MemUnlock(h);
-    return sh.gfxHash[0] == GfxFingerprint(0) &&
-           sh.gfxHash[1] == GfxFingerprint(1);
+    SnapHead head;
+    if (!block || !GfxIsOpen()) return FALSE;
+    head = *(SnapHead *) MemLock(block);
+    MemUnlock(block);
+    return head.gfxHash[0] == GfxFingerprint(0) &&
+           head.gfxHash[1] == GfxFingerprint(1);
 }
 
 /* Groesse eines Schnappschusses (Byte) */
-word SnapshotSize(MemHandle h)
+word SnapshotSize(MemHandle block)
 {
-    word n = ((SnapHead *) MemLock(h))->len;
+    word n = ((SnapHead *) MemLock(block))->len;
 
-    MemUnlock(h);
+    MemUnlock(block);
     return n;
 }
 
 /* Groesse seiner Grafikketten in KB (siehe SnapshotTake) */
-word SnapshotGfxKB(MemHandle h)
+word SnapshotGfxKB(MemHandle block)
 {
-    return MemGetInfo(h, MGIT_OTHER_INFO);
+    return MemGetInfo(block, MGIT_OTHER_INFO);
 }
 
 /* Schnappschuss samt Transferketten freigeben */
-void SnapshotFree(MemHandle h)
+void SnapshotFree(MemHandle block)
 {
-    SnapHead sh;
-    if (!h) return;
-    sh = *(SnapHead *) MemLock(h);
-    MemUnlock(h);
-    if (sh.len > sizeof(sh)) {
-        GfxTransferFree(sh.chain[0]);
-        GfxTransferFree(sh.chain[1]);
+    SnapHead head;
+    if (!block) return;
+    head = *(SnapHead *) MemLock(block);
+    MemUnlock(block);
+    if (head.len > sizeof(head)) {
+        GfxTransferFree(head.chain[0]);
+        GfxTransferFree(head.chain[1]);
     }
-    MemFree(h);
+    MemFree(block);
 }
 
 /***********************************************************************
@@ -896,33 +890,33 @@ void SnapshotFree(MemHandle h)
  ***********************************************************************
  * ZWECK:       Partitur und Cursor aus einem Schnappschuss holen.
  ***********************************************************************/
-Boolean SnapshotRestore(MemHandle h)
+Boolean SnapshotRestore(MemHandle block)
 {
-    SnapHead sh;
+    SnapHead head;
     word     err;
     Boolean  oldHead;
 
-    memset(&sh, 0, sizeof(sh));
-    g_ioBlockHandle = h;
+    memset(&head, 0, sizeof(head));
+    g_ioBlockHandle = block;
     g_ioBlockPos = 0;
-    g_ioBlockLength = sizeof(sh);
-    IoRead(&sh, sizeof(sh));
+    g_ioBlockLength = sizeof(head);
+    IoRead(&head, sizeof(head));
     /* Alter Schnappschuss: Kennung steht schon bei Byte 10 */
-    oldHead = (memcmp((byte *)&sh + SNAPHEAD_OLD, "NOTSATZ", 7) == 0);
+    oldHead = (memcmp((byte *)&head + SNAPHEAD_OLD, "NOTSATZ", 7) == 0);
     if (oldHead) {
         g_ioBlockPos = SNAPHEAD_OLD;
-        sh.chain[0] = sh.chain[1] = 0;
+        head.chain[0] = head.chain[1] = 0;
     }
-    g_ioBlockLength = sh.len;
+    g_ioBlockLength = head.len;
     err = ReadScore();
     g_ioBlockHandle = NullHandle;
     if (err) return FALSE;
-    g_curPart = (byte) ((sh.curPart < MAX_PARTS && PART_STAFF(sh.curPart) < g_scoreHeader.nStaff) ? sh.curPart : 0);
-    g_curPos = (sh.curPos <= g_staffEventCount[g_curPart]) ? sh.curPos : g_staffEventCount[g_curPart];
-    g_lyricPart = (sh.lyricStaff < MAX_PARTS && PART_STAFF(sh.lyricStaff) < g_scoreHeader.nStaff) ? sh.lyricStaff : 0;
-    g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
-    g_lyricSyllableIndex = sh.lyricSyllableIndex;
-    g_activeTextElement = (sh.activeTextElement < NUM_TEXT_ELEMENTS) ? sh.activeTextElement : TE_LYRICS;
+    g_curPart = (byte) ((head.curPart < MAX_PARTS && PART_STAFF(head.curPart) < g_scoreHeader.SH_staffCount) ? head.curPart : 0);
+    g_curPos = (head.curPos <= g_staffEventCount[g_curPart]) ? head.curPos : g_staffEventCount[g_curPart];
+    g_lyricPart = (head.lyricStaff < MAX_PARTS && PART_STAFF(head.lyricStaff) < g_scoreHeader.SH_staffCount) ? head.lyricStaff : 0;
+    g_lyricVerse = (head.lyricVerse < MAXVERSE) ? head.lyricVerse : 0;
+    g_lyricSyllableIndex = head.lyricSyllableIndex;
+    g_activeTextElement = (head.activeTextElement < NUM_TEXT_ELEMENTS) ? head.activeTextElement : TE_LYRICS;
     g_voiceFillTime = 0;
     SelectNone();
     /* Grafik: alte Objekte konvertieren oder Ebenen aus den
@@ -930,8 +924,8 @@ Boolean SnapshotRestore(MemHandle h)
     if (g_oldGfxPending) {
         ConvertOldGfx();
     } else if (!g_scoreOnly && GfxIsOpen()) {
-        GfxTransferRestore(0, sh.chain[0], sh.cx[0], sh.cy[0]);
-        GfxTransferRestore(1, sh.chain[1], sh.cx[1], sh.cy[1]);
+        GfxTransferRestore(0, head.chain[0], head.cx[0], head.cy[0]);
+        GfxTransferRestore(1, head.chain[1], head.cx[1], head.cy[1]);
     }
     return TRUE;
 }
@@ -989,22 +983,22 @@ static Boolean ReadLyrics(word part)
 }
 
 /* Gelesene Ereignisse in Ordnung bringen: unmoegliche Werte ersetzen */
-static void EventsCheck(NEvent *e, word n)
+static void EventsCheck(NEvent *event, word n)
 {
     word k;
 
-    for (; n; n--, e++) {
-        if (e->dur >= NUM_DURATIONS) e->dur = DU_4;
-        if (e->n > MAX_CHORD_TONES) e->n = MAX_CHORD_TONES;
-        if (e->fl & EF_REST) {
-            e->n = 0;
-            e->fl &= ~EF_ARTIC;
+    for (; n; n--, event++) {
+        if (event->NE_duration >= NUM_DURATIONS) event->NE_duration = DU_4;
+        if (event->NE_count > MAX_CHORD_TONES) event->NE_count = MAX_CHORD_TONES;
+        if (event->NE_flags & EF_REST) {
+            event->NE_count = 0;
+            event->NE_flags &= ~EF_ARTIC;
         } else {
-            e->fl &= ~EF_HIDDEN;
+            event->NE_flags &= ~EF_HIDDEN;
         }
-        for (k = 0; k < e->n; k++) {
-            if (e->st[k] < ST_MIN || e->st[k] > ST_MAX) e->st[k] = 0;
-            if (e->al[k] < -2 || e->al[k] > 2) e->al[k] = 0;
+        for (k = 0; k < event->NE_count; k++) {
+            if (event->NE_step[k] < ST_MIN || event->NE_step[k] > ST_MAX) event->NE_step[k] = 0;
+            if (event->NE_alter[k] < -2 || event->NE_alter[k] > 2) event->NE_alter[k] = 0;
         }
     }
 }
@@ -1012,14 +1006,14 @@ static void EventsCheck(NEvent *e, word n)
 /* Gegenstueck zu WriteEvents */
 static Boolean ReadEvents(word part)
 {
-    NEvent *e;
+    NEvent *event;
     word    n, done;
 
     if (IoRead(&n, 2) != 2 || n > MAX_STAFF_EVENTS || !StaffEnsure(part, n)) return FALSE;
     if (n) {
-        e = (NEvent *) MemLock(g_staffEventsHandle[part]);
-        done = IoRead(e, n * sizeof(NEvent));
-        EventsCheck(e, n);
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        done = IoRead(event, n * sizeof(NEvent));
+        EventsCheck(event, n);
         MemUnlock(g_staffEventsHandle[part]);
         if (done != n * sizeof(NEvent)) return FALSE;
     }
@@ -1038,14 +1032,14 @@ static Boolean ReadEvents(word part)
  ***********************************************************************/
 static Boolean WriteScore(void)
 {
-    word    s, n;
+    word    staff, n;
     Boolean ok = TRUE;
 
     if (IoWrite(NOT_MAGIC4, 8) != 8) return FALSE;
     if (IoWrite(&g_scoreHeader, sizeof(g_scoreHeader)) != sizeof(g_scoreHeader)) return FALSE;
     if (IoWrite(&g_scoreText, sizeof(g_scoreText)) != sizeof(g_scoreText)) return FALSE;
-    for (s = 0; s < g_scoreHeader.nStaff && ok; s++) {
-        ok = (Boolean) (WriteEvents(s) && WriteLyrics(s));
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount && ok; staff++) {
+        ok = (Boolean) (WriteEvents(staff) && WriteLyrics(staff));
     }
     /* Akkorde und Taktzeichen (2.3) hinten an: Aeltere Fassungen hoeren
      * vorher auf zu lesen. In der *.NOT-Datei folgt hier die Grafik,
@@ -1063,7 +1057,7 @@ static Boolean WriteScore(void)
     if (ok && g_ioBlockHandle && SecondVoiceUsed()) {
         n = VOICES_TAG;
         if (IoWrite(&n, 2) != 2) ok = FALSE;
-        for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteEvents(VOICE2(s));
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount && ok; staff++) ok = WriteEvents(VOICE2(staff));
     }
     /* Wechsel (2.10) dahinter: 2.7 bis 2.9 hoeren an der fremden Kennung auf */
     if (ok && g_ioBlockHandle && g_changeCount) {
@@ -1076,7 +1070,7 @@ static Boolean WriteScore(void)
     if (ok && g_ioBlockHandle && SecondLyricsUsed()) {
         n = LYRICS_TAG;
         if (IoWrite(&n, 2) != 2) ok = FALSE;
-        for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteLyrics(VOICE2(s));
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount && ok; staff++) ok = WriteLyrics(VOICE2(staff));
     }
     /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
      * Dokuments bzw. als Transferketten im Schnappschuss und in
@@ -1096,36 +1090,36 @@ static Boolean WriteScore(void)
 static word ReadScore(void)
 {
     char     magic[8];
-    ScoreHdr h;
+    ScoreHdr header;
     ScoreText x;
-    word     s, n, i, k;
-    Boolean  v2, v3, v4;
-    MemHandle tb;
-    char    *tp;
-    GObj    *go;
+    word     part, n, i, k;
+    Boolean  hasLyrics, hasOldGfx, hasTransfer;
+    MemHandle textBlock;
+    char    *text;
+    GObj    *object;
 
     if (IoRead(magic, 8) != 8) return FERR_FORMAT;
-    v4 = (memcmp(magic, NOT_MAGIC4, 8) == 0);
-    v3 = (memcmp(magic, NOT_MAGIC, 8) == 0);
-    v2 = v4 || v3 || (memcmp(magic, NOT_MAGIC2, 8) == 0);
-    if (!v2 && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
-    if (IoRead(&h, sizeof(h)) != sizeof(h)) return FERR_FORMAT;
+    hasTransfer = (memcmp(magic, NOT_MAGIC4, 8) == 0);
+    hasOldGfx = (memcmp(magic, NOT_MAGIC, 8) == 0);
+    hasLyrics = hasTransfer || hasOldGfx || (memcmp(magic, NOT_MAGIC2, 8) == 0);
+    if (!hasLyrics && memcmp(magic, NOT_MAGIC1, 8) != 0) return FERR_FORMAT;
+    if (IoRead(&header, sizeof(header)) != sizeof(header)) return FERR_FORMAT;
     memset(&x, 0, sizeof(x));
-    if (v2 && IoRead(&x, sizeof(x)) != sizeof(x)) return FERR_FORMAT;
+    if (hasLyrics && IoRead(&x, sizeof(x)) != sizeof(x)) return FERR_FORMAT;
     x.subtitle[sizeof(x.subtitle) - 1] = 0;
     x.lyricist[sizeof(x.lyricist) - 1] = 0;
     x.rights[sizeof(x.rights) - 1] = 0;
-    if (h.nStaff < 1 || h.nStaff > MAX_STAVES) return FERR_FORMAT;
-    HeaderCheck(&h);
+    if (header.SH_staffCount < 1 || header.SH_staffCount > MAX_STAVES) return FERR_FORMAT;
+    HeaderCheck(&header);
     MarksClear();
-    for (s = 0; s < MAX_STAVES; s++) {
-        g_staffEventCount[s] = g_staffEventCount[VOICE2(s)] = 0;
-        LyricsSet(s, "", 0);
-        LyricsSet(VOICE2(s), "", 0);
+    for (part = 0; part < MAX_STAVES; part++) {
+        g_staffEventCount[part] = g_staffEventCount[VOICE2(part)] = 0;
+        LyricsSet(part, "", 0);
+        LyricsSet(VOICE2(part), "", 0);
     }
-    for (s = 0; s < h.nStaff; s++) {
-        if (!ReadEvents(s)) return FERR_FORMAT;
-        if (v2 && !ReadLyrics(s)) return FERR_FORMAT;
+    for (part = 0; part < header.SH_staffCount; part++) {
+        if (!ReadEvents(part)) return FERR_FORMAT;
+        if (hasLyrics && !ReadLyrics(part)) return FERR_FORMAT;
     }
     /* Grafik: NOTSATZ4 traegt sie als Transferketten ausserhalb
      * dieses Blocks; NOTSATZ3 als alte GObj-Saetze, die der
@@ -1135,58 +1129,58 @@ static word ReadScore(void)
     g_oldGfxHandle = NullHandle;
     g_oldGfxCount = g_oldGfxDataLength = 0;
     g_oldGfxPending = FALSE;
-    if (v3) {
-        word gn, gd;
-        if (IoRead(&gn, 2) != 2 || gn > MAXGOBJ) return FERR_FORMAT;
-        g_oldGfxHandle = MemAlloc(gn * sizeof(GObj) + GD_MAX, HF_SWAPABLE, 0);
+    if (hasOldGfx) {
+        word gfxCount, gfxDataLength;
+        if (IoRead(&gfxCount, 2) != 2 || gfxCount > MAXGOBJ) return FERR_FORMAT;
+        g_oldGfxHandle = MemAlloc(gfxCount * sizeof(GObj) + GD_MAX, HF_SWAPABLE, 0);
         if (!g_oldGfxHandle) return FERR_FORMAT;
-        if (gn) {
-            go = (GObj *) MemLock(g_oldGfxHandle);
-            k = IoRead(go, gn * sizeof(GObj));
+        if (gfxCount) {
+            object = (GObj *) MemLock(g_oldGfxHandle);
+            k = IoRead(object, gfxCount * sizeof(GObj));
             MemUnlock(g_oldGfxHandle);
-            if (k != gn * sizeof(GObj)) return FERR_FORMAT;
+            if (k != gfxCount * sizeof(GObj)) return FERR_FORMAT;
         }
-        if (IoRead(&gd, 2) != 2 || gd > GD_MAX) return FERR_FORMAT;
-        if (gd) {
-            tp = (char *) MemLock(g_oldGfxHandle) + gn * sizeof(GObj);
-            k = IoRead(tp, gd);
+        if (IoRead(&gfxDataLength, 2) != 2 || gfxDataLength > GD_MAX) return FERR_FORMAT;
+        if (gfxDataLength) {
+            text = (char *) MemLock(g_oldGfxHandle) + gfxCount * sizeof(GObj);
+            k = IoRead(text, gfxDataLength);
             MemUnlock(g_oldGfxHandle);
-            if (k != gd) return FERR_FORMAT;
+            if (k != gfxDataLength) return FERR_FORMAT;
         }
         /* Objekte pruefen: Art, Seite, Daten im Block */
-        go = (GObj *) MemLock(g_oldGfxHandle);
-        for (i = 0, k = 0; i < gn; i++) {
-            if (go[i].type < GO_LINE || go[i].type > GO_TEXT || go[i].page >= MAXPAGES ||
-                (dword) go[i].dOfs + go[i].dLen > gd) continue;
-            if (go[i].fillPat >= NPAT && (go[i].fillPat < MASK_BASE ||
-                go[i].fillPat > MASK_BASE + SDM_0)) go[i].fillPat = 0;
-            if (go[i].lineMask && (go[i].lineMask < MASK_BASE ||
-                go[i].lineMask > MASK_BASE + SDM_0)) go[i].lineMask = 0;
-            if (go[i].dash > GD_DOT) go[i].dash = GD_SOLID;
-            if (go[i].type == GO_TEXT && (go[i].tf.size < 4 || go[i].tf.size > 72)) go[i].tf.size = 12;
-            go[k++] = go[i];
+        object = (GObj *) MemLock(g_oldGfxHandle);
+        for (i = 0, k = 0; i < gfxCount; i++) {
+            if (object[i].type < GO_LINE || object[i].type > GO_TEXT || object[i].page >= MAXPAGES ||
+                (dword) object[i].dOfs + object[i].dLen > gfxDataLength) continue;
+            if (object[i].fillPat >= NPAT && (object[i].fillPat < MASK_BASE ||
+                object[i].fillPat > MASK_BASE + SDM_0)) object[i].fillPat = 0;
+            if (object[i].lineMask && (object[i].lineMask < MASK_BASE ||
+                object[i].lineMask > MASK_BASE + SDM_0)) object[i].lineMask = 0;
+            if (object[i].dash > GD_DOT) object[i].dash = GD_SOLID;
+            if (object[i].type == GO_TEXT && (object[i].tf.size < 4 || object[i].tf.size > 72)) object[i].tf.size = 12;
+            object[k++] = object[i];
         }
         MemUnlock(g_oldGfxHandle);
         g_oldGfxCount = k;
-        g_oldGfxDataLength = gd;
+        g_oldGfxDataLength = gfxDataLength;
         g_oldGfxPending = TRUE;
-    } else if (!v4) {
+    } else if (!hasTransfer) {
         g_oldGfxPending = TRUE;           /* keine Grafik: Ebenen leeren */
     }
-    g_scoreHeader = h;
+    g_scoreHeader = header;
     g_scoreText = x;
     ChangesClear();
     /* Zeichen und zweite Stimmen (nur im Speicherblock, siehe WriteScore) */
-    if (v4 && g_ioBlockHandle) {
+    if (hasTransfer && g_ioBlockHandle) {
         while (IoRead(&k, 2) == 2) {
             if (k == VOICES_TAG) {
-                for (s = 0; s < h.nStaff; s++)
-                    if (!ReadEvents(VOICE2(s))) return FERR_FORMAT;
+                for (part = 0; part < header.SH_staffCount; part++)
+                    if (!ReadEvents(VOICE2(part))) return FERR_FORMAT;
                 continue;
             }
             if (k == LYRICS_TAG) {
-                for (s = 0; s < h.nStaff; s++)
-                    if (!ReadLyrics(VOICE2(s))) return FERR_FORMAT;
+                for (part = 0; part < header.SH_staffCount; part++)
+                    if (!ReadLyrics(VOICE2(part))) return FERR_FORMAT;
                 continue;
             }
             if (k == CHANGES_TAG) {
@@ -1197,16 +1191,16 @@ static word ReadScore(void)
                 continue;
             }
             if (k != MARKS_TAG || IoRead(&n, 2) != 2 || !n || n > MAXMARK) break;
-            tb = MemAlloc(n * sizeof(Mark), HF_SWAPABLE, 0);
-            if (!tb) return FERR_FORMAT;
-            tp = (char *) MemLock(tb);
-            k = IoRead(tp, n * sizeof(Mark));
-            if (k == n * sizeof(Mark)) (void) MarksSet((Mark *) tp, n);
-            MemUnlock(tb);
-            MemFree(tb);
+            textBlock = MemAlloc(n * sizeof(Mark), HF_SWAPABLE, 0);
+            if (!textBlock) return FERR_FORMAT;
+            text = (char *) MemLock(textBlock);
+            k = IoRead(text, n * sizeof(Mark));
+            if (k == n * sizeof(Mark)) (void) MarksSet((Mark *) text, n);
+            MemUnlock(textBlock);
+            MemFree(textBlock);
         }
         MarksCheck();
-    } else if (!v4) {
+    } else if (!hasTransfer) {
         MarksCheck();                   /* alte Datei: hat keine */
     }
     return FERR_OK;
@@ -1224,121 +1218,123 @@ static word ReadScore(void)
  * umgekehrt. Alte *.NOT (NOTSATZ1-3) liest ReadScore wie bisher
  * und der Konverter macht grobj-Objekte daraus. */
 typedef struct {
-    word chain[2];
-    sword cx[2], cy[2];
+    word chain[2];              /* Transferkette der Grafik hinten/vorn, 0 = leer */
+    sword cx[2], cy[2];         /* Mittelpunkt der Grafik je Ebene */
     word marks;                 /* Block mit der Tabelle der Zeichen (2.3) */
-    word markN;                 /* Zahl der Eintraege; der Kartenblock
+    word markCount;                 /* Zahl der Eintraege; der Kartenblock
                                  * frueherer Fassungen endet davor */
     word voices[MAX_STAVES];    /* Bloecke mit den zweiten Stimmen (2.7) */
-    word voiceN[MAX_STAVES];    /* Zahl ihrer Ereignisse */
-    word changeN;               /* Takt- und Tonartwechsel (2.10) */
+    word voiceCount[MAX_STAVES];    /* Zahl ihrer Ereignisse */
+    word changeCount;               /* Takt- und Tonartwechsel (2.10) */
     Change changes[MAX_CHANGES];
     word lyrics[MAX_STAVES];    /* Bloecke: Liedtext der zweiten Stimmen (2.11) */
-    word lyricN[MAX_STAVES];    /* ... Laenge */
+    word lyricsLength[MAX_STAVES];    /* ... Laenge */
 } NotMap;
 
+/* Partitur als NOTSATZ4 schreiben (Aufbau oben) in g_midiFileHandle.
+ * FALSE: Datei, Zwischendatei oder Speicher haben nicht gereicht. */
 static Boolean WriteNotFile(void)
 {
-    VMFileHandle vf;
-    VMBlockHandle mb;
-    MemHandle mh;
-    NotMap *nm;
-    FileHandle tf;
+    VMFileHandle vmFile;
+    VMBlockHandle mapBlock;
+    MemHandle mapMem;
+    NotMap *map;
+    FileHandle tempFile;
     byte buf[512];
-    word n, s;
+    word n, staff;
     Boolean ok = TRUE;
 
     if (!WriteScore()) return FALSE;
-    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE,
+    vmFile = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE,
                 VMO_CREATE_TRUNCATE, 0);
-    if (!vf) return FALSE;
-    mb = VMAlloc(vf, sizeof(NotMap), 0);
-    nm = (NotMap *) VMLock(vf, mb, &mh);
-    memset(nm, 0, sizeof(*nm));
-    nm->changeN = g_changeCount;
-    memcpy(nm->changes, g_changes, g_changeCount * sizeof(Change));
-    VMDirty(mh);
-    VMUnlock(mh);
+    if (!vmFile) return FALSE;
+    mapBlock = VMAlloc(vmFile, sizeof(NotMap), 0);
+    map = (NotMap *) VMLock(vmFile, mapBlock, &mapMem);
+    memset(map, 0, sizeof(*map));
+    map->changeCount = g_changeCount;
+    memcpy(map->changes, g_changes, g_changeCount * sizeof(Change));
+    VMDirty(mapMem);
+    VMUnlock(mapMem);
     /* Ketten in die Zwischendatei (Auswahl bleibt erhalten) */
     {
         sword cx0, cy0, cx1, cy1;
-        word c0 = GfxTransferTakeTo(0, vf, &cx0, &cy0);
-        word c1 = GfxTransferTakeTo(1, vf, &cx1, &cy1);
-        nm = (NotMap *) VMLock(vf, mb, &mh);
-        nm->chain[0] = c0; nm->cx[0] = cx0; nm->cy[0] = cy0;
-        nm->chain[1] = c1; nm->cx[1] = cx1; nm->cy[1] = cy1;
-        VMDirty(mh);
-        VMUnlock(mh);
+        word chain0 = GfxTransferTakeTo(0, vmFile, &cx0, &cy0);
+        word chain1 = GfxTransferTakeTo(1, vmFile, &cx1, &cy1);
+        map = (NotMap *) VMLock(vmFile, mapBlock, &mapMem);
+        map->chain[0] = chain0; map->cx[0] = cx0; map->cy[0] = cy0;
+        map->chain[1] = chain1; map->cx[1] = cx1; map->cy[1] = cy1;
+        VMDirty(mapMem);
+        VMUnlock(mapMem);
     }
     if (g_markCount) {
-        VMBlockHandle kb = VMAlloc(vf, g_markCount * sizeof(Mark), 0);
-        MemHandle km;
-        byte *kp = (byte *) VMLock(vf, kb, &km);
-        memcpy(kp, MemLock(g_marksHandle), g_markCount * sizeof(Mark));
+        VMBlockHandle marksBlock = VMAlloc(vmFile, g_markCount * sizeof(Mark), 0);
+        MemHandle marksMem;
+        byte *marks = (byte *) VMLock(vmFile, marksBlock, &marksMem);
+        memcpy(marks, MemLock(g_marksHandle), g_markCount * sizeof(Mark));
         MemUnlock(g_marksHandle);
-        VMDirty(km);
-        VMUnlock(km);
-        nm = (NotMap *) VMLock(vf, mb, &mh);
-        nm->marks = kb;
-        nm->markN = g_markCount;
-        VMDirty(mh);
-        VMUnlock(mh);
+        VMDirty(marksMem);
+        VMUnlock(marksMem);
+        map = (NotMap *) VMLock(vmFile, mapBlock, &mapMem);
+        map->marks = marksBlock;
+        map->markCount = g_markCount;
+        VMDirty(mapMem);
+        VMUnlock(mapMem);
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
         VMBlockHandle block;
         MemHandle mem;
 
-        n = g_staffEventCount[VOICE2(s)];
+        n = g_staffEventCount[VOICE2(staff)];
         if (!n) continue;
-        block = VMAlloc(vf, n * sizeof(NEvent), 0);
-        memcpy(VMLock(vf, block, &mem), MemLock(g_staffEventsHandle[VOICE2(s)]), n * sizeof(NEvent));
-        MemUnlock(g_staffEventsHandle[VOICE2(s)]);
+        block = VMAlloc(vmFile, n * sizeof(NEvent), 0);
+        memcpy(VMLock(vmFile, block, &mem), MemLock(g_staffEventsHandle[VOICE2(staff)]), n * sizeof(NEvent));
+        MemUnlock(g_staffEventsHandle[VOICE2(staff)]);
         VMDirty(mem);
         VMUnlock(mem);
-        nm = (NotMap *) VMLock(vf, mb, &mh);
-        nm->voices[s] = block;
-        nm->voiceN[s] = n;
-        VMDirty(mh);
-        VMUnlock(mh);
+        map = (NotMap *) VMLock(vmFile, mapBlock, &mapMem);
+        map->voices[staff] = block;
+        map->voiceCount[staff] = n;
+        VMDirty(mapMem);
+        VMUnlock(mapMem);
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
         VMBlockHandle block;
         MemHandle mem;
 
-        n = g_lyricsLength[VOICE2(s)];
+        n = g_lyricsLength[VOICE2(staff)];
         if (!n) continue;
-        block = VMAlloc(vf, n, 0);
-        memcpy(VMLock(vf, block, &mem), MemLock(g_lyricsHandle[VOICE2(s)]), n);
-        MemUnlock(g_lyricsHandle[VOICE2(s)]);
+        block = VMAlloc(vmFile, n, 0);
+        memcpy(VMLock(vmFile, block, &mem), MemLock(g_lyricsHandle[VOICE2(staff)]), n);
+        MemUnlock(g_lyricsHandle[VOICE2(staff)]);
         VMDirty(mem);
         VMUnlock(mem);
-        nm = (NotMap *) VMLock(vf, mb, &mh);
-        nm->lyrics[s] = block;
-        nm->lyricN[s] = n;
-        VMDirty(mh);
-        VMUnlock(mh);
+        map = (NotMap *) VMLock(vmFile, mapBlock, &mapMem);
+        map->lyrics[staff] = block;
+        map->lyricsLength[staff] = n;
+        VMDirty(mapMem);
+        VMUnlock(mapMem);
     }
-    VMSetMapBlock(vf, mb);
-    VMUpdate(vf);
-    VMClose(vf, FALSE);
+    VMSetMapBlock(vmFile, mapBlock);
+    VMUpdate(vmFile);
+    VMClose(vmFile, FALSE);
     /* Rohinhalt der Zwischendatei anhaengen: erst Laenge, dann Bytes */
-    tf = FileOpen("NSNOTTMP", FILE_ACCESS_R | FILE_DENY_W);
-    if (!tf) return FALSE;
+    tempFile = FileOpen("NSNOTTMP", FILE_ACCESS_R | FILE_DENY_W);
+    if (!tempFile) return FALSE;
     {
         dword total = 0, pos;
-        while ((n = FileRead(tf, buf, sizeof(buf), FALSE)) > 0)
+        while ((n = FileRead(tempFile, buf, sizeof(buf), FALSE)) > 0)
             total += n;
-        FilePos(tf, 0, FILE_POS_START);
+        FilePos(tempFile, 0, FILE_POS_START);
         if (IoWrite(&total, 4) != 4) ok = FALSE;
         pos = 0;
         while (ok && pos < total) {
-            n = FileRead(tf, buf, sizeof(buf), FALSE);
+            n = FileRead(tempFile, buf, sizeof(buf), FALSE);
             if (!n) { ok = FALSE; break; }
             if (IoWrite(buf, n) != n) ok = FALSE;
             pos += n;
         }
     }
-    FileClose(tf, FALSE);
+    FileClose(tempFile, FALSE);
     FileDelete("NSNOTTMP");
     return ok;
 }
@@ -1348,13 +1344,13 @@ static Boolean WriteNotFile(void)
 static word ReadNotTail(void)
 {
     dword total, pos;
-    FileHandle tf;
-    VMFileHandle vf;
-    VMBlockHandle mb;
-    MemHandle mh;
-    NotMap nm;
+    FileHandle tempFile;
+    VMFileHandle vmFile;
+    VMBlockHandle mapBlock;
+    MemHandle mem;
+    NotMap map;
     byte buf[512];
-    word n, s;
+    word n, staff;
 
     if (IoRead(&total, 4) != 4) return FERR_FORMAT;
     /* VMOpen nimmt nur Dateien mit GEOS-Kopf und dem Typ GFT_VM, darum
@@ -1362,71 +1358,71 @@ static word ReadNotTail(void)
      * ersetzt. Bis 2.6 entstand hier eine DOS-Datei, und das Einlesen
      * jeder *.NOT-Datei ab NOTSATZ4 scheiterte (31.12.2026). */
     FileDelete("NSNOTTMP");             /* Rest eines Abbruchs */
-    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_CREATE_TRUNCATE, 0);
-    if (!vf) return FERR_FORMAT;
-    VMClose(vf, FALSE);
-    tf = FileOpen("NSNOTTMP", FILE_ACCESS_W | FILE_DENY_RW);
-    if (tf) FileTruncate(tf, 0, FALSE);
-    if (!tf) return FERR_FORMAT;
+    vmFile = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_CREATE_TRUNCATE, 0);
+    if (!vmFile) return FERR_FORMAT;
+    VMClose(vmFile, FALSE);
+    tempFile = FileOpen("NSNOTTMP", FILE_ACCESS_W | FILE_DENY_RW);
+    if (tempFile) FileTruncate(tempFile, 0, FALSE);
+    if (!tempFile) return FERR_FORMAT;
     pos = 0;
     while (pos < total) {
         n = (word)((total - pos > sizeof(buf)) ? sizeof(buf)
                                                : total - pos);
-        if (IoRead(buf, n) != n || FileWrite(tf, buf, n, FALSE) != n) {
-            FileClose(tf, FALSE);
+        if (IoRead(buf, n) != n || FileWrite(tempFile, buf, n, FALSE) != n) {
+            FileClose(tempFile, FALSE);
             FileDelete("NSNOTTMP");
             return FERR_FORMAT;
         }
         pos += n;
     }
-    FileClose(tf, FALSE);
-    vf = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_OPEN, 0);
-    if (!vf) { FileDelete("NSNOTTMP"); return FERR_FORMAT; }
-    mb = VMGetMapBlock(vf);
-    if (!mb) { VMClose(vf, FALSE); FileDelete("NSNOTTMP"); return FERR_FORMAT; }
-    memset(&nm, 0, sizeof(nm));
+    FileClose(tempFile, FALSE);
+    vmFile = VMOpen("NSNOTTMP", VMAF_FORCE_READ_WRITE, VMO_OPEN, 0);
+    if (!vmFile) { FileDelete("NSNOTTMP"); return FERR_FORMAT; }
+    mapBlock = VMGetMapBlock(vmFile);
+    if (!mapBlock) { VMClose(vmFile, FALSE); FileDelete("NSNOTTMP"); return FERR_FORMAT; }
+    memset(&map, 0, sizeof(map));
     {
-        byte *mp = (byte *) VMLock(vf, mb, &mh);
-        word size = (word) MemGetInfo(mh, MGIT_SIZE);
-        memcpy(&nm, mp, (size < sizeof(nm)) ? size : sizeof(nm));
-        VMUnlock(mh);
+        byte *mapData = (byte *) VMLock(vmFile, mapBlock, &mem);
+        word size = (word) MemGetInfo(mem, MGIT_SIZE);
+        memcpy(&map, mapData, (size < sizeof(map)) ? size : sizeof(map));
+        VMUnlock(mem);
     }
-    if (nm.changeN && nm.changeN <= MAX_CHANGES) ChangesSet(nm.changes, nm.changeN);
-    if (nm.marks && nm.markN && nm.markN <= MAXMARK) {
-        Mark *kp = (Mark *) VMLock(vf, nm.marks, &mh);
-        if ((word) MemGetInfo(mh, MGIT_SIZE) >= nm.markN * sizeof(Mark))
-            (void) MarksSet(kp, nm.markN);
-        VMUnlock(mh);
+    if (map.changeCount && map.changeCount <= MAX_CHANGES) ChangesSet(map.changes, map.changeCount);
+    if (map.marks && map.markCount && map.markCount <= MAXMARK) {
+        Mark *marks = (Mark *) VMLock(vmFile, map.marks, &mem);
+        if ((word) MemGetInfo(mem, MGIT_SIZE) >= map.markCount * sizeof(Mark))
+            (void) MarksSet(marks, map.markCount);
+        VMUnlock(mem);
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
         const NEvent *source;
         NEvent *events;
 
-        n = nm.voiceN[s];
-        if (!nm.voices[s] || !n || n > MAX_STAFF_EVENTS || !StaffEnsure(VOICE2(s), n)) continue;
-        source = (const NEvent *) VMLock(vf, nm.voices[s], &mh);
-        if ((word) MemGetInfo(mh, MGIT_SIZE) >= n * sizeof(NEvent)) {
-            events = (NEvent *) MemLock(g_staffEventsHandle[VOICE2(s)]);
+        n = map.voiceCount[staff];
+        if (!map.voices[staff] || !n || n > MAX_STAFF_EVENTS || !StaffEnsure(VOICE2(staff), n)) continue;
+        source = (const NEvent *) VMLock(vmFile, map.voices[staff], &mem);
+        if ((word) MemGetInfo(mem, MGIT_SIZE) >= n * sizeof(NEvent)) {
+            events = (NEvent *) MemLock(g_staffEventsHandle[VOICE2(staff)]);
             memcpy(events, source, n * sizeof(NEvent));
             EventsCheck(events, n);
-            MemUnlock(g_staffEventsHandle[VOICE2(s)]);
-            g_staffEventCount[VOICE2(s)] = n;
+            MemUnlock(g_staffEventsHandle[VOICE2(staff)]);
+            g_staffEventCount[VOICE2(staff)] = n;
         }
-        VMUnlock(mh);
+        VMUnlock(mem);
     }
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
         const char *text;
 
-        n = nm.lyricN[s];
-        if (!nm.lyrics[s] || !n || n > LYR_MAX) continue;
-        text = (const char *) VMLock(vf, nm.lyrics[s], &mh);
-        if ((word) MemGetInfo(mh, MGIT_SIZE) >= n) (void) LyricsSet(VOICE2(s), text, n);
-        VMUnlock(mh);
+        n = map.lyricsLength[staff];
+        if (!map.lyrics[staff] || !n || n > LYR_MAX) continue;
+        text = (const char *) VMLock(vmFile, map.lyrics[staff], &mem);
+        if ((word) MemGetInfo(mem, MGIT_SIZE) >= n) (void) LyricsSet(VOICE2(staff), text, n);
+        VMUnlock(mem);
     }
     MarksCheck();
-    GfxTransferRestoreFrom(0, vf, nm.chain[0], nm.cx[0], nm.cy[0]);
-    GfxTransferRestoreFrom(1, vf, nm.chain[1], nm.cx[1], nm.cy[1]);
-    VMClose(vf, FALSE);
+    GfxTransferRestoreFrom(0, vmFile, map.chain[0], map.cx[0], map.cy[0]);
+    GfxTransferRestoreFrom(1, vmFile, map.chain[1], map.cx[1], map.cy[1]);
+    VMClose(vmFile, FALSE);
     FileDelete("NSNOTTMP");
     return FERR_OK;
 }
@@ -1441,17 +1437,17 @@ static word ReadNotTail(void)
 
 
 /* Ereignis an die Abspielliste haengen (Block ungelockt) */
-static Boolean PlayAdd(dword t, byte st, byte d1, byte d2, byte vel)
+static Boolean PlayAdd(dword time, byte status, byte note, byte part, byte velocity)
 {
     PEvent *p;
 
     if (g_playEventCount >= g_playListCapacity) return FALSE;
     p = (PEvent *) MemLock(g_playListHandle) + g_playEventCount;
-    p->t = t;
-    p->st = st;
-    p->d1 = d1;
-    p->d2 = d2;
-    p->d3 = vel;
+    p->PE_time = time;
+    p->PE_status = status;
+    p->PE_note = note;
+    p->PE_part = part;
+    p->PE_velocity = velocity;
     MemUnlock(g_playListHandle);
     g_playEventCount++;
     return TRUE;
@@ -1463,8 +1459,8 @@ static Boolean PlayAdd(dword t, byte st, byte d1, byte d2, byte vel)
  * wird. */
 static Boolean PlayLess(const PEvent *a, const PEvent *b)
 {
-    if (a->t != b->t) return a->t < b->t;
-    return a->st < b->st;
+    if (a->PE_time != b->PE_time) return a->PE_time < b->PE_time;
+    return a->PE_status < b->PE_status;
 }
 
 /* Abschnitt p[lo..hi) umkehren (Baustein fuer PlayRotate). */
@@ -1516,7 +1512,7 @@ static void PlayRotate(PEvent *p, word lo, word mid, word hi)
  ***********************************************************************/
 static void PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
 {
-    word cut1, cut2, a, b;
+    word cut1, cut2, left, right;
 
     if (lo >= mid || mid >= hi) return;
     if (hi - lo == 2) {
@@ -1528,27 +1524,27 @@ static void PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
          * im rechten Abschnitt die erste Stelle suchen, die
          * nicht vor dem Schnitt-Eintrag kommt. */
         cut1 = (word) ((lo + mid) / 2);
-        a = mid;
-        b = hi;
-        while (a < b) {
-            word m = (word) ((a + b) / 2);
-            if (PlayLess(&p[m], &p[cut1])) a = m + 1;
-            else b = m;
+        left = mid;
+        right = hi;
+        while (left < right) {
+            word count = (word) ((left + right) / 2);
+            if (PlayLess(&p[count], &p[cut1])) left = count + 1;
+            else right = count;
         }
-        cut2 = a;
+        cut2 = left;
     } else {
         /* Rechts ist laenger: dort in der Mitte schneiden und
          * im linken Abschnitt die erste Stelle suchen, die
          * hinter dem Schnitt-Eintrag kommt. */
         cut2 = (word) ((mid + hi) / 2);
-        a = lo;
-        b = mid;
-        while (a < b) {
-            word m = (word) ((a + b) / 2);
-            if (PlayLess(&p[cut2], &p[m])) b = m;
-            else a = m + 1;
+        left = lo;
+        right = mid;
+        while (left < right) {
+            word count = (word) ((left + right) / 2);
+            if (PlayLess(&p[cut2], &p[count])) right = count;
+            else left = count + 1;
         }
-        cut1 = a;
+        cut1 = left;
     }
     PlayRotate(p, cut1, mid, cut2);
     /* Nach dem Tausch liegt die alte Grenze bei
@@ -1560,7 +1556,7 @@ static void PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
 /***********************************************************************
  *              PlayStaff
  ***********************************************************************
- * ZWECK:       "an"/"aus" der Notenzeile s in Zeitfolge erzeugen.
+ * ZWECK:       "an"/"aus" der Notenzeile part in Zeitfolge erzeugen.
  * PARAMETER:   write  FALSE: nur zaehlen, TRUE: in die Liste schreiben
  * RUECKGABE:   Zahl der Eintraege
  * VORGEHEN:    Stueck fuer Stueck durch den Ablauf (g_playSegs, siehe
@@ -1569,46 +1565,46 @@ static void PlayMergeRuns(PEvent *p, word lo, word mid, word hi)
  *              Ziel neu angeschlagen.
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-static dword PlayStaff(word s, Boolean write)
+static dword PlayStaff(word part, Boolean write)
 {
-    const NEvent  *p, *q;
-    const PlaySeg *g;
-    word    e, j, k, i;
-    dword   t, off, end, n = 0;
+    const NEvent  *event, *other;
+    const PlaySeg *seg;
+    word    index, j, k, i;
+    dword   time, off, end, n = 0;
     Boolean tiedNext;
-    DynState dyn;                       /* Lautstaerkezeichen */
+    DynState state;                       /* Lautstaerkezeichen */
     byte    vel = 0;
 
-    DynStart(&dyn, s, 90);
+    DynStart(&state, part, 90);
 
     for (i = 0; i < g_playSegCount; i++) {
-        g = &g_playSegs[i];
-        for (e = 0; e < g_staffEventCount[s]; e++) {
-            p = &g_lockedStaffEvents[s][e];
-            t = ON(s, e);
-            if (t >= g->PS_to) break;
-            if ((p->fl & EF_REST) || !p->n || t < g->PS_from) continue;
-            if (write) vel = NoteVelocity(&dyn, s, e);
-            for (j = 0; j < p->n; j++) {
-                if (TiedFromPrev(s, e, p->st[j]) && e && ON(s, e - 1) >= g->PS_from) continue;
+        seg = &g_playSegs[i];
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            event = &g_lockedStaffEvents[part][index];
+            time = ONSET(part, index);
+            if (time >= seg->PS_to) break;
+            if ((event->NE_flags & EF_REST) || !event->NE_count || time < seg->PS_from) continue;
+            if (write) vel = NoteVelocity(&state, part, index);
+            for (j = 0; j < event->NE_count; j++) {
+                if (TiedFromPrevious(part, index, event->NE_step[j]) && index && ONSET(part, index - 1) >= seg->PS_from) continue;
                 n++;
-                if (write) PlayAdd(g->PS_at + t - g->PS_from, EV_ON,
-                                   StepMidi(p->st[j], p->al[j]), (byte) s, vel);
+                if (write) PlayAdd(seg->PS_at + time - seg->PS_from, EV_ON,
+                                   StepMidi(event->NE_step[j], event->NE_alter[j]), (byte) part, vel);
             }
-            off = ON(s, e + 1);
-            for (j = 0; j < p->n; j++) {
+            off = ONSET(part, index + 1);
+            for (j = 0; j < event->NE_count; j++) {
                 tiedNext = FALSE;
-                if ((p->fl & EF_TIE) && e + 1 < g_staffEventCount[s] && off < g->PS_to) {
-                    q = &g_lockedStaffEvents[s][e + 1];
-                    for (k = 0; k < q->n; k++) {
-                        if (!(q->fl & EF_REST) && q->st[k] == p->st[j]) tiedNext = TRUE;
+                if ((event->NE_flags & EF_TIE) && index + 1 < g_staffEventCount[part] && off < seg->PS_to) {
+                    other = &g_lockedStaffEvents[part][index + 1];
+                    for (k = 0; k < other->NE_count; k++) {
+                        if (!(other->NE_flags & EF_REST) && other->NE_step[k] == event->NE_step[j]) tiedNext = TRUE;
                     }
                 }
                 if (tiedNext) continue;
                 n++;
-                end = NoteEnd(s, e);            /* Staccato: frueher */
-                if (write) PlayAdd(g->PS_at + ((end < g->PS_to) ? end : g->PS_to) - g->PS_from,
-                                   EV_OFF, StepMidi(p->st[j], p->al[j]), (byte) s, 0);
+                end = NoteEnd(part, index);            /* Staccato: frueher */
+                if (write) PlayAdd(seg->PS_at + ((end < seg->PS_to) ? end : seg->PS_to) - seg->PS_from,
+                                   EV_OFF, StepMidi(event->NE_step[j], event->NE_alter[j]), (byte) part, 0);
             }
         }
     }
@@ -1629,7 +1625,7 @@ static dword PlayStaff(word s, Boolean write)
  ***********************************************************************/
 static void BuildPlay(dword from, dword to)
 {
-    word    s, i;
+    word    part, i;
     PEvent *src;
     dword   capEv = 0;
 
@@ -1647,7 +1643,7 @@ static void BuildPlay(dword from, dword to)
      * Block dazu (siehe PlayMergeRuns). */
     LockAll();
     HoldsBuild();                       /* Fermaten */
-    FOR_EACH_PART(s) capEv += PlayStaff(s, FALSE);
+    FOR_EACH_PART(part) capEv += PlayStaff(part, FALSE);
     UnlockAll();
     if (capEv > MAXPEV) capEv = MAXPEV;
     g_playListCapacity = (word) capEv;
@@ -1657,9 +1653,9 @@ static void BuildPlay(dword from, dword to)
     g_playEventCount = 0;
     if (!g_playListHandle) return;
     LockAll();
-    for (s = 0; s < MAX_PARTS; s++) {
-        g_runStart[s] = g_playEventCount;
-        if (PART_STAFF(s) < g_scoreHeader.nStaff) (void) PlayStaff(s, TRUE);
+    for (part = 0; part < MAX_PARTS; part++) {
+        g_runStart[part] = g_playEventCount;
+        if (PART_STAFF(part) < g_scoreHeader.SH_staffCount) (void) PlayStaff(part, TRUE);
     }
     g_runStart[MAX_PARTS] = g_playEventCount;
     UnlockAll();
@@ -1673,9 +1669,9 @@ static void BuildPlay(dword from, dword to)
     if (g_playEventCount > g_runStart[1]) {
         word merged = g_runStart[1];
         src = (PEvent *) MemLock(g_playListHandle);
-        for (s = 1; s < MAX_PARTS; s++) {
-            PlayMergeRuns(src, 0, merged, g_runStart[s + 1]);
-            merged = g_runStart[s + 1];
+        for (part = 1; part < MAX_PARTS; part++) {
+            PlayMergeRuns(src, 0, merged, g_runStart[part + 1]);
+            merged = g_runStart[part + 1];
         }
         MemUnlock(g_playListHandle);
     }
@@ -1687,7 +1683,7 @@ static void BuildPlay(dword from, dword to)
     }
     /* Ticks -> ms */
     src = (PEvent *) MemLock(g_playListHandle);
-    for (i = 0; i < g_playEventCount; i++) src[i].t = (HoldShift(src[i].t) * 1250UL) / g_scoreHeader.tempo;
+    for (i = 0; i < g_playEventCount; i++) src[i].PE_time = (HoldShift(src[i].PE_time) * 1250UL) / g_scoreHeader.SH_tempo;
     MemUnlock(g_playListHandle);
 }
 
@@ -1701,13 +1697,13 @@ static word  playLoopRest;
 static dword PlayTicks(void)
 {
     dword elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
-    return PlanScoreTime(HoldUnshift((elapsedMs * g_scoreHeader.tempo) / 1250));
+    return PlanScoreTime(HoldUnshift((elapsedMs * g_scoreHeader.SH_tempo) / 1250));
 }
 
 /***********************************************************************
  *              DrawPlayClip / DrawPlayChanges
  ***********************************************************************
- * ZWECK:       Ereignis e der Notenzeile s sofort uebermalen (gruene
+ * ZWECK:       Ereignis index der Stimme part sofort uebermalen (gruene
  *              Wiedergabe-Farbe an/aus), ohne den Ausschnitt vorher
  *              weiss zu loeschen.
  * VORGEHEN:    Frueher wurde der Ausschnitt fuer ungueltig erklaert;
@@ -1720,25 +1716,25 @@ static dword PlayTicks(void)
  *              Farbe. Kein leerer Zwischenzustand, kein Flackern.
  *              Der Kopf bleibt weg (g_drawHeader), er steht schon da.
  ***********************************************************************/
-/* Einen Abspiel-Ausschnitt direkt uebermalen: Seite pg,
+/* Einen Abspiel-Ausschnitt direkt uebermalen: Seite page,
  * Spalten x0..x1 und Zeilen y0..y1 in Seitenkoordinaten
  * (intern, UNITS_PER_POINT), ohne Kopf und ohne Liedtext (g_playClipActive),
  * Grafik-Ebenen nur bei Objekttreffer im Ausschnitt. */
-static void DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
+static void DrawPlayClip(GStateHandle gstate, word page, sword y0, sword y1,
              sword x0, sword x1)
 {
-    GrSaveState(gs);
-    GrApplyTranslation(gs, MakeWWFixed(PageLeft(pg)),
-                       MakeWWFixed(PageTop(pg)));
-    GrApplyScale(gs, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(PageLeft(page)),
+                       MakeWWFixed(PageTop(page)));
+    GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
     g_drawHeader = FALSE;                   /* Kopf steht schon */
     g_drawGfxLayers = TRUE;                   /* Grafik im Ausschnitt mitmalen */
     g_playClipActive = TRUE;                    /* nur Farbwechsel, s. ndraw */
-    DrawPage(gs, pg, TRUE, y0, y1, x0, x1);
+    DrawPage(gstate, page, TRUE, y0, y1, x0, x1);
     g_playClipActive = FALSE;
     g_drawGfxLayers = FALSE;
     g_drawHeader = TRUE;
-    GrRestoreState(gs);
+    GrRestoreState(gstate);
 }
 /* Alle geaenderten klingenden Ereignisse eines Uhr-Ticks
  * zusammen uebermalen. Vorher malte SequenceTick je Stimme
@@ -1752,51 +1748,51 @@ static void DrawPlayClip(GStateHandle gs, word pg, sword y0, sword y1,
  * die Nachrichtenwarteschlange.
  * Jetzt: je betroffenem System ein einziger Ausschnitt
  * ueber alle geaenderten Spalten und Zeilen (meist ein
- * System, beim Systemwechsel zwei). ch[s] sagt, ob sich
- * Stimme s geaendert hat, oldEv/newEv sind die Ereignisse
+ * System, beim Systemwechsel zwei). changed[part] sagt, ob sich
+ * Stimme part geaendert hat, oldEv/newEv sind die Ereignisse
  * davor/danach (0xffff = keins). Voraussetzung: LockAll(). */
-static void DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *newEv)
+static void DrawPlayChanges(GStateHandle gstate, Boolean *changed, word *oldEv, word *newEv)
 {
-    word s, k, i;
+    word part, k, i;
     static Boolean done[MAXSYS];    /* statisch: Stapel schonen */
 
     if (!g_layoutSystemCount) return;
     for (i = 0; i < g_layoutSystemCount; i++) done[i] = FALSE;
-    FOR_EACH_PART(s) {
-        word evs[2];
-        if (!ch[s]) continue;
-        evs[0] = oldEv[s];
-        evs[1] = newEv[s];
+    FOR_EACH_PART(part) {
+        word events[2];
+        if (!changed[part]) continue;
+        events[0] = oldEv[part];
+        events[1] = newEv[part];
         for (k = 0; k < 2; k++) {
             sword x0, x1, y0, y1;
-            word s2, k2;
-            if (evs[k] == 0xffff || evs[k] >= g_staffEventCount[s]) continue;
-            i = SystemAt(ON(s, evs[k]));
+            word otherPart, m;
+            if (events[k] == 0xffff || events[k] >= g_staffEventCount[part]) continue;
+            i = SystemAt(ONSET(part, events[k]));
             if (done[i]) continue;
             done[i] = TRUE;
             /* Huelle aller geaenderten Ereignisse dieses
              * Systems: Spalten und Zeilen zusammenfassen. */
-            x0 = x1 = ColumnX(i, ON(s, evs[k]));
-            y0 = y1 = g_layoutSystems[i].sy[PART_STAFF(s)];
-            FOR_EACH_PART(s2) {
-                word e2[2];
-                if (!ch[s2]) continue;
-                e2[0] = oldEv[s2];
-                e2[1] = newEv[s2];
-                for (k2 = 0; k2 < 2; k2++) {
+            x0 = x1 = ColumnX(i, ONSET(part, events[k]));
+            y0 = y1 = g_layoutSystems[i].SY_staffY[PART_STAFF(part)];
+            FOR_EACH_PART(otherPart) {
+                word otherEvents[2];
+                if (!changed[otherPart]) continue;
+                otherEvents[0] = oldEv[otherPart];
+                otherEvents[1] = newEv[otherPart];
+                for (m = 0; m < 2; m++) {
                     sword x, y;
-                    if (e2[k2] == 0xffff || e2[k2] >= g_staffEventCount[s2])
+                    if (otherEvents[m] == 0xffff || otherEvents[m] >= g_staffEventCount[otherPart])
                         continue;
-                    if (SystemAt(ON(s2, e2[k2])) != i) continue;
-                    x = ColumnX(i, ON(s2, e2[k2]));
-                    y = g_layoutSystems[i].sy[PART_STAFF(s2)];
+                    if (SystemAt(ONSET(otherPart, otherEvents[m])) != i) continue;
+                    x = ColumnX(i, ONSET(otherPart, otherEvents[m]));
+                    y = g_layoutSystems[i].SY_staffY[PART_STAFF(otherPart)];
                     if (x < x0) x0 = x;
                     if (x > x1) x1 = x;
                     if (y < y0) y0 = y;
                     if (y > y1) y1 = y;
                 }
             }
-            DrawPlayClip(gs, g_layoutSystems[i].page, y0 - g_staffLineSpacing * 5, y1 + g_staffLineSpacing * 9,
+            DrawPlayClip(gstate, g_layoutSystems[i].SY_page, y0 - g_staffLineSpacing * 5, y1 + g_staffLineSpacing * 9,
                          x0 - g_staffLineSpacing * 4, x1 + g_staffLineSpacing * 3);
         }
     }
@@ -1815,7 +1811,7 @@ static void DrawPlayChanges(GStateHandle gs, Boolean *ch, word *oldEv, word *new
  * Starten und Anhalten der Wiedergabe). Beim Verschwinden wird nur
  * der schmale Cursor-Strich selbst weiss uebermalt und der Ausschnitt
  * dann direkt neu gemalt - kein Weiss-Loeschen einer ganzen Flaeche. */
-static void DrawCursorNow(GStateHandle gs, Boolean erase)
+static void DrawCursorNow(GStateHandle gstate, Boolean erase)
 {
     word  i;
     sword x, y, top, left;
@@ -1825,40 +1821,42 @@ static void DrawCursorNow(GStateHandle gs, Boolean erase)
     LockAll();
     x = CursorX(&i);
     covered = LoopCovers(i, x);
-    y = g_layoutSystems[i].sy[PART_STAFF(g_curPart)];
-    top = PageTop(g_layoutSystems[i].page);
-    left = PageLeft(g_layoutSystems[i].page);
+    y = g_layoutSystems[i].SY_staffY[PART_STAFF(g_curPart)];
+    top = PageTop(g_layoutSystems[i].SY_page);
+    left = PageLeft(g_layoutSystems[i].SY_page);
     UnlockAll();
     /* Nur der Strich selbst (4 Punkte breit, Erfahrungswert etwas
      * breiter als der Cursor) wird weiss uebermalt; danach malt
      * DrawPage den Ausschnitt direkt neu, damit Notenlinien und
      * Noten an dieser Stelle wieder vollstaendig stehen. */
     if (erase) {
-        if (covered) GrSetAreaColor(gs, LOOP_COLOR);
-        else GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
-        GrFillRect(gs, left + x / UNITS_PER_POINT - 2, top + (y - g_staffLineSpacing) / UNITS_PER_POINT,
+        if (covered) GrSetAreaColor(gstate, LOOP_COLOR);
+        else GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
+        GrFillRect(gstate, left + x / UNITS_PER_POINT - 2, top + (y - g_staffLineSpacing) / UNITS_PER_POINT,
                    left + x / UNITS_PER_POINT + 2, top + (y + g_staffLineSpacing * 5) / UNITS_PER_POINT);
     }
-    GrSaveState(gs);
-    GrApplyTranslation(gs, MakeWWFixed(left), MakeWWFixed(top));
-    GrApplyScale(gs, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(left), MakeWWFixed(top));
+    GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
     g_drawHeader = FALSE;
     g_drawGfxLayers = TRUE;
     g_playClipActive = TRUE;                    /* Liedtext steht schon */
     g_cursorClip = TRUE;                  /* Triolenklammern aber neu */
-    DrawPage(gs, g_layoutSystems[i].page, TRUE, y - g_staffLineSpacing, y + g_staffLineSpacing * 5,
+    DrawPage(gstate, g_layoutSystems[i].SY_page, TRUE, y - g_staffLineSpacing, y + g_staffLineSpacing * 5,
              x - g_staffLineSpacing, x + g_staffLineSpacing);
     g_cursorClip = FALSE;
     g_playClipActive = FALSE;
     g_drawGfxLayers = FALSE;
     g_drawHeader = TRUE;
-    GrRestoreState(gs);
+    GrRestoreState(gstate);
 }
 
+/* Wiedergabe anhalten: Zeitgeber weg, alle Toene aus, gruene Noten wieder
+ * schwarz. Darf jederzeit gerufen werden, auch wenn nichts spielt. */
 void StopPlay(void)
 {
-    GStateHandle gs;
-    word  s;
+    GStateHandle gstate;
+    word  part;
 
     if (!g_playing) return;
     g_playing = FALSE;
@@ -1869,20 +1867,20 @@ void StopPlay(void)
     @send process::MSG_NP_ALL_OFF();
     /* Nur die gruenen Noten und der Cursor werden neu gezeichnet,
      * nicht die ganze Partitur (das war ein sichtbares Flackern). */
-    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-    if (gs) {
-        Boolean ch[MAX_PARTS];
+    gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (gstate) {
+        Boolean changed[MAX_PARTS];
         word oldEv[MAX_PARTS], newEv[MAX_PARTS];
         LockAll();
-        FOR_EACH_PART(s) {
-            ch[s] = (Boolean)(g_playingEventPerPart[s] != 0xffff);
-            oldEv[s] = g_playingEventPerPart[s];
-            newEv[s] = 0xffff;
+        FOR_EACH_PART(part) {
+            changed[part] = (Boolean)(g_playingEventPerPart[part] != 0xffff);
+            oldEv[part] = g_playingEventPerPart[part];
+            newEv[part] = 0xffff;
         }
-        DrawPlayChanges(gs, ch, oldEv, newEv);
+        DrawPlayChanges(gstate, changed, oldEv, newEv);
         UnlockAll();
-        DrawCursorNow(gs, FALSE);
-        GrDestroyState(gs);
+        DrawCursorNow(gstate, FALSE);
+        GrDestroyState(gstate);
     }
     g_playingSystem = 0xffff;
     /* Abspielliste freigeben: Sie wird bei jedem Start neu
@@ -1924,7 +1922,7 @@ static void ArmSeqTimer(void)
 void StartPlay(Boolean fromCursor)
 {
     dword from = 0, to = 0;
-    word  s;
+    word  staff;
 
     StopPlay();
     playLoopMs = 0;
@@ -1937,8 +1935,8 @@ void StartPlay(Boolean fromCursor)
     }
     BuildPlay(from, to);
     if (!g_playEventCount) return;
-    if (to) playLoopMs = (HoldShift(to - from) * 1250UL) / g_scoreHeader.tempo;
-    for (s = 0; s < MAX_PARTS; s++) g_playingEventPerPart[s] = 0xffff;
+    if (to) playLoopMs = (HoldShift(to - from) * 1250UL) / g_scoreHeader.SH_tempo;
+    for (staff = 0; staff < MAX_PARTS; staff++) g_playingEventPerPart[staff] = 0xffff;
     g_playingSystem = 0xffff;
     g_playPosition = 0;
     g_playStartScoreTick = from;
@@ -1954,10 +1952,10 @@ void StartPlay(Boolean fromCursor)
     /* nur der Cursor verschwindet; die erste klingende Note malt
      * SequenceTick gruen - kein Neuaufbau der ganzen Seite */
     {
-        GStateHandle gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-        if (gs) {
-            DrawCursorNow(gs, TRUE);
-            GrDestroyState(gs);
+        GStateHandle gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+        if (gstate) {
+            DrawCursorNow(gstate, TRUE);
+            GrDestroyState(gstate);
         }
     }
 }
@@ -1971,14 +1969,14 @@ void StartPlay(Boolean fromCursor)
  ***********************************************************************/
 void SequenceTick(void)
 {
-    dword   elapsedMs, tk, last;
-    PEvent *p;
-    word    s, e;
-    GStateHandle gs;
+    dword   elapsedMs, now, last;
+    PEvent *list;
+    word    part, index;
+    GStateHandle gstate;
 
     if (!g_playing) return;
     elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
-    p = (PEvent *) MemLock(g_playListHandle);
+    list = (PEvent *) MemLock(g_playListHandle);
     /* Schleife, Durchgang zu Ende: erst die letzten Toene aus (alle
      * Eintraege liegen vor playLoopMs oder genau darauf), dann die Uhr
      * um einen Durchgang weiterstellen und von vorn beginnen. */
@@ -1986,8 +1984,8 @@ void SequenceTick(void)
         dword len = playLoopMs * 3 + playLoopRest;      /* 1/50 Uhr-Ticks */
 
         for (; g_playPosition < g_playEventCount; g_playPosition++)
-            if (p[g_playPosition].st == EV_OFF)
-                @send process::MSG_NP_NOTE(p[g_playPosition].d1, 0);
+            if (list[g_playPosition].PE_status == EV_OFF)
+                @send process::MSG_NP_NOTE(list[g_playPosition].PE_note, 0);
         g_playStartTimerCount += len / 50;
         playLoopRest = (word) (len % 50);
         /* lange aufgehalten (mehr als ein Durchgang): neu ansetzen */
@@ -1996,11 +1994,11 @@ void SequenceTick(void)
         elapsedMs = ((TimerGetCount() - g_playStartTimerCount) * 50UL) / 3;
         g_playPosition = 0;
     }
-    while (g_playPosition < g_playEventCount && p[g_playPosition].t <= elapsedMs) {
-        @send process::MSG_NP_NOTE(p[g_playPosition].d1, p[g_playPosition].st == EV_ON ? p[g_playPosition].d3 : 0);
+    while (g_playPosition < g_playEventCount && list[g_playPosition].PE_time <= elapsedMs) {
+        @send process::MSG_NP_NOTE(list[g_playPosition].PE_note, list[g_playPosition].PE_status == EV_ON ? list[g_playPosition].PE_velocity : 0);
         g_playPosition++;
     }
-    last = p[g_playEventCount - 1].t;
+    last = list[g_playEventCount - 1].PE_time;
     MemUnlock(g_playListHandle);
 
     /* Klingende Ereignisse je Notenzeile erst sammeln, dann
@@ -2009,31 +2007,31 @@ void SequenceTick(void)
      * Toene oben sind schon geschickt, bevor gezeichnet
      * wird, und die Zeichenzeit ist jetzt klein genug, dass
      * der naechste Tick nicht dahinter wartet. */
-    tk = PlayTicks();
-    gs = NullHandle;
+    now = PlayTicks();
+    gstate = NullHandle;
     LockAll();
     {
-        Boolean ch[MAX_PARTS];
+        Boolean changed[MAX_PARTS];
         word oldEv[MAX_PARTS], newEv[MAX_PARTS];
         Boolean any = FALSE;
-        FOR_EACH_PART(s) {
-            e = (g_playingEventPerPart[s] == 0xffff) ? 0 : g_playingEventPerPart[s];
+        FOR_EACH_PART(part) {
+            index = (g_playingEventPerPart[part] == 0xffff) ? 0 : g_playingEventPerPart[part];
             /* Ruecksprung (Wiederholung): von vorn suchen */
-            if (e < g_staffEventCount[s] && ON(s, e) > tk) e = 0;
-            while (e < g_staffEventCount[s] && ON(s, e + 1) <= tk) e++;
-            if (e < g_staffEventCount[s] && ON(s, e) > tk) e = 0xffff;
-            if (e >= g_staffEventCount[s]) e = 0xffff;
-            ch[s] = (Boolean)(e != g_playingEventPerPart[s]);
-            oldEv[s] = g_playingEventPerPart[s];
-            newEv[s] = e;
-            if (ch[s]) {
+            if (index < g_staffEventCount[part] && ONSET(part, index) > now) index = 0;
+            while (index < g_staffEventCount[part] && ONSET(part, index + 1) <= now) index++;
+            if (index < g_staffEventCount[part] && ONSET(part, index) > now) index = 0xffff;
+            if (index >= g_staffEventCount[part]) index = 0xffff;
+            changed[part] = (Boolean)(index != g_playingEventPerPart[part]);
+            oldEv[part] = g_playingEventPerPart[part];
+            newEv[part] = index;
+            if (changed[part]) {
                 any = TRUE;
-                g_playingEventPerPart[s] = e;
+                g_playingEventPerPart[part] = index;
             }
         }
         if (any) {
-            gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-            if (gs) DrawPlayChanges(gs, ch, oldEv, newEv);
+            gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+            if (gstate) DrawPlayChanges(gstate, changed, oldEv, newEv);
             /* Ansicht mitrollen (erste Notenzeile) - aber nur, wenn
              * die klingende Note in ein neues System wechselt. Vorher
              * wurde das bei jeder Note verlangt; die Ansicht pruefte
@@ -2041,10 +2039,10 @@ void SequenceTick(void)
              * System laengst zu sehen war. Gerollt wird jetzt nur am
              * Systemanfang, und die Ansicht rollt nur, wenn das neue
              * System nicht schon sichtbar ist. */
-            if (ch[0] && newEv[0] != 0xffff && g_layoutSystemCount) {
-                word  i = SystemAt(ON(0, newEv[0]));
+            if (changed[0] && newEv[0] != 0xffff && g_layoutSystemCount) {
+                word  i = SystemAt(ONSET(0, newEv[0]));
                 if (i != g_playingSystem) {
-                    sword top = PageTop(g_layoutSystems[i].page);
+                    sword top = PageTop(g_layoutSystems[i].SY_page);
                     /* Nur die klingende Note sichtbar machen,
                      * nicht die ganze Seitenbreite: Das alte
                      * Rechteck war so breit wie die Seite und
@@ -2057,8 +2055,8 @@ void SequenceTick(void)
                      * Jetzt: Spalte der Note plus Rand, Hoehe
                      * des Systems; ist das schon sichtbar,
                      * rollt die Ansicht gar nicht. */
-                    sword x = PageLeft(g_layoutSystems[i].page) +
-                              ColumnX(i, ON(0, newEv[0])) / UNITS_PER_POINT;
+                    sword x = PageLeft(g_layoutSystems[i].SY_page) +
+                              ColumnX(i, ONSET(0, newEv[0])) / UNITS_PER_POINT;
                     g_playingSystem = i;
                     /* Beim ersten System die Seitenoberkante mit
                      * zeigen, sonst rollt die Ansicht an der
@@ -2066,14 +2064,14 @@ void SequenceTick(void)
                      * fehlen am Anfang der Wiedergabe. */
                     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_25_PERCENT,
                             0, MRVM_0_PERCENT,
-                            top + g_layoutSystems[i].yBot / UNITS_PER_POINT, x + 24,
-                            i ? top + g_layoutSystems[i].yTop / UNITS_PER_POINT : top, x - 24);
+                            top + g_layoutSystems[i].SY_bottom / UNITS_PER_POINT, x + 24,
+                            i ? top + g_layoutSystems[i].SY_top / UNITS_PER_POINT : top, x - 24);
                 }
             }
         }
     }
     UnlockAll();
-    if (gs) GrDestroyState(gs);
+    if (gstate) GrDestroyState(gstate);
     if (!playLoopMs && g_playPosition >= g_playEventCount && elapsedMs > last + 400) StopPlay();
     else if (g_playing) ArmSeqTimer();    /* naechster Tick */
 }
@@ -2093,12 +2091,14 @@ void SequenceTick(void)
 /* pself/oself/message gehoeren zur Methoden-Signatur,
  * nicht jeder Koerper braucht alle drei (W303). */
 #pragma disable_message(303)
+
+/* MSG_NC_NEW: leere Partitur beginnen */
 void FileNC_NEW(NContentInstance *pself, optr oself, word message)
 {
     StopPlay();
     ScoreInit();                        /* leert auch die Grafik */
     UndoClear();
-    @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
     Relayout();
     Changed(FALSE);
     CleanSnapshotRefresh();                 /* Vorher-Stand fuer Grafik */
@@ -2112,12 +2112,12 @@ Boolean FileNC_IS_MODIFIED(NContentInstance *pself, optr oself, word message)
     return g_scoreDirty;
 }
 
-/* Partitur als *.NOT-Datei in fh schreiben (Export). */
-Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh)
+/* Partitur als *.NOT-Datei in file schreiben (Export). */
+Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
     Boolean ok;
 
-    g_midiFileHandle = fh;
+    g_midiFileHandle = file;
     g_ioBlockHandle = NullHandle;
     ok = WriteNotFile();                /* NOTSATZ4 mit Grafik */
     return ok;
@@ -2126,15 +2126,15 @@ Boolean FileNC_WRITE_FILE(NContentInstance *pself, optr oself, word message, Fil
 /***********************************************************************
  *              MSG_NC_READ_FILE
  ***********************************************************************
- * ZWECK:       Partitur aus der geoeffneten Datei fh lesen.
+ * ZWECK:       Partitur aus der geoeffneten Datei file lesen.
  * RUECKGABE:   FERR_OK oder FERR_FORMAT (dann ist die Partitur leer)
  ***********************************************************************/
-word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh)
+word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
     word err;
 
     StopPlay();
-    g_midiFileHandle = fh;
+    g_midiFileHandle = file;
     g_ioBlockHandle = NullHandle;
     err = ReadScore();
     if (!err && g_oldGfxPending) ConvertOldGfx();
@@ -2145,7 +2145,7 @@ word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHan
     SelectNone();
     UndoClear();
     g_scoreDirty = FALSE;
-    @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
     g_activeTextElement = TE_LYRICS;
     Relayout();
     Changed(FALSE);
@@ -2168,7 +2168,7 @@ word FileNC_READ_FILE(NContentInstance *pself, optr oself, word message, FileHan
  ***********************************************************************/
 MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
-    MemHandle h;
+    MemHandle block;
 
     /* Das automatische Sichern liest die Partitur nur; die Musik laeuft
      * weiter (bis 2.2 brach sie jedes Mal ab). Nur bei grossen Stuecken
@@ -2181,10 +2181,10 @@ MemHandle FileNC_DOC_PACK(NContentInstance *pself, optr oself, word message, Fil
     g_docChain[0] = GfxTransferTakeTo(0, file, &g_docCx[0], &g_docCy[0]);
     g_docChain[1] = GfxTransferTakeTo(1, file, &g_docCx[1], &g_docCy[1]);
     g_scoreOnly = TRUE;
-    h = SnapshotTake();
+    block = SnapshotTake();
     g_scoreOnly = FALSE;
-    if (h) g_scoreDirty = g_docTouched = FALSE;
-    return h;
+    if (block) g_scoreDirty = g_docTouched = FALSE;
+    return block;
 }
 
 /* Dokument anhaengen: Bodies aus der VM-Datei in den Baum holen.
@@ -2195,6 +2195,8 @@ Boolean FileNC_DOC_ATTACH(NContentInstance *pself, optr oself, word message, Fil
     GfxSetBodyBlock(bodyBlock);
     return GfxDocAttach(file);
 }
+
+/* MSG_NC_DOC_DETACH: Dokument schliesst, Grafikebenen abhaengen */
 void FileNC_DOC_DETACH(NContentInstance *pself, optr oself, word message)
 {
     StopPlay();
@@ -2203,20 +2205,20 @@ void FileNC_DOC_DETACH(NContentInstance *pself, optr oself, word message)
 
 /* Partitur aus einem Schnappschuss-Block holen (Dokument oeffnen,
  * "Zurueck zur gespeicherten Fassung"); danach neu setzen und zeigen. */
-Boolean FileNC_DOC_UNPACK(NContentInstance *pself, optr oself, word message, MemHandle h)
+Boolean FileNC_DOC_UNPACK(NContentInstance *pself, optr oself, word message, MemHandle block)
 {
     Boolean ok;
 
     StopPlay();
     g_scoreOnly = TRUE;
-    ok = SnapshotRestore(h);
+    ok = SnapshotRestore(block);
     g_scoreOnly = FALSE;
     if (ok && g_oldGfxPending) ConvertOldGfx();
     if (!ok) ScoreInit();
     g_textEditingActive = FALSE;
     UndoClear();
     g_scoreDirty = FALSE;
-    @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
     Relayout();
     Changed(FALSE);
     CleanSnapshotRefresh();                 /* Vorher-Stand fuer Grafik */
@@ -2281,17 +2283,17 @@ void FileNC_DOC_LOAD_UI(NContentInstance *pself, optr oself, word message)
 /***********************************************************************
  *              MSG_NC_IMPORT_FILE
  ***********************************************************************
- * ZWECK:       *.NOT-Datei fh in das offene Dokument lesen (ersetzt die
+ * ZWECK:       *.NOT-Datei file in das offene Dokument lesen (ersetzt die
  *              Partitur; Rueckgaengig holt die alte zurueck).
  * RUECKGABE:   FERR_OK oder FERR_FORMAT (dann bleibt die alte Partitur)
  ***********************************************************************/
-word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileHandle fh)
+word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
     word err;
 
     StopPlay();
     UndoPush();
-    g_midiFileHandle = fh;
+    g_midiFileHandle = file;
     g_ioBlockHandle = NullHandle;
     err = ReadScore();
     if (!err && g_oldGfxPending) ConvertOldGfx();
@@ -2305,17 +2307,17 @@ word FileNC_IMPORT_FILE(NContentInstance *pself, optr oself, word message, FileH
     g_curPos = 0;
     SelectNone();
     g_textEditingActive = FALSE;
-    @send process::MSG_NP_SET_INSTR(g_scoreHeader.instr);
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
     Changed(TRUE);
     UpdateTextMenus();
     return err;
 }
 
-/* Partitur als MIDI-Datei in fh schreiben. */
-Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle fh)
+/* Partitur als MIDI-Datei in file schreiben. */
+Boolean FileNC_WRITE_MIDI(NContentInstance *pself, optr oself, word message, FileHandle file)
 {
     StopPlay();                         /* beide benutzen g_playSegs */
-    g_midiFileHandle = fh;
+    g_midiFileHandle = file;
     return WriteMidi();
 }
 
@@ -2368,14 +2370,14 @@ static void SetName(optr text, const char *ext)
     char buf[16];
     word i;
 
-    char c;
+    char ch;
     word n = 0;
 
     /* aus dem (langen) Dokumentnamen nur Buchstaben und Ziffern, gross */
     for (i = 0; g_docName[i] && n < 8; i++) {
-        c = g_docName[i];
-        if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
-        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) buf[n++] = c;
+        ch = g_docName[i];
+        if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) buf[n++] = ch;
     }
     buf[n] = 0;
     if (!n) strcpy(buf, T("LIED", "SONG"));
@@ -2394,7 +2396,7 @@ static void SetName(optr text, const char *ext)
  ***********************************************************************/
 static FileHandle CreateFile(optr sel, DiskHandle *disk)
 {
-    FileHandle fh;
+    FileHandle file;
 
     @call sel::MSG_GEN_PATH_GET(g_fileSelectorPath, sizeof(g_fileSelectorPath));
     *disk = @call sel::MSG_GEN_PATH_GET_DISK_HANDLE();
@@ -2404,9 +2406,9 @@ static FileHandle CreateFile(optr sel, DiskHandle *disk)
     if (ThreadGetError() != ERROR_FILE_NOT_FOUND) {
         if (!Confirm(@StrExists, g_fileSelectorName)) return NullHandle;
     }
-    fh = FileCreate(g_fileSelectorName, FILE_CREATE_TRUNCATE | FCF_NATIVE |
+    file = FileCreate(g_fileSelectorName, FILE_CREATE_TRUNCATE | FCF_NATIVE |
                     FILE_ACCESS_W | FILE_DENY_RW, 0);
-    return fh;
+    return file;
 }
 
 /***********************************************************************
@@ -2419,7 +2421,7 @@ static void OpenSelected(void)
 {
     dword      flags;
     DiskHandle disk;
-    FileHandle fh;
+    FileHandle file;
     word       err;
 
     flags = @call NOpenSel::MSG_GEN_FILE_SELECTOR_GET_SELECTION(g_fileSelectorName);
@@ -2428,14 +2430,14 @@ static void OpenSelected(void)
     disk = @call NOpenSel::MSG_GEN_PATH_GET_DISK_HANDLE();
     FilePushDir();
     FileSetCurrentPath(disk, g_fileSelectorPath);
-    fh = FileOpen(g_fileSelectorName, FILE_ACCESS_R | FILE_DENY_W);
+    file = FileOpen(g_fileSelectorName, FILE_ACCESS_R | FILE_DENY_W);
     FilePopDir();
-    if (!fh) {
+    if (!file) {
         KMessage(@StrErrOpen, CDT_ERROR);
         return;
     }
-    err = @call g_curDoc::MSG_NC_IMPORT_FILE(fh);
-    FileClose(fh, FALSE);
+    err = @call g_curDoc::MSG_NC_IMPORT_FILE(file);
+    FileClose(file, FALSE);
     if (err) KMessage(@StrErrFormat, CDT_ERROR);
 }
 
@@ -2473,7 +2475,7 @@ static void MidiOpenSelected(void)
 {
     dword      flags;
     DiskHandle disk;
-    FileHandle fh;
+    FileHandle file;
     word       err;
 
     if (!OptrToHandle(g_curDoc)) return;  /* kein Dokument offen */
@@ -2483,14 +2485,14 @@ static void MidiOpenSelected(void)
     disk = @call NMidiInSel::MSG_GEN_PATH_GET_DISK_HANDLE();
     FilePushDir();
     FileSetCurrentPath(disk, g_fileSelectorPath);
-    fh = FileOpen(g_fileSelectorName, FILE_ACCESS_R | FILE_DENY_W);
+    file = FileOpen(g_fileSelectorName, FILE_ACCESS_R | FILE_DENY_W);
     FilePopDir();
-    if (!fh) {
+    if (!file) {
         KMessage(@StrErrOpen, CDT_ERROR);
         return;
     }
-    err = @call g_curDoc::MSG_NC_IMPORT_MIDI(fh);
-    FileClose(fh, FALSE);
+    err = @call g_curDoc::MSG_NC_IMPORT_MIDI(file);
+    FileClose(file, FALSE);
     if (err & 0xff) KMessage(@StrErrMidi, CDT_ERROR);
     else if (err & MIW_PARTS) KMessage(@StrMidiParts, CDT_NOTIFICATION);
     else if (err & MIW_LONG) KMessage(@StrMidiLong, CDT_NOTIFICATION);
@@ -2523,18 +2525,18 @@ void FileNP_INIT_SAVE_AS(optr oself, word message)
 /* "Exportieren" im Dialog "Als *.NOT-Datei exportieren" */
 void FileNP_SAVE_AS(optr oself, word message)
 {
-    FileHandle fh;
+    FileHandle file;
     DiskHandle disk;
     Boolean    ok = FALSE;
 
     if (!GetName(@NSaveName, ".NOT")) return;
-    fh = CreateFile(@NSaveSel, &disk);
-    if (fh) {
-        ok = @call g_curDoc::MSG_NC_WRITE_FILE(fh);
-        FileClose(fh, FALSE);
+    file = CreateFile(@NSaveSel, &disk);
+    if (file) {
+        ok = @call g_curDoc::MSG_NC_WRITE_FILE(file);
+        FileClose(file, FALSE);
     }
     FilePopDir();
-    if (fh && !ok) KMessage(@StrErrSave, CDT_ERROR);
+    if (file && !ok) KMessage(@StrErrSave, CDT_ERROR);
     @call NSaveSel::MSG_GEN_FILE_SELECTOR_RESCAN();
 }
 
@@ -2548,18 +2550,18 @@ void FileNP_INIT_SAVE_MIDI(optr oself, word message)
 /* "Speichern" im Dialog "Als MIDI-Datei speichern" */
 void FileNP_SAVE_MIDI(optr oself, word message)
 {
-    FileHandle fh;
+    FileHandle file;
     DiskHandle disk;
     Boolean    ok = FALSE;
 
     if (!GetName(@NMidiName, ".MID")) return;
-    fh = CreateFile(@NMidiSel, &disk);
-    if (fh) {
-        ok = @call g_curDoc::MSG_NC_WRITE_MIDI(fh);
-        FileClose(fh, FALSE);
+    file = CreateFile(@NMidiSel, &disk);
+    if (file) {
+        ok = @call g_curDoc::MSG_NC_WRITE_MIDI(file);
+        FileClose(file, FALSE);
     }
     FilePopDir();
-    if (fh && !ok) KMessage(@StrErrSave, CDT_ERROR);
+    if (file && !ok) KMessage(@StrErrSave, CDT_ERROR);
     @call NMidiSel::MSG_GEN_FILE_SELECTOR_RESCAN();
 }
 
@@ -2592,50 +2594,56 @@ void FileNP_NOTIFY(optr oself, word message, optr text)
  * Fassung). Bis 1.4 war die Map selbst der Partitur-Schnappschuss. */
 
 
-static Boolean DocMapOk(FileHandle file, VMBlockHandle vb)
+static Boolean DocMapOk(FileHandle file, VMBlockHandle block)
 {
-    VMInfoStruct vi;
-    MemHandle    mh;
-    byte        *d;
+    VMInfoStruct info;
+    MemHandle    mem;
+    byte        *data;
     Boolean      ok;
 
-    if (!vb || !VMInfo(file, vb, &vi) || vi.size < SNAPHEAD_OLD + 8) return FALSE;
-    d = (byte *) VMLock(file, vb, &mh);
+    if (!block || !VMInfo(file, block, &info) || info.size < SNAPHEAD_OLD + 8) return FALSE;
+    data = (byte *) VMLock(file, block, &mem);
     /* Neuer Kopf (2.0) oder alter Kopf bis 1.4 (10 Byte): Die
      * Kennung steht direkt hinter dem jeweiligen Kopf. */
-    ok = ((SnapHead *) d)->len >= SNAPHEAD_OLD + 8 &&
-         ((SnapHead *) d)->len <= vi.size &&
-         (memcmp(d + SNAPHEAD_OLD, "NOTSATZ", 7) == 0 ||
-          (vi.size >= sizeof(SnapHead) + 8 &&
-           memcmp(d + sizeof(SnapHead), "NOTSATZ", 7) == 0));
-    VMUnlock(mh);
+    ok = ((SnapHead *) data)->len >= SNAPHEAD_OLD + 8 &&
+         ((SnapHead *) data)->len <= info.size &&
+         (memcmp(data + SNAPHEAD_OLD, "NOTSATZ", 7) == 0 ||
+          (info.size >= sizeof(SnapHead) + 8 &&
+           memcmp(data + sizeof(SnapHead), "NOTSATZ", 7) == 0));
+    VMUnlock(mem);
     return ok;
 }
-static Boolean DocIsNewMap(FileHandle file, VMBlockHandle vb, DocMap *out)
+
+/* Ist block der Kartenblock "NSMAP2" (seit 2.0)? Dann Kopie nach out. */
+static Boolean DocIsNewMap(FileHandle file, VMBlockHandle block, DocMap *out)
 {
-    VMInfoStruct vi;
-    MemHandle mh;
-    DocMap *m;
-    if (!vb || !VMInfo(file, vb, &vi) || vi.size < sizeof(DocMap))
+    VMInfoStruct info;
+    MemHandle mem;
+    DocMap *map;
+    if (!block || !VMInfo(file, block, &info) || info.size < sizeof(DocMap))
         return FALSE;
-    m = (DocMap *) VMLock(file, vb, &mh);
-    if (memcmp(m->magic, "NSMAP2", 6) != 0) {
-        VMUnlock(mh);
+    map = (DocMap *) VMLock(file, block, &mem);
+    if (memcmp(map->magic, "NSMAP2", 6) != 0) {
+        VMUnlock(mem);
         return FALSE;
     }
-    *out = *m;
-    VMUnlock(mh);
+    *out = *map;
+    VMUnlock(mem);
     return TRUE;
 }
+
+/* Aeltere Dokumente: Block mit der Partitur suchen. Sonst ist es der
+ * Kartenblock selbst; zeigt er daneben, werden alle Blockhandles
+ * durchprobiert (das erste ist 0x2c, je 12 Byte weiter). 0: keiner. */
 static VMBlockHandle DocFindScore(FileHandle file)
 {
-    VMBlockHandle vb = VMGetMapBlock(file), h;
+    VMBlockHandle block = VMGetMapBlock(file), found;
 
-    if (DocMapOk(file, vb)) return vb;
-    for (h = 0x2c; h < 0x2c + 12 * 600; h += 12) {
-        if (DocMapOk(file, h)) {
+    if (DocMapOk(file, block)) return block;
+    for (found = 0x2c; found < 0x2c + 12 * 600; found += 12) {
+        if (DocMapOk(file, found)) {
             g_docRepaired = TRUE;
-            return h;
+            return found;
         }
     }
     return 0;
@@ -2646,41 +2654,41 @@ static VMBlockHandle DocFindScore(FileHandle file)
  * schon als Objekte in der Datei. */
 Boolean DocSave(FileHandle file)
 {
-    MemHandle h, mh;
-    VMBlockHandle vb, mapBlock;
-    word n;
-    byte *d;
-    DocMap *m;
+    MemHandle block, mem;
+    VMBlockHandle scoreBlock, mapBlock;
+    word size;
+    byte *data;
+    DocMap *map;
     sword cx0, cy0, cx1, cy1;
-    word c0, c1;
+    word chain0, chain1;
 
-    h = @call g_curDoc::MSG_NC_DOC_PACK(file);
-    if (!h) return FALSE;
-    n = SnapshotSize(h);
+    block = @call g_curDoc::MSG_NC_DOC_PACK(file);
+    if (!block) return FALSE;
+    size = SnapshotSize(block);
     /* alte Ketten freigeben, neue aus den Ebenen holen */
     if (g_curMapValid) {
         GfxTransferFreeIn(file, g_curMap.chain[0]);
         GfxTransferFreeIn(file, g_curMap.chain[1]);
     }
-    c0 = g_docChain[0]; cx0 = g_docCx[0]; cy0 = g_docCy[0];
-    c1 = g_docChain[1]; cx1 = g_docCx[1]; cy1 = g_docCy[1];
-    vb = g_curMapValid ? g_curMap.scoreBlock : 0;
-    if (vb && DocMapOk(file, vb)) {
-        d = (byte *) VMLock(file, vb, &mh);
-        if (!MemReAlloc(mh, n, 0)) {
-            VMUnlock(mh); MemFree(h); return FALSE;
+    chain0 = g_docChain[0]; cx0 = g_docCx[0]; cy0 = g_docCy[0];
+    chain1 = g_docChain[1]; cx1 = g_docCx[1]; cy1 = g_docCy[1];
+    scoreBlock = g_curMapValid ? g_curMap.scoreBlock : 0;
+    if (scoreBlock && DocMapOk(file, scoreBlock)) {
+        data = (byte *) VMLock(file, scoreBlock, &mem);
+        if (!MemReAlloc(mem, size, 0)) {
+            VMUnlock(mem); MemFree(block); return FALSE;
         }
-        d = (byte *) MemDeref(mh);
+        data = (byte *) MemDeref(mem);
     } else {
-        vb = VMAlloc(file, n, 0);
-        if (!vb) { MemFree(h); return FALSE; }
-        d = (byte *) VMLock(file, vb, &mh);
+        scoreBlock = VMAlloc(file, size, 0);
+        if (!scoreBlock) { MemFree(block); return FALSE; }
+        data = (byte *) VMLock(file, scoreBlock, &mem);
     }
-    memcpy(d, MemLock(h), n);
-    MemUnlock(h);
-    VMDirty(mh);
-    VMUnlock(mh);
-    MemFree(h);
+    memcpy(data, MemLock(block), size);
+    MemUnlock(block);
+    VMDirty(mem);
+    VMUnlock(mem);
+    MemFree(block);
     /* Map schreiben (bestehende wiederverwenden) */
     mapBlock = VMGetMapBlock(file);
     {
@@ -2689,18 +2697,18 @@ Boolean DocSave(FileHandle file)
     }
     if (!mapBlock) mapBlock = VMAlloc(file, sizeof(DocMap), 0);
     if (!mapBlock) return FALSE;
-    m = (DocMap *) VMLock(file, mapBlock, &mh);
-    memset(m, 0, sizeof(*m));
-    memcpy(m->magic, "NSMAP2", 6);
-    m->scoreBlock = vb;
-    m->bodyBlock = GfxDocBodyBlock();
-    m->chain[0] = c0; m->cx[0] = cx0; m->cy[0] = cy0;
-    m->chain[1] = c1; m->cx[1] = cx1; m->cy[1] = cy1;
-    m->version = 2;
-    g_curMap = *m;
+    map = (DocMap *) VMLock(file, mapBlock, &mem);
+    memset(map, 0, sizeof(*map));
+    memcpy(map->magic, "NSMAP2", 6);
+    map->scoreBlock = scoreBlock;
+    map->bodyBlock = GfxDocBodyBlock();
+    map->chain[0] = chain0; map->cx[0] = cx0; map->cy[0] = cy0;
+    map->chain[1] = chain1; map->cx[1] = cx1; map->cy[1] = cy1;
+    map->version = 2;
+    g_curMap = *map;
     g_curMapValid = TRUE;
-    VMDirty(mh);
-    VMUnlock(mh);
+    VMDirty(mem);
+    VMUnlock(mem);
     VMSetMapBlock(file, mapBlock);
     return TRUE;
 }
@@ -2710,8 +2718,8 @@ Boolean DocSave(FileHandle file)
  * Fassung); sonst gelten die Bodies in der Datei. */
 Boolean DocLoad(FileHandle file, Boolean restoreGfx)
 {
-    MemHandle h, mh;
-    VMBlockHandle vb, mapBlock;
+    MemHandle block, mem;
+    VMBlockHandle scoreBlock, mapBlock;
     word n;
     byte *src;
     DocMap map;
@@ -2744,13 +2752,13 @@ Boolean DocLoad(FileHandle file, Boolean restoreGfx)
         g_docLoadCx[0] = map.cx[0]; g_docLoadCy[0] = map.cy[0];
         g_docLoadChain[1] = map.chain[1];
         g_docLoadCx[1] = map.cx[1]; g_docLoadCy[1] = map.cy[1];
-        vb = map.scoreBlock;
-        if (!DocMapOk(file, vb)) return FALSE;
+        scoreBlock = map.scoreBlock;
+        if (!DocMapOk(file, scoreBlock)) return FALSE;
     } else {
         /* Alte Fassung (bis 1.4) oder leere Datei */
         g_curMapValid = FALSE;
-        vb = DocFindScore(file);
-        if (!vb) {
+        scoreBlock = DocFindScore(file);
+        if (!scoreBlock) {
             g_docLoadNew = TRUE;
             g_docLoadSave = TRUE;     /* leere Partitur hineinschreiben */
             @call g_curDoc::MSG_NC_DOC_LOAD_UI();
@@ -2760,14 +2768,14 @@ Boolean DocLoad(FileHandle file, Boolean restoreGfx)
          * Bodies; Datei gilt als geaendert, damit das geschieht. */
         g_docLoadRepaired = TRUE;
     }
-    src = (byte *) VMLock(file, vb, &mh);
+    src = (byte *) VMLock(file, scoreBlock, &mem);
     n = ((SnapHead *) src)->len;
-    h = MemAlloc(n, HF_SWAPABLE, 0);
-    if (!h) { VMUnlock(mh); return FALSE; }
-    memcpy(MemLock(h), src, n);
-    MemUnlock(h);
-    VMUnlock(mh);
-    g_docLoadScore = h;               /* UI-Faden gibt frei */
+    block = MemAlloc(n, HF_SWAPABLE, 0);
+    if (!block) { VMUnlock(mem); return FALSE; }
+    memcpy(MemLock(block), src, n);
+    MemUnlock(block);
+    VMUnlock(mem);
+    g_docLoadScore = block;               /* UI-Faden gibt frei */
     @call g_curDoc::MSG_NC_DOC_LOAD_UI();
     return TRUE;
 }

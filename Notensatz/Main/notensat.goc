@@ -1005,54 +1005,54 @@
  ***********************************************************************/
 
 /* Einstellungen (GEOS.INI); der Klang gehoert dem Prozess-Thread */
-byte    g_settingInstrument;              /* Klang 0..NUM_INSTRUMENTS-1 */
-byte    g_settingOutput = OUT_DIGITAL;
-byte    g_settingHall = 1;
-byte    g_settingVolume = 75;
-word    g_settingZoom = 100;         /* Ansicht in % */
+byte    g_settingInstrument;            /* Klang 0..NUM_INSTRUMENTS-1 */
+byte    g_settingOutput = OUT_DIGITAL;  /* OUT_DIGITAL oder OUT_SYNTH */
+byte    g_settingHall = 1;              /* Hall 0 (aus) .. 3 (laengster) */
+byte    g_settingVolume = 75;           /* Lautstaerke 0..100 */
+word    g_settingZoom = 100;            /* Ansicht in % */
 void ApplyZoom(void);        /* g_settingZoom an die echte Ansicht */
-byte    g_settingPreview = 1;        /* Noten bei der Eingabe anspielen */
-byte    g_mouseMode = MM_POINTER;
+byte    g_settingPreview = 1;           /* Noten bei der Eingabe anspielen */
+byte    g_mouseMode = MM_POINTER;       /* Werkzeug MM_... */
 
 /* Die Partitur (nur der UI-Thread fasst sie an) */
-ScoreHdr g_scoreHeader;
-ScoreText g_scoreText;               /* Untertitel, Texter, Rechte */
+ScoreHdr g_scoreHeader;                 /* Kopf: Titel, Takt, Tonart, Besetzung */
+ScoreText g_scoreText;                  /* Untertitel, Texter, Rechte */
 MemHandle g_lyricsHandle[MAX_PARTS];     /* Liedtext je Stimme (Part): alle Strophen,
                                      * je Strophe eine Zeile (C_CR), mit 0 am
                                      * Ende */
-word    g_lyricsLength[MAX_PARTS];    /* ... Laenge ohne die 0 */
-MemHandle g_staffEventsHandle[MAX_PARTS];     /* Ereignisse je Part */
-word    g_staffEventCount[MAX_PARTS];       /* ... Anzahl */
-word    g_staffEventCapacity[MAX_PARTS];     /* ... Platz im Block */
-Boolean g_scoreDirty;          /* seit dem Speichern geaendert */
+word    g_lyricsLength[MAX_PARTS];         /* ... Laenge ohne die 0 */
+MemHandle g_staffEventsHandle[MAX_PARTS];  /* Ereignisse je Part */
+word    g_staffEventCount[MAX_PARTS];      /* ... Anzahl */
+word    g_staffEventCapacity[MAX_PARTS];   /* ... Platz im Block */
+Boolean g_scoreDirty;                      /* seit dem Speichern geaendert */
 Boolean g_docTouched;          /* Benutzer hat etwas geaendert - nur dann
                                      * darf das Dokument als geaendert gelten,
                                      * siehe MSG_GEN_DOCUMENT_MARK_DIRTY */
-static Boolean noteOnlyChange;      /* Ton, Vorzeichen oder Bogen einer Note */
-static Boolean gfxTextChanged;      /* in einem Textrahmen wurde getippt */
+static Boolean noteOnlyChange;          /* Ton, Vorzeichen oder Bogen einer Note */
+static Boolean gfxTextChanged;          /* in einem Textrahmen wurde getippt */
 
 /* Name der Partiturdatei (Prozess setzt ihn, beide lesen ihn) */
 char    g_docName[FILE_LONGNAME_BUFFER_SIZE];
 
 /* Eingabe: Cursor, Markierung, Notenwert fuer neue Noten */
-byte    g_curPart;            /* Part mit dem Cursor (Zeile und Stimme) */
-word    g_curPos;              /* Einfuegestelle 0 .. g_staffEventCount[g_curPart] */
-word    g_selectedEvent = 0xffff;      /* Markierung: bewegliches Ende (nselect.goh) */
-word    g_selectionAnchor = 0xffff;    /* ... und festes Ende */
-sbyte   g_activeChordStep = 127;         /* zuletzt bearbeiteter Akkordton (Stufe) */
-byte    g_inputDuration = DU_4;        /* Notenwert fuer neue Noten */
-byte    g_inputDotted;               /* ... punktiert */
-byte    g_inputTriplet;               /* ... als Triole */
+byte    g_curPart;                      /* Part mit dem Cursor (Zeile und Stimme) */
+word    g_curPos;                       /* Einfuegestelle 0 .. g_staffEventCount[g_curPart] */
+word    g_selectedEvent = 0xffff;       /* Markierung: bewegliches Ende (nselect.goh) */
+word    g_selectionAnchor = 0xffff;     /* ... und festes Ende */
+sbyte   g_activeChordStep = 127;        /* zuletzt bearbeiteter Akkordton (Stufe) */
+byte    g_inputDuration = DU_4;         /* Notenwert fuer neue Noten */
+byte    g_inputDotted;                  /* ... punktiert */
+byte    g_inputTriplet;                 /* ... als Triole */
 
 /* Text-Werkzeug: aktive Textart und Schreibmarke */
-byte    g_activeTextElement = TE_LYRICS;    /* fuer die Menues Schriftart/Groesse/Stil */
+byte    g_activeTextElement = TE_LYRICS;  /* fuer die Menues Schriftart/Groesse/Stil */
 Boolean g_textEditingActive;              /* Schreibmarke aktiv: Tasten gehen in den Text */
-byte    g_lyricPart, g_lyricVerse;            /* Liedtext: Part, Strophe */
-word    g_lyricSyllableIndex;                 /* ... Silbe (k-te Note mit Silbe) */
-word    g_headerCaret;             /* Kopfzeile: Schreibmarke (Zeichen davor) */
-Boolean g_textUndoSaved;         /* Stand vor dieser Eingabe schon gesichert */
-Boolean g_printing;            /* beim Drucken: keine Platzhalter */
-optr           g_curDoc;              /* offenes GEOS-Dokument (0: keins) */
+byte    g_lyricPart, g_lyricVerse;        /* Liedtext: Part, Strophe */
+word    g_lyricSyllableIndex;             /* ... Silbe (k-te Note mit Silbe) */
+word    g_headerCaret;                    /* Kopfzeile: Schreibmarke (Zeichen davor) */
+Boolean g_textUndoSaved;                  /* Stand vor dieser Eingabe schon gesichert */
+Boolean g_printing;                       /* beim Drucken: keine Platzhalter */
+optr           g_curDoc;                  /* offenes GEOS-Dokument (0: keins) */
 optr           g_curView;             /* echte Ansicht des Dokuments: NDisplay/
                                      * NView sind nur Vorlagen, die die
                                      * Dokumentsteuerung je Dokument
@@ -1061,9 +1061,9 @@ optr           g_curView;             /* echte Ansicht des Dokuments: NDisplay/
                                      * wirkungslos (Zoom/Rollen). Die echte
                                      * Ansicht meldet der Inhalt beim
                                      * Anhaengen (VCNI_view). */
-static byte    settingUserLevel = 2;          /* Benutzerebene 0..2 */
-static word    settingShowBars = 15;      /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik, 8 links */
-Boolean g_textBatchInsert;             /* Einfuegen: erst am Ende neu setzen */
+static byte    settingUserLevel = 2;    /* Benutzerebene 0..2 */
+static word    settingShowBars = 15;    /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik, 8 links */
+Boolean g_textBatchInsert;              /* Einfuegen: erst am Ende neu setzen */
 
 /* Rueckgaengig/Wiederholen: Schnappschuesse der ganzen Partitur (wie in
  * der Datei) vor jeder Aenderung; hoechstens UNDO_MAX Schritte.
@@ -1082,18 +1082,18 @@ Boolean g_textBatchInsert;             /* Einfuegen: erst am Ende neu setzen */
  * keiner - aber die Arbeit geht weiter statt KR-16. Die
  * Transferketten der Grafik liegen in der Zwischenablage-Datei
  * und haben ihre eigene Grenze (SNAP_GFX_KB). */
-MemHandle g_undoStack[UNDO_MAX];  /* zurueck: juengster zuletzt */
-word    g_undoCount;
-MemHandle g_redoStack[UNDO_MAX];  /* wieder vor */
-word    g_redoCount;
+MemHandle g_undoStack[UNDO_MAX];        /* zurueck: juengster zuletzt */
+word    g_undoCount;                    /* belegte Plaetze */
+MemHandle g_redoStack[UNDO_MAX];        /* wieder vor */
+word    g_redoCount;                    /* belegte Plaetze */
 
 /* Sauberer Stand: Schnappschuss nach der letzten abgeschlossenen
  * Aenderung. Noten-Aenderungen sichern ihn vorher (UndoPush),
  * Grafik-Aenderungen meldet grobj hinterher (GfxChangedNotify) -
  * dann ist der saubere Stand der Stand davor. So braucht die
  * Grafik kein Vorher-Sichern an jeder Stelle. */
-MemHandle g_cleanSnapshot;
-Boolean   g_inGfxNotify;       /* Changed ohne Stand-Auffrischen */
+MemHandle g_cleanSnapshot;              /* Schnappschuss oder NullHandle */
+Boolean   g_inGfxNotify;                /* Changed ohne Stand-Auffrischen */
 /* Redraw-Fix (22.12.2026): TRUE nur waehrend Changed() nach
  * einer reinen Grafik-Aenderung (Objekt dupliziert, geloescht,
  * verschoben). Die Noten haben sich nicht geaendert, also
@@ -1101,20 +1101,20 @@ Boolean   g_inGfxNotify;       /* Changed ohne Stand-Auffrischen */
  * bei Maria spuerbar Zeit und liess die mehreren Aufbauten
  * erst richtig auffaellig werden. Rueckgaengig setzt den
  * Merker nicht: Dort koennen auch Noten zurueckkommen. */
-Boolean   g_gfxOnlyChange;     /* nur Grafik, kein Relayout */
-Boolean   g_gfxDirtyPending;   /* Grafik geaendert, Stand offen */
+Boolean   g_gfxOnlyChange;              /* nur Grafik, kein Relayout */
+Boolean   g_gfxDirtyPending;            /* Grafik geaendert, Stand offen */
 
 /* Abspielen (UI-Thread) */
-MemHandle g_playListHandle;             /* PEvent[] nach Zeit geordnet */
-word    g_playListCapacity;             /* Eintraege, die in g_playListHandle passen */
-word    g_playEventCount;
-word    g_playPosition;
-Boolean g_playing;
-dword   g_playStartTimerCount;              /* TimerGetCount() beim Start */
-dword   g_playStartScoreTick;           /* Partiturzeit (Ticks) beim Start */
-TimerHandle g_sequenceTimer;
-word    g_sequenceTimerId;
-word    g_playingEventPerPart[MAX_PARTS];    /* gerade klingendes Ereignis je Zeile */
+MemHandle g_playListHandle;                /* PEvent[] nach Zeit geordnet */
+word    g_playListCapacity;                /* Eintraege, die in g_playListHandle passen */
+word    g_playEventCount;                  /* Eintraege der Abspielliste */
+word    g_playPosition;                    /* naechster Eintrag, der faellig wird */
+Boolean g_playing;                         /* Wiedergabe laeuft */
+dword   g_playStartTimerCount;             /* TimerGetCount() beim Start */
+dword   g_playStartScoreTick;              /* Partiturzeit (Ticks) beim Start */
+TimerHandle g_sequenceTimer;               /* Zeitgeber der Wiedergabe */
+word    g_sequenceTimerId;                 /* ... seine Kennung fuer TimerStop */
+word    g_playingEventPerPart[MAX_PARTS];  /* gerade klingendes Ereignis je Zeile */
 /* g_playingSystem merkt sich, in welchem System die Wiedergabe gerade ist.
  * Nur wenn sie in ein neues System wechselt, wird die Ansicht
  * mitgerollt; 0xffff heisst: noch kein System (Start/Stopp). */
@@ -1125,71 +1125,71 @@ static byte    previewNotes[MAX_CHORD_TONES];
 static byte    previewNoteCount;
 
 
-const word g_durationTicks[NUM_DURATIONS] = { 192, 96, 48, 24, 12, 6 };
+const word g_durationTicks[NUM_DURATIONS] = { 192, 96, 48, 24, 12, 6 }; /* Laenge je Notenwert DU_... in Ticks */
 /* Halbtoene der Stammtoene c d e f g a h */
-const byte g_diatonicSemitones[7] = { 0, 2, 4, 5, 7, 9, 11 };
+const byte g_diatonicSemitones[7] = { 0, 2, 4, 5, 7, 9, 11 }; /* Halbtoene der Stammtoene c d e f g a h */
 /* unterste Linie je Schluessel als Stufe (e', G, f, e) */
-const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 };
+const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 }; /* unterste Linie je Schluessel als Stufe */
 
 /* Gemeinsame Variablen der Module (Musterumbau 2.0.1): definiert
  * hier im Hauptmodul, damit Methoden und direkte Aufrufe dieselbe
  * Kopie sehen (wie GfxState). Deklariert in den Modul-Schnittstellen
  * nsound/nlayout/ndraw/nfile/nmidi .goh. */
-Voice   g_voices[NUM_VOICES];
-sword   g_hallFilter1, g_hallFilter2;
-word    g_hallPos1, g_hallPos2;
-MemHandle g_soundStreamHandle;
-Boolean   g_soundTimerPending;
-word    g_layoutColumnCount, g_layoutSystemCount;
-word    g_pageCount = 1;
-Boolean g_drawHeader = TRUE;
-Boolean g_drawGfxLayers;
-Boolean g_playClipActive;
-Boolean g_cursorClip;                 /* siehe ndraw.goh */
-FileHandle g_midiFileHandle;
-byte    g_fileBuffer[512];
-word    g_fileBufferPos;
-Boolean g_fileError;
-dword   g_bytesWritten;
-word    g_ioBlockPos, g_ioBlockLength, g_ioBlockCapacity;
-Boolean g_ioBlockError;
-Boolean g_docRepaired;
-DocMap g_curMap;
-Boolean g_curMapValid;
-MemHandle g_midiNotesHandle, g_midiSyllablesHandle, g_midiWorkHandle;
-MNote *g_midiNotes;
-MSyl  *g_midiSyllables;
-MWork *g_midiWork;
-word   g_midiNoteCount, g_midiSyllableCount;
-word   g_midiImportWarning;
-MemHandle g_midiLyricsHandle[MI_MAXGRP];
-Col    *g_layoutColumns;
-Sys    *g_layoutSystems;
-dword  *g_onsetTimes;
-NEvent *g_lockedStaffEvents[MAX_PARTS];
-char   *g_lockedLyrics[MAX_PARTS];
-byte    g_verseCount[MAX_PARTS];
-sword   g_staffLineSpacing = 7 * UNITS_PER_POINT;
-word    g_onsetOffsets[MAX_PARTS];
-MemHandle g_ioBlockHandle;
-MemHandle g_oldGfxHandle;
-word g_oldGfxCount, g_oldGfxDataLength;
-Boolean g_oldGfxPending;
-Boolean g_scoreOnly;
-FileHandle g_docLoadFile;
-MemHandle g_docLoadScore;
-word g_docLoadBodyBlock;
-word g_docLoadChain[2];
-sword g_docLoadCx[2], g_docLoadCy[2];
-Boolean g_docLoadRestore;
-Boolean g_docLoadNew;
-Boolean g_docLoadSave;
-Boolean g_docLoadRepaired;
-word g_docChain[2];
-sword g_docCx[2], g_docCy[2];
-word g_runStart[MAX_PARTS + 1];
-char g_fileSelectorPath[PATH_BUFFER_SIZE];
-char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6];
+Voice   g_voices[NUM_VOICES];                       /* klingende Stimmen des Synthesizers */
+sword   g_hallFilter1, g_hallFilter2;               /* Hall: Tiefpass der beiden Echos */
+word    g_hallPos1, g_hallPos2;                     /* Hall: Stelle im Echospeicher */
+MemHandle g_soundStreamHandle;                      /* Sample-Stream, NullHandle: keiner */
+Boolean   g_soundTimerPending;                      /* der naechste Klang-Zeitgeber laeuft schon */
+word    g_layoutColumnCount, g_layoutSystemCount;   /* Spalten und Systeme nach dem Satz */
+word    g_pageCount = 1;                            /* Seiten nach dem Satz */
+Boolean g_drawHeader = TRUE;                        /* Kopf der ersten Seite mitzeichnen */
+Boolean g_drawGfxLayers;                            /* Grafikebenen mitzeichnen (Druck, Ausschnitt) */
+Boolean g_playClipActive;                           /* nur die klingende Note wird uebermalt */
+Boolean g_cursorClip;                               /* siehe ndraw.goh */
+FileHandle g_midiFileHandle;                        /* offene Datei (Partitur oder MIDI) */
+byte    g_fileBuffer[512];                          /* Puffer zum Lesen und Schreiben */
+word    g_fileBufferPos;                            /* belegte Bytes darin */
+Boolean g_fileError;                                /* Schreiben oder Lesen missglueckt */
+dword   g_bytesWritten;                             /* bisher geschriebene Bytes (MIDI) */
+word    g_ioBlockPos, g_ioBlockLength, g_ioBlockCapacity; /* ... Stelle, Laenge, Platz */
+Boolean g_ioBlockError;                             /* ... Speicher hat nicht gereicht */
+Boolean g_docRepaired;                              /* beim Oeffnen musste die Partitur gesucht werden */
+DocMap g_curMap;                                    /* Kartenblock des offenen Dokuments */
+Boolean g_curMapValid;                              /* ... ist gelesen */
+MemHandle g_midiNotesHandle, g_midiSyllablesHandle, g_midiWorkHandle; /* MIDI-Import: Bloecke und ... */
+MNote *g_midiNotes;                                 /* ... gelockte Toene, */
+MSyl  *g_midiSyllables;                             /* ... Silben, */
+MWork *g_midiWork;                                  /* ... Arbeitsblock */
+word   g_midiNoteCount, g_midiSyllableCount;        /* Zahl der Toene, Silben */
+word   g_midiImportWarning;                         /* Hinweise MIW_... */
+MemHandle g_midiLyricsHandle[MI_MAXGRP];            /* Liedtext je Spur/Kanal-Paar */
+Col    *g_layoutColumns;                            /* gelockte Spalten (LockAll) */
+Sys    *g_layoutSystems;                            /* gelockte Systeme */
+dword  *g_onsetTimes;                               /* Einsatzzeiten, siehe ONSET() */
+NEvent *g_lockedStaffEvents[MAX_PARTS];             /* gelockte Ereignisse je Stimme */
+char   *g_lockedLyrics[MAX_PARTS];                  /* gelockter Liedtext je Stimme */
+byte    g_verseCount[MAX_PARTS];                    /* Strophen je Stimme (beim Satz) */
+sword   g_staffLineSpacing = 7 * UNITS_PER_POINT;   /* Abstand der Notenlinien (intern) */
+word    g_onsetOffsets[MAX_PARTS];                  /* Anfang je Stimme in g_onsetTimes */
+MemHandle g_ioBlockHandle;                          /* Speicherblock statt Datei; NullHandle: g_midiFileHandle */
+MemHandle g_oldGfxHandle;                           /* alte Grafik: GObj[] + Daten dahinter */
+word g_oldGfxCount, g_oldGfxDataLength;             /* ... Zahl der Objekte, Laenge der Daten */
+Boolean g_oldGfxPending;                            /* ... GfxConvertOld noch noetig */
+Boolean g_scoreOnly;                                /* SnapshotTake ohne Grafik (Dokument) */
+FileHandle g_docLoadFile;                           /* Dokument laden: VM-Datei, */
+MemHandle g_docLoadScore;                           /* ... Partitur als Schnappschuss, */
+word g_docLoadBodyBlock;                            /* ... Block der Grafikebenen, */
+word g_docLoadChain[2];                             /* ... Transferkette je Ebene */
+sword g_docLoadCx[2], g_docLoadCy[2];               /* ... und ihr Mittelpunkt, */
+Boolean g_docLoadRestore;                           /* ... Ketten wiederherstellen, */
+Boolean g_docLoadNew;                               /* ... leere Partitur statt g_docLoadScore, */
+Boolean g_docLoadSave;                              /* ... danach gleich speichern (neu), */
+Boolean g_docLoadRepaired;                          /* ... alte Fassung: geaendert merken */
+word g_docChain[2];                                 /* Dokument speichern: Ketten je Ebene */
+sword g_docCx[2], g_docCy[2];                       /* ... und ihr Mittelpunkt */
+word g_runStart[MAX_PARTS + 1];                     /* Abspielliste: Anfang je Stimme vor dem Mischen */
+char g_fileSelectorPath[PATH_BUFFER_SIZE];          /* Dateiauswahl: Ordner und ... */
+char g_fileSelectorName[FILE_LONGNAME_BUFFER_SIZE + 6]; /* ... Name */
 
 /* Vorwaerts-Erklaerungen: in dieser Datei definiert, schon in den
  * eingebundenen Teilen benutzt */
@@ -1197,22 +1197,22 @@ void    Changed(Boolean dirty);
 word    PageWidthPt(void);         /* Seitenbreite in Punkten (Format) */
 word    PageHeightPt(void);         /* Seitenhoehe in Punkten (Format) */
 void    ScoreInit(void);
-Boolean StaffEnsure(word s, word need);
-Boolean LyricsSet(word s, const char *text, word len);
+Boolean StaffEnsure(word part, word need);
+Boolean LyricsSet(word part, const char *text, word len);
 void    ShowTextCaret(void);
 Boolean TextKey(word character, word flags);
 void    UpdateTextMenus(void);
 void    UndoPush(void);
 void    UndoClear(void);
 void    DoUndo(void);
-void    UndoFree(MemHandle *st, word *n);
+void    UndoFree(MemHandle *stack, word *n);
 void    UndoUpdateUI(void);
 static void    ApplyLevel(void);
 static word    ApplyBars(void);
 void    TextUndoSave(void);
 void    CleanSnapshotRefresh(void);
 Boolean g_deferCleanSnapshot;      /* Laden: Stand erst spaeter */
-void    SnapshotFree(MemHandle h);
+void    SnapshotFree(MemHandle block);
 static Boolean HandleKey(word character, word flags);
 void    SendSelectNotify(Boolean force);
 void    DocTokenInstall(void);
@@ -1221,8 +1221,8 @@ void    DocTokenInstall(void);
 
 /* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
 #define ViewFocus()     do { if (OptrToHandle(g_curView)) @send g_curView::MSG_META_GRAB_FOCUS_EXCL(); } while (0)
-sbyte   KeyAlt(word deg, sbyte key);
-byte    StepMidi(sword st, sword al);
+sbyte   KeyAlter(word deg, sbyte key);
+byte    StepMidi(sword step, sword alter);
 word    MeasureTicks(void);
 
 
@@ -1257,9 +1257,9 @@ void LayerMenuUpdate(void)
 
 static word ReadInt(const char *key, word def, word max)
 {
-    word w;
-    if (InitFileReadInteger(INI_CAT, key, &w) || w > max) return def;
-    return w;
+    word value;
+    if (InitFileReadInteger(INI_CAT, key, &value) || value > max) return def;
+    return value;
 }
 
 /***********************************************************************
@@ -1317,7 +1317,7 @@ static void ReadSettings(void)
  * sie beim naechsten Start wieder gelten. */
 static void WriteSettings(void)
 {
-    InitFileWriteInteger(INI_CAT, "Klang", g_scoreHeader.instr);
+    InitFileWriteInteger(INI_CAT, "Klang", g_scoreHeader.SH_instrument);
     InitFileWriteInteger(INI_CAT, "Hall", g_settingHall);
     InitFileWriteInteger(INI_CAT, "Lautstaerke", g_settingVolume);
     InitFileWriteInteger(INI_CAT, "Ausgabe", g_settingOutput);
@@ -1367,19 +1367,19 @@ void DocTokenInstall(void)
  * eintragen. Danach zeigt die Dokumentsteuerung den Startdialog. */
 @method NProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
-    word s;
+    word part;
 
     MemLock(OptrToHandle(@StrBrand));       /* Texte fuer die ganze Laufzeit */
     ReadSettings();
-    for (s = 0; s < MAX_STAVES; s++) {
-        g_staffEventsHandle[s] = MemAlloc(STAFF_GROW_EVENTS * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
-        g_staffEventCapacity[s] = STAFF_GROW_EVENTS;
-        g_lyricsHandle[s] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
-        g_lyricsHandle[VOICE2(s)] = MemAlloc(1, HF_SWAPABLE, HAF_ZERO_INIT);
+    for (part = 0; part < MAX_STAVES; part++) {
+        g_staffEventsHandle[part] = MemAlloc(STAFF_GROW_EVENTS * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
+        g_staffEventCapacity[part] = STAFF_GROW_EVENTS;
+        g_lyricsHandle[part] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
+        g_lyricsHandle[VOICE2(part)] = MemAlloc(1, HF_SWAPABLE, HAF_ZERO_INIT);
         /* Die zweite Stimme gibt es selten: erst Platz fuer eine Note,
          * StaffEnsure vergroessert den Block, wenn sie gebraucht wird. */
-        g_staffEventsHandle[VOICE2(s)] = MemAlloc(sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
-        g_staffEventCapacity[VOICE2(s)] = 1;
+        g_staffEventsHandle[VOICE2(part)] = MemAlloc(sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
+        g_staffEventCapacity[VOICE2(part)] = 1;
     }
     LayoutAlloc();
     ScoreInit();
@@ -1455,9 +1455,9 @@ void DocTokenInstall(void)
 {
     word i;
     for (i = 0; i < NUM_VOICES; i++) {
-        if (g_voices[i].on) {
-            g_voices[i].down = 0;
-            g_voices[i].st = 3;
+        if (g_voices[i].VO_active) {
+            g_voices[i].VO_keyDown = 0;
+            g_voices[i].VO_stage = 3;
         }
     }
     FmAllOff();
@@ -1542,7 +1542,7 @@ void Changed(Boolean dirty)
             local = (Boolean) (noteOnlyChange && before == LayoutChecksum());
         }
     }
-    if (PART_STAFF(g_curPart) >= g_scoreHeader.nStaff) g_curPart = 0;
+    if (PART_STAFF(g_curPart) >= g_scoreHeader.SH_staffCount) g_curPart = 0;
     if (g_curPos > g_staffEventCount[g_curPart]) g_curPos = g_staffEventCount[g_curPart];
     if (g_selectedEvent != 0xffff && g_selectedEvent >= g_staffEventCount[g_curPart]) SelectNone();
     /* Steht der Umbruch noch wie vorher (Pfeil hoch/runter, Vorzeichen,
@@ -1671,10 +1671,15 @@ static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
                              1, FALSE, {0, 0}, 0, TRUE, FALSE,
                              FALSE, 0, 0, FALSE, FALSE,
                              FALSE, FALSE, 0, 0 };
+
+/* Einziger Zugang zum gemeinsamen Grafik-Zustand (siehe oben) */
 GfxState *GfxStatePtr(void)
 {
     return &gfxState;
 }
+
+/* Eine Ebene meldet eine Aenderung: Der saubere Stand wird zum
+ * Rueckgaengig-Schritt, das Dokument gilt als geaendert */
 void GfxChangedNotify(void)
 {
     if (g_cleanSnapshot) {
@@ -1713,6 +1718,9 @@ void GfxChangedNotify(void)
  * Handler). Die Zwischenstationen in ngrobj.goc
  * invalidieren nicht mehr selbst. */
 static Boolean gfxEndQueued = FALSE;
+
+/* Abschluss einer Grafik-Aktion: Hat sich wirklich etwas geaendert, kommt
+ * ein Rueckgaengig-Schritt dazu. TRUE: Dabei wurde schon gezeichnet. */
 static Boolean GfxGestureEndNow(void)
 {
     MemHandle now;
@@ -1776,6 +1784,8 @@ void GfxGestureEnd(void)
     gfxEndQueued = TRUE;
     @send process::MSG_NP_GFX_END();
 }
+
+/* Ende einer Grafik-Geste, aus der Warteschlange (GfxGestureEnd) */
 @method NProcessClass, MSG_NP_GFX_END
 {
     Boolean drawn;
@@ -1878,6 +1888,8 @@ static void FinishTextEdit(void)
     GfxEndEdit();
     GfxGestureEndNow();
 }
+
+/* In einem Textrahmen wurde getippt: am Ende einen Schritt anlegen */
 void GfxTextTyped(void)
 {
     gfxTextChanged = TRUE;
@@ -1907,6 +1919,8 @@ static Boolean GfxFinishDrawing(void)
 void ClipCopy(Boolean cut);
 void ClipPaste(void);
 static void SelectAll(void);
+
+/* Strg+X, C, V, A (cmd 0 .. 3), wenn die Taste zuerst bei der Grafik war */
 void GfxClipKey(word cmd)
 {
     if (!GfxFinishDrawing()) return;
@@ -1917,6 +1931,8 @@ void GfxClipKey(word cmd)
     else SelectAll();                    /* Alles markieren */
     UpdateStatus();
 }
+
+/* Taste, die die Grafik nicht brauchte, an die Noten geben */
 void NoteKey(word character, word flags)
 {
     HandleKey(character, flags);
@@ -1942,26 +1958,26 @@ static word Target(void)
  ***********************************************************************
  * ZWECK:       Spielt die Toene eines Ereignisses kurz an (wenn
  *              "Noten bei der Eingabe anspielen" eingeschaltet ist).
- * VORGEHEN:    Ton an; ein einmaliger Zeitgeber schickt nach 0,4 s
+ * VORGEHEN:    Ton an; ein einmaliger Zeitgeber schickt nach 0,4 part
  *              MSG_NC_PREVIEW_OFF, das die Toene wieder ausschaltet.
  ***********************************************************************/
-static void Preview(word s, word e)
+static void Preview(word part, word index)
 {
     NEvent *previewEvent;
     word    i;
 
-    if (!g_settingPreview || g_playing || e >= g_staffEventCount[s]) return;
+    if (!g_settingPreview || g_playing || index >= g_staffEventCount[part]) return;
     @call g_curDoc::MSG_NC_PREVIEW_OFF();
-    previewEvent = (NEvent *) MemLock(g_staffEventsHandle[s]) + e;
+    previewEvent = (NEvent *) MemLock(g_staffEventsHandle[part]) + index;
     previewNoteCount = 0;
-    if (!(previewEvent->fl & EF_REST)) {
-        for (i = 0; i < previewEvent->n; i++) {
-            previewNotes[previewNoteCount] = StepMidi(previewEvent->st[i], previewEvent->al[i]);
+    if (!(previewEvent->NE_flags & EF_REST)) {
+        for (i = 0; i < previewEvent->NE_count; i++) {
+            previewNotes[previewNoteCount] = StepMidi(previewEvent->NE_step[i], previewEvent->NE_alter[i]);
             @send process::MSG_NP_NOTE(previewNotes[previewNoteCount], 90);
             previewNoteCount++;
         }
     }
-    MemUnlock(g_staffEventsHandle[s]);
+    MemUnlock(g_staffEventsHandle[part]);
     if (previewNoteCount) {
         previewTimer = TimerStart(TIMER_EVENT_ONE_SHOT, g_curDoc, 24,
                                MSG_NC_PREVIEW_OFF, 0, &previewTimerId);
@@ -1983,34 +1999,34 @@ static void Preview(word s, word e)
 static sword GuessStep(word deg)
 {
     NEvent *localEvent;
-    sword   ref, st, best;
+    sword   ref, step, best;
     word    i;
 
-    ref = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(g_curPart)]] + 1;   /* im Violinschluessel f': c' .. h' */
+    ref = g_clefBottomStep[g_scoreHeader.SH_clef[PART_STAFF(g_curPart)]] + 1;   /* im Violinschluessel f': c' .. h' */
     localEvent = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]);
     for (i = g_curPos; i > 0; i--) {
-        if (!(localEvent[i - 1].fl & EF_REST) && localEvent[i - 1].n) {
-            ref = localEvent[i - 1].st[localEvent[i - 1].n - 1];
+        if (!(localEvent[i - 1].NE_flags & EF_REST) && localEvent[i - 1].NE_count) {
+            ref = localEvent[i - 1].NE_step[localEvent[i - 1].NE_count - 1];
             break;
         }
     }
     MemUnlock(g_staffEventsHandle[g_curPart]);
     if (!i && PART_VOICE(g_curPart)) {  /* Anfang der zweiten: unter der ersten */
-        word first = PART_STAFF(g_curPart), e = EventAtTime(first, VoiceCursorTime());
+        word first = PART_STAFF(g_curPart), index = EventAtTime(first, VoiceCursorTime());
 
-        if (e < g_staffEventCount[first]) {
-            localEvent = (NEvent *) MemLock(g_staffEventsHandle[first]) + e;
-            if (!(localEvent->fl & EF_REST) && localEvent->n) ref = localEvent->st[0] - 3;
+        if (index < g_staffEventCount[first]) {
+            localEvent = (NEvent *) MemLock(g_staffEventsHandle[first]) + index;
+            if (!(localEvent->NE_flags & EF_REST) && localEvent->NE_count) ref = localEvent->NE_step[0] - 3;
             MemUnlock(g_staffEventsHandle[first]);
         }
     }
     /* Stufe mit diesem Stammton, die ref am naechsten ist */
     best = ref - 3;
-    while (StepDeg(best) != deg) best++;
-    st = best;
-    if (st < ST_MIN) st += 7;
-    if (st > ST_MAX) st -= 7;
-    return st;
+    while (StepDegree(best) != deg) best++;
+    step = best;
+    if (step < ST_MIN) step += 7;
+    if (step > ST_MAX) step -= 7;
+    return step;
 }
 
 /***********************************************************************
@@ -2020,11 +2036,11 @@ static sword GuessStep(word deg)
  *              dem eingestellten Notenwert ein; der Cursor rueckt
  *              dahinter.
  ***********************************************************************/
-static void InsertEvent(Boolean rest, sword st, sword al)
+static void InsertEvent(Boolean rest, sword step, sword alter)
 {
-    NEvent *localEvent, ne;
-    word    s = g_curPart, first;
-    dword   t;
+    NEvent *localEvent, newEvent;
+    word    part = g_curPart, first;
+    dword   time;
 
     if (!VoiceReach(1)) {
         @send process::MSG_NP_NOTIFY(@StrFull);
@@ -2034,28 +2050,28 @@ static void InsertEvent(Boolean rest, sword st, sword al)
     if (SelectionGet(&first) > 1) g_curPos = first + SelectionGet(&first);
     UndoPush();
     VoiceReachWrite();
-    memset(&ne, 0, sizeof(ne));
-    ne.dur = g_inputDuration;
-    ne.fl = (byte) ((g_inputDotted ? EF_DOT : 0) | (g_inputTriplet ? EF_TRI : 0));
+    memset(&newEvent, 0, sizeof(newEvent));
+    newEvent.NE_duration = g_inputDuration;
+    newEvent.NE_flags = (byte) ((g_inputDotted ? EF_DOT : 0) | (g_inputTriplet ? EF_TRI : 0));
     if (rest) {
-        ne.fl |= EF_REST;
+        newEvent.NE_flags |= EF_REST;
     } else {
-        ne.n = 1;
-        ne.st[0] = (sbyte) st;
-        ne.al[0] = (sbyte) al;
-        g_activeChordStep = (sbyte) st;
+        newEvent.NE_count = 1;
+        newEvent.NE_step[0] = (sbyte) step;
+        newEvent.NE_alter[0] = (sbyte) alter;
+        g_activeChordStep = (sbyte) step;
     }
-    t = ChangesFollowStart(s, g_curPos);
-    if (t != NO_FOLLOW) ChangesFollow(t, 0, EventTicks(&ne));
-    localEvent = (NEvent *) MemLock(g_staffEventsHandle[s]);
-    memmove(localEvent + g_curPos + 1, localEvent + g_curPos, (g_staffEventCount[s] - g_curPos) * sizeof(NEvent));
-    localEvent[g_curPos] = ne;
-    MemUnlock(g_staffEventsHandle[s]);
-    g_staffEventCount[s]++;
+    time = ChangesFollowStart(part, g_curPos);
+    if (time != NO_FOLLOW) ChangesFollow(time, 0, EventTicks(&newEvent));
+    localEvent = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    memmove(localEvent + g_curPos + 1, localEvent + g_curPos, (g_staffEventCount[part] - g_curPos) * sizeof(NEvent));
+    localEvent[g_curPos] = newEvent;
+    MemUnlock(g_staffEventsHandle[part]);
+    g_staffEventCount[part]++;
     g_curPos++;
     SelectNone();
     Changed(TRUE);
-    Preview(s, g_curPos - 1);
+    Preview(part, g_curPos - 1);
 }
 
 /***********************************************************************
@@ -2066,37 +2082,37 @@ static void InsertEvent(Boolean rest, sword st, sword al)
  * VORGEHEN:    Die Toene bleiben von tief nach hoch geordnet; ein Ton,
  *              der schon da ist, wird nicht doppelt eingetragen.
  ***********************************************************************/
-static void AddChordTone(sword st, sword al)
+static void AddChordTone(sword step, sword alter)
 {
-    NEvent *e;
-    word    t = Target(), i, k;
+    NEvent *event;
+    word    target = Target(), i, k;
 
-    if (t == 0xffff) {
-        InsertEvent(FALSE, st, al);
+    if (target == 0xffff) {
+        InsertEvent(FALSE, step, alter);
         return;
     }
     UndoPush();
-    e = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + t;
-    if (e->fl & EF_REST) {
-        e->fl &= ~(EF_REST | EF_HIDDEN);
-        e->n = 0;
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    if (event->NE_flags & EF_REST) {
+        event->NE_flags &= ~(EF_REST | EF_HIDDEN);
+        event->NE_count = 0;
     }
-    for (i = 0; i < e->n; i++) if (e->st[i] == st) break;
-    if (i == e->n && e->n < MAX_CHORD_TONES) {
-        k = e->n;
-        while (k > 0 && e->st[k - 1] > st) {
-            e->st[k] = e->st[k - 1];
-            e->al[k] = e->al[k - 1];
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == step) break;
+    if (i == event->NE_count && event->NE_count < MAX_CHORD_TONES) {
+        k = event->NE_count;
+        while (k > 0 && event->NE_step[k - 1] > step) {
+            event->NE_step[k] = event->NE_step[k - 1];
+            event->NE_alter[k] = event->NE_alter[k - 1];
             k--;
         }
-        e->st[k] = (sbyte) st;
-        e->al[k] = (sbyte) al;
-        e->n++;
+        event->NE_step[k] = (sbyte) step;
+        event->NE_alter[k] = (sbyte) alter;
+        event->NE_count++;
     }
     MemUnlock(g_staffEventsHandle[g_curPart]);
-    g_activeChordStep = (sbyte) st;
+    g_activeChordStep = (sbyte) step;
     Changed(TRUE);
-    Preview(g_curPart, t);
+    Preview(g_curPart, target);
 }
 
 /***********************************************************************
@@ -2105,11 +2121,11 @@ static void AddChordTone(sword st, sword al)
  * ZWECK:       Welcher Ton eines Akkords wird veraendert? Der zuletzt
  *              eingegebene oder veraenderte (g_activeChordStep), sonst der hoechste.
  ***********************************************************************/
-static word ActiveTone(const NEvent *e)
+static word ActiveTone(const NEvent *event)
 {
     word i;
-    for (i = 0; i < e->n; i++) if (e->st[i] == g_activeChordStep) return i;
-    return e->n - 1;
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == g_activeChordStep) return i;
+    return event->NE_count - 1;
 }
 
 /***********************************************************************
@@ -2117,96 +2133,96 @@ static word ActiveTone(const NEvent *e)
  ***********************************************************************
  * ZWECK:       Veraendert den aktiven Ton des Ziel-Ereignisses; sind
  *              mehrere Noten markiert, alle ihre Toene.
- * PARAMETER:   dStep  Stufen nach oben (+) oder unten (-); dabei gilt
- *                     wieder das Vorzeichen der Tonart
- *              dAl    Alteration +1 (Kreuz), -1 (Be)
+ * PARAMETER:   dStep   Stufen nach oben (+) oder unten (-); dabei gilt
+ *                      wieder das Vorzeichen der Tonart
+ *              dAlter  Alteration +1 (Kreuz), -1 (Be)
  *              setNat TRUE: Alteration auf 0 (Aufloesungszeichen)
  ***********************************************************************/
-static void ModifyTone(sword dStep, sword dAl, Boolean setNat)
+static void ModifyTone(sword dStep, sword dAlter, Boolean setNat)
 {
-    NEvent *e;
-    word    t = Target(), k, first;
-    sword   st, al;
-    sbyte   ts;
+    NEvent *event;
+    word    target = Target(), k, first;
+    sword   step, alter;
+    sbyte   newStep;
 
     k = SelectionGet(&first);
     if (k > 1) {
-        if (!EventsShift(g_curPart, first, k, dStep, dAl, setNat, FALSE)) {
+        if (!EventsShift(g_curPart, first, k, dStep, dAlter, setNat, FALSE)) {
             @send process::MSG_NP_NOTIFY(@StrRange);
             return;
         }
         UndoPush();
-        (void) EventsShift(g_curPart, first, k, dStep, dAl, setNat, TRUE);
+        (void) EventsShift(g_curPart, first, k, dStep, dAlter, setNat, TRUE);
         g_activeChordStep = 127;        /* wieder der hoechste Akkordton */
         Changed(TRUE);
         return;
     }
-    if (t == 0xffff) return;
-    e = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + t;
-    if ((e->fl & EF_REST) || !e->n) {
+    if (target == 0xffff) return;
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    if ((event->NE_flags & EF_REST) || !event->NE_count) {
         MemUnlock(g_staffEventsHandle[g_curPart]);
         return;
     }
     MemUnlock(g_staffEventsHandle[g_curPart]);
     UndoPush();
-    e = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + t;
-    k = ActiveTone(e);
-    st = e->st[k];
-    al = e->al[k];
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    k = ActiveTone(event);
+    step = event->NE_step[k];
+    alter = event->NE_alter[k];
     if (dStep) {
-        st += dStep;
-        if (st < ST_MIN) st = ST_MIN;
-        if (st > ST_MAX) st = ST_MAX;
-        al = KeyAlt(StepDeg(st), KeyAt(EventOnset(g_curPart, t)));
+        step += dStep;
+        if (step < ST_MIN) step = ST_MIN;
+        if (step > ST_MAX) step = ST_MAX;
+        alter = KeyAlter(StepDegree(step), KeyAt(EventOnset(g_curPart, target)));
     }
-    al += dAl;
-    if (al > 2) al = 2;
-    if (al < -2) al = -2;
-    if (setNat) al = 0;
+    alter += dAlter;
+    if (alter > 2) alter = 2;
+    if (alter < -2) alter = -2;
+    if (setNat) alter = 0;
     /* Ton herausnehmen und geordnet wieder einsetzen */
-    for (; k + 1 < e->n; k++) {
-        e->st[k] = e->st[k + 1];
-        e->al[k] = e->al[k + 1];
+    for (; k + 1 < event->NE_count; k++) {
+        event->NE_step[k] = event->NE_step[k + 1];
+        event->NE_alter[k] = event->NE_alter[k + 1];
     }
-    e->n--;
-    for (k = 0; k < e->n; k++) if (e->st[k] == st) break;
-    if (k == e->n) {
-        k = e->n;
-        while (k > 0 && e->st[k - 1] > st) {
-            e->st[k] = e->st[k - 1];
-            e->al[k] = e->al[k - 1];
+    event->NE_count--;
+    for (k = 0; k < event->NE_count; k++) if (event->NE_step[k] == step) break;
+    if (k == event->NE_count) {
+        k = event->NE_count;
+        while (k > 0 && event->NE_step[k - 1] > step) {
+            event->NE_step[k] = event->NE_step[k - 1];
+            event->NE_alter[k] = event->NE_alter[k - 1];
             k--;
         }
-        e->st[k] = (sbyte) st;
-        e->al[k] = (sbyte) al;
-        e->n++;
+        event->NE_step[k] = (sbyte) step;
+        event->NE_alter[k] = (sbyte) alter;
+        event->NE_count++;
     }
-    ts = (sbyte) st;
+    newStep = (sbyte) step;
     MemUnlock(g_staffEventsHandle[g_curPart]);
-    g_activeChordStep = ts;
+    g_activeChordStep = newStep;
     noteOnlyChange = TRUE;
     Changed(TRUE);
     noteOnlyChange = FALSE;
-    Preview(g_curPart, t);
+    Preview(g_curPart, target);
 }
 
 /***********************************************************************
  *              SetEventFlags
  ***********************************************************************
- * ZWECK:       Notenwert, Punkt oder Haltebogen von Ereignis e aendern;
+ * ZWECK:       Notenwert, Punkt oder Haltebogen von Ereignis index aendern;
  *              gehoert es zu mehreren markierten, bei allen.
- * PARAMETER:   dur   neuer Notenwert oder 0xff (unveraendert)
+ * PARAMETER:   dur    neuer Notenwert oder 0xff (unveraendert)
  *              setFl / clrFl  Merkmale setzen / loeschen
- *              tglFl          Merkmale umschalten
+ *              tglFl  Merkmale umschalten
  ***********************************************************************/
-static void SetEventFlags(word e, byte dur, byte setFl, byte clrFl, byte tglFl)
+static void SetEventFlags(word index, byte dur, byte setFl, byte clrFl, byte tglFl)
 {
     word first, count;
 
-    if (e >= g_staffEventCount[g_curPart]) return;
+    if (index >= g_staffEventCount[g_curPart]) return;
     count = SelectionGet(&first);
-    if (!count || e < first || e >= first + count) {
-        first = e;
+    if (!count || index < first || index >= first + count) {
+        first = index;
         count = 1;
     }
     UndoPush();
@@ -2219,7 +2235,7 @@ static void SetEventFlags(word e, byte dur, byte setFl, byte clrFl, byte tglFl)
 /***********************************************************************
  *              DeleteEvent / DeleteSelection
  ***********************************************************************
- * ZWECK:       Loescht Ereignis e der Cursor-Notenzeile bzw. alles, was
+ * ZWECK:       Loescht Ereignis index der Cursor-Stimme bzw. alles, was
  *              markiert ist. DeleteSelection meldet FALSE, wenn nichts
  *              markiert ist.
  ***********************************************************************/
@@ -2233,11 +2249,13 @@ static void DeleteEvents(word first, word count)
     Changed(TRUE);
 }
 
-static void DeleteEvent(word e)
+/* Ein einzelnes Ereignis der Cursor-Stimme loeschen */
+static void DeleteEvent(word index)
 {
-    if (e < g_staffEventCount[g_curPart]) DeleteEvents(e, 1);
+    if (index < g_staffEventCount[g_curPart]) DeleteEvents(index, 1);
 }
 
+/* Alles Markierte loeschen; FALSE: nichts markiert */
 Boolean DeleteSelection(void)
 {
     word first, count = SelectionGet(&first);
@@ -2482,31 +2500,31 @@ static word NoteToolTables(word group, const GenControlChildInfo **tools,
     if (!toolBlock) return;
     n = NoteToolTables(pself->NNCI_group, &tools, &feats, &key);
     for (i = 0; i < n; i++) {
-        optr o;
+        optr object;
 
         if (!(toolboxFeatures & tools[i].GCCI_featureMask)) continue;
-        o = ConstructOptr(toolBlock, tools[i].GCCI_object);
-        @send o::MSG_GEN_SET_ENABLED(VUM_MANUAL);
+        object = ConstructOptr(toolBlock, tools[i].GCCI_object);
+        @send object::MSG_GEN_SET_ENABLED(VUM_MANUAL);
     }
     if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DUR)) {
-        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDurList));
-        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_inputDuration, FALSE);
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDurList));
+        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_inputDuration, FALSE);
     }
     if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DOT)) {
-        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDotGroup));
-        @send o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDotGroup));
+        @send object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
     }
     if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_TRI)) {
-        optr o = ConstructOptr(toolBlock, OptrToChunk(@NTriGroup));
-        @send o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet ? 1 : 0, 0);
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NTriGroup));
+        @send object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet ? 1 : 0, 0);
     }
     if (pself->NNCI_group == 2 && (toolboxFeatures & NFEAT_MOUSE)) {
-        optr o = ConstructOptr(toolBlock, OptrToChunk(@NMouseList));
-        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NMouseList));
+        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
     }
     if (pself->NNCI_group == 3 && (toolboxFeatures & NFEAT_DRAW)) {
-        optr o = ConstructOptr(toolBlock, OptrToChunk(@NDrawList));
-        @send o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDrawList));
+        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
     }
 }
 
@@ -2541,13 +2559,13 @@ static optr NoteToolObj(optr ctrl, optr tmpl, word feat)
  * FindData liefert 0, solange es noch keine Leiste gibt. */
 @method NNoteControlClass, MSG_NNC_FIND_TOOL
 {
-    TempGenControlInstance *t =
+    TempGenControlInstance *temp =
         (TempGenControlInstance *) ObjVarFindData(oself,
                                                   TEMP_GEN_CONTROL_INSTANCE);
 
-    if (!t || !t->TGCI_toolBlock) return NullOptr;
-    if (!(t->TGCI_toolboxFeatures & feat)) return NullOptr;
-    return ConstructOptr(t->TGCI_toolBlock, tmpl);
+    if (!temp || !temp->TGCI_toolBlock) return NullOptr;
+    if (!(temp->TGCI_toolboxFeatures & feat)) return NullOptr;
+    return ConstructOptr(temp->TGCI_toolBlock, tmpl);
 }
 
 /***********************************************************************
@@ -2565,12 +2583,12 @@ static optr NoteToolObj(optr ctrl, optr tmpl, word feat)
  ***********************************************************************/
 static void SyncMouseTools(void)
 {
-    optr o;
+    optr object;
 
-    o = NoteToolObj(@NMouseControl, @NMouseList, NFEAT_MOUSE);
-    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
-    o = NoteToolObj(@NDrawControl, @NDrawList, NFEAT_DRAW);
-    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
+    object = NoteToolObj(@NMouseControl, @NMouseList, NFEAT_MOUSE);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
+    object = NoteToolObj(@NDrawControl, @NDrawList, NFEAT_DRAW);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
 }
 
 /***********************************************************************
@@ -2580,15 +2598,15 @@ static void SyncMouseTools(void)
  *              bekommt auch sie diesen Wert. Die Bedienleiste zeigt
  *              den Wert an.
  ***********************************************************************/
-static void SetInputDur(byte d)
+static void SetInputDur(byte duration)
 {
-    if (d >= NUM_DURATIONS) return;
-    g_inputDuration = d;
+    if (duration >= NUM_DURATIONS) return;
+    g_inputDuration = duration;
     {
-        optr o = NoteToolObj(@NNoteControl, @NDurList, NFEAT_DUR);
-        if (o) @call o::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(d, FALSE);
+        optr object = NoteToolObj(@NNoteControl, @NDurList, NFEAT_DUR);
+        if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(duration, FALSE);
     }
-    if (g_selectedEvent != 0xffff) SetEventFlags(g_selectedEvent, d, 0, 0, 0);
+    if (g_selectedEvent != 0xffff) SetEventFlags(g_selectedEvent, duration, 0, 0, 0);
     else UpdateStatus();
 }
 
@@ -2603,59 +2621,59 @@ static void SetInputDur(byte d)
  ***********************************************************************/
 static void ToggleDot(void)
 {
-    word t = Target();
+    word target = Target();
 
-    if (t != 0xffff) {
-        SetEventFlags(t, 0xff, 0, 0, EF_DOT);
+    if (target != 0xffff) {
+        SetEventFlags(target, 0xff, 0, 0, EF_DOT);
         return;
     }
     g_inputDotted = !g_inputDotted;
     {
-        optr o = NoteToolObj(@NNoteControl, @NDotGroup, NFEAT_DOT);
-        if (o) @call o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
+        optr object = NoteToolObj(@NNoteControl, @NDotGroup, NFEAT_DOT);
+        if (object) @call object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
     }
     UpdateStatus();
 }
 
 /***********************************************************************
- *              TripletSel
+ *              ToggleTriplet
  ***********************************************************************
  * ZWECK:       Die markierte Note und die folgenden zur Triole machen;
  *              ist sie schon Teil einer Triole, wird die ganze Triole
  *              wieder zu gewoehnlichen Noten. Sind mehrere Noten markiert,
  *              entstehen (oder verschwinden) so viele Triolen, wie noetig
  *              sind, damit alle dazugehoeren.
- * VORGEHEN:    TriGroupLen sagt, wie viele Noten eine volle Triole
+ * VORGEHEN:    TripletGroupLength sagt, wie viele Noten eine volle Triole
  *              ergeben. Eine vorhandene Triole wird vom Taktanfang (oder
  *              dem Anfang der Triolenkette) her gesucht, genau wie beim
  *              Zeichnen. Geht es nicht auf, bleibt alles, wie es ist, und
  *              eine Meldung sagt, was fehlt.
  ***********************************************************************/
-static void TripletSel(void)
+static void ToggleTriplet(void)
 {
-    word    s = g_curPart, a, first, end, len, i;
-    dword   t0;
+    word    part = g_curPart, start, first, end, len, i;
+    dword   barStart;
     Boolean full = TRUE, on;
-    NEvent *p;
+    NEvent *event;
 
     end = SelectionGet(&first);
     end += first;
     LockAll();
-    p = g_lockedStaffEvents[s];
-    a = first;
-    on = !(p[first].fl & EF_TRI);
+    event = g_lockedStaffEvents[part];
+    start = first;
+    on = !(event[first].NE_flags & EF_TRI);
     if (on) {
         for (i = first; i < end && full; i += len)
-            len = TriGroupLen(p + i, g_staffEventCount[s] - i, TRUE, &full);
+            len = TripletGroupLength(event + i, g_staffEventCount[part] - i, TRUE, &full);
         end = i;
     } else {
-        t0 = MeasureStart(ON(s, first));
-        while (a > 0 && (p[a - 1].fl & EF_TRI) && ON(s, a - 1) >= t0) a--;
-        i = a;
+        barStart = MeasureStart(ONSET(part, first));
+        while (start > 0 && (event[start - 1].NE_flags & EF_TRI) && ONSET(part, start - 1) >= barStart) start--;
+        i = start;
         do {
-            Boolean f;
-            len = TriGroupLen(p + i, g_staffEventCount[s] - i, FALSE, &f);
-            if (i + len <= first) a = i + len;  /* noch vor der Markierung */
+            Boolean complete;
+            len = TripletGroupLength(event + i, g_staffEventCount[part] - i, FALSE, &complete);
+            if (i + len <= first) start = i + len;  /* noch vor der Markierung */
             i += len;
         } while (len && i < end);
         if (i > end) end = i;           /* angefangene Triole ganz */
@@ -2666,9 +2684,9 @@ static void TripletSel(void)
         return;
     }
     UndoPush();
-    p = (NEvent *) MemLock(g_staffEventsHandle[s]);
-    for (i = a; i < end; i++) p[i].fl = (byte) (on ? (p[i].fl | EF_TRI) : (p[i].fl & ~EF_TRI));
-    MemUnlock(g_staffEventsHandle[s]);
+    event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    for (i = start; i < end; i++) event[i].NE_flags = (byte) (on ? (event[i].NE_flags | EF_TRI) : (event[i].NE_flags & ~EF_TRI));
+    MemUnlock(g_staffEventsHandle[part]);
     Changed(TRUE);
 }
 
@@ -2676,20 +2694,20 @@ static void TripletSel(void)
  *              SetTriplet
  ***********************************************************************
  * ZWECK:       Triole ein/aus: bei markierter Note wirkt es auf sie und
- *              die folgenden (TripletSel), sonst auf alle Noten, die
+ *              die folgenden (ToggleTriplet), sonst auf alle Noten, die
  *              danach eingegeben werden.
  * AUFGERUFEN:  Taste R, Menue Bearbeiten, Knopf "3" in der Notenleiste
  * PARAMETER:   on    neuer Zustand fuer die Eingabe
  ***********************************************************************/
 static void SetTriplet(Boolean on)
 {
-    optr o;
+    optr object;
 
-    if (g_selectedEvent != 0xffff && g_selectedEvent < g_staffEventCount[g_curPart]) TripletSel();
+    if (g_selectedEvent != 0xffff && g_selectedEvent < g_staffEventCount[g_curPart]) ToggleTriplet();
     else g_inputTriplet = (byte) (on ? 1 : 0);
     /* der Knopf zeigt immer den Zustand der Eingabe */
-    o = NoteToolObj(@NNoteControl, @NTriGroup, NFEAT_TRI);
-    if (o) @call o::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet, 0);
+    object = NoteToolObj(@NNoteControl, @NTriGroup, NFEAT_TRI);
+    if (object) @call object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet, 0);
     UpdateStatus();
 }
 
@@ -2697,40 +2715,40 @@ static void SetTriplet(Boolean on)
  *              Transpose
  ***********************************************************************
  * ZWECK:       Partitur oder Notenzeile transponieren (nops.goc).
- * PARAMETER:   iv    Intervall TI_...
- *              down  TRUE: nach unten
- *              what  TW_SCORE: alle Notenzeilen und die Tonart
- *                    TW_STAFF: nur die Notenzeile mit dem Cursor; die
- *                    Tonart gilt fuer alle Zeilen und bleibt darum
- *                    TW_SELECTION: nur die markierten Noten, ebenso
+ * PARAMETER:   interval  Intervall TI_...
+ *              down      TRUE: nach unten
+ *              what      TW_SCORE: alle Notenzeilen und die Tonart
+ *                        TW_STAFF: nur die Notenzeile mit dem Cursor; die
+ *                        Tonart gilt fuer alle Zeilen und bleibt darum
+ *                        TW_SELECTION: nur die markierten Noten, ebenso
  * RUECKGABE:   FALSE, wenn ein Ton den Tonumfang verliesse; dann wurde
  *              nichts geaendert (erst alles pruefen, dann schreiben)
  ***********************************************************************/
-static Boolean Transpose(byte iv, Boolean down, word what)
+static Boolean Transpose(byte interval, Boolean down, word what)
 {
-    word    s, pass, first = 0, count = 0;
+    word    part, pass, first = 0, count = 0;
     sword   steps, semis;
     sbyte   k;
     Boolean ok = TRUE;
 
     if (what == TW_SELECTION) count = SelectionGet(&first);
-    k = TransPlan(iv, down, g_scoreHeader.key, what == TW_SCORE, &steps, &semis);
+    k = TransPlan(interval, down, g_scoreHeader.SH_key, what == TW_SCORE, &steps, &semis);
     for (pass = 0; pass < 2; pass++) {
         if (pass) UndoPush();
-        FOR_EACH_PART(s) {
+        FOR_EACH_PART(part) {
             /* Notenzeile: beide Stimmen; Markierung: nur ihr Part */
-            if (!ok || (what == TW_STAFF && PART_STAFF(s) != PART_STAFF(g_curPart)) ||
-                (what == TW_SELECTION && s != g_curPart)) continue;
-            ok = TransEvents((NEvent *) MemLock(g_staffEventsHandle[s]) + first,
-                             (what == TW_SELECTION) ? count : g_staffEventCount[s],
+            if (!ok || (what == TW_STAFF && PART_STAFF(part) != PART_STAFF(g_curPart)) ||
+                (what == TW_SELECTION && part != g_curPart)) continue;
+            ok = TransEvents((NEvent *) MemLock(g_staffEventsHandle[part]) + first,
+                             (what == TW_SELECTION) ? count : g_staffEventCount[part],
                              steps, semis, (Boolean) (pass != 0));
-            MemUnlock(g_staffEventsHandle[s]);
+            MemUnlock(g_staffEventsHandle[part]);
         }
         if (!ok) return FALSE;
     }
     if (what == TW_SCORE) MarksTranspose(steps, semis);     /* Akkordsymbole */
     if (what == TW_SCORE) ChangesTranspose(steps, semis);
-    g_scoreHeader.key = k;
+    g_scoreHeader.SH_key = k;
     g_activeChordStep = 127;                        /* wieder der hoechste Akkordton */
     Changed(TRUE);
     return TRUE;
@@ -2740,34 +2758,34 @@ static Boolean Transpose(byte iv, Boolean down, word what)
  * Cursor an oder aus; sind mehrere markiert, an allen */
 static void ToggleArtic(byte flag)
 {
-    word    t = Target(), first;
+    word    target = Target(), first;
     Boolean rest;
 
-    if (t == 0xffff) return;
-    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[t].fl & EF_REST) != 0);
+    if (target == 0xffff) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[target].NE_flags & EF_REST) != 0);
     MemUnlock(g_staffEventsHandle[g_curPart]);
     if (rest && SelectionGet(&first) < 2) return;
-    SetEventFlags(t, 0xff, 0, 0, flag);
+    SetEventFlags(target, 0xff, 0, 0, flag);
 }
 
 /* Pause der zweiten Stimme unsichtbar oder wieder sichtbar machen (U) */
 static void ToggleHidden(void)
 {
-    word    t = Target();
+    word    target = Target();
     Boolean rest;
 
-    if (t == 0xffff || !PART_VOICE(g_curPart)) return;
-    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[t].fl & EF_REST) != 0);
+    if (target == 0xffff || !PART_VOICE(g_curPart)) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[target].NE_flags & EF_REST) != 0);
     MemUnlock(g_staffEventsHandle[g_curPart]);
-    if (rest) SetEventFlags(t, 0xff, 0, 0, EF_HIDDEN);
+    if (rest) SetEventFlags(target, 0xff, 0, 0, EF_HIDDEN);
 }
 
 /* Zeit der Note, zu der AddChordTone den naechsten Ton stellt */
 static dword ChordTime(void)
 {
-    word t = Target();
+    word target = Target();
 
-    return (t == 0xffff) ? 0 : EventOnset(g_curPart, t);
+    return (target == 0xffff) ? 0 : EventOnset(g_curPart, target);
 }
 
 /***********************************************************************
@@ -2776,17 +2794,17 @@ static dword ChordTime(void)
  * ZWECK:       Cursor in die Stimme darueber/darunter; er bleibt
  *              dabei moeglichst an derselben Stelle im Stueck.
  ***********************************************************************/
-static void MoveStaff(sword d)
+static void MoveStaff(sword direction)
 {
-    word  next = VoiceNext(g_curPart, d);
-    dword t;
+    word  next = VoiceNext(g_curPart, direction);
+    dword time;
     CursorState old;
 
     CursorSave(&old);
     if (next == g_curPart) return;
-    t = VoiceCursorTime();
+    time = VoiceCursorTime();
     g_curPart = (byte) next;
-    g_curPos = EventAtTime(g_curPart, t);
+    g_curPos = EventAtTime(g_curPart, time);
     SelectNone();
     CursorChanged(&old);
 }
@@ -2811,13 +2829,13 @@ static void ShiftedNavKey(word *character, word *flags)
     static const byte navKeys[9] = {            /* Ziffernblock 1 .. 9 */
         VC_END, VC_DOWN, VC_NEXT, VC_LEFT, 0, VC_RIGHT, VC_HOME, VC_UP, VC_PREVIOUS
     };
-    byte c = (byte) *character;
+    byte key = (byte) *character;
 
     if ((*character >> 8) != CS_CONTROL) return;
-    if (c == VC_LSHIFT || c == VC_RSHIFT) {
+    if (key == VC_LSHIFT || key == VC_RSHIFT) {
         shiftHeld = (Boolean) !(*flags & CF_RELEASE);
-    } else if (shiftHeld && c >= VC_NUMPAD_1 && c <= VC_NUMPAD_9 && navKeys[c - VC_NUMPAD_1]) {
-        *character = (CS_CONTROL << 8) | navKeys[c - VC_NUMPAD_1];
+    } else if (shiftHeld && key >= VC_NUMPAD_1 && key <= VC_NUMPAD_9 && navKeys[key - VC_NUMPAD_1]) {
+        *character = (CS_CONTROL << 8) | navKeys[key - VC_NUMPAD_1];
         *flags |= SS_LSHIFT << 8;
     }
 }
@@ -2833,7 +2851,7 @@ static void ShiftedNavKey(word *character, word *flags)
  *              1 2 4 8 6 3       Notenwert ganze .. 32tel
  *              .                 Punkt an der eingegebenen Note
  *              # oder +          Kreuz,  -  Be,  =  Aufloesung
- *              t                 Haltebogen
+ *              value                 Haltebogen
  *              r                 Triole
  *              k                 Akkordsymbol zur Note
  *              w                 Wiederholungszeichen im Takt
@@ -2855,7 +2873,7 @@ static Boolean HandleKey(word character, word flags)
 {
     byte    lo8;
     Boolean ctrl, shift;
-    word    t, first, count = SelectionGet(&first), n = g_staffEventCount[g_curPart];
+    word    value, first, count = SelectionGet(&first), n = g_staffEventCount[g_curPart];
     CursorState old;
     static const char names[] = "cdefgah";
 
@@ -2877,8 +2895,8 @@ static Boolean HandleKey(word character, word flags)
             /* mit Umschalt: Markierung um eine Note erweitern, sonst
              * die Markierung aufheben, Cursor an ihren Anfang */
             if (shift) {
-                t = count ? g_selectedEvent : g_curPos;
-                if (t > 0) SelectTo(t - 1);
+                value = count ? g_selectedEvent : g_curPos;
+                if (value > 0) SelectTo(value - 1);
             } else if (count) {
                 g_curPos = first;
                 SelectNone();
@@ -2889,8 +2907,8 @@ static Boolean HandleKey(word character, word flags)
             return TRUE;
         case VC_RIGHT:
             if (shift) {
-                t = count ? g_selectedEvent + 1 : g_curPos;
-                if (t < n) SelectTo(t);
+                value = count ? g_selectedEvent + 1 : g_curPos;
+                if (value < n) SelectTo(value);
             } else if (count) {
                 g_curPos = first + count;
                 SelectNone();
@@ -2956,11 +2974,11 @@ static Boolean HandleKey(word character, word flags)
     if ((character >> 8) != CS_BSW) return FALSE;
 
     /* Notennamen */
-    for (t = 0; t < 7; t++) {
-        if (lo8 == (byte) names[t] || lo8 == (byte) (names[t] - 'a' + 'A')) {
-            sword st = GuessStep(t);
-            if (lo8 >= 'A' && lo8 <= 'Z') AddChordTone(st, KeyAlt(t, KeyAt(ChordTime())));
-            else InsertEvent(FALSE, st, KeyAlt(t, KeyAt(VoiceCursorTime())));
+    for (value = 0; value < 7; value++) {
+        if (lo8 == (byte) names[value] || lo8 == (byte) (names[value] - 'a' + 'A')) {
+            sword step = GuessStep(value);
+            if (lo8 >= 'A' && lo8 <= 'Z') AddChordTone(step, KeyAlter(value, KeyAt(ChordTime())));
+            else InsertEvent(FALSE, step, KeyAlter(value, KeyAt(VoiceCursorTime())));
             return TRUE;
         }
     }
@@ -2978,8 +2996,8 @@ static Boolean HandleKey(word character, word flags)
     case '-': ModifyTone(0, -1, FALSE); return TRUE;
     case '=': ModifyTone(0, 0, TRUE); return TRUE;
     case 't': case 'T':
-        t = Target();
-        if (t != 0xffff) SetEventFlags(t, 0xff, 0, 0, EF_TIE);
+        value = Target();
+        if (value != 0xffff) SetEventFlags(value, 0xff, 0, 0, EF_TIE);
         return TRUE;
     case 'r': case 'R':
         SetTriplet((Boolean) !g_inputTriplet);
@@ -3035,24 +3053,24 @@ static Boolean HandleKey(word character, word flags)
 /* Schriftart-Steuerung */
 @method NProcessClass, MSG_VIS_TEXT_SET_FONT_ID
 {
-    TxSetFont(fid);
+    TextSetFont(fid);
 }
 
 /* Groessen-Steuerung (auch kleiner/groesser) */
 @method NProcessClass, MSG_VIS_TEXT_SET_POINT_SIZE
 {
-    TxSetSize((word) pointSize.WWF_int);
+    TextSetSize((word) pointSize.WWF_int);
 }
 
 /* Stil-Steuerung: Bits setzen bzw. loeschen */
 @method NProcessClass, MSG_VIS_TEXT_SET_TEXT_STYLE
 {
-    FontID    fid;
-    sword     pt;
-    TextStyle st;
+    FontID    font;
+    sword     pointSize;
+    TextStyle style;
 
-    TextElementFormat(g_activeTextElement, &fid, &pt, &st);
-    TxSetStyle((TextStyle) ((st & ~styleBitsToClear) | styleBitsToSet));
+    TextElementFormat(g_activeTextElement, &font, &pointSize, &style);
+    TextSetStyle((TextStyle) ((style & ~styleBitsToClear) | styleBitsToSet));
 }
 
 /* ---- Bearbeiten-Steuerung (nclip.goh) ---- */
@@ -3108,6 +3126,7 @@ static void SelectAll(void)
     CursorChanged(&old);
 }
 
+/* Bearbeiten > Alles markieren */
 @method NProcessClass, MSG_META_SELECT_ALL
 {
     SelectAll();
@@ -3133,21 +3152,21 @@ static void SelectAll(void)
  ***********************************************************************/
 @method NProcessClass, MSG_NC_PROPS_LOAD
 {
-    @call NPTitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.title, 0);
-    @call NPComposer::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.composer, 0);
+    @call NPTitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.SH_title, 0);
+    @call NPComposer::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.SH_composer, 0);
     @call NPSubtitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.subtitle, 0);
     @call NPLyricist::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.lyricist, 0);
     @call NPRights::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.rights, 0);
-    @call NPPreset::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.preset, FALSE);
-    @call NPKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.key + 7, FALSE);
-    @call NPTsNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.tsNum, FALSE);
-    @call NPTsDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.tsDen, FALSE);
-    @call NPPickup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.pickup, FALSE);
-    @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.tempo, FALSE);
-    @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.instr, FALSE);
+    @call NPPreset::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_preset, FALSE);
+    @call NPKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_key + 7, FALSE);
+    @call NPTsNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.SH_meterNum, FALSE);
+    @call NPTsDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_meterDen, FALSE);
+    @call NPPickup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_pickup, FALSE);
+    @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.SH_tempo, FALSE);
+    @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_instrument, FALSE);
     @call NPFmt::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
-        g_scoreHeader.pageFmt < NUM_PAGE_FORMATS ? g_scoreHeader.pageFmt : PF_A4P, FALSE);
-    @call NPSize::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.size, FALSE);
+        g_scoreHeader.SH_pageFormat < NUM_PAGE_FORMATS ? g_scoreHeader.SH_pageFormat : PF_A4P, FALSE);
+    @call NPSize::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_staffSize, FALSE);
     @call NPropsDialog::MSG_GEN_INTERACTION_INITIATE();
 }
 
@@ -3158,47 +3177,47 @@ static void SelectAll(void)
  ***********************************************************************/
 @method NProcessClass, MSG_NC_PROPS_APPLY
 {
-    word v;
+    word value;
 
     StopPlay();
     UndoPush();
-    @call NPTitle::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.title);
-    @call NPComposer::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.composer);
-    g_scoreHeader.title[sizeof(g_scoreHeader.title) - 1] = 0;
-    g_scoreHeader.composer[sizeof(g_scoreHeader.composer) - 1] = 0;
+    @call NPTitle::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.SH_title);
+    @call NPComposer::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.SH_composer);
+    g_scoreHeader.SH_title[sizeof(g_scoreHeader.SH_title) - 1] = 0;
+    g_scoreHeader.SH_composer[sizeof(g_scoreHeader.SH_composer) - 1] = 0;
     @call NPSubtitle::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.subtitle);
     @call NPLyricist::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.lyricist);
     @call NPRights::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.rights);
     g_scoreText.subtitle[sizeof(g_scoreText.subtitle) - 1] = 0;
     g_scoreText.lyricist[sizeof(g_scoreText.lyricist) - 1] = 0;
     g_scoreText.rights[sizeof(g_scoreText.rights) - 1] = 0;
-    v = @call NPPreset::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v != g_scoreHeader.preset) ApplyPreset((byte) v);
-    v = @call NPKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v <= 14) g_scoreHeader.key = (sbyte) ((sword) v - 7);
-    v = (word) (@call NPTsNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
-    if (v >= 1 && v <= 12) g_scoreHeader.tsNum = (byte) v;
-    v = @call NPTsDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v == 2 || v == 4 || v == 8) g_scoreHeader.tsDen = (byte) v;
+    value = @call NPPreset::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value != g_scoreHeader.SH_preset) ApplyPreset((byte) value);
+    value = @call NPKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= 14) g_scoreHeader.SH_key = (sbyte) ((sword) value - 7);
+    value = (word) (@call NPTsNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    if (value >= 1 && value <= 12) g_scoreHeader.SH_meterNum = (byte) value;
+    value = @call NPTsDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value == 2 || value == 4 || value == 8) g_scoreHeader.SH_meterDen = (byte) value;
     ChangesResolve();
-    v = @call NPPickup::MSG_GEN_ITEM_GROUP_GET_SELECTION();     /* in Achteln */
-    if (v > 23) v = g_scoreHeader.pickup;       /* nichts gewaehlt: wie bisher */
-    if (v && v * 24 >= MeasureTicks()) {        /* muss kuerzer als ein Takt sein */
-        v = 0;
+    value = @call NPPickup::MSG_GEN_ITEM_GROUP_GET_SELECTION();     /* in Achteln */
+    if (value > 23) value = g_scoreHeader.SH_pickup;       /* nichts gewaehlt: wie bisher */
+    if (value && value * 24 >= MeasureTicks()) {        /* muss kuerzer als ein Takt sein */
+        value = 0;
         @send process::MSG_NP_NOTIFY(@StrPickup);
     }
-    g_scoreHeader.pickup = (byte) v;
-    v = (word) (@call NPTempo::MSG_GEN_VALUE_GET_VALUE() >> 16);
-    if (v >= 30 && v <= 240) g_scoreHeader.tempo = v;
-    v = @call NPInstr::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v < NUM_INSTRUMENTS && v != g_scoreHeader.instr) {
-        g_scoreHeader.instr = (byte) v;
-        @send process::MSG_NP_SET_INSTR(v);
+    g_scoreHeader.SH_pickup = (byte) value;
+    value = (word) (@call NPTempo::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    if (value >= 30 && value <= 240) g_scoreHeader.SH_tempo = value;
+    value = @call NPInstr::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value < NUM_INSTRUMENTS && value != g_scoreHeader.SH_instrument) {
+        g_scoreHeader.SH_instrument = (byte) value;
+        @send process::MSG_NP_SET_INSTR(value);
     }
-    v = @call NPFmt::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v < NUM_PAGE_FORMATS) g_scoreHeader.pageFmt = (byte) v;    /* Changed() setzt neu */
-    v = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v >= 4 && v <= 8) g_scoreHeader.size = (byte) v;
+    value = @call NPFmt::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value < NUM_PAGE_FORMATS) g_scoreHeader.SH_pageFormat = (byte) value;    /* Changed() setzt neu */
+    value = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value >= 4 && value <= 8) g_scoreHeader.SH_staffSize = (byte) value;
     Changed(TRUE);
 }
 
@@ -3223,7 +3242,7 @@ static void SelectAll(void)
     }
     strcpy(p, " (");
     p += 2;
-    p = AppendStringField(p, @StrClef, g_scoreHeader.clef[PART_STAFF(g_curPart)]);
+    p = AppendStringField(p, @StrClef, g_scoreHeader.SH_clef[PART_STAFF(g_curPart)]);
     strcpy(p, ")");
     @call NLyrStaff::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
     p = (char *) MemLock(g_lyricsHandle[g_curPart]);
@@ -3241,17 +3260,17 @@ static void SelectAll(void)
  ***********************************************************************/
 @method NProcessClass, MSG_NC_LYR_APPLY
 {
-    MemHandle h;
+    MemHandle block;
     dword     n;
 
     n = @call NLyrText::MSG_VIS_TEXT_GET_TEXT_SIZE();
-    h = @call NLyrText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
-    if (!h) return;
+    block = @call NLyrText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!block) return;
     UndoPush();
     if (n > LYR_MAX) n = LYR_MAX;
-    LyricsSet(g_curPart, (char *) MemLock(h), (word) n);
-    MemUnlock(h);
-    MemFree(h);
+    LyricsSet(g_curPart, (char *) MemLock(block), (word) n);
+    MemUnlock(block);
+    MemFree(block);
     Changed(TRUE);
 }
 
@@ -3267,16 +3286,16 @@ static void SelectAll(void)
  * Zeiger waehlen, damit man sie gleich verschieben kann. */
 @method NProcessClass, MSG_NC_VERSE_APPLY
 {
-    MemHandle h;
+    MemHandle block;
     dword     n;
     byte      result = VP_NONE;
 
     n = @call NVerseText::MSG_VIS_TEXT_GET_TEXT_SIZE();
     if (!n) return;
-    h = @call NVerseText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
-    if (!h) return;
+    block = @call NVerseText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!block) return;
     if (!GfxFinishDrawing()) {
-        MemFree(h);
+        MemFree(block);
         return;
     }
     FinishTextEdit();
@@ -3285,9 +3304,9 @@ static void SelectAll(void)
     UndoPush();
     GfxSelNone();
     if (n > VERSES_MAX) n = VERSES_MAX;
-    result = VersesPlace((char *) MemLock(h), (word) n);
-    MemUnlock(h);
-    MemFree(h);
+    result = VersesPlace((char *) MemLock(block), (word) n);
+    MemUnlock(block);
+    MemFree(block);
     if (result == VP_NONE) return;
     g_undoKeepView = TRUE;                /* nicht zum Notencursor rollen */
     Changed(TRUE);
@@ -3298,13 +3317,13 @@ static void SelectAll(void)
  *              Akkordsymbole und Wiederholungszeichen (nmarks.goc)
  ***********************************************************************/
 
-/* "Takt 5, Notenzeile 1" fuer Ereignis e der Cursor-Zeile */
-static void WhereText(char *buf, word e)
+/* "Takt 5, Notenzeile 1" fuer Ereignis index der Cursor-Zeile */
+static void WhereText(char *buf, word index)
 {
     char *p = AppendStringField(buf, @StrStatus, 0);
 
     *p++ = ' ';
-    p = AppendNumber(p, MeasNum(EventOnset(g_curPart, e)), 1);
+    p = AppendNumber(p, MeasureNumber(EventOnset(g_curPart, index)), 1);
     strcpy(p, ", ");
     p = AppendStringField(p + 2, @StrStatus, 1);
     *p++ = ' ';
@@ -3322,57 +3341,57 @@ static word MarkTarget(void)
     return (g_curPos < n) ? g_curPos : n - 1;
 }
 
-/* Note e markieren und ihren Akkord in den Dialog holen */
-static void ChordShow(word e)
+/* Note index markieren und ihren Akkord in den Dialog holen */
+static void ChordShow(word index)
 {
     char buf[80];
     CursorState old;
-    Mark m;
+    Mark mark;
 
     CursorSave(&old);
-    SelectNote(e);
-    g_curPos = e + 1;
+    SelectNote(index);
+    g_curPos = index + 1;
     CursorChanged(&old);
-    WhereText(buf, e);
+    WhereText(buf, index);
     @call NChordWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
-    MarkGet(g_curPart, e, &m);
-    @call NChordText::MSG_VIS_TEXT_REPLACE_ALL_PTR(m.MK_chord, 0);
+    MarkGet(g_curPart, index, &mark);
+    @call NChordText::MSG_VIS_TEXT_REPLACE_ALL_PTR(mark.MK_chord, 0);
     @call NChordText::MSG_VIS_TEXT_SELECT_ALL();
 }
 
 /* Akkord aus dem Dialog an die markierte Note; unveraendert: nichts tun */
 static void ChordStore(void)
 {
-    char buf[CHORD_MAX + 2], *t = buf;
-    word e = g_selectedEvent, n;
-    Mark m;
+    char buf[CHORD_MAX + 2], *text = buf;
+    word index = g_selectedEvent, n;
+    Mark mark;
 
-    if (e >= g_staffEventCount[g_curPart]) return;
+    if (index >= g_staffEventCount[g_curPart]) return;
     memset(buf, 0, sizeof(buf));
     @call NChordText::MSG_VIS_TEXT_GET_ALL_PTR(buf);
-    while (*t == ' ') t++;
-    for (n = strlen(t); n && t[n - 1] == ' '; n--) t[n - 1] = 0;
-    MarkGet(g_curPart, e, &m);
-    if (!strcmp(m.MK_chord, t)) return;
+    while (*text == ' ') text++;
+    for (n = strlen(text); n && text[n - 1] == ' '; n--) text[n - 1] = 0;
+    MarkGet(g_curPart, index, &mark);
+    if (!strcmp(mark.MK_chord, text)) return;
     UndoPush();
-    strcpy(m.MK_chord, t);
-    if (!MarkPut(g_curPart, e, &m)) @send process::MSG_NP_NOTIFY(@StrFull);
+    strcpy(mark.MK_chord, text);
+    if (!MarkPut(g_curPart, index, &mark)) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
 }
 
 /* Menue Partitur, Akkordsymbole (Taste K) */
 @method NProcessClass, MSG_NC_CHORD_LOAD
 {
-    word e = MarkTarget();
+    word index = MarkTarget();
 
     if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
-    ChordShow(e);
+    ChordShow(index);
     @call NChordDialog::MSG_GEN_INTERACTION_INITIATE();
     /* unten hinsetzen, damit die markierte Note zu sehen bleibt. Nicht mit
      * HINT_POSITION_WINDOW_AT_RATIO_OF_PARENT: damit rechnet GEOS die Lage
@@ -3389,12 +3408,14 @@ static void ChordStore(void)
     else @call NChordDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
 }
 
+/* Dialog Akkord: speichern und eine Note zurueck */
 @method NProcessClass, MSG_NC_CHORD_PREV
 {
     ChordStore();
     if (g_selectedEvent && g_selectedEvent < g_staffEventCount[g_curPart]) ChordShow(g_selectedEvent - 1);
 }
 
+/* Dialog Akkord: speichern und schliessen */
 @method NProcessClass, MSG_NC_CHORD_DONE
 {
     ChordStore();
@@ -3418,16 +3439,16 @@ static void ChordStore(void)
  * markierten Noten: von der ersten bis zur letzten. */
 @method NProcessClass, MSG_NC_SLUR
 {
-    word e = MarkTarget(), first, n;
+    word index = MarkTarget(), first, n;
 
     StopPlay();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
     UndoPush();
     n = SelectionGet(&first);
-    if ((n > 1 ? SlurRange(g_curPart, first, first + n - 1) : SlurToggle(g_curPart, e)) == SLT_FULL) @send process::MSG_NP_NOTIFY(@StrFull);
+    if ((n > 1 ? SlurRange(g_curPart, first, first + n - 1) : SlurToggle(g_curPart, index)) == SLT_FULL) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
 }
 
@@ -3435,16 +3456,16 @@ static void ChordStore(void)
  * beginnt sie dort und reicht bis zum naechsten Zeichen */
 static void HairToggle(byte hair)
 {
-    word e = MarkTarget(), first, n;
+    word index = MarkTarget(), first, n;
 
     StopPlay();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
     n = SelectionGet(&first);
     UndoPush();
-    if (!HairRange(g_curPart, (n > 1) ? first : e, (n > 1) ? first + n - 1 : e, hair))
+    if (!HairRange(g_curPart, (n > 1) ? first : index, (n > 1) ? first + n - 1 : index, hair))
         @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
 }
@@ -3455,54 +3476,55 @@ static void HairToggle(byte hair)
     HairToggle(MX_CRESC);
 }
 
+/* Decrescendo-Gabel an/aus */
 @method NProcessClass, MSG_NC_DIM
 {
     HairToggle(MX_DIM);
 }
 
-/* EF_STACC und EF_ACCENT von Ereignis e der Stimme mit dem Cursor */
-static byte ArticOf(word e)
+/* EF_STACC und EF_ACCENT von Ereignis index der Stimme mit dem Cursor */
+static byte ArticOf(word index)
 {
-    byte f = (byte) (((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[e].fl & EF_ARTIC);
+    byte flags = (byte) (((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[index].NE_flags & EF_ARTIC);
 
     MemUnlock(g_staffEventsHandle[g_curPart]);
-    return f;
+    return flags;
 }
 
 /* Menue Partitur, Vortragszeichen (Taste V): Dialog fuellen */
 @method NProcessClass, MSG_NC_EXPR_LOAD
 {
     char buf[80], *p;
-    word e = MarkTarget();
-    Mark m;
+    word index = MarkTarget();
+    Mark mark;
 
     if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
     /* "Takt 2, Notenzeile 1" wie im Akkord-Dialog; die Note markieren,
      * damit man sieht, um welche es geht */
-    SelectNote(e);
-    g_curPos = e + 1;
+    SelectNote(index);
+    g_curPos = index + 1;
     @send g_curDoc::MSG_NC_REDRAW();
     p = AppendStringField(buf, @StrStatus, 0);
     *p++ = ' ';
-    p = AppendNumber(p, MeasNum(EventOnset(g_curPart, e)), 1);
+    p = AppendNumber(p, MeasureNumber(EventOnset(g_curPart, index)), 1);
     strcpy(p, ", ");
     p += 2;
     p = AppendStringField(p, @StrStatus, 1);
     *p++ = ' ';
     (void) AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
     @call NExprWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
-    MarkGet(g_curPart, e, &m);
+    MarkGet(g_curPart, index, &mark);
     @call NExprList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(
-        (m.MK_expr & MX_FLAGS) | ((word) ArticOf(e) << MX_ARTIC_SHIFT), 0);
-    @call NExDyn::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(m.MK_expr >> MX_DYN_SHIFT, FALSE);
+        (mark.MK_expr & MX_FLAGS) | ((word) ArticOf(index) << MX_ARTIC_SHIFT), 0);
+    @call NExDyn::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(mark.MK_expr >> MX_DYN_SHIFT, FALSE);
     @call NExHair::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
-        (m.MK_expr & MX_HAIR) >> MX_HAIR_SHIFT, FALSE);
+        (mark.MK_expr & MX_HAIR) >> MX_HAIR_SHIFT, FALSE);
     @call NExprDialog::MSG_GEN_INTERACTION_INITIATE();
     UpdateStatus();
 }
@@ -3510,41 +3532,41 @@ static byte ArticOf(word e)
  * Tabelle der Zeichen, sondern an der Note selbst. */
 @method NProcessClass, MSG_NC_EXPR_APPLY
 {
-    word e = MarkTarget(), v;
-    byte f, artic;
-    Mark m;
+    word index = MarkTarget(), value;
+    byte flags, artic;
+    Mark mark;
 
-    if (e == 0xffff) return;
-    v = @call NExprList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
-    f = (byte) (v & MX_FLAGS);
-    artic = (byte) ((v >> MX_ARTIC_SHIFT) & EF_ARTIC);
-    v = @call NExDyn::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v <= DYN_SFZ) f |= (byte) (v << MX_DYN_SHIFT);
-    v = @call NExHair::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (v <= 3) f |= (byte) (v << MX_HAIR_SHIFT);
-    MarkGet(g_curPart, e, &m);
-    if (m.MK_expr == f && ArticOf(e) == artic) return;
+    if (index == 0xffff) return;
+    value = @call NExprList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
+    flags = (byte) (value & MX_FLAGS);
+    artic = (byte) ((value >> MX_ARTIC_SHIFT) & EF_ARTIC);
+    value = @call NExDyn::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= DYN_SFZ) flags |= (byte) (value << MX_DYN_SHIFT);
+    value = @call NExHair::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= 3) flags |= (byte) (value << MX_HAIR_SHIFT);
+    MarkGet(g_curPart, index, &mark);
+    if (mark.MK_expr == flags && ArticOf(index) == artic) return;
     UndoPush();
-    EventsSetFlags(g_curPart, e, 1, 0xff, artic, (byte) (EF_ARTIC & ~artic), 0);
-    m.MK_expr = f;
-    if (!MarkPut(g_curPart, e, &m)) @send process::MSG_NP_NOTIFY(@StrFull);
+    EventsSetFlags(g_curPart, index, 1, 0xff, artic, (byte) (EF_ARTIC & ~artic), 0);
+    mark.MK_expr = flags;
+    if (!MarkPut(g_curPart, index, &mark)) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
 }
 
 /* Menue Partitur, Takt als Schleife (Taste L) */
 @method NProcessClass, MSG_NC_LOOP
 {
-    word e = MarkTarget(), first, n;
+    word index = MarkTarget(), first, n;
 
     StopPlay();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
     n = SelectionGet(&first);
     if (n > 1 && !g_loopActive)         /* Takte der markierten Noten */
         (void) LoopSet(EventOnset(g_curPart, first), EventOnset(g_curPart, first + n - 1));
-    else LoopToggle(EventOnset(g_curPart, e));
+    else LoopToggle(EventOnset(g_curPart, index));
 }
 
 /* Takt, fuer den der Dialog "Takt- und Tonartwechsel" gilt: der mit der
@@ -3554,8 +3576,8 @@ static word MeterMeasure(void)
 {
     word first;
 
-    if (SelectionGet(&first)) return MeasNum(EventOnset(g_curPart, first));
-    return MeasNum(VoiceCursorTime());
+    if (SelectionGet(&first)) return MeasureNumber(EventOnset(g_curPart, first));
+    return MeasureNumber(VoiceCursorTime());
 }
 
 /***********************************************************************
@@ -3571,34 +3593,36 @@ static word MeterMeasure(void)
 {
     char  buf[80], *p;
     word  measure;
-    const MeterRegion *r;
+    const MeterRegion *region;
 
     if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
     measure = MeterMeasure();
     if (!measure) measure = 1;          /* im Auftakt: fuer das ganze Stueck */
-    r = &g_regions[RegionAt(MeasureTime(measure))];
+    region = &g_regions[RegionAt(MeasureTime(measure))];
     p = AppendStringField(buf, @StrMeterFrom, 0);
     p = AppendNumber(p, measure, 1);
     *p = 0;
     @call NMeterWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
-    @call NMeterNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(r->RG_num, FALSE);
-    @call NMeterDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(r->RG_den, FALSE);
-    @call NMeterKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(r->RG_key + 7, FALSE);
+    @call NMeterNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(region->RG_num, FALSE);
+    @call NMeterDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(region->RG_den, FALSE);
+    @call NMeterKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(region->RG_key + 7, FALSE);
     @call NMeterDialog::MSG_GEN_INTERACTION_INITIATE();
 }
 
+/* Dialog Takt- und Tonartwechsel: Werte pruefen und am Takt des Cursors
+ * eintragen */
 @method NProcessClass, MSG_NC_METER_APPLY
 {
     word num = (word) (@call NMeterNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
     word den = @call NMeterDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     word key = @call NMeterKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     word measure = MeterMeasure();
-    const MeterRegion *r = &g_regions[RegionAt(MeasureTime(measure ? measure : 1))];
+    const MeterRegion *region = &g_regions[RegionAt(MeasureTime(measure ? measure : 1))];
 
     if (num < 1 || num > 12 || (den != 2 && den != 4 && den != 8) || key > 14) return;
-    if (num == r->RG_num && den == r->RG_den && (sbyte) key - 7 == r->RG_key) return;
+    if (num == region->RG_num && den == region->RG_den && (sbyte) key - 7 == region->RG_key) return;
     UndoPush();
     if (!ChangePut(measure, (sbyte) ((sword) key - 7), (byte) num, (byte) den))
         @send process::MSG_NP_NOTIFY(@StrFull);
@@ -3609,36 +3633,37 @@ static word MeterMeasure(void)
 @method NProcessClass, MSG_NC_REPEAT_LOAD
 {
     char  buf[80], *p;
-    word  e = MarkTarget();
-    dword t;
+    word  index = MarkTarget();
+    dword time;
 
     if (!GfxFinishDrawing()) return;
     StopPlay();
     FinishTextEdit();
-    if (e == 0xffff) {
+    if (index == 0xffff) {
         @send process::MSG_NP_NOTIFY(@StrNoNote);
         return;
     }
-    t = MeasureStart(EventOnset(g_curPart, e));
+    time = MeasureStart(EventOnset(g_curPart, index));
     p = AppendStringField(buf, @StrStatus, 0);
     *p++ = ' ';
-    (void) AppendNumber(p, MeasNum(t), 1);
+    (void) AppendNumber(p, MeasureNumber(time), 1);
     @call NRepeatWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
-    @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(BarMarksGet(t, NextBar(t)), 0);
+    @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(BarMarksGet(time, NextBar(time)), 0);
     @call NRepeatDialog::MSG_GEN_INTERACTION_INITIATE();
 }
 
+/* Dialog Wiederholungen: Zeichen am Takt des Cursors eintragen */
 @method NProcessClass, MSG_NC_REPEAT_APPLY
 {
-    word  e = MarkTarget(), flags;
-    dword t;
+    word  index = MarkTarget(), flags;
+    dword time;
 
-    if (e == 0xffff) return;
+    if (index == 0xffff) return;
     flags = @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
-    t = MeasureStart(EventOnset(g_curPart, e));
-    if ((byte) flags == BarMarksGet(t, NextBar(t))) return;
+    time = MeasureStart(EventOnset(g_curPart, index));
+    if ((byte) flags == BarMarksGet(time, NextBar(time))) return;
     UndoPush();
-    if (!BarMarksPut(t, NextBar(t), (byte) flags)) @send process::MSG_NP_NOTIFY(@StrFull);
+    if (!BarMarksPut(time, NextBar(time), (byte) flags)) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
 }
 
@@ -3700,19 +3725,19 @@ static word MeterMeasure(void)
 /* "OK" im Dialog "Transponieren": Auswahl lesen und ausfuehren */
 @method NProcessClass, MSG_NC_TRANS_APPLY
 {
-    word iv, dir, what, first;
+    word interval, dir, what, first;
 
     StopPlay();
     FinishTextEdit();
-    iv = @call NTIv::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    interval = @call NTIv::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     dir = @call NTDir::MSG_GEN_ITEM_GROUP_GET_SELECTION();
     what = @call NTWhat::MSG_GEN_ITEM_GROUP_GET_SELECTION();
-    if (iv >= NTI) return;
+    if (interval >= NTI) return;
     if (what == TW_SELECTION && !SelectionGet(&first)) {
         @send process::MSG_NP_NOTIFY(@StrNoSelection);
         return;
     }
-    if (!Transpose((byte) iv, (Boolean) (dir == 1), what)) {
+    if (!Transpose((byte) interval, (Boolean) (dir == 1), what)) {
         @send process::MSG_NP_NOTIFY(@StrRange);
     }
 }
@@ -3865,10 +3890,10 @@ static word ApplyBars(void)
  * (beim Programmstart gibt es die Ansicht noch nicht). */
 void ApplyZoom(void)
 {
-    WWFixedAsDWord f = ((dword) g_settingZoom << 16) / 100;
+    WWFixedAsDWord factor = ((dword) g_settingZoom << 16) / 100;
 
     if (OptrToHandle(g_curView))
-        @send g_curView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, f, f);
+        @send g_curView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, factor, factor);
 }
 
 /* Knopf Pause: eine Pause mit dem eingestellten Notenwert einfuegen. */
@@ -3903,10 +3928,10 @@ void ApplyZoom(void)
  * wieder loesen). */
 @method NProcessClass, MSG_NC_TIE
 {
-    word t = Target();
+    word target = Target();
 
     ViewFocus();                        /* Tasten wieder in die Partitur */
-    if (t != 0xffff) SetEventFlags(t, 0xff, 0, 0, EF_TIE);
+    if (target != 0xffff) SetEventFlags(target, 0xff, 0, 0, EF_TIE);
 }
 
 /* Menue Noten, Loeschen: markierte Note bzw. die Note rechts vom Cursor. */
@@ -3992,7 +4017,7 @@ void ApplyZoom(void)
      * (g_docName), sonst der Titel der Partitur, sonst "Unbenannt". */
     char buf[FILE_LONGNAME_BUFFER_SIZE + 16];
     const char *name = g_docName[0] ? g_docName :
-                       (g_scoreHeader.title[0] ? g_scoreHeader.title : STR(@StrUntitled));
+                       (g_scoreHeader.SH_title[0] ? g_scoreHeader.SH_title : STR(@StrUntitled));
     strcpy(buf, "Notensatz - ");
     strncat(buf, name, sizeof(buf) - 13);
     buf[sizeof(buf) - 1] = 0;
@@ -4040,6 +4065,8 @@ void ApplyZoom(void)
     }
     @callsuper();
 }
+
+/* Ziehen: bei Zeiger und Grafik-Werkzeugen an die aktive Ebene geben */
 @method NContentClass, MSG_META_LARGE_DRAG_SELECT
 {
     MouseReturnParams mrp;
@@ -4051,6 +4078,8 @@ void ApplyZoom(void)
     }
     @callsuper();
 }
+
+/* Loslassen: ebenso */
 @method NContentClass, MSG_META_LARGE_END_SELECT
 {
     MouseReturnParams mrp;
@@ -4062,6 +4091,8 @@ void ApplyZoom(void)
     }
     @callsuper();
 }
+
+/* Alle Schichten uebereinander legen */
 @method NContentClass, MSG_VIS_POSITION_BRANCH
 {
     /* Alle Schichten (Blatt, Ebenen, Noten) decken die ganze
@@ -4071,10 +4102,14 @@ void ApplyZoom(void)
     @call NScore::MSG_VIS_POSITION_BRANCH(0, 0);
     GfxPositionBodies();
 }
+
+/* So gross wie alle Seiten zusammen */
 @method NContentClass, MSG_VIS_RECALC_SIZE
 {
     return MAKE_SIZE_DWORD(DocumentWidth(), DocumentHeight());
 }
+
+/* Ansicht ganz neu zeichnen */
 @method NContentClass, MSG_NC_REDRAW
 {
     /* Alle Schichten neu zeichnen: Blatt, Ebene hinten, Noten,
@@ -4101,6 +4136,8 @@ void ApplyZoom(void)
 
 }
 
+/* Tasten verteilen: Textrahmen, Vieleck, Mausgeste, Noten - der Reihe nach,
+ * bis einer sie nimmt; der Rest geht an die Oberflaeche */
 @method NContentClass, MSG_META_KBD_CHAR
 {
     if (GfxEditing()) {                 /* Schreibmarke in Textrahmen */
@@ -4138,10 +4175,10 @@ void ApplyZoom(void)
  ***********************************************************************/
 @method NTextClass, MSG_META_KBD_CHAR
 {
-    byte ss = (byte) (flags >> 8);
+    byte shifts = (byte) (flags >> 8);
 
-    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
-        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
+    if ((flags & CF_FIRST_PRESS) && (shifts & (SS_LCTRL | SS_RCTRL)) &&
+        !(shifts & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
         switch ((byte) character | 0x20) {     /* klein und gross */
         case 'x':
             @call self::MSG_META_CLIPBOARD_CUT();
@@ -4168,11 +4205,11 @@ void ApplyZoom(void)
 
 /* Bildschirm-Abstand zur Seitenoberkante (Punkte) in interne Einheiten,
  * auf 16 Bit begrenzt (weit entfernte Seiten wuerden sonst ueberlaufen) */
-static sword ClipY(sword d)
+static sword ClipY(sword docY)
 {
-    if (d < -3000) return -24000;
-    if (d > 3000) return 24000;
-    return d * UNITS_PER_POINT;
+    if (docY < -3000) return -24000;
+    if (docY > 3000) return 24000;
+    return docY * UNITS_PER_POINT;
 }
 
 /***********************************************************************
@@ -4184,89 +4221,92 @@ static sword ClipY(sword d)
  *              internen Einheiten (GrApplyScale 1/8).
  ***********************************************************************/
 /* Grauer Grund und weisse Blaetter mit Schatten, im
- * Zeichenbereich r (Fensterkoordinaten), Ursprung ox/oy.
+ * Zeichenbereich rect (Fensterkoordinaten), Ursprung originX/oy.
  * Liegt hier statt in NSheet, weil das Blatt-Objekt in der
  * Ansicht nicht geoeffnet wird (siehe ARCHITEKTUR.md). */
-static void DrawSheetHere(GStateHandle gs, Rectangle *r,
-                          sword ox, sword oy)
+static void DrawSheetHere(GStateHandle gstate, Rectangle *rect,
+                          sword originX, sword originY)
 {
-    Rectangle m = *r;
+    Rectangle mask = *rect;
     word p;
-    GrSaveState(gs);
-    GrApplyTranslation(gs, MakeWWFixed(ox), MakeWWFixed(oy));
-    m.R_left -= ox; m.R_right -= ox;
-    m.R_top -= oy;  m.R_bottom -= oy;
-    GrSetAreaColor(gs, CF_INDEX, C_LIGHT_GRAY, 0, 0);
-    GrFillRect(gs, m.R_left, m.R_top, m.R_right, m.R_bottom);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    mask.R_left -= originX; mask.R_right -= originX;
+    mask.R_top -= originY;  mask.R_bottom -= originY;
+    GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
+    GrFillRect(gstate, mask.R_left, mask.R_top, mask.R_right, mask.R_bottom);
     for (p = 0; p < g_pageCount; p++) {
         sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
-        if (!PageInRect(p, m.R_left, m.R_top, m.R_right, m.R_bottom))
+        if (!PageInRect(p, mask.R_left, mask.R_top, mask.R_right, mask.R_bottom))
             continue;
         fx0 = left + 3; fy0 = top + 3;
         fx1 = left + PageWidthPt() + 3; fy1 = top + PageHeightPt() + 3;
-        if (fx0 < m.R_left) fx0 = m.R_left;
-        if (fy0 < m.R_top) fy0 = m.R_top;
-        if (fx1 > m.R_right) fx1 = m.R_right;
-        if (fy1 > m.R_bottom) fy1 = m.R_bottom;
+        if (fx0 < mask.R_left) fx0 = mask.R_left;
+        if (fy0 < mask.R_top) fy0 = mask.R_top;
+        if (fx1 > mask.R_right) fx1 = mask.R_right;
+        if (fy1 > mask.R_bottom) fy1 = mask.R_bottom;
         if (fx1 > fx0 && fy1 > fy0) {
-            GrSetAreaColor(gs, CF_INDEX, C_DARK_GRAY, 0, 0);
-            GrFillRect(gs, fx0, fy0, fx1, fy1);
+            GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
         }
         fx0 = left; fy0 = top;
         fx1 = left + PageWidthPt(); fy1 = top + PageHeightPt();
-        if (fx0 < m.R_left) fx0 = m.R_left;
-        if (fy0 < m.R_top) fy0 = m.R_top;
-        if (fx1 > m.R_right) fx1 = m.R_right;
-        if (fy1 > m.R_bottom) fy1 = m.R_bottom;
+        if (fx0 < mask.R_left) fx0 = mask.R_left;
+        if (fy0 < mask.R_top) fy0 = mask.R_top;
+        if (fx1 > mask.R_right) fx1 = mask.R_right;
+        if (fy1 > mask.R_bottom) fy1 = mask.R_bottom;
         if (fx1 > fx0 && fy1 > fy0) {
-            GrSetAreaColor(gs, CF_INDEX, C_WHITE, 0, 0);
-            GrFillRect(gs, fx0, fy0, fx1, fy1);
+            GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
         }
     }
-    GrRestoreState(gs);
+    GrRestoreState(gstate);
 }
+
+/* Notenschicht zeichnen: Blatt, Ebene hinten, Noten, Ebene vorn - nur die
+ * Seiten, die den Ausschnitt beruehren */
 @method NScoreClass, MSG_VIS_DRAW
 {
-    Rectangle r;
+    Rectangle rect;
     word      p;
-    sword     top, ox = pself->VI_bounds.R_left, oy = pself->VI_bounds.R_top;
+    sword     top, originX = pself->VI_bounds.R_left, originY = pself->VI_bounds.R_top;
 
-    GrGetMaskBounds(gstate, &r);
-    DrawSheetHere(gstate, &r, ox, oy);
+    GrGetMaskBounds(gstate, &rect);
+    DrawSheetHere(gstate, &rect, originX, originY);
     /* Ebenen in Dokumentpunkten malen, nicht aus der
      * Seiten-Transformation heraus: Die Umkehrung in
      * DrawLayerHere legte die Objekte ausserhalb der Maske,
      * neue Linien blieben unsichtbar (21.12.2026). Hinten
      * vor den Noten, vorn danach, je Seite beschnitten. */
     GrSaveState(gstate);
-    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
     /* Zeichenbereich (Maske) in Dokumentpunkten mitgeben:
      * Ebenen ohne Objekt darin werden gar nicht gezeichnet
      * (Abspiel-Reparatur, siehe GfxDrawLayer). */
     for (p = 0; p < g_pageCount; p++) {
-        if (!PageInRect(p, r.R_left - ox, r.R_top - oy,
-                        r.R_right - ox, r.R_bottom - oy))
+        if (!PageInRect(p, rect.R_left - originX, rect.R_top - originY,
+                        rect.R_right - originX, rect.R_bottom - originY))
             continue;                   /* Seite nicht sichtbar */
         LoopDraw(gstate, p);            /* markierte Takte */
         GfxDrawLayer(gstate, p, TRUE, FALSE,
-                     r.R_left - ox, r.R_top - oy,
-                     r.R_right - ox, r.R_bottom - oy);
+                     rect.R_left - originX, rect.R_top - originY,
+                     rect.R_right - originX, rect.R_bottom - originY);
     }
     GrRestoreState(gstate);
     g_drawGfxLayers = FALSE;
     GrSaveState(gstate);
-    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
-    r.R_top -= oy;
-    r.R_bottom -= oy;
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    rect.R_top -= originY;
+    rect.R_bottom -= originY;
     /* Auch die waagrechten Grenzen in Dokumentkoordinaten umrechnen:
      * Sie begrenzen Blatt-Fuellung und Zeichenbereich, damit beim
      * Abspielen nur der Ausschnitt um die Note neu entsteht. */
-    r.R_left -= ox;
-    r.R_right -= ox;
+    rect.R_left -= originX;
+    rect.R_right -= originX;
     for (p = 0; p < g_pageCount; p++) {
         sword left = PageLeft(p);
         top = PageTop(p);
-        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+        if (!PageInRect(p, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom))
             continue;
         /* Kein Blatt fuellen: Das macht NSheet unter den Ebenen.
          * NScore malt nur Noten/Kopf/Cursor transparent darueber,
@@ -4274,21 +4314,21 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
         GrSaveState(gstate);
         GrApplyTranslation(gstate, MakeWWFixed(left), MakeWWFixed(top));
         GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
-        DrawPage(gstate, p, TRUE, ClipY(r.R_top - top),
-                 ClipY(r.R_bottom - top + 1),
-                 ClipY(r.R_left - left), ClipY(r.R_right - left + 1));
+        DrawPage(gstate, p, TRUE, ClipY(rect.R_top - top),
+                 ClipY(rect.R_bottom - top + 1),
+                 ClipY(rect.R_left - left), ClipY(rect.R_right - left + 1));
         GrRestoreState(gstate);
     }
     GrRestoreState(gstate);
     GrSaveState(gstate);
-    GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
-    /* r steht hier schon in Dokumentkoordinaten (oben
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    /* rect steht hier schon in Dokumentkoordinaten (oben
      * umgerechnet), also unveraendert als Ausschnitt geben. */
     for (p = 0; p < g_pageCount; p++) {
-        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+        if (!PageInRect(p, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom))
             continue;                   /* Seite nicht sichtbar */
         GfxDrawLayer(gstate, p, FALSE, FALSE,
-                     r.R_left, r.R_top, r.R_right, r.R_bottom);
+                     rect.R_left, rect.R_top, rect.R_right, rect.R_bottom);
     }
     GfxDrawBackHandles(gstate);
     GrRestoreState(gstate);
@@ -4309,7 +4349,7 @@ static void DrawSheetHere(GStateHandle gs, Rectangle *r,
  * oder setzen, Schreibmarke in Text. Koordinaten Dokumentpunkte. */
 Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
 {
-    HitInfo h;
+    HitInfo hit;
     CursorState old;
 
     CursorSave(&old);
@@ -4325,38 +4365,38 @@ Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
         return TRUE;
     }
     LoopClear();                        /* Klick hebt die Schleife auf */
-    if (!HitTest(x, y, &h)) return FALSE;
+    if (!HitTest(x, y, &hit)) return FALSE;
     StopPlay();
     if (g_mouseMode == MM_POINTER && (uiFunctions & UIFA_EXTEND) &&
-        h.part == g_curPart && g_staffEventCount[g_curPart]) {
+        hit.part == g_curPart && g_staffEventCount[g_curPart]) {
         /* Klick mit Umschalt: bis zu dieser Note markieren */
-        SelectTo(h.eventIndex != 0xffff ? h.eventIndex : h.pos ? h.pos - 1 : 0);
+        SelectTo(hit.eventIndex != 0xffff ? hit.eventIndex : hit.pos ? hit.pos - 1 : 0);
         CursorChanged(&old);
         return TRUE;
     }
-    g_curPart = h.part;
+    g_curPart = hit.part;
     if (g_mouseMode == MM_NOTE) {
-        if (h.eventIndex != 0xffff && h.isNote) {
-            SelectNote(h.eventIndex);
-            g_curPos = h.eventIndex + 1;
-            AddChordTone(h.step, KeyAlt(StepDeg(h.step), KeyAt(ChordTime())));
+        if (hit.eventIndex != 0xffff && hit.isNote) {
+            SelectNote(hit.eventIndex);
+            g_curPos = hit.eventIndex + 1;
+            AddChordTone(hit.step, KeyAlter(StepDegree(hit.step), KeyAt(ChordTime())));
             SelectNone();
             return TRUE;
         }
-        g_curPos = h.pos;
-        VoiceSetFill(h.time);
+        g_curPos = hit.pos;
+        VoiceSetFill(hit.time);
         SelectNone();
-        InsertEvent(FALSE, h.step, KeyAlt(StepDeg(h.step), KeyAt(VoiceCursorTime())));
+        InsertEvent(FALSE, hit.step, KeyAlter(StepDegree(hit.step), KeyAt(VoiceCursorTime())));
         return TRUE;
     }
-    if (h.eventIndex != 0xffff) {
-        SelectNote(h.eventIndex);
-        g_curPos = h.eventIndex + 1;
-        if (h.isNote) Preview(g_curPart, h.eventIndex);
+    if (hit.eventIndex != 0xffff) {
+        SelectNote(hit.eventIndex);
+        g_curPos = hit.eventIndex + 1;
+        if (hit.isNote) Preview(g_curPart, hit.eventIndex);
     } else {
         SelectNone();
-        g_curPos = h.pos;
-        VoiceSetFill(h.time);
+        g_curPos = hit.pos;
+        VoiceSetFill(hit.time);
     }
     CursorChanged(&old);
     return TRUE;
@@ -4376,7 +4416,7 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 {
     HitInfo from, to;
     CursorState old;
-    word    a, b, t;
+    word    first, last, swap;
 
     if (!HitTest(x0, y0, &from) || !HitTest(x1, y1, &to)) return FALSE;
     if (!g_staffEventCount[from.part]) return FALSE;
@@ -4384,27 +4424,28 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
         to.pos = EventAtTime(from.part, EventOnset(to.part, to.pos));
         to.eventIndex = 0xffff;
     }
-    a = (from.eventIndex != 0xffff) ? from.eventIndex : from.pos;
-    b = (to.eventIndex != 0xffff) ? to.eventIndex : to.pos;
-    if (a > b) {
-        t = a; a = b; b = t;
+    first = (from.eventIndex != 0xffff) ? from.eventIndex : from.pos;
+    last = (to.eventIndex != 0xffff) ? to.eventIndex : to.pos;
+    if (first > last) {
+        swap = first; first = last; last = swap;
         to.eventIndex = from.eventIndex;
     }
     if (to.eventIndex == 0xffff) {      /* Ende neben einer Note: davor */
-        if (b == a) return FALSE;
-        b--;
+        if (last == first) return FALSE;
+        last--;
     }
     ViewFocus();
     CursorSave(&old);
     StopPlay();
     LoopClear();
     g_curPart = from.part;
-    SelectNote(a);
-    SelectTo(b);
+    SelectNote(first);
+    SelectTo(last);
     CursorChanged(&old);
     return TRUE;
 }
 
+/* Mausklick in die Noten */
 @method NScoreClass, MSG_META_START_SELECT
 {
     sword x = (sword) xPosition - pself->VI_bounds.R_left;
@@ -4415,10 +4456,14 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
      * weiter. Hier landen nur Noten-/Text-Werkzeug. */
     NoteMouseDown(x, y, inputState >> 8);
 }
+
+/* Bewegen und Loslassen ohne Wirkung, aber als erledigt melden */
 @method NScoreClass, MSG_META_PTR
 {
     retVal->flags = MRF_PROCESSED;
 }
+
+/* (siehe oben) */
 @method NScoreClass, MSG_META_END_SELECT
 {
     retVal->flags = MRF_PROCESSED;
@@ -4438,10 +4483,10 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
  ***********************************************************************/
 @method NProcessClass, MSG_PRINT_START_PRINTING
 {
-    PCPageRange pr;
+    PCPageRange range;
     dword       rng;
     word        p;
-    Boolean     go = TRUE;
+    Boolean     proceed = TRUE;
 
 
     StopPlay();
@@ -4461,7 +4506,7 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
         psr.PSR_width = PageWidthPt();
         psr.PSR_height = PageHeightPt();
         psr.PSR_layout.PL_paper =
-            (g_scoreHeader.pageFmt == PF_A4L || g_scoreHeader.pageFmt == PF_A3L) ?
+            (g_scoreHeader.SH_pageFormat == PF_A4L || g_scoreHeader.SH_pageFormat == PF_A3L) ?
             (PO_LANDSCAPE << 3) : (PO_PORTRAIT << 3);
         @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE_INFO(&psr);
     }
@@ -4470,18 +4515,18 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
      * "von 16235 bis 12392", es wurde gar nichts gedruckt) - darum als
      * dword holen: obere Haelfte cx = erste, untere dx = letzte Seite. */
     rng = @call {NC_PAGE_RANGE_PROTO} printCtrlOD::MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE();
-    pr.PCPR_firstPage = (word) (rng >> 16);
-    pr.PCPR_lastPage = (word) rng;
+    range.PCPR_firstPage = (word) (rng >> 16);
+    range.PCPR_lastPage = (word) rng;
     /* sicherheitshalber: unsinniger Bereich = alle Seiten */
-    if (pr.PCPR_firstPage < 1 || pr.PCPR_firstPage > g_pageCount ||
-        pr.PCPR_lastPage < pr.PCPR_firstPage) {
-        pr.PCPR_firstPage = 1;
-        pr.PCPR_lastPage = g_pageCount;
+    if (range.PCPR_firstPage < 1 || range.PCPR_firstPage > g_pageCount ||
+        range.PCPR_lastPage < range.PCPR_firstPage) {
+        range.PCPR_firstPage = 1;
+        range.PCPR_lastPage = g_pageCount;
     }
-    for (p = pr.PCPR_firstPage; p <= pr.PCPR_lastPage && p <= g_pageCount; p++) {
+    for (p = range.PCPR_firstPage; p <= range.PCPR_lastPage && p <= g_pageCount; p++) {
         if (p < 1) continue;
-        go = @call printCtrlOD::MSG_PRINT_CONTROL_REPORT_PROGRESS(PCPT_PAGE, p);
-        if (!go) break;
+        proceed = @call printCtrlOD::MSG_PRINT_CONTROL_REPORT_PROGRESS(PCPT_PAGE, p);
+        if (!proceed) break;
         GrSaveState(gstate);
         /* Druck-Ursprung ist die Seitenecke: erst um die
          * Bildschirm-Lage der Seite (PageLeft/PageTop, bei
@@ -4500,7 +4545,7 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
     }
     g_printing = FALSE;
     if (g_mouseMode == MM_TEXT) Relayout();
-    if (go) @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_COMPLETED();
+    if (proceed) @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_COMPLETED();
     else @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_CANCELLED();
 }
 
@@ -4508,7 +4553,7 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 @method NProcessClass, MSG_PRINT_GET_DOC_NAME
 {
     @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_NAME(
-        g_scoreHeader.title[0] ? g_scoreHeader.title : (g_docName[0] ? g_docName : STR(@StrUntitled)));
+        g_scoreHeader.SH_title[0] ? g_scoreHeader.SH_title : (g_docName[0] ? g_docName : STR(@StrUntitled)));
 }
 
 /* ---- Menue Grafik und Bedienleiste Grafik ---- */
@@ -4630,10 +4675,14 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
     StopPlay();
     GfxArrange(GC_AL_BOTTOM);
 }
+
+/* Menue Grafik: Auswahl um 15 Grad nach links drehen */
 @method NProcessClass, MSG_NC_G_ROT_LEFT
 {
     GfxArrange(GC_ROT_LEFT);
 }
+
+/* Menue Grafik: Auswahl um 15 Grad nach rechts drehen */
 @method NProcessClass, MSG_NC_G_ROT_RIGHT
 {
     GfxArrange(GC_ROT_RIGHT);
@@ -4642,27 +4691,27 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 /* Grafikleiste: Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie). */
 @method NProcessClass, MSG_NC_G_LINEW
 {
-    optr o;
+    optr object;
 
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineWidth(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    o = NoteToolObj(@NLineControl, @NLineWList, NFEAT_LINEW);
-    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    object = NoteToolObj(@NLineControl, @NLineWList, NFEAT_LINEW);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
 @method NProcessClass, MSG_NC_G_DASH
 {
-    optr o;
+    optr object;
 
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineStyle(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    o = NoteToolObj(@NLineControl, @NDashList, NFEAT_DASH);
-    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    object = NoteToolObj(@NLineControl, @NDashList, NFEAT_DASH);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 /* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
@@ -4690,14 +4739,14 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 /* Grafikleiste: Pfeilspitzen (keine, am Ende, am Anfang, beide). */
 @method NProcessClass, MSG_NC_G_ARROWS
 {
-    optr o;
+    optr object;
 
     ViewFocus();                        /* Tasten wieder in die Partitur */
     GfxLineArrows(selection);
     /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
      * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
-    o = NoteToolObj(@NLineControl, @NArrowList, NFEAT_ARROW);
-    if (o) @call o::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+    object = NoteToolObj(@NLineControl, @NArrowList, NFEAT_ARROW);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
 }
 
 #pragma code_seg()
@@ -4720,6 +4769,10 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
  ***********************************************************************/
 #pragma code_seg("DocCode")
 
+/* Weiterleitung an nfile.goc und nmidi.goc. Alle Methoden einer Klasse
+ * muessen in dieser Uebersetzungseinheit stehen (Grund in nfile.goh), die
+ * Arbeit machen dort Funktionen mit dem Namen der Nachricht: FileNC_... fuer
+ * das Dokument, FileNP_... fuer den Prozess, MidiNC_... fuer den Import. */
 @method NContentClass, MSG_NC_NEW
 {
     FileNC_NEW(pself, oself, message);

@@ -94,6 +94,8 @@ static void BoundsForget(word layer)
     gBoundsValid[layer] = FALSE;
     gBoundsN[layer] = 0;
 }
+
+/* Gemerkte Objektgrenzen beider Ebenen verwerfen */
 static void BoundsForgetBoth(void)
 {
     BoundsForget(0);
@@ -199,39 +201,41 @@ static void InvalidateAll(void);
 {
     return MAKE_SIZE_DWORD(DocumentWidth(), DocumentHeight());
 }
+
+/* Unterste Schicht: grauer Tisch und die weissen Seiten */
 @method NSheetClass, MSG_VIS_DRAW
 {
-    Rectangle r;
+    Rectangle rect;
     word p;
     sword ox = pself->VI_bounds.R_left, oy = pself->VI_bounds.R_top;
 
-    GrGetMaskBounds(gstate, &r);
+    GrGetMaskBounds(gstate, &rect);
     GrSaveState(gstate);
     GrApplyTranslation(gstate, MakeWWFixed(ox), MakeWWFixed(oy));
-    r.R_left -= ox; r.R_right -= ox;
-    r.R_top -= oy;  r.R_bottom -= oy;
+    rect.R_left -= ox; rect.R_right -= ox;
+    rect.R_top -= oy;  rect.R_bottom -= oy;
     GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
-    GrFillRect(gstate, r.R_left, r.R_top, r.R_right, r.R_bottom);
+    GrFillRect(gstate, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom);
     for (p = 0; p < g_pageCount; p++) {
         sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
-        if (!PageInRect(p, r.R_left, r.R_top, r.R_right, r.R_bottom))
+        if (!PageInRect(p, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom))
             continue;
         fx0 = left + 3; fy0 = top + 3;
         fx1 = left + PageWidthPt() + 3; fy1 = top + PageHeightPt() + 3;
-        if (fx0 < r.R_left) fx0 = r.R_left;
-        if (fy0 < r.R_top) fy0 = r.R_top;
-        if (fx1 > r.R_right) fx1 = r.R_right;
-        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx0 < rect.R_left) fx0 = rect.R_left;
+        if (fy0 < rect.R_top) fy0 = rect.R_top;
+        if (fx1 > rect.R_right) fx1 = rect.R_right;
+        if (fy1 > rect.R_bottom) fy1 = rect.R_bottom;
         if (fx1 > fx0 && fy1 > fy0) {
             GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
             GrFillRect(gstate, fx0, fy0, fx1, fy1);
         }
         fx0 = left; fy0 = top;
         fx1 = left + PageWidthPt(); fy1 = top + PageHeightPt();
-        if (fx0 < r.R_left) fx0 = r.R_left;
-        if (fy0 < r.R_top) fy0 = r.R_top;
-        if (fx1 > r.R_right) fx1 = r.R_right;
-        if (fy1 > r.R_bottom) fy1 = r.R_bottom;
+        if (fx0 < rect.R_left) fx0 = rect.R_left;
+        if (fy0 < rect.R_top) fy0 = rect.R_top;
+        if (fx1 > rect.R_right) fx1 = rect.R_right;
+        if (fy1 > rect.R_bottom) fy1 = rect.R_bottom;
         if (fx1 > fx0 && fy1 > fy0) {
             GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
             GrFillRect(gstate, fx0, fy0, fx1, fy1);
@@ -246,6 +250,9 @@ static void InvalidateAll(void);
     return (Boolean)(pself->GH_currentTool ==
                      (ClassStruct *)&PointerClass);
 }
+
+/* Anderes Werkzeug gewaehlt: merken, ob es der Zeiger ist, und der
+ * Partitur sagen, wem die Maus jetzt gehoert */
 @method NHeadClass, MSG_GH_SET_CURRENT_TOOL
 {
     @callsuper();
@@ -256,12 +263,16 @@ static void InvalidateAll(void);
     GfxToolChanged((Boolean)(toolClass ==
                              (ClassStruct *)&PointerClass));
 }
+
+/* Ist der Zeiger das Werkzeug der Grafikbibliothek? */
 Boolean GfxIsPointerTool(void)
 {
     /* Aus der Werkzeugmeldung gefuehrt; synchrone Abfrage an
      * den Head haengt in dieser Ansicht. */
     return gPointerTool;
 }
+
+/* Grafikbibliothek auf den Zeiger stellen */
 void GfxSetPointerTool(void)
 {
     gPointerTool = TRUE;
@@ -332,6 +343,8 @@ void GfxActivateForMode(void)
                                              VUM_DELAYED_VIA_UI_QUEUE);
     }
 }
+
+/* Das Dokument ist fertig geladen: Ebenen dem Werkzeug anpassen, zeichnen */
 void GfxDocLoaded(void)
 {
     gLoaded = TRUE;
@@ -340,6 +353,8 @@ void GfxDocLoaded(void)
      * Schichten neu zeichnen lassen (App-Wechsel/grau). */
     InvalidateAll();
 }
+
+/* Aktive Ebene waehlen: 0 hinter, 1 vor den Noten */
 void GfxSetLayer(word layer)
 {
     gLayer = (byte)(layer ? 1 : 0);
@@ -357,17 +372,19 @@ void GfxSetLayer(word layer)
  * (GfxDocAttach), damit die Grenzen dann sicher gesetzt
  * werden. */
 static sword gfxBoundsW, gfxBoundsH;
+
+/* Beiden Ebenen die Groesse des Dokuments geben, wenn sie sich geaendert hat */
 static void GfxSetBounds(void)
 {
-    RectDWord b;
+    RectDWord bounds;
     if (!gOpen) return;
     if (gfxBoundsW == DocumentWidth() && gfxBoundsH == DocumentHeight()) return;
     gfxBoundsW = DocumentWidth();
     gfxBoundsH = DocumentHeight();
-    b.RD_left = 0; b.RD_top = 0;
-    b.RD_right = DocumentWidth(); b.RD_bottom = DocumentHeight();
-    @send gBack::MSG_GB_SET_BOUNDS(&b);
-    @send gFront::MSG_GB_SET_BOUNDS(&b);
+    bounds.RD_left = 0; bounds.RD_top = 0;
+    bounds.RD_right = DocumentWidth(); bounds.RD_bottom = DocumentHeight();
+    @send gBack::MSG_GB_SET_BOUNDS(&bounds);
+    @send gFront::MSG_GB_SET_BOUNDS(&bounds);
     /* Auch die sichtbare Groesse der Bodies setzen: Ohne sie
      * war ihre Vis-Flaeche leer und neue Objekte blieben nach
      * dem Neuzeichnen unsichtbar (21.12.2026). */
@@ -408,18 +425,18 @@ void GfxLayoutChanged(word oldW, word oldH)
             n = @call body::MSG_GB_GET_NUM_SELECTED_GROBJS();
             for (i = 0; i < n; i++) {
                 optr obj = NullOptr;
-                RectDWord b;
-                sdword cx, cy, col, row, page, dx, dy;
+                RectDWord bounds;
+                sdword centerX, centerY, col, row, page, dx, dy;
                 PointDWFixed dist;
                 /* Auswahl-Array direkt lesen (keine Nachricht
                  * dafuer; wie im Prototyp 1c) */
                 obj = @call body::MSG_NB_SEL_GET(i);
                 if (!OptrToHandle(obj)) continue;
-                @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-                cx = (b.RD_left + b.RD_right) / 2 - DOC_M;
-                cy = (b.RD_top + b.RD_bottom) / 2 - DOC_M;
-                col = cx / (oldW + PAGE_GAP);
-                row = cy / (oldH + PAGE_GAP);
+                @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+                centerX = (bounds.RD_left + bounds.RD_right) / 2 - DOC_M;
+                centerY = (bounds.RD_top + bounds.RD_bottom) / 2 - DOC_M;
+                col = centerX / (oldW + PAGE_GAP);
+                row = centerY / (oldH + PAGE_GAP);
                 if (col < 0) col = 0;
                 if (row < 0) row = 0;
                 if (row >= oldRows) row = oldRows - 1;
@@ -543,6 +560,7 @@ Boolean GfxDocAttach(FileHandle file)
     return created;
 }
 
+/* Ebenen vom Dokument abhaengen, bevor die Datei schliesst */
 void GfxDocDetach(void)
 {
     if (!gOpen) return;
@@ -582,6 +600,8 @@ void GfxDocDetach(void)
     /* Keinen Dokument-Speicher von Hand freigeben (KR-09). */
 }
 
+/* Meldungen der Ebenen anhalten (on) bzw. wieder zulassen, waehrend das
+ * Programm selbst Objekte anlegt oder loescht */
 void GfxSuspendNotify(Boolean on)
 {
     gSuspend = on;
@@ -729,6 +749,8 @@ Boolean GfxPolyKey(word character, word flags)
         GfxPolyEnd();
     return TRUE;
 }
+
+/* Wird gerade in einem Textrahmen der aktiven Ebene geschrieben? */
 Boolean GfxEditing(void)
 {
     return (Boolean)(OptrToHandle(TextEditOf(gLayer)) != NullHandle);
@@ -750,7 +772,7 @@ void GfxEndEdit(void)
 void GfxTextKey(word character, word flags, word state)
 {
     optr body = BodyOf(gLayer), obj = TextEditOf(gLayer), ward;
-    byte ss = (byte)(flags >> 8), c = (byte)character | 0x20;
+    byte shifts = (byte)(flags >> 8), key = (byte)character | 0x20;
 
     if (!OptrToHandle(obj)) return;
     if (character == ((CS_CONTROL << 8) | VC_ESCAPE)) {
@@ -760,20 +782,20 @@ void GfxTextKey(word character, word flags, word state)
         }
         return;
     }
-    if ((ss & (SS_LCTRL | SS_RCTRL)) && !(ss & (SS_LALT | SS_RALT)) &&
+    if ((shifts & (SS_LCTRL | SS_RCTRL)) && !(shifts & (SS_LALT | SS_RALT)) &&
         (character >> 8) == CS_BSW &&
-        (c == 'x' || c == 'c' || c == 'v' || c == 'a')) {
+        (key == 'x' || key == 'c' || key == 'v' || key == 'a')) {
         if (!(flags & CF_FIRST_PRESS)) return;
         ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
-        if (c == 'x') @call ward::MSG_META_CLIPBOARD_CUT();
-        else if (c == 'c') @call ward::MSG_META_CLIPBOARD_COPY();
-        else if (c == 'v') @call ward::MSG_META_CLIPBOARD_PASTE();
+        if (key == 'x') @call ward::MSG_META_CLIPBOARD_CUT();
+        else if (key == 'c') @call ward::MSG_META_CLIPBOARD_COPY();
+        else if (key == 'v') @call ward::MSG_META_CLIPBOARD_PASTE();
         else @call ward::MSG_META_SELECT_ALL();
-        if (c == 'x' || c == 'v') GfxTextTyped();
+        if (key == 'x' || key == 'v') GfxTextTyped();
         return;
     }
     if (!(flags & CF_RELEASE) &&
-        !(ss & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)))
+        !(shifts & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)))
         GfxTextTyped();
     @call body::MSG_META_KBD_CHAR(character, flags, state);
 }
@@ -822,6 +844,7 @@ void GfxTextKey(word character, word flags, word state)
     (void)type;
 }
 
+/* Zahl der markierten Objekte beider Ebenen */
 word GfxSelCount(void)
 {
     /* Auswahlzahl echt bei den Bodies abfragen. */
@@ -829,6 +852,8 @@ word GfxSelCount(void)
     return (word)(@call gBack::MSG_GB_GET_NUM_SELECTED_GROBJS() +
                   @call gFront::MSG_GB_GET_NUM_SELECTED_GROBJS());
 }
+
+/* Markierung auf beiden Ebenen aufheben */
 void GfxSelNone(void)
 {
     if (!gOpen) return;
@@ -836,6 +861,8 @@ void GfxSelNone(void)
     @send gFront::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     gSelKnown = 0;
 }
+
+/* Alle Objekte beider Ebenen loeschen */
 void GfxClearAll(void)
 {
     word layer;
@@ -855,23 +882,30 @@ void GfxClearAll(void)
  * Mittelpunkt umgerechnet (Bibliothek zieht nur dort), Klick
  * waehlt das oberste Objekt beider Ebenen, aktive Ebene wechselt
  * mit. Zeiger-Klick ohne Grafiktreffer geht an die Noten. */
-static Boolean BodyHit(optr body, PointDWFixed *pt)
+static Boolean BodyHit(optr body, PointDWFixed *point)
 {
-    return @call body::MSG_GB_EVALUATE_POINT_FOR_BOUNDS(pt);
+    return @call body::MSG_GB_EVALUATE_POINT_FOR_BOUNDS(point);
 }
+
+/* Oberstes Objekt der letzten Treffersuche (BodyHit), NullOptr: keins.
+ * Die Bibliothek bietet dafuer keine Nachricht, darum wird ihre
+ * Trefferliste (PriorityList) gelesen: Wort bei 19 = Anzahl, Wort bei 23 =
+ * Chunk mit der Liste. */
 @method NBodyClass, MSG_NB_HIT_GET
 {
-    byte *pl;
+    byte *priorityList;
     optr array;
-    struct { optr od; byte prio; byte other; } elem;
+    struct { optr object; byte prio; byte other; } elem;
     if (!pself->GBI_priorityList) return NullOptr;
-    pl = (byte *)LMemDeref(ConstructOptr(OptrToHandle(oself),
+    priorityList = (byte *)LMemDeref(ConstructOptr(OptrToHandle(oself),
                                          pself->GBI_priorityList));
-    if (*(word *)(pl + 19) == 0) return NullOptr;
-    array = ConstructOptr(OptrToHandle(oself), *(word *)(pl + 23));
+    if (*(word *)(priorityList + 19) == 0) return NullOptr;
+    array = ConstructOptr(OptrToHandle(oself), *(word *)(priorityList + 23));
     ChunkArrayGetElement(array, 0, &elem);
-    return elem.od;
+    return elem.object;
 }
+
+/* Das Objekt der letzten Treffersuche markieren */
 @method NBodyClass, MSG_NB_SELECT_HIT
 {
     optr hit = @call self::MSG_NB_HIT_GET();
@@ -879,6 +913,8 @@ static Boolean BodyHit(optr body, PointDWFixed *pt)
     if (OptrToHandle(hit) != NullHandle)
         @call hit::MSG_GO_BECOME_SELECTED(HUM_NOW);
 }
+
+/* Markierung auf der anderen Ebene als layer aufheben */
 static void ClearOtherSelection(byte layer)
 {
     optr other = BodyOf(layer ^ 1);
@@ -886,25 +922,30 @@ static void ClearOtherSelection(byte layer)
         @call other::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     }
 }
-static Boolean NearHandle(sdword x, sdword y, RectDWord *b)
+
+/* Liegt der Punkt (Dokumentpunkte) nahe an einem der acht Griffe des
+ * Rechtecks bounds? Spielraum 10 Punkte. */
+static Boolean NearHandle(sdword x, sdword y, RectDWord *bounds)
 {
-    sdword hx[3], hy[3];
+    sdword handleX[3], handleY[3];
     word i, j;
-    hx[0] = b->RD_left;
-    hx[1] = b->RD_left + ((b->RD_right - b->RD_left) >> 1);
-    hx[2] = b->RD_right;
-    hy[0] = b->RD_top;
-    hy[1] = b->RD_top + ((b->RD_bottom - b->RD_top) >> 1);
-    hy[2] = b->RD_bottom;
+    handleX[0] = bounds->RD_left;
+    handleX[1] = bounds->RD_left + ((bounds->RD_right - bounds->RD_left) >> 1);
+    handleX[2] = bounds->RD_right;
+    handleY[0] = bounds->RD_top;
+    handleY[1] = bounds->RD_top + ((bounds->RD_bottom - bounds->RD_top) >> 1);
+    handleY[2] = bounds->RD_bottom;
     for (i = 0; i < 3; i++)
         for (j = 0; j < 3; j++) {
             if (i == 1 && j == 1) continue;
-            if (x >= hx[i] - 10 && x <= hx[i] + 10 &&
-                y >= hy[j] - 10 && y <= hy[j] + 10)
+            if (x >= handleX[i] - 10 && x <= handleX[i] + 10 &&
+                y >= handleY[j] - 10 && y <= handleY[j] + 10)
                 return TRUE;
         }
     return FALSE;
 }
+
+/* Alles neu zeichnen lassen */
 static void InvalidateAll(void)
 {
     /* Einmal die ganze Flaeche: Die Ansicht laesst dann alle Schichten
@@ -936,19 +977,19 @@ static void SelectInRect(byte layer, sdword x0, sdword y0,
 {
     optr body = BodyOf(layer), obj;
     word i, n;
-    sdword t;
-    RectDWord b;
+    sdword swap;
+    RectDWord bounds;
     Boolean any = FALSE;
 
-    if (x1 < x0) { t = x0; x0 = x1; x1 = t; }
-    if (y1 < y0) { t = y0; y0 = y1; y1 = t; }
+    if (x1 < x0) { swap = x0; x0 = x1; x1 = swap; }
+    if (y1 < y0) { swap = y0; y0 = y1; y1 = swap; }
     n = @call body::MSG_NB_CHILD_COUNT();
     for (i = 0; i < n; i++) {
         obj = @call body::MSG_NB_CHILD_GET(i);
         if (!OptrToHandle(obj)) continue;
-        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-        if (b.RD_left < x0 || b.RD_right > x1 ||
-            b.RD_top < y0 || b.RD_bottom > y1) continue;
+        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+        if (bounds.RD_left < x0 || bounds.RD_right > x1 ||
+            bounds.RD_top < y0 || bounds.RD_bottom > y1) continue;
         @call obj::MSG_GO_BECOME_SELECTED(HUM_NOW);
         any = TRUE;
     }
@@ -965,7 +1006,7 @@ static void SelectInRect(byte layer, sdword x0, sdword y0,
 Boolean GfxGestureKey(word character, word flags, word state)
 {
     optr body;
-    byte c = (byte)character;
+    byte key = (byte)character;
 
     if (!gOpen || (character >> 8) != CS_BSW) return FALSE;
     /* Maus schon losgelassen, Taste noch nicht: Wiederholungen der
@@ -978,7 +1019,7 @@ Boolean GfxGestureKey(word character, word flags, word state)
     if (!gGesture) return FALSE;
     body = BodyOf(gLayer);
     if ((flags & CF_FIRST_PRESS) &&
-        (c == 'c' || c == 'C' || c == ',' || c == '<'))
+        (key == 'c' || key == 'C' || key == ',' || key == '<'))
         @call body::MSG_META_FUP_KBD_CHAR(character, flags, state);
     return TRUE;
 }
@@ -989,11 +1030,15 @@ Boolean GfxGestureKey(word character, word flags, word state)
  * genau wie bei ihren eigenen Steuerungen. */
 #pragma code_seg()
 #pragma code_seg("GfxAttrCode")
+
+/* Linien-Nachricht an die markierten Objekte der aktiven Ebene schicken */
 static void SendLine(EventHandle event)
 {
     @call BodyOf(gLayer)::MSG_META_SEND_CLASSED_EVENT(event, TO_TARGET);
 }
 
+/* Vor und nach dem Aendern von Linie oder Flaeche: ein gemeinsamer Schritt
+ * fuer Rueckgaengig */
 static void LineAttrBegin(void)
 {
     StopPlay();
@@ -1001,6 +1046,8 @@ static void LineAttrBegin(void)
     GfxGestureBegin();
     GfxTouch();
 }
+
+/* Abschluss zu LineAttrBegin */
 static void LineAttrEnd(void)
 {
     /* Objektzahl bleibt gleich, trotzdem ein Rueckgaengig-Schritt */
@@ -1011,14 +1058,14 @@ static void LineAttrEnd(void)
 /* Linienstaerke in 1/4 Punkt, 0 = keine Linie */
 void GfxLineWidth(word quarter)
 {
-    WWFixed w;
+    WWFixed width;
     EventHandle event;
     if (!gOpen) return;
     LineAttrBegin();
     if (quarter) {
-        w.WWF_int = quarter / 4;
-        w.WWF_frac = (quarter % 4) * 16384;
-        event = @record GrObjClass::MSG_GO_SET_LINE_WIDTH(w);
+        width.WWF_int = quarter / 4;
+        width.WWF_frac = (quarter % 4) * 16384;
+        event = @record GrObjClass::MSG_GO_SET_LINE_WIDTH(width);
         SendLine(event);
         event = @record GrObjClass::MSG_GO_SET_LINE_MASK(SDM_100);
         SendLine(event);
@@ -1031,12 +1078,12 @@ void GfxLineWidth(word quarter)
 /* Linienart GD_SOLID, GD_DASH, GD_DOT */
 void GfxLineStyle(word dash)
 {
-    LineStyle st = dash == GD_DASH ? LS_DASHED :
+    LineStyle style = dash == GD_DASH ? LS_DASHED :
                    dash == GD_DOT ? LS_DOTTED : LS_SOLID;
     EventHandle event;
     if (!gOpen) return;
     LineAttrBegin();
-    event = @record GrObjClass::MSG_GO_SET_LINE_STYLE(st);
+    event = @record GrObjClass::MSG_GO_SET_LINE_STYLE(style);
     SendLine(event);
     LineAttrEnd();
 }
@@ -1077,6 +1124,10 @@ static Boolean IsSelected(optr body, optr obj)
         if ((@call body::MSG_NB_SEL_GET(i)) == obj) return TRUE;
     return FALSE;
 }
+
+/* Maustaste gedrueckt: Objekt suchen (auch auf der anderen Ebene und
+ * mitten in der Flaeche), markieren und der Bibliothek zum Ziehen geben;
+ * ohne Treffer geht der Klick an die Noten */
 @method NBodyClass, MSG_META_LARGE_START_SELECT
 {
     sdword x = largeMouseDataStruct->LMD_location.PDF_x.DWF_int;
@@ -1106,11 +1157,11 @@ static Boolean IsSelected(optr body, optr obj)
         !(largeMouseDataStruct->LMD_uiFunctionsActive &
           (UIFA_EXTEND | UIFA_ADJUST))) {
         byte myLayer = pself->NBI_layer;
-        PointDWFixed pt = largeMouseDataStruct->LMD_location;
-        Boolean hitFront = BodyHit(gFront, &pt);
-        Boolean hitBack = hitFront ? FALSE : BodyHit(gBack, &pt);
+        PointDWFixed point = largeMouseDataStruct->LMD_location;
+        Boolean hitFront = BodyHit(gFront, &point);
+        Boolean hitBack = hitFront ? FALSE : BodyHit(gBack, &point);
         Boolean handleHit =
-            @call self::MSG_GB_EVALUATE_POINT_FOR_HANDLE(&pt);
+            @call self::MSG_GB_EVALUATE_POINT_FOR_HANDLE(&point);
         if (!handleHit && (hitFront || hitBack)) {
             byte want = hitFront ? 1 : 0;
             if (want != myLayer) {
@@ -1141,7 +1192,7 @@ static Boolean IsSelected(optr body, optr obj)
              * markiert, bleibt die Markierung, damit mehrere Objekte
              * zusammen wandern. Die Frage nach Griffen hat die
              * Trefferliste ueberschrieben, darum noch einmal fragen. */
-            if (BodyHit(oself, &pt)) hit = @call self::MSG_NB_HIT_GET();
+            if (BodyHit(oself, &point)) hit = @call self::MSG_NB_HIT_GET();
             if (OptrToHandle(hit) && !IsSelected(oself, hit)) {
                 @call self::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
                 @call hit::MSG_GO_BECOME_SELECTED(HUM_NOW);
@@ -1171,9 +1222,9 @@ static Boolean IsSelected(optr body, optr obj)
      * Auch hier fuehrt die Bibliothek den Rahmen bis zum Loslassen. */
     if (gOpen && pointer && !GfxEditing() && !GfxSelCount() &&
         (largeMouseDataStruct->LMD_uiFunctionsActive & UIFA_EXTEND)) {
-        PointDWFixed pt = largeMouseDataStruct->LMD_location;
+        PointDWFixed point = largeMouseDataStruct->LMD_location;
 
-        if (!BodyHit(gFront, &pt) && !BodyHit(gBack, &pt)) {
+        if (!BodyHit(gFront, &point) && !BodyHit(gBack, &point)) {
             gPressEmpty = gPressExtend = TRUE;
             gPressX = x;
             gPressY = y;
@@ -1213,6 +1264,9 @@ static Boolean IsSelected(optr body, optr obj)
     UseRuler(oself, TRUE);
     @callsuper();
 }
+
+/* Ziehen: an die aktive Ebene geben, dabei den Versatz zum angefassten
+ * Griff (gDragDX, gDragDY) einrechnen */
 @method NBodyClass, MSG_META_LARGE_DRAG_SELECT
 {
     if (gOpen && pself->NBI_layer != gLayer) {
@@ -1228,6 +1282,8 @@ static Boolean IsSelected(optr body, optr obj)
     }
     @callsuper();
 }
+
+/* Maustaste losgelassen: Geste abschliessen */
 @method NBodyClass, MSG_META_LARGE_END_SELECT
 {
     if (gOpen && pself->NBI_layer != gLayer) {
@@ -1296,9 +1352,9 @@ static Boolean IsSelected(optr body, optr obj)
  * Inhalt (Noteneingabe). */
 @method NBodyClass, MSG_META_KBD_CHAR
 {
-    byte ss = (byte) (flags >> 8);
-    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
-        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW &&
+    byte shifts = (byte) (flags >> 8);
+    if ((flags & CF_FIRST_PRESS) && (shifts & (SS_LCTRL | SS_RCTRL)) &&
+        !(shifts & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW &&
         (((byte) character | 0x20) == 'z' ||
          ((byte) character | 0x20) == 'y')) {
         if (GfxEditing() || GfxPolyActive()) {  /* nicht mitten in der Taste */
@@ -1318,12 +1374,12 @@ static Boolean IsSelected(optr body, optr obj)
     /* Strg+X/C/V/A ebenfalls selbst: Die Bibliothek schluckt
      * sie ohne Wirkung, das Menue-Kuerzel kommt nicht zum Zug,
      * weil der Body die Taste zuerst bekommt. */
-    if ((flags & CF_FIRST_PRESS) && (ss & (SS_LCTRL | SS_RCTRL)) &&
-        !(ss & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
-        byte c = (byte) character | 0x20;
-        if (c == 'x' || c == 'c' || c == 'v' || c == 'a') {
+    if ((flags & CF_FIRST_PRESS) && (shifts & (SS_LCTRL | SS_RCTRL)) &&
+        !(shifts & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
+        byte key = (byte) character | 0x20;
+        if (key == 'x' || key == 'c' || key == 'v' || key == 'a') {
             if (gGesture) return;
-            GfxClipKey(c == 'x' ? 0 : c == 'c' ? 1 : c == 'v' ? 2 : 3);
+            GfxClipKey(key == 'x' ? 0 : key == 'c' ? 1 : key == 'v' ? 2 : 3);
             return;
         }
     }
@@ -1332,7 +1388,7 @@ static Boolean IsSelected(optr body, optr obj)
      * gebraucht" an den Inhalt, der reicht sie zum Fenster
      * hoch. Ohne diese Weiche landeten sie in NoteKey und
      * setzten Noten: Strg+D ein D, Strg+P eine Pause. */
-    if (ss & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)) {
+    if (shifts & (SS_LCTRL | SS_RCTRL | SS_LALT | SS_RALT)) {
         @send ContentOptr()::MSG_VIS_CONTENT_UNWANTED_KBD_EVENT(
             character, flags, state);
         return;
@@ -1373,16 +1429,16 @@ static Boolean IsSelected(optr body, optr obj)
 static void MoveToLayer(word layer)
 {
     optr from, to;
-    RectDWord b;
+    RectDWord bounds;
 
     if (layer == gLayer) return;        /* liegt schon dort */
     from = BodyOf(gLayer);
     to = BodyOf(layer);
     if (@call from::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0) return;
-    @call from::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
+    @call from::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&bounds);
     @call to::MSG_NB_SET_PASTE_POINT(
-        b.RD_left + ((b.RD_right - b.RD_left) >> 1),
-        b.RD_top + ((b.RD_bottom - b.RD_top) >> 1));
+        bounds.RD_left + ((bounds.RD_right - bounds.RD_left) >> 1),
+        bounds.RD_top + ((bounds.RD_bottom - bounds.RD_top) >> 1));
     @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
     @call from::MSG_META_CLIPBOARD_CUT();
     gLayer = (byte)layer;
@@ -1393,8 +1449,8 @@ static void MoveToLayer(word layer)
     /* Das Verschobene bleibt markiert, sonst weiss man nicht, was
      * gerade die Ebene gewechselt hat. */
     if (@call to::MSG_GB_GET_NUM_SELECTED_GROBJS() == 0)
-        SelectInRect((byte)layer, b.RD_left - 2, b.RD_top - 2,
-                     b.RD_right + 2, b.RD_bottom + 2);
+        SelectInRect((byte)layer, bounds.RD_left - 2, bounds.RD_top - 2,
+                     bounds.RD_right + 2, bounds.RD_bottom + 2);
 }
 
 /* Kennzahl dafuer, an welchen Stellen ihrer Ebene die markierten Objekte
@@ -1462,6 +1518,8 @@ static void MoveInDepth(word cmd)
 /* ---------------- Menue Grafik ---------------- */
 #pragma code_seg()
 #pragma code_seg("GfxMenuCode")
+
+/* Befehl GC_... aus dem Menue Grafik ausfuehren */
 void GfxArrange(word cmd)
 {
     optr body;
@@ -1550,6 +1608,8 @@ void GfxArrange(word cmd)
         GfxGestureEnd();
     }
 }
+
+/* Markierte Grafik loeschen */
 void GfxDeleteSel(void)
 {
     word layer;
@@ -1569,6 +1629,8 @@ void GfxDeleteSel(void)
      * hier und dort und in Changed() noch einmal. */
     GfxGestureEnd();
 }
+
+/* Stelle (Dokumentpunkte), an der das naechste Einfuegen landet */
 @method NBodyClass, MSG_NB_SET_PASTE_POINT
 {
     pself->GBI_interestingPoint.PDF_x.DWF_int = x;
@@ -1600,6 +1662,9 @@ word GfxKeyAction(word character, word flags)
     default:       return GK_NONE;
     }
 }
+
+/* Taste bei markierter Grafik: Entf, Esc, Pfeile (GfxKeyAction).
+ * FALSE: Die Taste gehoert nicht der Grafik. */
 Boolean GfxKey(word character, word flags)
 {
     word action = GfxKeyAction(character, flags);
@@ -1655,16 +1720,18 @@ Boolean GfxKey(word character, word flags)
 /* ---------------- Zwischenablage ---------------- */
 Boolean GfxClipboardHasGrobj(void)
 {
-    ClipboardQueryArgs q;
+    ClipboardQueryArgs query;
     Boolean ok = FALSE;
-    ClipboardQueryItem(TIF_NORMAL, &q);
-    if (q.CQA_numFormats)
-        ok = ClipboardTestItemFormat(q.CQA_header,
+    ClipboardQueryItem(TIF_NORMAL, &query);
+    if (query.CQA_numFormats)
+        ok = ClipboardTestItemFormat(query.CQA_header,
             FormatIDFromManufacturerAndType(
                 MANUFACTURER_ID_GEOWORKS, CIF_GROBJ));
-    ClipboardDoneWithItem(q.CQA_header);
+    ClipboardDoneWithItem(query.CQA_header);
     return ok;
 }
+
+/* Markierte Grafik kopieren bzw. (cut) ausschneiden; FALSE: keine markiert */
 Boolean GfxClipboardCopy(Boolean cut)
 {
     if (!gOpen || GfxSelCount() == 0) return FALSE;
@@ -1681,6 +1748,8 @@ Boolean GfxClipboardCopy(Boolean cut)
     else UpdateStatus();
     return TRUE;
 }
+
+/* Grafik aus der Zwischenablage einfuegen; FALSE: es ist keine da */
 Boolean GfxClipboardPaste(void)
 {
     if (!gOpen || !GfxClipboardHasGrobj()) return FALSE;
@@ -1722,16 +1791,24 @@ Boolean GfxClipboardPaste(void)
  * in ndraw.goh). */
 #pragma code_seg()
 #pragma code_seg("GfxDrawCode")
-static Boolean RectHits(RectDWord *b, sword x0, sword y0,
+
+/* Trifft das Objekt-Rechteck den Ausschnitt x0, y0 .. x1, y1? */
+static Boolean RectHits(RectDWord *bounds, sword x0, sword y0,
                         sword x1, sword y1)
 {
     /* Beruehrt das Objekt-Rechteck den Ausschnitt? Zugabe
      * 4 Punkte rundum, damit dicke Striche und Pfeilspitzen
      * am Rand nicht abgeschnitten werden. */
-    return (Boolean)(b->RD_right + 4 >= x0 && b->RD_left - 4 <= x1 &&
-                     b->RD_bottom + 4 >= y0 && b->RD_top - 4 <= y1);
+    return (Boolean)(bounds->RD_right + 4 >= x0 && bounds->RD_left - 4 <= x1 &&
+                     bounds->RD_bottom + 4 >= y0 && bounds->RD_top - 4 <= y1);
 }
-Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
+
+/* Eine Ebene auf Seite page zeichnen (Druck und Ausschnitt).
+ * PARAMETER: back    Ebene hinter den Noten (sonst davor)
+ *            print   fuer den Drucker
+ *            cx0 .. cy1  Ausschnitt (Dokumentpunkte)
+ * RUECKGABE: TRUE, wenn etwas gezeichnet wurde */
+Boolean GfxDrawLayer(GStateHandle gstate, word page, Boolean back,
                      Boolean print,
                      sword cx0, sword cy0, sword cx1, sword cy1)
 {
@@ -1751,7 +1828,7 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
     if (!n) return FALSE;
     /* Ausschnitt auf die Seite beschneiden: Objekte anderer
      * Seiten koennen hier nichts beitragen. */
-    px0 = PageLeft(pg); py0 = PageTop(pg);
+    px0 = PageLeft(page); py0 = PageTop(page);
     px1 = px0 + PageWidthPt(); py1 = py0 + PageHeightPt();
     if (cx0 < px0) cx0 = px0;
     if (cy0 < py0) cy0 = py0;
@@ -1800,14 +1877,14 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
         Boolean hit = FALSE;
         for (i = 0; i < n && !hit; i++) {
             optr obj = @call body::MSG_NB_CHILD_GET(i);
-            RectDWord b;
+            RectDWord bounds;
             if (!OptrToHandle(obj)) continue;
-            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-            hit = RectHits(&b, cx0, cy0, cx1, cy1);
+            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+            hit = RectHits(&bounds, cx0, cy0, cx1, cy1);
         }
         if (!hit) return FALSE;
     }
-    GrSaveState(gs);
+    GrSaveState(gstate);
     /* Clip auf den Ausschnitt begrenzen, nicht nur auf die
      * Seite: Die Bibliothek zeichnet sonst jedes Objekt der
      * Ebene ganz, auch eine seitenfuellende Ellipse bei
@@ -1816,16 +1893,16 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
      * Treffer-Test, aber nie ueber die Seite hinaus. Beim
      * Druck und beim normalen Neuzeichnen ist der
      * Ausschnitt die Seite bzw. die Maske, also unveraendert. */
-    GrSetClipRect(gs, PCT_INTERSECTION,
+    GrSetClipRect(gstate, PCT_INTERSECTION,
                   cx0 - 4 > px0 ? cx0 - 4 : px0,
                   cy0 - 4 > py0 ? cy0 - 4 : py0,
                   cx1 + 4 < px1 ? cx1 + 4 : px1,
                   cy1 + 4 < py1 ? cy1 + 4 : py1);
-    @call body::MSG_GB_DRAW(gs,
+    @call body::MSG_GB_DRAW(gstate,
         DF_PRINT,
         GODF_DRAW_OBJECTS_ONLY |
         (print ? GODF_DRAW_WITH_INCREASED_RESOLUTION : 0));
-    GrRestoreState(gs);
+    GrRestoreState(gstate);
     return TRUE;
 }
 
@@ -1836,8 +1913,8 @@ Boolean GfxDrawLayer(GStateHandle gs, word pg, Boolean back,
  * war ab da alles vertauscht - das markierte Objekt ohne Griffe, das
  * vorige mit (Wilfried, 27.12.2026). Die Ebene vor den Noten liegt ueber
  * der Partitur und braucht das nicht. RAW zeichnet nur, was laut
- * Bibliothek sichtbar ist. gs steht in Dokumentpunkten. */
-void GfxDrawBackHandles(GStateHandle gs)
+ * Bibliothek sichtbar ist. gstate steht in Dokumentpunkten. */
+void GfxDrawBackHandles(GStateHandle gstate)
 {
     word i, n;
     optr obj;
@@ -1846,13 +1923,14 @@ void GfxDrawBackHandles(GStateHandle gs)
     n = @call gBack::MSG_GB_GET_NUM_SELECTED_GROBJS();
     for (i = 0; i < n; i++) {
         obj = @call gBack::MSG_NB_SEL_GET(i);
-        if (OptrToHandle(obj)) @call obj::MSG_GO_DRAW_HANDLES_RAW(gs);
+        if (OptrToHandle(obj)) @call obj::MSG_GO_DRAW_HANDLES_RAW(gstate);
     }
 }
 
-/* Aktiver Body fuer Schrift-Nachrichten aus den Menues */
 #pragma code_seg()
 #pragma code_seg("GfxTransCode")
+
+/* Aktiver Body fuer Schrift-Nachrichten aus den Menues */
 optr GfxActiveBody(void)
 {
     return gOpen ? BodyOf(gLayer) : NullOptr;
@@ -1870,7 +1948,7 @@ optr GfxActiveBody(void)
  * Grenze ehrlich: Faerben erkennt das Undo so noch nicht. */
 word GfxFingerprint(word layer)
 {
-    RectDWord b;
+    RectDWord bounds;
     word      i, n, sum;
     optr      body, obj;
 
@@ -1881,11 +1959,11 @@ word GfxFingerprint(word layer)
     for (i = 0; i < n; i++) {
         obj = @call body::MSG_NB_CHILD_GET(i);
         if (!OptrToHandle(obj)) continue;
-        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-        sum = sum * 31 + (word) b.RD_left;
-        sum = sum * 31 + (word) b.RD_top;
-        sum = sum * 31 + (word) b.RD_right;
-        sum = sum * 31 + (word) b.RD_bottom;
+        @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+        sum = sum * 31 + (word) bounds.RD_left;
+        sum = sum * 31 + (word) bounds.RD_top;
+        sum = sum * 31 + (word) bounds.RD_right;
+        sum = sum * 31 + (word) bounds.RD_bottom;
     }
     return sum;
 }
@@ -1895,17 +1973,17 @@ word GfxFingerprint(word layer)
  * Zwischenablage-Datei sichern. Auswahl vorher merken und
  * danach wiederherstellen. Ursprung = Mitte der Auswahl, damit
  * das Einfuegen an derselben Stelle landet. */
-word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
+word GfxTransferTakeTo(word layer, FileHandle file, sword *centerX, sword *centerY)
 {
     optr body;
-    RectDWord b;
+    RectDWord bounds;
     word chain = 0;
     optr sel[64];
     word i, nSel;
     optr edit, ward = NullOptr;
     VisTextRange range;             /* Schreibmarke/Markierung im Text */
 
-    *cx = *cy = 0;
+    *centerX = *centerY = 0;
     if (!gOpen) return 0;
     body = BodyOf(layer);
     /* Alles-Markieren beendet das Schreiben in einem Textrahmen;
@@ -1927,9 +2005,9 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
         gSuspend = FALSE;
         return 0;
     }
-    @call body::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&b);
-    *cx = (sword)((b.RD_left + b.RD_right) / 2);
-    *cy = (sword)((b.RD_top + b.RD_bottom) / 2);
+    @call body::MSG_GB_GET_BOUNDS_OF_SELECTED_GROBJS(&bounds);
+    *centerX = (sword)((bounds.RD_left + bounds.RD_right) / 2);
+    *centerY = (sword)((bounds.RD_top + bounds.RD_bottom) / 2);
     /* Kette direkt im Body-Faden erzeugen
      * (MSG_NB_CREATE_TRANSFER): Der Ursprung liegt dort auf
      * dem richtigen Stapel (ss:bp), die Zwischenablage bleibt
@@ -1937,7 +2015,7 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
      * Der fruehere Weg ueber Kopieren ersetzte die Zwischen-
      * ablage bei jedem Schnappschuss und verlor die Auswahl,
      * weil MSG_NB_SEL_GET keinen Handler hatte. */
-    chain = @call body::MSG_NB_CREATE_TRANSFER(file, *cx, *cy);
+    chain = @call body::MSG_NB_CREATE_TRANSFER(file, *centerX, *centerY);
     /* Auswahl wiederherstellen */
     @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     for (i = 0; i < nSel; i++)
@@ -1955,12 +2033,12 @@ word GfxTransferTakeTo(word layer, FileHandle file, sword *cx, sword *cy)
  * ersetzt die Zwischenablage - beim Rueckgaengig ehrlich
  * vermerkt. Die Kette selbst bleibt bestehen (Kopie einfuegen). */
 Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
-                               sword cx, sword cy)
+                               sword centerX, sword centerY)
 {
     optr body;
-    VMFileHandle cf;
+    VMFileHandle clipFile;
     VMBlockHandle headerBlock;
-    ClipboardItemHeader *hm;
+    ClipboardItemHeader *header;
     MemHandle hmMem;
 
     if (!gOpen) return FALSE;
@@ -1971,27 +2049,27 @@ Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
     @call body::MSG_META_SELECT_ALL();
     @call body::MSG_GB_DELETE_SELECTED_GROBJS();
     if (chain) {
-        cf = ClipboardGetClipboardFile();
+        clipFile = ClipboardGetClipboardFile();
         /* Kette aus der Quelldatei in die Zwischenablage-Datei
          * kopieren und dort als Eintrag anmelden. */
-        headerBlock = VMAlloc(cf, sizeof(ClipboardItemHeader), 0);
-        hm = (ClipboardItemHeader *)VMLock(cf, headerBlock, &hmMem);
-        memset(hm, 0, sizeof(*hm));
-        hm->CIH_owner = ConstructOptr(GeodeGetProcessHandle(), 0);
-        strcpy(hm->CIH_name, "Notensatz");
-        hm->CIH_formatCount = 1;
-        hm->CIH_formats[0].CIFI_format =
+        headerBlock = VMAlloc(clipFile, sizeof(ClipboardItemHeader), 0);
+        header = (ClipboardItemHeader *)VMLock(clipFile, headerBlock, &hmMem);
+        memset(header, 0, sizeof(*header));
+        header->CIH_owner = ConstructOptr(GeodeGetProcessHandle(), 0);
+        strcpy(header->CIH_name, "Notensatz");
+        header->CIH_formatCount = 1;
+        header->CIH_formats[0].CIFI_format =
             FormatIDFromManufacturerAndType(
                 MANUFACTURER_ID_GEOWORKS, CIF_GROBJ);
-        hm->CIH_formats[0].CIFI_vmChain =
-            VMCopyVMChain(file, VMCHAIN_MAKE_FROM_VM_BLOCK(chain), cf);
+        header->CIH_formats[0].CIFI_vmChain =
+            VMCopyVMChain(file, VMCHAIN_MAKE_FROM_VM_BLOCK(chain), clipFile);
         VMUnlock(hmMem);
         ClipboardRegisterItem(
-            BlockIDFromFileAndBlock(cf, headerBlock), TIF_NORMAL);
+            BlockIDFromFileAndBlock(clipFile, headerBlock), TIF_NORMAL);
         /* Synchron (@call): Mit @send ueberholte das synchrone
          * Einfuegen den Einfuegepunkt, die Objekte landeten
          * versetzt (21.12.2026 in Basebox). */
-        @call body::MSG_NB_SET_PASTE_POINT(cx, cy);
+        @call body::MSG_NB_SET_PASTE_POINT(centerX, centerY);
         @call body::MSG_META_CLIPBOARD_PASTE();
         @call body::MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     }
@@ -2001,20 +2079,24 @@ Boolean GfxTransferRestoreFrom(word layer, FileHandle file, word chain,
     InvalidateAll();
     return TRUE;
 }
+
+/* Transferkette in der Datei file freigeben */
 void GfxTransferFreeIn(FileHandle file, word chain)
 {
     if (chain && file)
         VMFreeVMChain(file, VMCHAIN_MAKE_FROM_VM_BLOCK(chain));
 }
 /* Rueckgaengig-Schnappschuesse: Ketten in der Zwischenablage-Datei */
-word GfxTransferTake(word layer, sword *cx, sword *cy)
+word GfxTransferTake(word layer, sword *centerX, sword *centerY)
 {
-    return GfxTransferTakeTo(layer, ClipboardGetClipboardFile(), cx, cy);
+    return GfxTransferTakeTo(layer, ClipboardGetClipboardFile(), centerX, centerY);
 }
-Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy)
+
+/* Ebene aus einer Kette in der Zwischenablage-Datei wiederherstellen */
+Boolean GfxTransferRestore(word layer, word chain, sword centerX, sword centerY)
 {
     return GfxTransferRestoreFrom(layer, ClipboardGetClipboardFile(),
-                                  chain, cx, cy);
+                                  chain, centerX, centerY);
 }
 /* Bytes einer VM-Kette zusammenzaehlen. VMInfoVMChain gibt es erst
  * in neueren Kerneln, darum von Hand: Ein Block zeigt am Anfang auf den
@@ -2023,24 +2105,24 @@ Boolean GfxTransferRestore(word layer, word chain, sword cx, sword cy)
 static dword ChainBytes(VMFileHandle file, VMBlockHandle block)
 {
     dword         sum = 0;
-    MemHandle     mh;
-    VMChainTree  *t;
+    MemHandle     mem;
+    VMChainTree  *tree;
     VMChain       c;
     VMBlockHandle next;
     word          i, n;
 
     while (block) {
-        t = (VMChainTree *) VMLock(file, block, &mh);
-        sum += MemGetInfo(mh, MGIT_SIZE);
-        next = t->VMCT_meta.VMC_next;
-        n = (next == VM_CHAIN_TREE) ? t->VMCT_count : 0;
+        tree = (VMChainTree *) VMLock(file, block, &mem);
+        sum += MemGetInfo(mem, MGIT_SIZE);
+        next = tree->VMCT_meta.VMC_next;
+        n = (next == VM_CHAIN_TREE) ? tree->VMCT_count : 0;
         for (i = 0; i < n; i++) {
-            c = ((VMChain *) ((byte *) t + t->VMCT_offset))[i];
+            c = ((VMChain *) ((byte *) tree + tree->VMCT_offset))[i];
             if (!c) continue;
             if ((word) c) sum += 64;
             else sum += ChainBytes(file, VMCHAIN_GET_VM_BLOCK(c));
         }
-        VMUnlock(mh);
+        VMUnlock(mem);
         block = (next == VM_CHAIN_TREE) ? 0 : next;
     }
     return sum;
@@ -2053,6 +2135,8 @@ word GfxTransferKB(word chain)
     if (!chain) return 0;
     return (word) ((ChainBytes(ClipboardGetClipboardFile(), chain) + 1023) >> 10);
 }
+
+/* Transferkette in der Zwischenablage-Datei freigeben */
 void GfxTransferFree(word chain)
 {
     GfxTransferFreeIn(ClipboardGetClipboardFile(), chain);
@@ -2060,6 +2144,8 @@ void GfxTransferFree(word chain)
 #pragma code_seg()
 #pragma code_seg("GfxOldCode")
 Boolean GfxIsOpen(void) { return gOpen; }
+
+/* Beide Ebenen an die linke obere Ecke des Dokuments legen */
 void GfxPositionBodies(void)
 {
     if (!gOpen) return;
@@ -2070,50 +2156,50 @@ void GfxPositionBodies(void)
  * Schreibmarke): Rahmen oben auf der ersten Seite. */
 void GfxAddTextFrame(const char *text, word len)
 {
-    GObj o;
+    GObj object;
     char buf[GTEXT_MAX + 1];
     if (!gOpen) return;
     if (len > GTEXT_MAX) len = GTEXT_MAX;
     memcpy(buf, text, len);
     buf[len] = 0;
-    memset(&o, 0, sizeof(o));
-    o.type = GO_TEXT;
-    o.page = 0;
-    o.flags = GF_SEL;
-    o.lineW = 0;
-    o.lineCol = C_BLACK;
-    o.fillCol = FILL_NONE;
-    o.x1 = MG_L; o.y1 = MG_T;
-    o.x2 = MG_L + 200 * UNITS_PER_POINT; o.y2 = MG_T + 20 * UNITS_PER_POINT;
-    o.dOfs = 0; o.dLen = len;
-    o.tf.size = 12;
-    GfxConvertOld(&o, 1, (byte *)buf, len);
+    memset(&object, 0, sizeof(object));
+    object.type = GO_TEXT;
+    object.page = 0;
+    object.flags = GF_SEL;
+    object.lineW = 0;
+    object.lineCol = C_BLACK;
+    object.fillCol = FILL_NONE;
+    object.x1 = MG_L; object.y1 = MG_T;
+    object.x2 = MG_L + 200 * UNITS_PER_POINT; object.y2 = MG_T + 20 * UNITS_PER_POINT;
+    object.dOfs = 0; object.dLen = len;
+    object.tf.size = 12;
+    GfxConvertOld(&object, 1, (byte *)buf, len);
 }
 
 /* Eine Strophe als Textrahmen vor die Noten legen. Nicht markiert: Ein
  * Zug mit dem Zeiger soll nur diese eine Strophe bewegen. */
-void GfxAddVerse(word page, sword x, sword y, sword w, sword h,
-                 const char *text, word len, const TextFmt *tf)
+void GfxAddVerse(word page, sword x, sword y, sword width, sword height,
+                 const char *text, word len, const TextFmt *format)
 {
-    GObj o;
+    GObj object;
 
     if (!gOpen) return;
-    memset(&o, 0, sizeof(o));
-    o.type = GO_TEXT;
-    o.page = (byte) page;
-    o.lineCol = C_BLACK;
-    o.fillCol = FILL_NONE;
-    o.x1 = x; o.y1 = y;
-    o.x2 = x + w; o.y2 = y + h;
-    o.dLen = len;
-    o.tf = *tf;
-    GfxConvertOld(&o, 1, (byte *) text, len);
+    memset(&object, 0, sizeof(object));
+    object.type = GO_TEXT;
+    object.page = (byte) page;
+    object.lineCol = C_BLACK;
+    object.fillCol = FILL_NONE;
+    object.x1 = x; object.y1 = y;
+    object.x2 = x + width; object.y2 = y + height;
+    object.dLen = len;
+    object.tf = *format;
+    GfxConvertOld(&object, 1, (byte *) text, len);
 }
 
 /* Wo ist unter den Noten noch frei? Beide Ebenen durchsehen. */
 sdword GfxLowest(sdword x0, sdword y0, sdword x1, sdword y1)
 {
-    RectDWord b;
+    RectDWord bounds;
     sdword    low = 0;
     word      i, n;
     byte      layer;
@@ -2126,10 +2212,10 @@ sdword GfxLowest(sdword x0, sdword y0, sdword x1, sdword y1)
         for (i = 0; i < n; i++) {
             obj = @call body::MSG_NB_CHILD_GET(i);
             if (!OptrToHandle(obj)) continue;
-            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&b);
-            if (b.RD_right <= x0 || b.RD_left >= x1 ||
-                b.RD_top < y0 || b.RD_top >= y1) continue;
-            if (b.RD_bottom > low) low = b.RD_bottom;
+            @call obj::MSG_GO_GET_DW_PARENT_BOUNDS(&bounds);
+            if (bounds.RD_right <= x0 || bounds.RD_left >= x1 ||
+                bounds.RD_top < y0 || bounds.RD_top >= y1) continue;
+            if (bounds.RD_bottom > low) low = bounds.RD_bottom;
         }
     }
     return low;
@@ -2151,11 +2237,13 @@ static const byte gfxPal[16][3] = {
 static const byte patMask2[NPAT] = {
     SDM_100, SDM_75, SDM_50, SDM_25, SDM_12_5
 };
-static byte FillMaskOf(const GObj *o)
+
+/* Raster der Fuellung (SystemDrawMask) eines alten Objekts */
+static byte FillMaskOf(const GObj *object)
 {
-    return (o->fillPat >= MASK_BASE) ?
-        (byte)(o->fillPat - MASK_BASE) :
-        patMask2[o->fillPat < NPAT ? o->fillPat : 0];
+    return (object->fillPat >= MASK_BASE) ?
+        (byte)(object->fillPat - MASK_BASE) :
+        patMask2[object->fillPat < NPAT ? object->fillPat : 0];
 }
 /* Dokumentpunkte aus Seitenkoordinaten (1/8 Punkt); die Seite
  * kann bei langen Partituren in einer weiteren Spalte stehen */
@@ -2163,6 +2251,8 @@ static sdword DocX(word page, sword v)
 {
     return PageLeft(page) + v / UNITS_PER_POINT;
 }
+
+/* ... und senkrecht (wie DocX) */
 static sdword DocY(word page, sword v)
 {
     return PageTop(page) + v / UNITS_PER_POINT;
@@ -2190,206 +2280,212 @@ typedef struct {
     word    LA_reserved;        /* muss 0 sein */
 } LineAttrs;
 
-static void SetAttrs(optr obj, const GObj *o)
+/* Linie und Flaeche des alten Objekts object auf das neue obj uebertragen */
+static void SetAttrs(optr obj, const GObj *object)
 {
-    LineAttrs la;
-    GrObjBaseAreaAttrElement aa;
-    byte lc = o->lineCol & 15, fc = o->fillCol & 15;
+    LineAttrs lineAttrs;
+    GrObjBaseAreaAttrElement areaAttrs;
+    byte lineColor = object->lineCol & 15, fillColor = object->fillCol & 15;
 
-    memset(&la, 0, sizeof(la));
-    la.LA_r = gfxPal[lc][0];
-    la.LA_g = gfxPal[lc][1];
-    la.LA_b = gfxPal[lc][2];
-    la.LA_end = LE_BUTTCAP;
-    la.LA_join = LJ_MITERED;
-    la.LA_width.WWF_int = o->lineW / 4;
-    la.LA_width.WWF_frac = (o->lineW % 4) * 16384;
-    la.LA_mask = o->lineW == 0 ? SDM_0 :
-        (o->lineMask ? (byte)(o->lineMask - MASK_BASE) : SDM_100);
-    la.LA_style = o->dash == GD_DASH ? LS_DASHED :
-                      o->dash == GD_DOT ? LS_DOTTED : LS_SOLID;
-    la.LA_miterLimit.WWF_int = 10;
-    la.LA_miterLimit.WWF_frac = 0;
-    la.LA_type = GOLAET_BASE;
-    la.LA_lineInfo =
-        ((o->flags & GF_ARR_START) ? GOLAIR_ARROWHEAD_ON_START : 0) |
-        ((o->flags & GF_ARR_END) ? GOLAIR_ARROWHEAD_ON_END : 0) |
+    memset(&lineAttrs, 0, sizeof(lineAttrs));
+    lineAttrs.LA_r = gfxPal[lineColor][0];
+    lineAttrs.LA_g = gfxPal[lineColor][1];
+    lineAttrs.LA_b = gfxPal[lineColor][2];
+    lineAttrs.LA_end = LE_BUTTCAP;
+    lineAttrs.LA_join = LJ_MITERED;
+    lineAttrs.LA_width.WWF_int = object->lineW / 4;
+    lineAttrs.LA_width.WWF_frac = (object->lineW % 4) * 16384;
+    lineAttrs.LA_mask = object->lineW == 0 ? SDM_0 :
+        (object->lineMask ? (byte)(object->lineMask - MASK_BASE) : SDM_100);
+    lineAttrs.LA_style = object->dash == GD_DASH ? LS_DASHED :
+                      object->dash == GD_DOT ? LS_DOTTED : LS_SOLID;
+    lineAttrs.LA_miterLimit.WWF_int = 10;
+    lineAttrs.LA_miterLimit.WWF_frac = 0;
+    lineAttrs.LA_type = GOLAET_BASE;
+    lineAttrs.LA_lineInfo =
+        ((object->flags & GF_ARR_START) ? GOLAIR_ARROWHEAD_ON_START : 0) |
+        ((object->flags & GF_ARR_END) ? GOLAIR_ARROWHEAD_ON_END : 0) |
         GOLAIR_ARROWHEAD_FILLED;
-    la.LA_arrowheadAngle = 20;
-    la.LA_arrowheadLength = 12;
-    @call obj::MSG_GO_SET_LINE_ATTR((GrObjBaseLineAttrElement *)&la);
+    lineAttrs.LA_arrowheadAngle = 20;
+    lineAttrs.LA_arrowheadLength = 12;
+    @call obj::MSG_GO_SET_LINE_ATTR((GrObjBaseLineAttrElement *)&lineAttrs);
 
-    memset(&aa, 0, sizeof(aa));
-    aa.GOBAAE_r = gfxPal[fc][0];
-    aa.GOBAAE_g = gfxPal[fc][1];
-    aa.GOBAAE_b = gfxPal[fc][2];
-    aa.GOBAAE_mask = (o->fillCol == FILL_NONE) ? SDM_0 :
-                     FillMaskOf(o);
-    aa.GOBAAE_drawMode = MM_COPY;
-    aa.GOBAEE_pattern.HP_type = PT_SOLID;
+    memset(&areaAttrs, 0, sizeof(areaAttrs));
+    areaAttrs.GOBAAE_r = gfxPal[fillColor][0];
+    areaAttrs.GOBAAE_g = gfxPal[fillColor][1];
+    areaAttrs.GOBAAE_b = gfxPal[fillColor][2];
+    areaAttrs.GOBAAE_mask = (object->fillCol == FILL_NONE) ? SDM_0 :
+                     FillMaskOf(object);
+    areaAttrs.GOBAAE_drawMode = MM_COPY;
+    areaAttrs.GOBAEE_pattern.HP_type = PT_SOLID;
     /* Hintergrund weiss: Beim Schreiben malt die Bibliothek den Rahmen
      * damit aus. Mit 0 war er schwarz und der Text nicht zu lesen. */
-    aa.GOBAEE_backR = aa.GOBAEE_backG = aa.GOBAEE_backB = 255;
-    aa.GOBAEE_aaeType = GOAAET_BASE;
-    aa.GOBAAE_areaInfo = (o->fillCol == FILL_NONE) ?
+    areaAttrs.GOBAEE_backR = areaAttrs.GOBAEE_backG = areaAttrs.GOBAEE_backB = 255;
+    areaAttrs.GOBAEE_aaeType = GOAAET_BASE;
+    areaAttrs.GOBAAE_areaInfo = (object->fillCol == FILL_NONE) ?
         GOAAIR_TRANSPARENT : 0;
-    @call obj::MSG_GO_SET_AREA_ATTR(&aa);
+    @call obj::MSG_GO_SET_AREA_ATTR(&areaAttrs);
 }
-Boolean GfxConvertOld(GObj *objs, word n, byte *data, word dLen)
+
+/* Grafik aus NOTSATZ3 (28-Byte-Saetze) in grobj-Objekte umwandeln.
+ * PARAMETER: objects, count  die alten Objekte
+ *            data            Texte und Punkte dazu
+ * RUECKGABE: FALSE, wenn Ebenen oder Speicher fehlen */
+Boolean GfxConvertOld(GObj *objects, word count, byte *data, word dLen)
 {
     word i, k;
-    MemHandle ch;
+    MemHandle createdHandle;
     optr *created;              /* neues Objekt je altem Objekt */
-    PointWWFixed *pts;          /* Punkte eines Vielecks (dahinter) */
+    PointWWFixed *points;          /* Punkte eines Vielecks (dahinter) */
     (void)dLen;
     if (!gOpen) return FALSE;
-    if (n > MAXGOBJ) n = MAXGOBJ;
+    if (count > MAXGOBJ) count = MAXGOBJ;
     /* Beide Felder nur fuer die Dauer der Umwandlung holen */
-    ch = MemAlloc(n * sizeof(optr) + MAXPOLY * sizeof(PointWWFixed),
+    createdHandle = MemAlloc(count * sizeof(optr) + MAXPOLY * sizeof(PointWWFixed),
                   HF_SWAPABLE, HAF_ZERO_INIT);
-    if (!ch) return FALSE;
-    created = (optr *) MemLock(ch);
-    pts = (PointWWFixed *) (created + n);
+    if (!createdHandle) return FALSE;
+    created = (optr *) MemLock(createdHandle);
+    points = (PointWWFixed *) (created + count);
     GfxSuspendNotify(TRUE);
     @call process::MSG_GEN_PROCESS_UNDO_IGNORE_ACTIONS(TRUE);
-    for (i = 0; i < n; i++) {
-        GObj *o = &objs[i];
-        optr body = BodyOf((o->flags & GF_BACK) ? 0 : 1);
+    for (i = 0; i < count; i++) {
+        GObj *object = &objects[i];
+        optr body = BodyOf((object->flags & GF_BACK) ? 0 : 1);
         optr obj;
-        GrObjInitializeData id;
-        ClassStruct *cls = NULL;
-        sdword x1 = DocX(o->page, o->x1), y1 = DocY(o->page, o->y1);
-        sdword x2 = DocX(o->page, o->x2), y2 = DocY(o->page, o->y2);
+        GrObjInitializeData init;
+        ClassStruct *class = NULL;
+        sdword x1 = DocX(object->page, object->x1), y1 = DocY(object->page, object->y1);
+        sdword x2 = DocX(object->page, object->x2), y2 = DocY(object->page, object->y2);
 
-        switch (o->type) {
-        case GO_LINE: case GO_ARROW: cls = &LineClass; break;
-        case GO_RECT: cls = &RectClass; break;
-        case GO_RRECT: cls = &RoundedRectClass; break;
-        case GO_ELLIPSE: cls = &EllipseClass; break;
-        case GO_POLY: cls = &SplineGuardianClass; break;
-        case GO_TEXT: cls = &MultTextGuardianClass; break;
+        switch (object->type) {
+        case GO_LINE: case GO_ARROW: class = &LineClass; break;
+        case GO_RECT: class = &RectClass; break;
+        case GO_RRECT: class = &RoundedRectClass; break;
+        case GO_ELLIPSE: class = &EllipseClass; break;
+        case GO_POLY: class = &SplineGuardianClass; break;
+        case GO_TEXT: class = &MultTextGuardianClass; break;
         default: continue;
         }
-        obj = @call body::MSG_GB_INSTANTIATE_GROBJ(cls);
+        obj = @call body::MSG_GB_INSTANTIATE_GROBJ(class);
         if (!OptrToHandle(obj)) continue;
-        memset(&id, 0, sizeof(id));
-        if (o->type == GO_LINE || o->type == GO_ARROW) {
-            id.GOID_position.PDF_x.DWF_int = x1;
-            id.GOID_position.PDF_y.DWF_int = y1;
-            id.GOID_width.WWF_int = (sword)(x2 - x1);
-            id.GOID_width.WWF_frac = 0;
-            id.GOID_height.WWF_int = (sword)(y2 - y1);
-            id.GOID_height.WWF_frac = 0;
+        memset(&init, 0, sizeof(init));
+        if (object->type == GO_LINE || object->type == GO_ARROW) {
+            init.GOID_position.PDF_x.DWF_int = x1;
+            init.GOID_position.PDF_y.DWF_int = y1;
+            init.GOID_width.WWF_int = (sword)(x2 - x1);
+            init.GOID_width.WWF_frac = 0;
+            init.GOID_height.WWF_int = (sword)(y2 - y1);
+            init.GOID_height.WWF_frac = 0;
         } else {
-            sdword l = x1 < x2 ? x1 : x2, t = y1 < y2 ? y1 : y2;
-            sdword r = x1 < x2 ? x2 : x1, b = y1 < y2 ? y2 : y1;
-            if (r - l < 2) r = l + 2;
-            if (b - t < 2) b = t + 2;
-            id.GOID_position.PDF_x.DWF_int = l;
-            id.GOID_position.PDF_y.DWF_int = t;
-            id.GOID_width.WWF_int = (sword)(r - l);
-            id.GOID_width.WWF_frac = 0;
-            id.GOID_height.WWF_int = (sword)(b - t);
-            id.GOID_height.WWF_frac = 0;
+            sdword left = x1 < x2 ? x1 : x2, top = y1 < y2 ? y1 : y2;
+            sdword right = x1 < x2 ? x2 : x1, bottom = y1 < y2 ? y2 : y1;
+            if (right - left < 2) right = left + 2;
+            if (bottom - top < 2) bottom = top + 2;
+            init.GOID_position.PDF_x.DWF_int = left;
+            init.GOID_position.PDF_y.DWF_int = top;
+            init.GOID_width.WWF_int = (sword)(right - left);
+            init.GOID_width.WWF_frac = 0;
+            init.GOID_height.WWF_int = (sword)(bottom - top);
+            init.GOID_height.WWF_frac = 0;
         }
-        @call obj::MSG_GO_INITIALIZE(&id);
-        if (o->type == GO_RRECT) {
-            sdword w = x2 - x1, h = y2 - y1, rad;
-            if (w < 0) w = -w;
-            if (h < 0) h = -h;
-            rad = (w < h ? w : h) / 5;
-            if (rad > 12) rad = 12;
-            @call obj::MSG_RR_SET_RADIUS((word)rad);
+        @call obj::MSG_GO_INITIALIZE(&init);
+        if (object->type == GO_RRECT) {
+            sdword width = x2 - x1, height = y2 - y1, radius;
+            if (width < 0) width = -width;
+            if (height < 0) height = -height;
+            radius = (width < height ? width : height) / 5;
+            if (radius > 12) radius = 12;
+            @call obj::MSG_RR_SET_RADIUS((word)radius);
         }
-        if (o->type == GO_POLY && o->dLen >= 4) {
+        if (object->type == GO_POLY && object->dLen >= 4) {
             optr ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
-            word np = o->dLen / sizeof(Point);
-            Point *src = (Point *)(data + o->dOfs);
+            word pointCount = object->dLen / sizeof(Point);
+            Point *src = (Point *)(data + object->dOfs);
             /* Punkte in Dokumentpunkten, absolut. Die Spline
              * erwartet bei SSPT_WWFIXED ein Feld aus PointWWFixed
              * (ganze Punkte plus Bruchteil), nicht PointDWFixed. */
-            SplineSetPointParams sp;
-            if (np > MAXPOLY) np = MAXPOLY;
-            for (k = 0; k < np; k++) {
-                pts[k].PF_x.WWF_int = (sword)DocX(o->page, src[k].P_x);
-                pts[k].PF_x.WWF_frac = 0;
-                pts[k].PF_y.WWF_int = (sword)DocY(o->page, src[k].P_y);
-                pts[k].PF_y.WWF_frac = 0;
+            SplineSetPointParams spline;
+            if (pointCount > MAXPOLY) pointCount = MAXPOLY;
+            for (k = 0; k < pointCount; k++) {
+                points[k].PF_x.WWF_int = (sword)DocX(object->page, src[k].P_x);
+                points[k].PF_x.WWF_frac = 0;
+                points[k].PF_y.WWF_int = (sword)DocY(object->page, src[k].P_y);
+                points[k].PF_y.WWF_frac = 0;
             }
-            memset(&sp, 0, sizeof(sp));
-            sp.SSPP_points = pts;
-            sp.SSPP_numPoints = np;
-            sp.SSPP_flags = SSPT_WWFIXED;
-            @call ward::MSG_SPLINE_SET_POINTS(sp);
-            if (o->fillCol != FILL_NONE &&
-                FillMaskOf(o) != SDM_0)
+            memset(&spline, 0, sizeof(spline));
+            spline.SSPP_points = points;
+            spline.SSPP_numPoints = pointCount;
+            spline.SSPP_flags = SSPT_WWFIXED;
+            @call ward::MSG_SPLINE_SET_POINTS(spline);
+            if (object->fillCol != FILL_NONE &&
+                FillMaskOf(object) != SDM_0)
                 @call ward::MSG_SPLINE_CLOSE_CURVE();
             else
                 @call ward::MSG_SPLINE_OPEN_CURVE();
             @call ward::MSG_SPLINE_SET_SMOOTHNESS(ST_NONE);
         }
-        if (o->type == GO_TEXT) {
+        if (object->type == GO_TEXT) {
             optr ward = @call obj::MSG_GOVG_GET_VIS_WARD_OD();
             char buf[GTEXT_MAX + 1];
-            word len = o->dLen;
+            word len = object->dLen;
             if (len > GTEXT_MAX) len = GTEXT_MAX;
-            memcpy(buf, data + o->dOfs, len);
+            memcpy(buf, data + object->dOfs, len);
             buf[len] = 0;
             @call ward::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
-            if (o->tf.fid)
-                @call ward::MSG_VIS_TEXT_SET_FONT_ID(o->tf.fid, TEXT_ADDRESS_PAST_END, 0);
-            { WWFixed ps; ps.WWF_int = o->tf.size ? o->tf.size : 12;
-              ps.WWF_frac = 0;
+            if (object->tf.fid)
+                @call ward::MSG_VIS_TEXT_SET_FONT_ID(object->tf.fid, TEXT_ADDRESS_PAST_END, 0);
+            { WWFixed textSize; textSize.WWF_int = object->tf.size ? object->tf.size : 12;
+              textSize.WWF_frac = 0;
               @call ward::MSG_VIS_TEXT_SET_POINT_SIZE(
-                  ps, TEXT_ADDRESS_PAST_END, 0); }
-            if (o->tf.style)
+                  textSize, TEXT_ADDRESS_PAST_END, 0); }
+            if (object->tf.style)
                 @call ward::MSG_VIS_TEXT_SET_TEXT_STYLE(
-                    0, 0, 0, o->tf.style, TEXT_ADDRESS_PAST_END, 0);
+                    0, 0, 0, object->tf.style, TEXT_ADDRESS_PAST_END, 0);
         }
-        SetAttrs(obj, o);
+        SetAttrs(obj, object);
         @call obj::MSG_GO_NOTIFY_GROBJ_VALID();
         @call body::MSG_GB_ADD_GROBJ(obj,
             GOBAGOR_LAST | GOBAGOF_DRAW_LIST_POSITION);
         created[i] = obj;
-        if (o->flags & GF_SEL)
+        if (object->flags & GF_SEL)
             @call obj::MSG_GO_BECOME_SELECTED(HUM_NOW);
     }
     /* Gruppen: gleiche Gruppennummer je Ebene zu einer echten
      * grobj-Gruppe verbinden. Die angelegten Objekte stehen in
-     * created[] an derselben Stelle wie die alten in objs[], so
+     * created[] an derselben Stelle wie die alten in objects[], so
      * lassen sich die Mitglieder sicher wiederfinden. */
-    for (i = 0; i < n; i++) {
-        word grp = objs[i].group, layer, cnt = 0;
+    for (i = 0; i < count; i++) {
+        word group = objects[i].group, layer, members = 0;
         Boolean done = FALSE;
-        if (!grp || !OptrToHandle(created[i])) continue;
+        if (!group || !OptrToHandle(created[i])) continue;
         for (k = 0; k < i; k++)
-            if (objs[k].group == grp &&
-                ((objs[k].flags & GF_BACK) != 0) ==
-                ((objs[i].flags & GF_BACK) != 0)) done = TRUE;
+            if (objects[k].group == group &&
+                ((objects[k].flags & GF_BACK) != 0) ==
+                ((objects[i].flags & GF_BACK) != 0)) done = TRUE;
         if (done) continue;
-        layer = (objs[i].flags & GF_BACK) ? 0 : 1;
+        layer = (objects[i].flags & GF_BACK) ? 0 : 1;
         @call BodyOf(layer)::
             MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
-        for (k = 0; k < n; k++) {
-            if (objs[k].group == grp &&
-                ((objs[k].flags & GF_BACK) ? 0 : 1) == layer &&
+        for (k = 0; k < count; k++) {
+            if (objects[k].group == group &&
+                ((objects[k].flags & GF_BACK) ? 0 : 1) == layer &&
                 OptrToHandle(created[k])) {
                 @call created[k]::MSG_GO_BECOME_SELECTED(HUM_NOW);
-                cnt++;
+                members++;
             }
         }
-        if (cnt > 1)
+        if (members > 1)
             @call BodyOf(layer)::MSG_GB_GROUP_SELECTED_GROBJS();
         @call BodyOf(layer)::
             MSG_GB_REMOVE_ALL_GROBJS_FROM_SELECTION_LIST();
     }
     /* Markierung wie in der alten Datei wiederherstellen */
-    for (i = 0; i < n; i++)
-        if ((objs[i].flags & GF_SEL) && OptrToHandle(created[i]))
+    for (i = 0; i < count; i++)
+        if ((objects[i].flags & GF_SEL) && OptrToHandle(created[i]))
             @call created[i]::MSG_GO_BECOME_SELECTED(HUM_NOW);
     @call process::MSG_GEN_PROCESS_UNDO_ACCEPT_ACTIONS();
-    MemUnlock(ch);
-    MemFree(ch);
+    MemUnlock(createdHandle);
+    MemFree(createdHandle);
     GfxSuspendNotify(FALSE);
     RefreshChildKnown();
     InvalidateAll();

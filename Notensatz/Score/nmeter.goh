@@ -11,14 +11,14 @@
 /* Ein Wechsel am Anfang eines Takts (6 Byte, so auch in der Datei).
  * Die Angaben fuer den Anfang des Stuecks stehen im Kopf (ScoreHdr). */
 typedef struct {
-    word    CH_measure;         /* gilt ab diesem Takt (Zaehlung wie MeasNum) */
+    word    CH_measure;         /* gilt ab diesem Takt (Zaehlung wie MeasureNumber) */
     byte    CH_flags;           /* CHF_... was wechselt */
     sbyte   CH_key;             /* Tonart -7 .. 7 */
     byte    CH_num, CH_den;     /* Taktart */
 } Change;
-#define CHF_KEY     1
-#define CHF_METER   2
-#define MAX_CHANGES 40
+#define CHF_KEY     1           /* der Wechsel setzt eine neue Tonart */
+#define CHF_METER   2           /* ... eine neue Taktart */
+#define MAX_CHANGES 40          /* Wechsel je Partitur */
 
 /* Ein Abschnitt ohne Wechsel; berechnet aus Kopf und Wechseln */
 typedef struct {
@@ -37,21 +37,21 @@ extern word   g_regionCount;            /* mindestens 1 */
 
 /* Tabelle */
 void     ChangesClear(void);
-void     ChangesSet(const Change *c, word n);   /* fremde Daten: wird geprueft */
+void     ChangesSet(const Change *source, word n);   /* fremde Daten: wird geprueft */
 Boolean  ChangePut(word measure, sbyte key, byte num, byte den);
 void     ChangesTranspose(sword steps, sword semis);
 void     ChangesResolve(void);          /* nach jeder Aenderung am Kopf */
 
 /* Noten davor eingefuegt oder geloescht: die Wechsel wandern mit */
-dword    ChangesFollowStart(word part, word e);
-void     ChangesFollow(dword t, dword oldTicks, dword newTicks);
+dword    ChangesFollowStart(word part, word index);
+void     ChangesFollow(dword time, dword oldTicks, dword newTicks);
 #define NO_FOLLOW   0xffffffffUL        /* hier ist nichts zu verschieben */
 
 /* Fragen */
-word     RegionAt(dword t);
-word     ChangeAt(dword t);             /* Abschnitt, der bei t beginnt, oder 0 */
-sbyte    KeyAt(dword t);
-dword    MeasureTime(word number);      /* Umkehrung von MeasNum */
+word     RegionAt(dword time);
+word     ChangeAt(dword time);             /* Abschnitt, der bei t beginnt, oder 0 */
+sbyte    KeyAt(dword time);
+dword    MeasureTime(word number);      /* Umkehrung von MeasureNumber */
 word     MeasureTicksMin(void);
 
 #endif

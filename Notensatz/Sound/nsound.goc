@@ -76,8 +76,8 @@ typedef struct {
     sword  SW_reverbLeft[REVERB_BUFFER_LEN];  /* Hall: Verzoegerung links */
     sword  SW_reverbRight[REVERB_BUFFER_LEN];  /* Hall: Verzoegerung rechts */
 } SynthWorkspace;
-static MemHandle synthWorkspaceHandle;   /* Block mit SynthWorkspace, 0 = kein Speicher */
-static SynthWorkspace *synth;         /* gueltig zwischen SynthLock und Unlock */
+static MemHandle synthWorkspaceHandle;  /* Block mit SynthWorkspace, 0 = kein Speicher */
+static SynthWorkspace *synth;           /* gueltig zwischen SynthLock und Unlock */
 #define waveAttack (synth->SW_waveAttack)
 #define waveSustain (synth->SW_waveSustain)
 #define harmonicSum  (synth->SW_harmonicSum)
@@ -87,8 +87,8 @@ static SynthWorkspace *synth;         /* gueltig zwischen SynthLock und Unlock *
  * ebenfalls nur zwischen SynthLock und SynthUnlock gueltig */
 static const sword *sineTable;
 static const byte  *limiterTable;
-static word    ageCnt;
-static word    tremPh;
+static word    voiceCounter;
+static word    tremoloPhase;
 static sdword  mixBuffer[SAMPLES_PER_ENVELOPE_STEP];    /* 32 Bit: zehn laute Stimmen passen */
 static byte    sampleBuffer[SAMPLES_PER_STREAM_WRITE];
 static word    reverbTailSteps;
@@ -107,10 +107,10 @@ static word      timerId;
 static dword     t0, sent;
 static word      idleTicks;
 
-static MemHandle hFm[NUM_FM_VOICES];
+static MemHandle fmHandles[NUM_FM_VOICES];
 static byte      fmNote[NUM_FM_VOICES];
 static byte      fmDown[NUM_FM_VOICES];
-static byte      nFm;
+static byte      fmCount;
 static byte      fmNext;
 
 /***********************************************************************
@@ -133,6 +133,7 @@ static Boolean SynthLock(void)
     return TRUE;
 }
 
+/* Gegenstueck zu SynthLock */
 static void SynthUnlock(void)
 {
     MemUnlock(OptrToHandle(@SineTable));
@@ -150,37 +151,37 @@ void HallClear(void)
 }
 
 /***********************************************************************
- *              RangeOf
+ *              WaveRangeOf
  ***********************************************************************
  * ZWECK:       Tonlage (Wellentabelle 0..5) einer MIDI-Note.
  * AUFGERUFEN:  VoiceStart
- * PARAMETER:   n  MIDI-Note
+ * PARAMETER:   note  MIDI-Note
  * RUECKGABE:   Index in waveAttack/waveSustain
  ***********************************************************************/
-static byte RangeOf(word n)
+static byte WaveRangeOf(word note)
 {
-    if (n < 48) return 0;
-    if (n < 60) return 1;
-    if (n < 72) return 2;
-    if (n < 84) return 3;
-    if (n < 96) return 4;
+    if (note < 48) return 0;
+    if (note < 60) return 1;
+    if (note < 72) return 2;
+    if (note < 84) return 3;
+    if (note < 96) return 4;
     return 5;
 }
 
 /***********************************************************************
- *              NoteInc
+ *              PhaseStepOf
  ***********************************************************************
  * ZWECK:       Phasenschritt je Abtastwert fuer eine MIDI-Note.
  * AUFGERUFEN:  VoiceStart, FmOn
- * PARAMETER:   n  MIDI-Note (hoechstens 119)
+ * PARAMETER:   note  MIDI-Note (hoechstens 119)
  * RUECKGABE:   Schritt als 8.24-Festkomma (32 Bit)
  * VORGEHEN:    Tabelle phaseStepTable haelt die oberste Oktave; jede Oktave tiefer ist ein
  *              Rechtsschieben.
  ***********************************************************************/
-static dword NoteInc(word n)
+static dword PhaseStepOf(word note)
 {
-    if (n > 119) n = 119;
-    return phaseStepTable[n % 12] >> (9 - n / 12);
+    if (note > 119) note = 119;
+    return phaseStepTable[note % 12] >> (9 - note / 12);
 }
 
 /* Wellentabellen eines Instruments: je Tonlage nur so viele Teiltoene,
@@ -200,34 +201,34 @@ static dword NoteInc(word n)
  ***********************************************************************/
 static void BuildWave(const byte *harm, sbyte (*dst)[256])
 {
-    word   r, h, k, nh;
-    sdword peak = 1, v, scale = 1;
-    byte   a, ph;
+    word   range, harmonic, k, harmonicCount;
+    sdword peak = 1, value, scale = 1;
+    byte   amount, phase;
 
-    for (r = 0; r < NUM_WAVE_RANGES; r++) {
-        nh = harmonicsPerRange[r];
+    for (range = 0; range < NUM_WAVE_RANGES; range++) {
+        harmonicCount = harmonicsPerRange[range];
         memset(harmonicSum, 0, sizeof(harmonicSum));
-        for (h = 1; h <= nh; h++) {
-            a = harm[h - 1];
-            if (!a) continue;
-            ph = (byte) (h * h * 23);       /* Phasen streuen: weniger Spitzen */
-            if (h == 1) ph = 0;
+        for (harmonic = 1; harmonic <= harmonicCount; harmonic++) {
+            amount = harm[harmonic - 1];
+            if (!amount) continue;
+            phase = (byte) (harmonic * harmonic * 23);       /* Phasen streuen: weniger Spitzen */
+            if (harmonic == 1) phase = 0;
             for (k = 0; k < 256; k++) {
-                harmonicSum[k] += (sdword) a * sineTable[(byte) (k * h + ph)];
+                harmonicSum[k] += (sdword) amount * sineTable[(byte) (k * harmonic + phase)];
             }
         }
-        if (r == 0) {
+        if (range == 0) {
             for (k = 0; k < 256; k++) {
-                v = harmonicSum[k] < 0 ? -harmonicSum[k] : harmonicSum[k];
-                if (v > peak) peak = v;
+                value = harmonicSum[k] < 0 ? -harmonicSum[k] : harmonicSum[k];
+                if (value > peak) peak = value;
             }
             scale = peak / 120 + 1;
         }
         for (k = 0; k < 256; k++) {
-            v = harmonicSum[k] / scale;
-            if (v > 127) v = 127;
-            if (v < -127) v = -127;
-            dst[r][k] = (sbyte) v;
+            value = harmonicSum[k] / scale;
+            if (value > 127) value = 127;
+            if (value < -127) value = -127;
+            dst[range][k] = (sbyte) value;
         }
     }
 }
@@ -243,7 +244,7 @@ static void BuildWave(const byte *harm, sbyte (*dst)[256])
 void SilenceAll(void)
 {
     word i;
-    for (i = 0; i < NUM_VOICES; i++) g_voices[i].on = 0;
+    for (i = 0; i < NUM_VOICES; i++) g_voices[i].VO_active = 0;
 }
 
 /***********************************************************************
@@ -274,13 +275,13 @@ void SetInstrument(word i)
  ***********************************************************************
  * ZWECK:       Huellkurven-Beiwert mit der Tastenstaffel f (64 = 1,0) malnehmen.
  * AUFGERUFEN:  VoiceStart
- * PARAMETER:   c  Beiwert, f  Faktor
+ * PARAMETER:   factor  Beiwert, f  Faktor
  * RUECKGABE:   Beiwert (hoechstens 32767)
  ***********************************************************************/
-static word Scaled(word c, word f)
+static word Scaled(word factor, word scale)
 {
-    dword v = ((dword) c * f) >> 6;
-    return (word) (v > 32767 ? 32767 : v);
+    dword result = ((dword) factor * scale) >> 6;
+    return (word) (result > 32767 ? 32767 : result);
 }
 
 /***********************************************************************
@@ -288,65 +289,65 @@ static word Scaled(word c, word f)
  ***********************************************************************
  * ZWECK:       Ton an: freie Stimme belegen (oder eine stehlen) und einstellen.
  * AUFGERUFEN:  NoteEvent
- * PARAMETER:   note  MIDI-Note, vel  Anschlag 1..127
+ * PARAMETER:   note  MIDI-Note, strength  Anschlag 1..127
  * RUECKGABE:   -
  * VORGEHEN:    Gleiche Note: neu anschlagen, ohne Knacken. Sonst freie Stimme,
  *              sonst die leiseste ausklingende, sonst die aelteste.
  ***********************************************************************/
-static void VoiceStart(word note, word vel)
+static void VoiceStart(word note, word strength)
 {
-    const InstrDef *in = &instrumentTable[g_settingInstrument];
-    Voice *v = 0;
-    word   i, f, snd, a;
-    sword  ks;
+    const InstrDef *instr = &instrumentTable[g_settingInstrument];
+    Voice *voice = 0;
+    word   i, scale, sounding, velocity;
+    sword  keyScale;
     Boolean again = FALSE;
 
     /* gleiche Taste: neu anschlagen (ohne Knacken: Huellkurve laeuft weiter) */
     for (i = 0; i < NUM_VOICES; i++) {
-        if (g_voices[i].on && g_voices[i].note == note) { v = &g_voices[i]; again = TRUE; break; }
+        if (g_voices[i].VO_active && g_voices[i].VO_note == note) { voice = &g_voices[i]; again = TRUE; break; }
     }
-    if (!v) {
+    if (!voice) {
         for (i = 0; i < NUM_VOICES; i++) {
-            if (!g_voices[i].on) { v = &g_voices[i]; v->ph = 0; v->ph2 = 0x40000000UL; break; }
+            if (!g_voices[i].VO_active) { voice = &g_voices[i]; voice->VO_phase = 0; voice->VO_phase2 = 0x40000000UL; break; }
         }
     }
-    if (!v) {
+    if (!voice) {
         /* stehlen: leisester ausklingender Ton, sonst der aelteste */
         for (i = 0; i < NUM_VOICES; i++) {
-            if (g_voices[i].st == 3 && (!v || g_voices[i].env < v->env)) v = &g_voices[i];
+            if (g_voices[i].VO_stage == 3 && (!voice || g_voices[i].VO_envelope < voice->VO_envelope)) voice = &g_voices[i];
         }
-        if (!v) {
-            v = &g_voices[0];
+        if (!voice) {
+            voice = &g_voices[0];
             for (i = 1; i < NUM_VOICES; i++) {
-                if ((word) (ageCnt - g_voices[i].age) > (word) (ageCnt - v->age)) v = &g_voices[i];
+                if ((word) (voiceCounter - g_voices[i].VO_age) > (word) (voiceCounter - voice->VO_age)) voice = &g_voices[i];
             }
         }
     }
-    snd = (word) ((sword) note + in->oct);
-    if ((sword) snd < 12) snd = 12;
-    if (snd > 119) snd = 119;
-    v->note = (byte) note;
-    v->inc = NoteInc(snd);
-    v->inc2 = in->det ? v->inc + (v->inc >> 12) * in->det : 0;
-    v->rng = RangeOf(snd);
-    if (vel > 127) vel = 127;
-    a = 127 - (in->va * (127 - vel)) / 100;
-    v->amp0 = (byte) ((a * a / 127 + a) / 2);   /* zwischen linear und quadratisch */
-    v->mor = (word) (((dword) (127 - vel) * in->vb * 258) / 100);
-    if (v->mor > 32767) v->mor = 32767;
-    if (!again) v->env = 0;
-    v->st = 1;
-    v->lev = 32767;
-    v->down = 1;
-    v->on = 1;
-    v->age = ++ageCnt;
-    ks = 64 + (sword) (((sword) in->ks * ((sword) note - 60)) / 32);
-    if (ks < 24) ks = 24;
-    if (ks > 255) ks = 255;
-    f = (word) ks;
-    v->cD1 = Scaled(in->d1, f);
-    v->cD2 = Scaled(in->d2, f);
-    v->cRel = Scaled(in->rel, f);
+    sounding = (word) ((sword) note + instr->ID_octave);
+    if ((sword) sounding < 12) sounding = 12;
+    if (sounding > 119) sounding = 119;
+    voice->VO_note = (byte) note;
+    voice->VO_step = PhaseStepOf(sounding);
+    voice->VO_step2 = instr->ID_detune ? voice->VO_step + (voice->VO_step >> 12) * instr->ID_detune : 0;
+    voice->VO_waveRange = WaveRangeOf(sounding);
+    if (strength > 127) strength = 127;
+    velocity = 127 - (instr->ID_velocityVolume * (127 - strength)) / 100;
+    voice->VO_velocity = (byte) ((velocity * velocity / 127 + velocity) / 2);   /* zwischen linear und quadratisch */
+    voice->VO_morph = (word) (((dword) (127 - strength) * instr->ID_velocityBright * 258) / 100);
+    if (voice->VO_morph > 32767) voice->VO_morph = 32767;
+    if (!again) voice->VO_envelope = 0;
+    voice->VO_stage = 1;
+    voice->VO_fade = 32767;
+    voice->VO_keyDown = 1;
+    voice->VO_active = 1;
+    voice->VO_age = ++voiceCounter;
+    keyScale = 64 + (sword) (((sword) instr->ID_keyScale * ((sword) note - 60)) / 32);
+    if (keyScale < 24) keyScale = 24;
+    if (keyScale > 255) keyScale = 255;
+    scale = (word) keyScale;
+    voice->VO_decayFactor = Scaled(instr->ID_decay, scale);
+    voice->VO_fadeFactor = Scaled(instr->ID_fade, scale);
+    voice->VO_releaseFactor = Scaled(instr->ID_release, scale);
     reverbTailSteps = g_settingHall ? 1300 : 40;
 }
 
@@ -362,9 +363,9 @@ static void VcStop(word note)
 {
     word i;
     for (i = 0; i < NUM_VOICES; i++) {
-        if (g_voices[i].on && g_voices[i].note == note && g_voices[i].down) {
-            g_voices[i].down = 0;
-            if (!pedal) g_voices[i].st = 3;
+        if (g_voices[i].VO_active && g_voices[i].VO_note == note && g_voices[i].VO_keyDown) {
+            g_voices[i].VO_keyDown = 0;
+            if (!pedal) g_voices[i].VO_stage = 3;
         }
     }
 }
@@ -374,43 +375,44 @@ static void VcStop(word note)
  ***********************************************************************
  * ZWECK:       Huellkurve einer Stimme um einen Block weiterrechnen.
  * AUFGERUFEN:  MixSamples
- * PARAMETER:   v  Stimme, in  Instrument
- * RUECKGABE:   Lautstaerke 0..255 (0 und v->on = 0: Stimme zu Ende)
+ * PARAMETER:   voice  Stimme
+ *              instr  ihr Klang
+ * RUECKGABE:   Lautstaerke 0..255 (0 und VO_active = 0: Stimme zu Ende)
  * VORGEHEN:    Zustaende 1 Anstieg, 2 Halten (mit Abfall), 3 Ausklang.
  ***********************************************************************/
-static word VoiceControl(Voice *v, const InstrDef *in)
+static word VoiceControl(Voice *voice, const InstrDef *instr)
 {
-    sdword tgt;
-    dword  a;
+    sdword target;
+    dword  volume;
 
-    switch (v->st) {
+    switch (voice->VO_stage) {
     case 1:
-        if ((dword) (ENV_MAX - v->env) <= in->att) {
-            v->env = ENV_MAX;
-            v->st = 2;
+        if ((dword) (ENV_MAX - voice->VO_envelope) <= instr->ID_attack) {
+            voice->VO_envelope = ENV_MAX;
+            voice->VO_stage = 2;
         } else {
-            v->env += (sdword) in->att;
+            voice->VO_envelope += (sdword) instr->ID_attack;
         }
         break;
     case 2:
-        if (v->cD1) {
-            tgt = ((sdword) in->lv * 32767L / 100) << 16;
-            v->env += ((tgt - v->env) >> 15) * (sdword) v->cD1;
+        if (voice->VO_decayFactor) {
+            target = ((sdword) instr->ID_decayLevel * 32767L / 100) << 16;
+            voice->VO_envelope += ((target - voice->VO_envelope) >> 15) * (sdword) voice->VO_decayFactor;
         }
-        if (v->cD2) v->lev -= (word) (((dword) v->lev * v->cD2) >> 15);
+        if (voice->VO_fadeFactor) voice->VO_fade -= (word) (((dword) voice->VO_fade * voice->VO_fadeFactor) >> 15);
         break;
     default:
-        v->env -= (v->env >> 15) * (sdword) v->cRel;
-        if (v->env < (24L << 16)) {
-            v->on = 0;
+        voice->VO_envelope -= (voice->VO_envelope >> 15) * (sdword) voice->VO_releaseFactor;
+        if (voice->VO_envelope < (24L << 16)) {
+            voice->VO_active = 0;
             return 0;
         }
         break;
     }
-    if (in->mo) v->mor += (word) (((dword) (32767 - v->mor) * in->mo) >> 15);
-    a = ((dword) (v->env >> 16) * v->lev) >> 15;
-    a = (a * v->amp0) >> 14;                    /* 0..254 */
-    return (word) a;
+    if (instr->ID_morph) voice->VO_morph += (word) (((dword) (32767 - voice->VO_morph) * instr->ID_morph) >> 15);
+    volume = ((dword) (voice->VO_envelope >> 16) * voice->VO_fade) >> 15;
+    volume = (volume * voice->VO_velocity) >> 14;                    /* 0..254 */
+    return (word) volume;
 }
 
 /***********************************************************************
@@ -426,87 +428,87 @@ static word VoiceControl(Voice *v, const InstrDef *in)
  ***********************************************************************/
 static void MixSamples(void)
 {
-    const InstrDef *in = &instrumentTable[g_settingInstrument];
-    word   b, i, n, o = 0, amp, m, tw, active;
-    sword  s, s2;
-    const sbyte *tA, *tB;
-    Voice  *v;
-    dword  ph, ph2, inc, inc2;
-    sdword x, y, c1, c2, gv;
-    word   L1 = reverbTable[g_settingHall][0], L2 = reverbTable[g_settingHall][1];
-    word   g = reverbTable[g_settingHall][2], wet = reverbTable[g_settingHall][3];
+    const InstrDef *instr = &instrumentTable[g_settingInstrument];
+    word   step, i, n, out = 0, amp, morph, tremolo, active;
+    sword  sample, sample2;
+    const sbyte *brightWave, *calmWave;
+    Voice  *voice;
+    dword  phase, phase2, phaseStep, phaseStep2;
+    sdword mix, value, left, right, gain;
+    word   length1 = reverbTable[g_settingHall][0], length2 = reverbTable[g_settingHall][1];
+    word   feedback = reverbTable[g_settingHall][2], wet = reverbTable[g_settingHall][3];
 
-    gv = ((sdword) g_settingVolume * in->gain) / 100;
-    for (b = 0; b < SAMPLES_PER_STREAM_WRITE / SAMPLES_PER_ENVELOPE_STEP; b++) {
+    gain = ((sdword) g_settingVolume * instr->ID_gain) / 100;
+    for (step = 0; step < SAMPLES_PER_STREAM_WRITE / SAMPLES_PER_ENVELOPE_STEP; step++) {
         memset(mixBuffer, 0, sizeof(mixBuffer));
         /* Tremolo (alle Stimmen gemeinsam) */
-        tw = 0;
-        if (in->tdep) {
-            tremPh += in->tstep;
-            tw = (word) ((((sdword) sineTable[tremPh >> 8] + 4096) * in->tdep) / 3200);
+        tremolo = 0;
+        if (instr->ID_tremoloDepth) {
+            tremoloPhase += instr->ID_tremoloStep;
+            tremolo = (word) ((((sdword) sineTable[tremoloPhase >> 8] + 4096) * instr->ID_tremoloDepth) / 3200);
         }
         active = 0;
         for (n = 0; n < NUM_VOICES; n++) {
-            v = &g_voices[n];
-            if (!v->on) continue;
-            amp = VoiceControl(v, in);
-            if (!v->on) continue;
+            voice = &g_voices[n];
+            if (!voice->VO_active) continue;
+            amp = VoiceControl(voice, instr);
+            if (!voice->VO_active) continue;
             active++;
-            if (tw) amp = (amp * (256 - tw)) >> 8;
-            if (in->det) amp >>= 1;
+            if (tremolo) amp = (amp * (256 - tremolo)) >> 8;
+            if (instr->ID_detune) amp >>= 1;
             if (!amp) continue;
-            tA = waveAttack[v->rng];
-            tB = waveSustain[v->rng];
-            m = v->mor >> 7;
-            ph = v->ph;
-            inc = v->inc;
-            if (m >= 252) tA = tB;
+            brightWave = waveAttack[voice->VO_waveRange];
+            calmWave = waveSustain[voice->VO_waveRange];
+            morph = voice->VO_morph >> 7;
+            phase = voice->VO_phase;
+            phaseStep = voice->VO_step;
+            if (morph >= 252) brightWave = calmWave;
             for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++) {
-                ph += inc;
-                s = tA[(byte) (ph >> 24)];
-                if (m && m < 252) s += (sword) ((((sword) tB[(byte) (ph >> 24)] - s) * (sword) m) >> 8);
-                mixBuffer[i] += (sdword) (s * (sword) amp);
+                phase += phaseStep;
+                sample = brightWave[(byte) (phase >> 24)];
+                if (morph && morph < 252) sample += (sword) ((((sword) calmWave[(byte) (phase >> 24)] - sample) * (sword) morph) >> 8);
+                mixBuffer[i] += (sdword) (sample * (sword) amp);
             }
-            v->ph = ph;
-            if (in->det) {
-                ph2 = v->ph2;
-                inc2 = v->inc2;
+            voice->VO_phase = phase;
+            if (instr->ID_detune) {
+                phase2 = voice->VO_phase2;
+                phaseStep2 = voice->VO_step2;
                 for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++) {
-                    ph2 += inc2;
-                    s2 = tA[(byte) (ph2 >> 24)];
-                    if (m && m < 252) s2 += (sword) ((((sword) tB[(byte) (ph2 >> 24)] - s2) * (sword) m) >> 8);
-                    mixBuffer[i] += (sdword) (s2 * (sword) amp);
+                    phase2 += phaseStep2;
+                    sample2 = brightWave[(byte) (phase2 >> 24)];
+                    if (morph && morph < 252) sample2 += (sword) ((((sword) calmWave[(byte) (phase2 >> 24)] - sample2) * (sword) morph) >> 8);
+                    mixBuffer[i] += (sdword) (sample2 * (sword) amp);
                 }
-                v->ph2 = ph2;
+                voice->VO_phase2 = phase2;
             }
         }
         if (!active && reverbTailSteps) reverbTailSteps--;
 
-        for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++, o++) {
-            x = ((mixBuffer[i] >> 6) * gv) >> 9;
+        for (i = 0; i < SAMPLES_PER_ENVELOPE_STEP; i++, out++) {
+            mix = ((mixBuffer[i] >> 6) * gain) >> 9;
             if (g_settingHall) {
-                c1 = reverbLeft[g_hallPos1];
-                c2 = reverbRight[g_hallPos2];
-                y = x + ((((sdword) c1 + g_hallFilter1) * (sdword) g) >> 9);
-                if (y > 4000) y = 4000;
-                if (y < -4000) y = -4000;
-                reverbLeft[g_hallPos1] = (sword) y;
-                y = x + ((((sdword) c2 + g_hallFilter2) * (sdword) g) >> 9);
-                if (y > 4000) y = 4000;
-                if (y < -4000) y = -4000;
-                reverbRight[g_hallPos2] = (sword) y;
-                g_hallFilter1 = (sword) c1;
-                g_hallFilter2 = (sword) c2;
-                if (++g_hallPos1 >= L1) g_hallPos1 = 0;
-                if (++g_hallPos2 >= L2) g_hallPos2 = 0;
-                x += (((sdword) c1 + c2) * (sdword) wet) >> 9;
+                left = reverbLeft[g_hallPos1];
+                right = reverbRight[g_hallPos2];
+                value = mix + ((((sdword) left + g_hallFilter1) * (sdword) feedback) >> 9);
+                if (value > 4000) value = 4000;
+                if (value < -4000) value = -4000;
+                reverbLeft[g_hallPos1] = (sword) value;
+                value = mix + ((((sdword) right + g_hallFilter2) * (sdword) feedback) >> 9);
+                if (value > 4000) value = 4000;
+                if (value < -4000) value = -4000;
+                reverbRight[g_hallPos2] = (sword) value;
+                g_hallFilter1 = (sword) left;
+                g_hallFilter2 = (sword) right;
+                if (++g_hallPos1 >= length1) g_hallPos1 = 0;
+                if (++g_hallPos2 >= length2) g_hallPos2 = 0;
+                mix += (((sdword) left + right) * (sdword) wet) >> 9;
             }
-            if (x >= 0) {
-                y = (x >= 1024) ? 127 : limiterTable[(word) x >> 1];
+            if (mix >= 0) {
+                value = (mix >= 1024) ? 127 : limiterTable[(word) mix >> 1];
             } else {
-                y = (x <= -1024) ? -127 : -(sdword) limiterTable[(word) -x >> 1];
+                value = (mix <= -1024) ? -127 : -(sdword) limiterTable[(word) -mix >> 1];
             }
-            sampleBuffer[o] = (byte) (128 + y);
+            sampleBuffer[out] = (byte) (128 + value);
         }
     }
 }
@@ -522,7 +524,7 @@ static void MixSamples(void)
 static Boolean Running(void)
 {
     word i;
-    for (i = 0; i < NUM_VOICES; i++) if (g_voices[i].on) return TRUE;
+    for (i = 0; i < NUM_VOICES; i++) if (g_voices[i].VO_active) return TRUE;
     return reverbTailSteps != 0;
 }
 
@@ -640,7 +642,7 @@ static const InstrumentPatch fmPatch[NUM_INSTRUMENTS] = {
 static void FmStop(word i)
 {
     if (fmNote[i] != NO_NOTE) {
-        SoundStopMusicNote(hFm[i]);
+        SoundStopMusicNote(fmHandles[i]);
         fmNote[i] = NO_NOTE;
     }
 }
@@ -650,31 +652,31 @@ static void FmStop(word i)
  ***********************************************************************
  * ZWECK:       Ton an auf dem FM-Synthesizer / PC-Lautsprecher.
  * AUFGERUFEN:  NoteEvent
- * PARAMETER:   note  MIDI-Note, vel  Anschlag
+ * PARAMETER:   note  MIDI-Note, velocity  Anschlag
  * RUECKGABE:   -
  ***********************************************************************/
-static void FmOn(word note, word vel)
+static void FmOn(word note, word velocity)
 {
-    word  i, k, hz;
-    dword inc;
+    word  i, channel, frequency;
+    dword phaseStep;
 
-    if (!nFm) return;
-    k = NUM_FM_VOICES;
-    for (i = 0; i < nFm; i++) if (fmNote[i] == note) { k = i; break; }
-    if (k == NUM_FM_VOICES) for (i = 0; i < nFm; i++) if (fmNote[i] == NO_NOTE) { k = i; break; }
-    if (k == NUM_FM_VOICES) {
-        k = fmNext;
-        fmNext = (byte) ((fmNext + 1) % nFm);
+    if (!fmCount) return;
+    channel = NUM_FM_VOICES;
+    for (i = 0; i < fmCount; i++) if (fmNote[i] == note) { channel = i; break; }
+    if (channel == NUM_FM_VOICES) for (i = 0; i < fmCount; i++) if (fmNote[i] == NO_NOTE) { channel = i; break; }
+    if (channel == NUM_FM_VOICES) {
+        channel = fmNext;
+        fmNext = (byte) ((fmNext + 1) % fmCount);
     }
-    FmStop(k);
-    inc = NoteInc(note);
-    hz = (word) (((inc >> 16) * 11025UL) >> 16);
-    if (hz < 20) hz = 20;
-    SoundReallocMusicNote(hFm[k], hz, 0x5000 + vel * 0x100, SSDTT_MSEC, 30000,
+    FmStop(channel);
+    phaseStep = PhaseStepOf(note);
+    frequency = (word) (((phaseStep >> 16) * 11025UL) >> 16);
+    if (frequency < 20) frequency = 20;
+    SoundReallocMusicNote(fmHandles[channel], frequency, 0x5000 + velocity * 0x100, SSDTT_MSEC, 30000,
                           fmPatch[g_settingInstrument], IT_STANDARD_TABLE);
-    SoundPlayMusicNote(hFm[k], SP_STANDARD, 125, 0);
-    fmNote[k] = (byte) note;
-    fmDown[k] = 1;
+    SoundPlayMusicNote(fmHandles[channel], SP_STANDARD, 125, 0);
+    fmNote[channel] = (byte) note;
+    fmDown[channel] = 1;
 }
 
 /***********************************************************************
@@ -688,7 +690,7 @@ static void FmOn(word note, word vel)
 static void FmOff(word note)
 {
     word i;
-    for (i = 0; i < nFm; i++) {
+    for (i = 0; i < fmCount; i++) {
         if (fmNote[i] == note && fmDown[i]) {
             fmDown[i] = 0;
             if (!pedal) FmStop(i);
@@ -707,7 +709,7 @@ static void FmOff(word note)
 void FmAllOff(void)
 {
     word i;
-    for (i = 0; i < nFm; i++) FmStop(i);
+    for (i = 0; i < fmCount; i++) FmStop(i);
 }
 
 /***********************************************************************
@@ -774,13 +776,13 @@ void SoundInit(void)
     SoundSynthDriverInfo(&voices, &fmt, &cap);
     if (voices > NUM_FM_VOICES) voices = NUM_FM_VOICES;
     if (voices == 0) voices = 1;
-    nFm = 0;
+    fmCount = 0;
     for (i = 0; i < voices; i++) {
         if (SoundAllocMusicNote(IP_ACOUSTIC_GRAND_PIANO, IT_STANDARD_TABLE, 440,
-                                DYNAMIC_FF, SSDTT_MSEC, 100, &hFm[i])
+                                DYNAMIC_FF, SSDTT_MSEC, 100, &fmHandles[i])
             != SOUND_ERROR_NO_ERRORS) break;
         fmNote[i] = NO_NOTE;
-        nFm++;
+        fmCount++;
     }
 }
 
@@ -806,8 +808,8 @@ void SoundExit(void)
         g_soundStreamHandle = NullHandle;
     }
     FmAllOff();
-    for (i = 0; i < nFm; i++) SoundFreeMusicNote(hFm[i]);
-    nFm = 0;
+    for (i = 0; i < fmCount; i++) SoundFreeMusicNote(fmHandles[i]);
+    fmCount = 0;
     if (synthWorkspaceHandle) MemFree(synthWorkspaceHandle);
     synthWorkspaceHandle = NullHandle;
 }

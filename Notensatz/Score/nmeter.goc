@@ -48,13 +48,13 @@ static word MeterTicks(byte num, byte den)
 /* Laenge eines Takts am Anfang des Stuecks */
 word MeasureTicks(void)
 {
-    return MeterTicks(g_scoreHeader.tsNum, g_scoreHeader.tsDen);
+    return MeterTicks(g_scoreHeader.SH_meterNum, g_scoreHeader.SH_meterDen);
 }
 
 /* Auftakt in Ticks (0 = keiner) */
 dword PickupTicks(void)
 {
-    dword p = (dword) g_scoreHeader.pickup * (TICKS_PER_QUARTER / 2);
+    dword p = (dword) g_scoreHeader.SH_pickup * (TICKS_PER_QUARTER / 2);
     return (p >= MeasureTicks()) ? 0 : p;
 }
 
@@ -66,41 +66,42 @@ dword PickupTicks(void)
  ***********************************************************************/
 void ChangesResolve(void)
 {
-    MeterRegion *r = g_regions;
-    const Change *c;
+    MeterRegion *region = g_regions;
+    const Change *change;
     word    i;
 
-    r->RG_start = PickupTicks();        /* Takt 1; der Auftakt liegt davor */
-    r->RG_measure = 1;
-    r->RG_ticks = MeasureTicks();
-    r->RG_flags = 0;
-    r->RG_key = g_scoreHeader.key;
-    r->RG_num = g_scoreHeader.tsNum;
-    r->RG_den = g_scoreHeader.tsDen;
+    region->RG_start = PickupTicks();        /* Takt 1; der Auftakt liegt davor */
+    region->RG_measure = 1;
+    region->RG_ticks = MeasureTicks();
+    region->RG_flags = 0;
+    region->RG_key = g_scoreHeader.SH_key;
+    region->RG_num = g_scoreHeader.SH_meterNum;
+    region->RG_den = g_scoreHeader.SH_meterDen;
     g_regionCount = 1;
     for (i = 0; i < g_changeCount; i++) {
-        c = &g_changes[i];
-        r[1] = r[0];
-        r[1].RG_start += (dword) (c->CH_measure - r->RG_measure) * r->RG_ticks;
-        r++;
-        r->RG_measure = c->CH_measure;
+        change = &g_changes[i];
+        region[1] = region[0];
+        region[1].RG_start += (dword) (change->CH_measure - region->RG_measure) * region->RG_ticks;
+        region++;
+        region->RG_measure = change->CH_measure;
         /* Gezeigt wird nur, was wirklich anders ist: Der Abschnitt davor
          * kann nachtraeglich dieselbe Tonart bekommen haben. */
-        r->RG_flags = 0;
-        if ((c->CH_flags & CHF_KEY) && c->CH_key != r->RG_key) {
-            r->RG_key = c->CH_key;
-            r->RG_flags |= CHF_KEY;
+        region->RG_flags = 0;
+        if ((change->CH_flags & CHF_KEY) && change->CH_key != region->RG_key) {
+            region->RG_key = change->CH_key;
+            region->RG_flags |= CHF_KEY;
         }
-        if ((c->CH_flags & CHF_METER) && (c->CH_num != r->RG_num || c->CH_den != r->RG_den)) {
-            r->RG_flags |= CHF_METER;
-            r->RG_num = c->CH_num;
-            r->RG_den = c->CH_den;
-            r->RG_ticks = MeterTicks(r->RG_num, r->RG_den);
+        if ((change->CH_flags & CHF_METER) && (change->CH_num != region->RG_num || change->CH_den != region->RG_den)) {
+            region->RG_flags |= CHF_METER;
+            region->RG_num = change->CH_num;
+            region->RG_den = change->CH_den;
+            region->RG_ticks = MeterTicks(region->RG_num, region->RG_den);
         }
         g_regionCount++;
     }
 }
 
+/* Alle Takt- und Tonartwechsel vergessen */
 void ChangesClear(void)
 {
     g_changeCount = 0;
@@ -108,19 +109,19 @@ void ChangesClear(void)
 }
 
 /* Tabelle ersetzen (Datei, MIDI); Unmoegliches faellt weg */
-void ChangesSet(const Change *c, word n)
+void ChangesSet(const Change *source, word n)
 {
     word last = 1;
 
     g_changeCount = 0;
     memset(followInfo, 0, sizeof(followInfo));
-    for (; n && g_changeCount < MAX_CHANGES; n--, c++) {
-        if (c->CH_measure <= last || !(c->CH_flags & (CHF_KEY | CHF_METER))) continue;
-        if ((c->CH_flags & CHF_KEY) && (c->CH_key < -7 || c->CH_key > 7)) continue;
-        if ((c->CH_flags & CHF_METER) && (c->CH_num < 1 || c->CH_num > 12 ||
-            (c->CH_den != 2 && c->CH_den != 4 && c->CH_den != 8))) continue;
-        last = c->CH_measure;
-        g_changes[g_changeCount] = *c;
+    for (; n && g_changeCount < MAX_CHANGES; n--, source++) {
+        if (source->CH_measure <= last || !(source->CH_flags & (CHF_KEY | CHF_METER))) continue;
+        if ((source->CH_flags & CHF_KEY) && (source->CH_key < -7 || source->CH_key > 7)) continue;
+        if ((source->CH_flags & CHF_METER) && (source->CH_num < 1 || source->CH_num > 12 ||
+            (source->CH_den != 2 && source->CH_den != 4 && source->CH_den != 8))) continue;
+        last = source->CH_measure;
+        g_changes[g_changeCount] = *source;
         g_changes[g_changeCount++].CH_flags &= CHF_KEY | CHF_METER;
     }
     ChangesResolve();
@@ -137,15 +138,15 @@ void ChangesSet(const Change *c, word n)
  ***********************************************************************/
 Boolean ChangePut(word measure, sbyte key, byte num, byte den)
 {
-    const MeterRegion *r;
+    const MeterRegion *region;
     word i, k;
     byte flags = 0;
 
     if (measure <= 1) {
-        g_scoreHeader.key = key;
-        g_scoreHeader.tsNum = num;
-        g_scoreHeader.tsDen = den;
-        if (!PickupTicks()) g_scoreHeader.pickup = 0;   /* passt nicht mehr */
+        g_scoreHeader.SH_key = key;
+        g_scoreHeader.SH_meterNum = num;
+        g_scoreHeader.SH_meterDen = den;
+        if (!PickupTicks()) g_scoreHeader.SH_pickup = 0;   /* passt nicht mehr */
         ChangesResolve();
         return TRUE;
     }
@@ -158,9 +159,9 @@ Boolean ChangePut(word measure, sbyte key, byte num, byte den)
         }
     }
     ChangesResolve();
-    r = &g_regions[i];                  /* Abschnitt vor diesem Takt */
-    if (key != r->RG_key) flags |= CHF_KEY;
-    if (num != r->RG_num || den != r->RG_den) flags |= CHF_METER;
+    region = &g_regions[i];                  /* Abschnitt vor diesem Takt */
+    if (key != region->RG_key) flags |= CHF_KEY;
+    if (num != region->RG_num || den != region->RG_den) flags |= CHF_METER;
     if (!flags) return TRUE;
     if (g_changeCount >= MAX_CHANGES) return FALSE;
     for (k = g_changeCount++; k > i; k--) {
@@ -200,33 +201,33 @@ void ChangesTranspose(sword steps, sword semis)
  ***********************************************************************
  * ZWECK:       Vor dem Einfuegen, Loeschen oder Aendern von Notenwerten
  *              in part ab Ereignis e.
- * RUECKGABE:   Zeit von e fuer ChangesFollow, NO_FOLLOW: nichts zu tun
+ * RUECKGABE:   Zeit von index fuer ChangesFollow, NO_FOLLOW: nichts zu tun
  * VORGEHEN:    Massgeblich ist die oberste Notenzeile mit Noten, ihre
  *              erste Stimme. Sonst schoebe ein neuer Takt im Klavier den
  *              Wechsel zweimal: einmal je Hand.
  ***********************************************************************/
-dword ChangesFollowStart(word part, word e)
+dword ChangesFollowStart(word part, word index)
 {
     const NEvent *events;
     word  i;
-    dword t = 0, start = 0;
+    dword time = 0, start = 0;
 
     if (!g_changeCount || !g_staffEventCount[part]) return NO_FOLLOW;
     for (i = 0; i < part; i++) if (i >= MAX_STAVES || g_staffEventCount[i]) return NO_FOLLOW;
     events = (const NEvent *) MemLock(g_staffEventsHandle[part]);
     for (i = 0; i < g_staffEventCount[part]; i++) {
-        if (i == e) start = t;
-        t += EventTicks(&events[i]);
+        if (i == index) start = time;
+        time += EventTicks(&events[i]);
     }
     MemUnlock(g_staffEventsHandle[part]);
-    followTotal = t;
-    return (e < g_staffEventCount[part]) ? start : t;
+    followTotal = time;
+    return (index < g_staffEventCount[part]) ? start : time;
 }
 
 /***********************************************************************
  *              ChangesFollow
  ***********************************************************************
- * ZWECK:       Bei t werden oldTicks durch newTicks ersetzt (Einfuegen:
+ * ZWECK:       Bei time werden oldTicks durch newTicks ersetzt (Einfuegen:
  *              oldTicks = 0, Loeschen: newTicks = 0).
  * VORGEHEN:    Zu jedem Wechsel gehoert die Note, die an seinem Taktanfang
  *              steht. Wird sie verschoben, springt der Wechsel auf den
@@ -238,14 +239,14 @@ dword ChangesFollowStart(word part, word e)
  *              auf denselben Takt und keiner auf Takt 1, damit keine
  *              Angabe verloren geht.
  ***********************************************************************/
-void ChangesFollow(dword t, dword oldTicks, dword newTicks)
+void ChangesFollow(dword time, dword oldTicks, dword newTicks)
 {
     word   i, last, measure, before;
     sword  moved = 0;
     sdword start, offset, half;
-    dword  note, end = t + oldTicks;
+    dword  note, end = time + oldTicks;
     dword  notes[MAX_CHANGES];
-    const MeterRegion *r;
+    const MeterRegion *region;
     FollowInfo *follow = followInfo;
 
     if (oldTicks == newTicks) return;
@@ -253,25 +254,25 @@ void ChangesFollow(dword t, dword oldTicks, dword newTicks)
         start = g_regions[i + 1].RG_start;
         note = (dword) (start + follow->FO_offset);
         notes[i] = note;
-        if (note > followTotal || note < t) continue;
-        if (!oldTicks && note == t && (sdword) note >= start && !follow->FO_removed) continue;
+        if (note > followTotal || note < time) continue;
+        if (!oldTicks && note == time && (sdword) note >= start && !follow->FO_removed) continue;
         if (note >= end) notes[i] = note + newTicks - oldTicks;
-        else if (note > t + newTicks) notes[i] = t + newTicks;  /* seine Note ist weg */
+        else if (note > time + newTicks) notes[i] = time + newTicks;  /* seine Note ist weg */
         if (notes[i] < note) follow->FO_removed += note - notes[i];
         else if (follow->FO_removed < notes[i] - note) follow->FO_removed = 0;
         else follow->FO_removed -= notes[i] - note;
     }
     followTotal += newTicks - oldTicks;
     for (i = 0; i < g_changeCount; i++) {
-        r = &g_regions[i];                      /* schon berichtigt */
-        last = r->RG_measure;
-        half = r->RG_ticks / 2;
+        region = &g_regions[i];                      /* schon berichtigt */
+        last = region->RG_measure;
+        half = region->RG_ticks / 2;
         before = g_changes[i].CH_measure;
         measure = before + moved;
         if (measure <= last) measure = last + 1;
-        offset = (sdword) notes[i] - (sdword) (r->RG_start + (dword) (measure - last) * r->RG_ticks);
-        for (; offset > half; offset -= r->RG_ticks) measure++;
-        for (; offset < -half && measure > last + 1; offset += r->RG_ticks) measure--;
+        offset = (sdword) notes[i] - (sdword) (region->RG_start + (dword) (measure - last) * region->RG_ticks);
+        for (; offset > half; offset -= region->RG_ticks) measure++;
+        for (; offset < -half && measure > last + 1; offset += region->RG_ticks) measure--;
         moved = (sword) (measure - before);
         g_changes[i].CH_measure = measure;
         followInfo[i].FO_offset = offset;
@@ -281,54 +282,54 @@ void ChangesFollow(dword t, dword oldTicks, dword newTicks)
 
 /* ---- Zeit und Takt ---- */
 
-/* Nummer des Abschnitts, in dem t liegt (0 = Anfang des Stuecks) */
-word RegionAt(dword t)
+/* Nummer des Abschnitts, in dem time liegt (0 = Anfang des Stuecks) */
+word RegionAt(dword time)
 {
     word i = g_regionCount;
 
-    while (i > 1) if (g_regions[--i].RG_start <= t) return i;
+    while (i > 1) if (g_regions[--i].RG_start <= time) return i;
     return 0;
 }
 
-/* Wechselt bei t etwas? Nummer des Abschnitts, der beginnt, sonst 0 */
-word ChangeAt(dword t)
+/* Wechselt bei time etwas? Nummer des Abschnitts, der beginnt, sonst 0 */
+word ChangeAt(dword time)
 {
-    word i = RegionAt(t);
+    word i = RegionAt(time);
 
-    return (word) ((g_regions[i].RG_flags && g_regions[i].RG_start == t) ? i : 0);
+    return (word) ((g_regions[i].RG_flags && g_regions[i].RG_start == time) ? i : 0);
 }
 
-/* Tonart zur Zeit t */
-sbyte KeyAt(dword t)
+/* Tonart zur Zeit time */
+sbyte KeyAt(dword time)
 {
-    return g_regions[RegionAt(t)].RG_key;
+    return g_regions[RegionAt(time)].RG_key;
 }
 
-/* Beginn des Takts, in dem Zeitpunkt t liegt */
-dword MeasureStart(dword t)
+/* Beginn des Takts, in dem Zeitpunkt time liegt */
+dword MeasureStart(dword time)
 {
-    const MeterRegion *r = &g_regions[RegionAt(t)];
+    const MeterRegion *region = &g_regions[RegionAt(time)];
 
-    if (t < r->RG_start) return 0;      /* Auftakt */
-    return t - (t - r->RG_start) % r->RG_ticks;
+    if (time < region->RG_start) return 0;      /* Auftakt */
+    return time - (time - region->RG_start) % region->RG_ticks;
 }
 
-/* naechster Taktstrich nach t */
-dword NextBar(dword t)
+/* naechster Taktstrich nach time */
+dword NextBar(dword time)
 {
-    const MeterRegion *r = &g_regions[RegionAt(t)];
+    const MeterRegion *region = &g_regions[RegionAt(time)];
 
-    if (t < r->RG_start) return r->RG_start;
-    return t - (t - r->RG_start) % r->RG_ticks + r->RG_ticks;
+    if (time < region->RG_start) return region->RG_start;
+    return time - (time - region->RG_start) % region->RG_ticks + region->RG_ticks;
 }
 
-/* Nummer des Takts von t (Auftakt = 0) */
-word MeasNum(dword t)
+/* Nummer des Takts von time (Auftakt = 0) */
+word MeasureNumber(dword time)
 {
-    const MeterRegion *r = &g_regions[RegionAt(t)];
+    const MeterRegion *region = &g_regions[RegionAt(time)];
 
-    if (t < r->RG_start) return 0;
-    return (word) (r->RG_measure + (t - r->RG_start) / r->RG_ticks);
+    if (time < region->RG_start) return 0;
+    return (word) (region->RG_measure + (time - region->RG_start) / region->RG_ticks);
 }
 
 /* Beginn des Takts mit dieser Nummer */

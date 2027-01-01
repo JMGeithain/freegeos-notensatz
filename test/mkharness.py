@@ -164,10 +164,10 @@ for m in re.finditer(r'^@method (\w+), (\w+)', s, flags=re.M):
 s = re.sub(r'^@method (\w+), (\w+)', meth, s, flags=re.M)
 
 rep = {
-    '@call o::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len)': 'mock_clip_set(t, len)',
-    '(word) @call o::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
-    '@call o::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
-    'notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, h);': 'mock_notify(type, h); notifyEvent = 0;',
+    '@call object::MSG_VIS_TEXT_REPLACE_ALL_PTR(t, len)': 'mock_clip_set(t, len)',
+    '(word) @call object::MSG_VIS_TEXT_GET_TEXT_SIZE()': 'mock_clip_len()',
+    '@call object::MSG_VIS_TEXT_GET_ALL_BLOCK(0)': 'mock_clip_block()',
+    'notifyEvent = @record null::MSG_META_NOTIFY_WITH_DATA_BLOCK(MANUFACTURER_ID_GEOWORKS, type, block);': 'mock_notify(type, block); notifyEvent = 0;',
     # liefert eine Objektadresse; neuere gcc (ab 14) lehnen Zahl -> Zeiger ab
     '@call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)': 'NNoteControlClass_MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat)',
     '@call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW()': '(optr) 0',

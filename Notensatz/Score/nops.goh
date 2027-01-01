@@ -8,10 +8,10 @@
  ***********************************************************************/
 
 /* Dauer eines Ereignisses in Ticks (steht in notensat.goc) */
-extern word    EventTicks(const NEvent *e);
+extern word    EventTicks(const NEvent *event);
 
 /* Triolen: Zahl der Ereignisse der Gruppe, die bei e[0] beginnt */
-extern word    TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full);
+extern word    TripletGroupLength(const NEvent *event, word n, Boolean any, Boolean *full);
 
 /* Intervalle des Dialogs "Transponieren" (Kennungen der Liste) */
 #define TI_MIN2     0           /* kleine Sekunde */
@@ -33,7 +33,7 @@ extern word    TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full);
 #define TW_STAFF    1           /* nur Notenzeile mit dem Cursor */
 #define TW_SELECTION 2          /* nur die markierten Noten */
 
-extern sbyte   TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
+extern sbyte   TransPlan(byte interval, Boolean down, sbyte key, Boolean withKey,
                          sword *steps, sword *semis);
-extern Boolean TransEvents(NEvent *e, word n, sword steps, sword semis,
+extern Boolean TransEvents(NEvent *event, word n, sword steps, sword semis,
                            Boolean write);

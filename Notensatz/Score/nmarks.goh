@@ -14,7 +14,7 @@
 #define MAXMARK     255         /* verschiedene Eintraege der Tabelle */
 
 /* Ein Eintrag der Tabelle (16 Byte, so auch in der Datei). Die Note
- * verweist mit NEvent.res darauf: 0 = keiner, sonst Nummer ab 1. */
+ * verweist mit NEvent.NE_mark darauf: 0 = keiner, sonst Nummer ab 1. */
 typedef struct {
     byte    MK_bar;             /* Zeichen des Takts, MB_... */
     byte    MK_expr;            /* Vortragszeichen MX_..., nexpr.goh (bis
@@ -40,38 +40,38 @@ typedef struct {
     dword   PS_at;              /* Ticks seit Beginn des Abspielens */
     byte    PS_pass;            /* 0 = erstes Mal, 1 = Wiederholung */
 } PlaySeg;
-#define MAX_PLAY_SEGMENTS      48
+#define MAX_PLAY_SEGMENTS      48       /* Stuecke im Spielablauf (PlanBuild) */
 
 /* Kopie der Tabelle fuer MIDI (Spur 0, Block 7D "NM"): je Eintrag */
-#define MIDI_ARTIC      15      /* ein Eintrag im Block "NA" (WrArtics) */
+#define MIDI_ARTIC      15      /* ein Eintrag im Block "NA" (WriteMidiArtics) */
 #define MIDI_ARTICS_MAX 2000    /* so viele passen in einen Speicherblock */
 #define MIDI_MARKS_MAX 1500     /* hoechstens so viele Zeichen (Block < 32 KB) */
 #define MIDI_MARK   (1 + 4 + sizeof(Mark))  /* Zeile, Zeit, Eintrag */
 
-extern MemHandle g_marksHandle;   /* Tabelle, immer vorhanden */
-extern Mark     *g_lockedMarks;   /* gueltig nach LockAll() */
-extern word      g_markCount;
-extern PlaySeg   g_playSegs[MAX_PLAY_SEGMENTS];
-extern word      g_playSegCount;
+extern MemHandle g_marksHandle;                  /* Tabelle, immer vorhanden */
+extern Mark     *g_lockedMarks;                  /* gueltig nach LockAll() */
+extern word      g_markCount;                    /* belegte Eintraege */
+extern PlaySeg   g_playSegs[MAX_PLAY_SEGMENTS];  /* Spielablauf (PlanBuild) */
+extern word      g_playSegCount;                 /* ... Zahl der Stuecke */
 
 /* Tabelle */
 void     MarksAlloc(void);
 void     MarksClear(void);
-Boolean  MarksSet(const Mark *m, word n);       /* ganze Tabelle ersetzen */
+Boolean  MarksSet(const Mark *mark, word n);       /* ganze Tabelle ersetzen */
 void     MarksCheck(void);                      /* Verweise der Noten pruefen */
-void     MarkGet(word s, word e, Mark *m);
-Boolean  MarkPut(word s, word e, const Mark *m);
-void     MarkKeepBar(word s, word e);           /* vor dem Loeschen von e */
+void     MarkGet(word part, word index, Mark *mark);
+Boolean  MarkPut(word part, word index, const Mark *mark);
+void     MarkKeepBar(word part, word index);           /* vor dem Loeschen von index */
 
 /* Takt am Cursor */
-byte     BarMarksGet(dword t0, dword t1);
-Boolean  BarMarksPut(dword t0, dword t1, byte flags);
+byte     BarMarksGet(dword startTime, dword endTime);
+Boolean  BarMarksPut(dword startTime, dword endTime, byte flags);
 Boolean  MarksAny(byte flags);
 
 /* Satz */
 void     MarksToColumns(void);
-void     ChordSpacing(GStateHandle g);
-void     MarksRoom(Sys *y, sword *above);
+void     ChordSpacing(GStateHandle gstate);
+void     MarksRoom(Sys *sys, sword *above);
 sword    ChordPt(void);
 
 /* Transponieren */

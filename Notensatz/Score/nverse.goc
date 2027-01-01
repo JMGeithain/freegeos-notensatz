@@ -35,33 +35,33 @@
  *              VersesSplit
  ***********************************************************************
  * ZWECK:       Text in Strophen zerlegen; eine Leerzeile trennt.
- * PARAMETER:   t, len  Text, Zeilenende ist C_CR
- *              v       Platz fuer VERSE_FRAMES Rahmen
+ * PARAMETER:   text, len  Text, Zeilenende ist C_CR
+ *              boxes      Platz fuer VERSE_FRAMES Rahmen
  * RUECKGABE:   Zahl der Strophen (VB_start, VB_len gesetzt)
  * VORGEHEN:    Zeile fuer Zeile. Passt eine Strophe nicht in einen
  *              Rahmen (GTEXT_MAX), geht sie am Zeilenende im naechsten
  *              weiter, es faellt also kein Text weg.
  ***********************************************************************/
-word VersesSplit(const char *t, word len, VerseBox *v)
+word VersesSplit(const char *text, word len, VerseBox *boxes)
 {
     word    n = 0, pos = 0, end, i;
     Boolean open = FALSE, blank;
 
     while (pos < len) {
-        for (end = pos, blank = TRUE; end < len && t[end] != '\r'; end++)
-            if (t[end] != ' ' && t[end] != '\t') blank = FALSE;
+        for (end = pos, blank = TRUE; end < len && text[end] != '\r'; end++)
+            if (text[end] != ' ' && text[end] != '\t') blank = FALSE;
         if (blank) {
             open = FALSE;
         } else {
             i = end;                    /* ueberlange Zeile: Stuecke */
             if (i - pos > GTEXT_MAX) i = pos + GTEXT_MAX;
-            if (open && i - v[n - 1].VB_start > GTEXT_MAX) open = FALSE;
+            if (open && i - boxes[n - 1].VB_start > GTEXT_MAX) open = FALSE;
             if (!open) {
                 if (n >= VERSE_FRAMES) break;
-                v[n++].VB_start = pos;
+                boxes[n++].VB_start = pos;
                 open = TRUE;
             }
-            v[n - 1].VB_len = i - v[n - 1].VB_start;
+            boxes[n - 1].VB_len = i - boxes[n - 1].VB_start;
             if (i < end) {
                 pos = i;
                 open = FALSE;
@@ -80,36 +80,36 @@ word VersesSplit(const char *t, word len, VerseBox *v)
  *              genug ist, sonst in die naechste Reihe.
  * RUECKGABE:   Hoehe des ganzen Blocks (intern)
  ***********************************************************************/
-sword VersesArrange(const char *t, VerseBox *v, word n)
+sword VersesArrange(const char *text, VerseBox *boxes, word n)
 {
-    GStateHandle g = GrCreateState(NullHandle);
-    sword        full = PG_W - 2 * MG_L, line, x = 0, y = 0, row = 0, w;
-    word         i, a, b, end, lines;
+    GStateHandle gstate = GrCreateState(NullHandle);
+    sword        full = PG_W - 2 * MG_L, line, x = 0, y = 0, row = 0, width;
+    word         i, first, last, end, lines;
 
     line = (sword) (TextElementPointSize(TE_LYRICS) * UNITS_PER_POINT * 13 / 10);
     for (i = 0; i < n; i++) {
-        v[i].VB_w = 0;
+        boxes[i].VB_w = 0;
         lines = 0;
-        end = v[i].VB_start + v[i].VB_len;
-        for (a = v[i].VB_start; a < end; a = b + 1) {
-            for (b = a; b < end && t[b] != '\r'; b++) ;
-            w = TextWidth(g, TE_LYRICS, t + a, b - a) + VERSE_INSET;
-            lines += (w > full) ? w / (full - VERSE_INSET) + 1 : 1;
-            if (w > full) w = full;
-            if (w > v[i].VB_w) v[i].VB_w = w;
+        end = boxes[i].VB_start + boxes[i].VB_len;
+        for (first = boxes[i].VB_start; first < end; first = last + 1) {
+            for (last = first; last < end && text[last] != '\r'; last++) ;
+            width = TextWidth(gstate, TE_LYRICS, text + first, last - first) + VERSE_INSET;
+            lines += (width > full) ? width / (full - VERSE_INSET) + 1 : 1;
+            if (width > full) width = full;
+            if (width > boxes[i].VB_w) boxes[i].VB_w = width;
         }
-        v[i].VB_h = (sword) lines * line + 6 * UNITS_PER_POINT;
-        if (x && x + v[i].VB_w > full) {        /* neue Reihe */
+        boxes[i].VB_h = (sword) lines * line + 6 * UNITS_PER_POINT;
+        if (x && x + boxes[i].VB_w > full) {        /* neue Reihe */
             x = 0;
             y += row + VERSE_GAP_Y;
             row = 0;
         }
-        v[i].VB_x = x;
-        v[i].VB_y = y;
-        x += v[i].VB_w + VERSE_GAP_X;
-        if (v[i].VB_h > row) row = v[i].VB_h;
+        boxes[i].VB_x = x;
+        boxes[i].VB_y = y;
+        x += boxes[i].VB_w + VERSE_GAP_X;
+        if (boxes[i].VB_h > row) row = boxes[i].VB_h;
     }
-    if (g) GrDestroyState(g);
+    if (gstate) GrDestroyState(gstate);
     return y + row;
 }
 
@@ -124,27 +124,27 @@ sword VersesArrange(const char *t, VerseBox *v, word n)
  *              anfangen. Reicht die Seite nicht, rueckt der Block nach
  *              oben, damit er auf dem Papier bleibt.
  ***********************************************************************/
-byte VersesPlace(char *t, word len)
+byte VersesPlace(char *text, word len)
 {
-    VerseBox  v[VERSE_FRAMES];
-    TextFmt   tf;
-    FontID    fid;
-    sword     pt, h, top, low;
-    TextStyle st;
+    VerseBox  boxes[VERSE_FRAMES];
+    TextFmt   format;
+    FontID    font;
+    sword     pointSize, lineHeight, top, low;
+    TextStyle style;
     word      n, i, page;
     sdword    used;
     byte      result = VP_OK;
 
-    n = VersesSplit(t, len, v);
+    n = VersesSplit(text, len, boxes);
     if (!n) return VP_NONE;
-    h = VersesArrange(t, v, n);
+    lineHeight = VersesArrange(text, boxes, n);
 
     page = 0;
     top = MG_T;
     if (g_layoutSystemCount) {
         LockAll();
-        page = g_layoutSystems[g_layoutSystemCount - 1].page;
-        top = g_layoutSystems[g_layoutSystemCount - 1].yBot;
+        page = g_layoutSystems[g_layoutSystemCount - 1].SY_page;
+        top = g_layoutSystems[g_layoutSystemCount - 1].SY_bottom;
         UnlockAll();
     }
     used = GfxLowest(PageLeft(page), PageTop(page) + top / UNITS_PER_POINT,
@@ -152,25 +152,25 @@ byte VersesPlace(char *t, word len)
     if (used) top = (sword) (used - PageTop(page)) * UNITS_PER_POINT;
     top += VERSE_GAP_Y;
     low = PG_H - MG_B;
-    if (top + h > low) {
-        top = (h < low - MG_T) ? low - h : MG_T;
+    if (top + lineHeight > low) {
+        top = (lineHeight < low - MG_T) ? low - lineHeight : MG_T;
         result = VP_FULL;
     }
 
-    TextElementFormat(TE_LYRICS, &fid, &pt, &st);
-    memset(&tf, 0, sizeof(tf));
-    tf.fid = fid;
-    tf.size = (byte) pt;
-    tf.style = (byte) st;
+    TextElementFormat(TE_LYRICS, &font, &pointSize, &style);
+    memset(&format, 0, sizeof(format));
+    format.fid = font;
+    format.size = (byte) pointSize;
+    format.style = (byte) style;
     for (i = 0; i < n; i++)
-        GfxAddVerse(page, MG_L + v[i].VB_x, top + v[i].VB_y, v[i].VB_w,
-                    v[i].VB_h, t + v[i].VB_start, v[i].VB_len, &tf);
+        GfxAddVerse(page, MG_L + boxes[i].VB_x, top + boxes[i].VB_y, boxes[i].VB_w,
+                    boxes[i].VB_h, text + boxes[i].VB_start, boxes[i].VB_len, &format);
 
     /* Ansicht zu den neuen Rahmen, sie sollen ja verschoben werden */
     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                 0, MRVM_0_PERCENT,
-                PageTop(page) + (top + h) / UNITS_PER_POINT,
-                PageLeft(page) + (MG_L + v[0].VB_w) / UNITS_PER_POINT,
+                PageTop(page) + (top + lineHeight) / UNITS_PER_POINT,
+                PageLeft(page) + (MG_L + boxes[0].VB_w) / UNITS_PER_POINT,
                 PageTop(page) + top / UNITS_PER_POINT, PageLeft(page) + MG_L / UNITS_PER_POINT);
     return result;
 }

@@ -15,20 +15,20 @@
 extern dword g_voiceFillTime;
 
 /* Fragen beim Satz und beim Zeichnen (LockAll) */
-sbyte    VoiceStem(word part, dword t);         /* +1, -1, 0 = eine Stimme */
-word     VoiceOther(word part, dword t);        /* gleichzeitiges Ereignis */
-word     VoiceAccidentals(word part, word e);   /* Vorzeichen bis e */
-Boolean  VoiceShifted(word part, word e);       /* Kopf nach rechts */
-Boolean  VoiceSharedRest(word part, word e);    /* Pause fuer beide */
+sbyte    VoiceStem(word part, dword time);         /* +1, -1, 0 = eine Stimme */
+word     VoiceOther(word part, dword time);        /* gleichzeitiges Ereignis */
+word     VoiceAccidentals(word part, word index);   /* Vorzeichen bis e */
+Boolean  VoiceShifted(word part, word index);       /* Kopf nach rechts */
+Boolean  VoiceSharedRest(word part, word index);    /* Pause fuer beide */
 
 /* Eingabe (nichts darf gelockt sein) */
 dword    VoiceCursorTime(void);                 /* Zeit am Cursor */
-void     VoiceSetFill(dword t);                 /* zweite Stimme ab hier */
+void     VoiceSetFill(dword time);                 /* zweite Stimme ab hier */
 Boolean  VoiceReach(word count);                /* Platz fuer count Noten? */
 void     VoiceReachWrite(void);                 /* Pausen bis zum Cursor */
 void     VoiceToggle(void);                     /* andere Stimme (Taste Z) */
-word     VoiceNext(word part, sword d);         /* Stimme darueber, darunter */
-Boolean  VoiceStep(sword d);                    /* Pfeil am Ende der Stimme */
+word     VoiceNext(word part, sword direction);         /* Stimme darueber, darunter */
+Boolean  VoiceStep(sword direction);                    /* Pfeil am Ende der Stimme */
 void     VoiceHideRests(word part);             /* nach dem MIDI-Import */
 
 #endif

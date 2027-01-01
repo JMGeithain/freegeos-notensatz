@@ -95,21 +95,21 @@ static Point   glyphPointBuffer[160];           /* Punkte fuer Vielecke */
 
 /* Ein Ereignis einer Zeile, wie es gezeichnet wird */
 typedef struct {
-    word  e;                        /* Index in der Notenzeile */
-    sword x;                        /* Kopfmitte */
-    sword col;                      /* Mitte der Spalte; x weicht ab, wenn die
-                                     * zweite Stimme ausweicht */
-    sbyte stem;                     /* zwei Stimmen im Takt: +1 obere, -1 untere */
-    sbyte dir;                      /* Hals: +1 hoch, -1 runter, 0 keiner */
-    byte  grp;                      /* Balkengruppe, 0xff = keine */
-    sword yEnd;                     /* Halsende */
-    sword xStem;                    /* Lage des Halses */
-    byte  ink;                      /* Farbe */
-    byte  lev;                      /* Balken/Faehnchen: 1 = Achtel .. 3 */
+    word    IT_event;           /* Index in der Notenzeile */
+    sword   IT_x;               /* Kopfmitte */
+    sword   IT_columnX;         /* Mitte der Spalte; IT_x weicht ab, wenn die
+                                 * zweite Stimme ausweicht */
+    sbyte   IT_voiceStem;       /* zwei Stimmen im Takt: +1 obere, -1 untere */
+    sbyte   IT_stemDir;         /* Hals: +1 hoch, -1 runter, 0 keiner */
+    byte    IT_beamGroup;       /* Balkengruppe, 0xff = keine */
+    sword   IT_stemEndY;        /* Halsende */
+    sword   IT_stemX;           /* Lage des Halses */
+    byte    IT_ink;             /* Farbe */
+    byte    IT_beams;           /* Balken/Faehnchen: 1 = Achtel .. 3 */
 } Item;
 
-static Item    it[MAXITEM];
-static word    nIt;
+static Item    drawItems[MAXITEM];
+static word    drawItemCount;
 
 /* ---- kleine Zeichenhilfen ---- */
 
@@ -131,9 +131,9 @@ static Boolean inkReset = TRUE;
  * die Farben veraendert haben kann. */
 static sword inkLast = -1;
 /* Farbe fuer Flaechen, Linien und Text zugleich */
-static void Ink(byte c)
+static void SetInk(byte color)
 {
-    if (!onScreen) c = INK_BLACK;
+    if (!onScreen) color = INK_BLACK;
     if (inkReset) {
         GraphicPattern solid;
         /* Raster ausdruecklich voll, Mischart, Farbabbildung
@@ -150,41 +150,41 @@ static void Ink(byte c)
         inkReset = FALSE;
         inkLast = -1;
     }
-    if (inkLast == c) return;       /* Farbe steht schon */
-    inkLast = c;
-    GrSetAreaColor(currentGState, CF_INDEX, c, 0, 0);
-    GrSetLineColor(currentGState, CF_INDEX, c, 0, 0);
-    GrSetTextColor(currentGState, CF_INDEX, c, 0, 0);
+    if (inkLast == color) return;       /* Farbe steht schon */
+    inkLast = color;
+    GrSetAreaColor(currentGState, CF_INDEX, color, 0, 0);
+    GrSetLineColor(currentGState, CF_INDEX, color, 0, 0);
+    GrSetTextColor(currentGState, CF_INDEX, color, 0, 0);
 }
 
-static sword   currentLineWidth = 1;           /* Strichstaerke (intern) */
-static sword   minimumLineWidth = 1;           /* duennster Strich: 1 Bildpunkt */
+static sword   currentLineWidth = 1;    /* Strichstaerke (intern) */
+static sword   minimumLineWidth = 1;    /* duennster Strich: 1 Bildpunkt */
 static FontID  currentFontId;
 static sword   currentFontSize;            /* Schriftgroesse (intern) */
 static TextStyle currentFontStyle;
 
 /* Strichstaerke fuer Line() setzen (intern, mindestens ein Bildpunkt) */
-static void LineW(sword w)
+static void SetLineWidth(sword width)
 {
-    currentLineWidth = (w < minimumLineWidth) ? minimumLineWidth : w;
+    currentLineWidth = (width < minimumLineWidth) ? minimumLineWidth : width;
 }
 
 /* Ganzzahlige Wurzel (fuer die Laenge schraeger Striche) */
-static word ISqrt(dword v)
+static word ISqrt(dword value)
 {
-    dword r = 0, b = 0x40000000UL;
+    dword root = 0, bit = 0x40000000UL;
 
-    while (b > v) b >>= 2;
-    while (b) {
-        if (v >= r + b) {
-            v -= r + b;
-            r = (r >> 1) + b;
+    while (bit > value) bit >>= 2;
+    while (bit) {
+        if (value >= root + bit) {
+            value -= root + bit;
+            root = (root >> 1) + bit;
         } else {
-            r >>= 1;
+            root >>= 1;
         }
-        b >>= 2;
+        bit >>= 2;
     }
-    return (word) r;
+    return (word) root;
 }
 
 /***********************************************************************
@@ -205,7 +205,7 @@ static word ISqrt(dword v)
  ***********************************************************************/
 static void Line(sword x1, sword y1, sword x2, sword y2)
 {
-    sword  h = currentLineWidth / 2, nx, ny;
+    sword  half = currentLineWidth / 2, normalX, normalY;
     sdword dx = (sdword) x2 - x1, dy = (sdword) y2 - y1;
     word   len;
 
@@ -218,21 +218,21 @@ static void Line(sword x1, sword y1, sword x2, sword y2)
         return;
     }
     if (dx == 0) {
-        GrFillRect(currentGState, x1 - h, (y1 < y2) ? y1 : y2, x1 - h + currentLineWidth, (y1 < y2) ? y2 : y1);
+        GrFillRect(currentGState, x1 - half, (y1 < y2) ? y1 : y2, x1 - half + currentLineWidth, (y1 < y2) ? y2 : y1);
         return;
     }
     if (dy == 0) {
-        GrFillRect(currentGState, (x1 < x2) ? x1 : x2, y1 - h, (x1 < x2) ? x2 : x1, y1 - h + currentLineWidth);
+        GrFillRect(currentGState, (x1 < x2) ? x1 : x2, y1 - half, (x1 < x2) ? x2 : x1, y1 - half + currentLineWidth);
         return;
     }
     len = ISqrt((dword) (dx * dx + dy * dy));
     if (!len) return;
-    nx = (sword) ((-dy * currentLineWidth) / (2 * (sdword) len));
-    ny = (sword) ((dx * currentLineWidth) / (2 * (sdword) len));
-    glyphPointBuffer[0].P_x = x1 + nx; glyphPointBuffer[0].P_y = y1 + ny;
-    glyphPointBuffer[1].P_x = x2 + nx; glyphPointBuffer[1].P_y = y2 + ny;
-    glyphPointBuffer[2].P_x = x2 - nx; glyphPointBuffer[2].P_y = y2 - ny;
-    glyphPointBuffer[3].P_x = x1 - nx; glyphPointBuffer[3].P_y = y1 - ny;
+    normalX = (sword) ((-dy * currentLineWidth) / (2 * (sdword) len));
+    normalY = (sword) ((dx * currentLineWidth) / (2 * (sdword) len));
+    glyphPointBuffer[0].P_x = x1 + normalX; glyphPointBuffer[0].P_y = y1 + normalY;
+    glyphPointBuffer[1].P_x = x2 + normalX; glyphPointBuffer[1].P_y = y2 + normalY;
+    glyphPointBuffer[2].P_x = x2 - normalX; glyphPointBuffer[2].P_y = y2 - normalY;
+    glyphPointBuffer[3].P_x = x1 - normalX; glyphPointBuffer[3].P_y = y1 - normalY;
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 4);
 }
 
@@ -306,32 +306,32 @@ static void ClefGlyph(optr table, word n, sword x, sword y)
 }
 
 /* Viereck aus vier Punkten (schraeger Balken) */
-static void Quad(sword x1, sword y1, sword x2, sword y2, sword th)
+static void Quad(sword x1, sword y1, sword x2, sword y2, sword thickness)
 {
     glyphPointBuffer[0].P_x = x1; glyphPointBuffer[0].P_y = y1;
     glyphPointBuffer[1].P_x = x2; glyphPointBuffer[1].P_y = y2;
-    glyphPointBuffer[2].P_x = x2; glyphPointBuffer[2].P_y = y2 + th;
-    glyphPointBuffer[3].P_x = x1; glyphPointBuffer[3].P_y = y1 + th;
+    glyphPointBuffer[2].P_x = x2; glyphPointBuffer[2].P_y = y2 + thickness;
+    glyphPointBuffer[3].P_x = x1; glyphPointBuffer[3].P_y = y1 + thickness;
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 4);
 }
 
-/* Schrift fuer TextBase/TextW merken (Groesse intern) */
-static void Font(FontID id, sword size, TextStyle st)
+/* Schrift fuer DrawTextAt/DrawnTextWidth merken (Groesse intern) */
+static void SetFont(FontID id, sword size, TextStyle style)
 {
     currentFontId = id;
     currentFontSize = size;
-    currentFontStyle = st;
+    currentFontStyle = style;
 }
 
-/* Schrift einer Textart fuer TextBase/TextW setzen */
-static void ElFont(byte el)
+/* Schrift einer Textart fuer DrawTextAt/DrawnTextWidth setzen */
+static void SetElementFont(byte element)
 {
-    FontID    fid;
-    sword     pt;
-    TextStyle st;
+    FontID    font;
+    sword     pointSize;
+    TextStyle style;
 
-    TextElementFormat(el, &fid, &pt, &st);
-    Font(fid, pt * UNITS_PER_POINT, st);
+    TextElementFormat(element, &font, &pointSize, &style);
+    SetFont(font, pointSize * UNITS_PER_POINT, style);
 }
 
 /***********************************************************************
@@ -339,7 +339,7 @@ static void ElFont(byte el)
  ***********************************************************************
  * ZWECK:       Fuer Text die Verkleinerung 1/8 aufheben: Schrift in
  *              normaler Punktgroesse, Grundlinie als Bezug.
- * AUFGERUFEN:  TextBase, TextW (zwischen GrSaveState/GrRestoreState)
+ * AUFGERUFEN:  DrawTextAt, DrawnTextWidth (zwischen GrSaveState/GrRestoreState)
  * PARAMETER:   x, y  Bezugspunkt (intern)
  * RUECKGABE:   -
  * VORGEHEN:    Wie bei den Linien rechnet FreeGEOS die Schriftgroesse
@@ -358,57 +358,63 @@ static void TextSetup(sword x, sword y)
 }
 
 /* Text mit Grundlinie bei (x, y) in der gemerkten Schrift */
-static void TextBase(sword x, sword y, const char *s, word len)
+static void DrawTextAt(sword x, sword y, const char *text, word len)
 {
     GrSaveState(currentGState);
     TextSetup(x, y);
-    GrDrawText(currentGState, 0, 0, s, len);
+    GrDrawText(currentGState, 0, 0, text, len);
     GrRestoreState(currentGState);
 }
 
 /* Breite eines Texts in der gemerkten Schrift (intern) */
-static sword TextW(const char *s, word len)
+static sword DrawnTextWidth(const char *text, word len)
 {
-    word w;
+    word width;
 
     GrSaveState(currentGState);
     TextSetup(0, 0);
-    w = GrTextWidth(currentGState, s, len);
+    width = GrTextWidth(currentGState, text, len);
     GrRestoreState(currentGState);
-    return (sword) w * UNITS_PER_POINT;
+    return (sword) width * UNITS_PER_POINT;
 }
 
 /* Hoehe von Stufe st in einer Notenzeile mit Oberkante top */
-static sword StepY(sword top, sword bot, sword st)
+static sword StepY(sword top, sword bottom, sword step)
 {
-    return top + g_staffLineSpacing * 4 - (st - bot) * (g_staffLineSpacing / 2);
+    return top + g_staffLineSpacing * 4 - (step - bottom) * (g_staffLineSpacing / 2);
 }
 
 /* ---- Vorzeichen ---- */
 
 /***********************************************************************
- *              DrawAcc
+ *              DrawAccidental
  ***********************************************************************
  * ZWECK:       Zeichnet ein Vorzeichen mit der Mitte bei (x, y).
  ***********************************************************************/
-static void DrawAcc(byte acc, sword x, sword y)
+static void DrawAccidental(byte acc, sword x, sword y)
 {
-    sword th = g_staffLineSpacing / 3, lw = g_staffLineSpacing / 9;
+    sword beam = g_staffLineSpacing / 3, lineWidth = g_staffLineSpacing / 9;
 
     switch (acc) {
     case ACC_SHARP:
-        LineW(lw);
-        Line(x - g_staffLineSpacing * 2 / 9, y - g_staffLineSpacing * 5 / 4, x - g_staffLineSpacing * 2 / 9, y + g_staffLineSpacing * 4 / 3);
-        Line(x + g_staffLineSpacing * 2 / 9, y - g_staffLineSpacing * 4 / 3, x + g_staffLineSpacing * 2 / 9, y + g_staffLineSpacing * 5 / 4);
-        Quad(x - g_staffLineSpacing / 2, y - g_staffLineSpacing * 3 / 8, x + g_staffLineSpacing / 2, y - g_staffLineSpacing * 5 / 8 - th / 2, th);
-        Quad(x - g_staffLineSpacing / 2, y + g_staffLineSpacing * 5 / 8 - th / 2, x + g_staffLineSpacing / 2, y + g_staffLineSpacing * 3 / 8 - th / 2, th);
+        SetLineWidth(lineWidth);
+        Line(x - g_staffLineSpacing * 2 / 9, y - g_staffLineSpacing * 5 / 4, x - g_staffLineSpacing * 2 / 9,
+                y + g_staffLineSpacing * 4 / 3);
+        Line(x + g_staffLineSpacing * 2 / 9, y - g_staffLineSpacing * 4 / 3, x + g_staffLineSpacing * 2 / 9,
+                y + g_staffLineSpacing * 5 / 4);
+        Quad(x - g_staffLineSpacing / 2, y - g_staffLineSpacing * 3 / 8, x + g_staffLineSpacing / 2,
+                y - g_staffLineSpacing * 5 / 8 - beam / 2, beam);
+        Quad(x - g_staffLineSpacing / 2, y + g_staffLineSpacing * 5 / 8 - beam / 2, x + g_staffLineSpacing / 2,
+                y + g_staffLineSpacing * 3 / 8 - beam / 2, beam);
         break;
     case ACC_NAT:
-        LineW(lw);
+        SetLineWidth(lineWidth);
         Line(x - g_staffLineSpacing / 4, y - g_staffLineSpacing * 4 / 3, x - g_staffLineSpacing / 4, y + g_staffLineSpacing / 2);
         Line(x + g_staffLineSpacing / 4, y - g_staffLineSpacing / 2, x + g_staffLineSpacing / 4, y + g_staffLineSpacing * 4 / 3);
-        Quad(x - g_staffLineSpacing / 4, y - g_staffLineSpacing / 4 - th / 2, x + g_staffLineSpacing / 4, y - g_staffLineSpacing / 2 - th / 2, th);
-        Quad(x - g_staffLineSpacing / 4, y + g_staffLineSpacing / 2 - th / 2, x + g_staffLineSpacing / 4, y + g_staffLineSpacing / 4 - th / 2, th);
+        Quad(x - g_staffLineSpacing / 4, y - g_staffLineSpacing / 4 - beam / 2, x + g_staffLineSpacing / 4,
+                y - g_staffLineSpacing / 2 - beam / 2, beam);
+        Quad(x - g_staffLineSpacing / 4, y + g_staffLineSpacing / 2 - beam / 2, x + g_staffLineSpacing / 4,
+                y + g_staffLineSpacing / 4 - beam / 2, beam);
         break;
     case ACC_FLAT:
         Glyph(GL_FLAT, x - g_staffLineSpacing * 3 / 8, y, FALSE);
@@ -418,15 +424,17 @@ static void DrawAcc(byte acc, sword x, sword y)
         Glyph(GL_FLAT, x, y, FALSE);
         break;
     case ACC_DSHARP:
-        LineW(g_staffLineSpacing / 5);
-        Line(x - g_staffLineSpacing * 2 / 5, y - g_staffLineSpacing * 2 / 5, x + g_staffLineSpacing * 2 / 5, y + g_staffLineSpacing * 2 / 5);
-        Line(x - g_staffLineSpacing * 2 / 5, y + g_staffLineSpacing * 2 / 5, x + g_staffLineSpacing * 2 / 5, y - g_staffLineSpacing * 2 / 5);
+        SetLineWidth(g_staffLineSpacing / 5);
+        Line(x - g_staffLineSpacing * 2 / 5, y - g_staffLineSpacing * 2 / 5, x + g_staffLineSpacing * 2 / 5,
+                y + g_staffLineSpacing * 2 / 5);
+        Line(x - g_staffLineSpacing * 2 / 5, y + g_staffLineSpacing * 2 / 5, x + g_staffLineSpacing * 2 / 5,
+                y - g_staffLineSpacing * 2 / 5);
         break;
     }
 }
 
 /* halbe Breite eines Vorzeichens */
-static sword AccHalf(byte acc)
+static sword AccidentalHalfWidth(byte acc)
 {
     switch (acc) {
     case ACC_FLAT:  return g_staffLineSpacing * 2 / 5;
@@ -460,8 +468,8 @@ static void DrawClef(byte clef, sword x, sword top)
     default:
         ClefGlyph(@ClefGOutline, CLEF_G_POINTS, x + g_staffLineSpacing / 2, top + g_staffLineSpacing * 4);
         if (clef == CLEF_G8) {
-            Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 3 / 2, TS_BOLD);
-            TextBase(x + g_staffLineSpacing * 6 / 5, top + g_staffLineSpacing * 7, eight, 1);
+            SetFont(FID_DTC_URW_ROMAN, g_staffLineSpacing * 3 / 2, TS_BOLD);
+            DrawTextAt(x + g_staffLineSpacing * 6 / 5, top + g_staffLineSpacing * 7, eight, 1);
         }
         break;
     }
@@ -484,12 +492,12 @@ static sword DrawKey(byte clef, sword x, sword top, sbyte key, Boolean natural)
     static const sbyte shOff[7] = { 8, 5, 9, 6, 3, 7, 4 };
     static const sbyte flOff[7] = { 4, 7, 3, 6, 2, 5, 1 };
     static const sbyte clefDelta[NUM_CLEFS] = { 0, -2, -1, 0 };
-    sword i, n = key < 0 ? -key : key, o;
+    sword i, n = key < 0 ? -key : key, octave;
 
     for (i = 0; i < n; i++) {
-        o = (key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
-        DrawAcc(natural ? ACC_NAT : key > 0 ? ACC_SHARP : ACC_FLAT, x + g_staffLineSpacing / 2 + i * g_staffLineSpacing,
-                top + g_staffLineSpacing * 4 - o * (g_staffLineSpacing / 2));
+        octave = (key > 0 ? shOff[i] : flOff[i]) + clefDelta[clef];
+        DrawAccidental(natural ? ACC_NAT : key > 0 ? ACC_SHARP : ACC_FLAT, x + g_staffLineSpacing / 2 + i * g_staffLineSpacing,
+                top + g_staffLineSpacing * 4 - octave * (g_staffLineSpacing / 2));
     }
     return x + (n ? n * g_staffLineSpacing + g_staffLineSpacing / 2 : 0);
 }
@@ -498,38 +506,38 @@ static sword DrawKey(byte clef, sword x, sword top, sbyte key, Boolean natural)
 static void DrawMeter(sword x, sword top, byte num, byte den)
 {
     char  buf[4], *p;
-    word  w;
+    word  width;
 
-    Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 11 / 4, TS_BOLD);
+    SetFont(FID_DTC_URW_ROMAN, g_staffLineSpacing * 11 / 4, TS_BOLD);
     p = AppendNumber(buf, num, 1);
-    w = TextW(buf, (word) (p - buf));
-    TextBase(x + g_staffLineSpacing * 5 / 4 - (sword) w / 2, top + g_staffLineSpacing * 2, buf, (word) (p - buf));
+    width = DrawnTextWidth(buf, (word) (p - buf));
+    DrawTextAt(x + g_staffLineSpacing * 5 / 4 - (sword) width / 2, top + g_staffLineSpacing * 2, buf, (word) (p - buf));
     p = AppendNumber(buf, den, 1);
-    w = TextW(buf, (word) (p - buf));
-    TextBase(x + g_staffLineSpacing * 5 / 4 - (sword) w / 2, top + g_staffLineSpacing * 4, buf, (word) (p - buf));
+    width = DrawnTextWidth(buf, (word) (p - buf));
+    DrawTextAt(x + g_staffLineSpacing * 5 / 4 - (sword) width / 2, top + g_staffLineSpacing * 4, buf, (word) (p - buf));
 }
 
 /***********************************************************************
  *              DrawChange
  ***********************************************************************
- * ZWECK:       Neue Tonart und Taktart hinter dem Taktstrich bei t in
+ * ZWECK:       Neue Tonart und Taktart hinter dem Taktstrich bei time in
  *              allen Notenzeilen von System q.
  * PARAMETER:   x    rechts vom Strich (Platz: ChangeWidth)
  ***********************************************************************/
-static void DrawChange(const Sys *q, dword t, sword x)
+static void DrawChange(const Sys *sys, dword time, sword x)
 {
-    word   r = ChangeAt(t), s;
-    const MeterRegion *g = &g_regions[r];
-    sword  xm;
-    sbyte  key = g->RG_key;
+    word   regionIndex = ChangeAt(time), staff;
+    const MeterRegion *region = &g_regions[regionIndex];
+    sword  meterX;
+    sbyte  key = region->RG_key;
 
-    if (!r) return;
-    if (!key) key = g[-1].RG_key;       /* C-Dur: die alten aufloesen */
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        xm = x;
-        if (g->RG_flags & CHF_KEY)
-            xm = DrawKey(g_scoreHeader.clef[s], x, q->sy[s], key, (Boolean) !g->RG_key);
-        if (g->RG_flags & CHF_METER) DrawMeter(xm, q->sy[s], g->RG_num, g->RG_den);
+    if (!regionIndex) return;
+    if (!key) key = region[-1].RG_key;       /* C-Dur: die alten aufloesen */
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+        meterX = x;
+        if (region->RG_flags & CHF_KEY)
+            meterX = DrawKey(g_scoreHeader.SH_clef[staff], x, sys->SY_staffY[staff], key, (Boolean) !region->RG_key);
+        if (region->RG_flags & CHF_METER) DrawMeter(meterX, sys->SY_staffY[staff], region->RG_num, region->RG_den);
     }
 }
 
@@ -542,13 +550,13 @@ static void DrawBrace(sword x, sword y0, sword y1)
 {
     const OutlinePoint *points;
     word  i;
-    sword h = y1 - y0;
+    sword height = y1 - y0;
 
     MemLock(OptrToHandle(@GlyphBraceOutline));
     points = (const OutlinePoint *) LMemDeref(@GlyphBraceOutline);
     for (i = 0; i < N_BRACE; i++) {
         glyphPointBuffer[i].P_x = x - g_staffLineSpacing * 5 / 4 + (sword) (((sdword) points[i].OP_x * g_staffLineSpacing) / 32);
-        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) points[i].OP_y * h) / 127);
+        glyphPointBuffer[i].P_y = y0 + (sword) (((sdword) points[i].OP_y * height) / 127);
     }
     MemUnlock(OptrToHandle(@GlyphBraceOutline));
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, N_BRACE);
@@ -557,8 +565,9 @@ static void DrawBrace(sword x, sword y0, sword y1)
 /* Eckige Klammer (Chor, Duett) */
 static void DrawBracket(sword x, sword y0, sword y1)
 {
-    GrFillRect(currentGState, x - g_staffLineSpacing * 5 / 4, y0 - g_staffLineSpacing / 2, x - g_staffLineSpacing * 3 / 4, y1 + g_staffLineSpacing / 2);
-    LineW(g_staffLineSpacing / 6);
+    GrFillRect(currentGState, x - g_staffLineSpacing * 5 / 4, y0 - g_staffLineSpacing / 2,
+            x - g_staffLineSpacing * 3 / 4, y1 + g_staffLineSpacing / 2);
+    SetLineWidth(g_staffLineSpacing / 6);
     Line(x - g_staffLineSpacing, y0 - g_staffLineSpacing / 2, x, y0 - g_staffLineSpacing);
     Line(x - g_staffLineSpacing, y1 + g_staffLineSpacing / 2, x, y1 + g_staffLineSpacing);
 }
@@ -572,11 +581,12 @@ static void DrawBracket(sword x, sword y0, sword y1)
  ***********************************************************************/
 static void DrawRest(byte dur, Boolean dot, sword x, sword top)
 {
-    sword mid = top + g_staffLineSpacing * 2, k, y0, xr, j;
+    sword mid = top + g_staffLineSpacing * 2, hooks, stemTop, stemX, j;
 
     switch (dur) {
     case DU_1:
-        GrFillRect(currentGState, x - g_staffLineSpacing * 3 / 5, top + g_staffLineSpacing, x + g_staffLineSpacing * 3 / 5, top + g_staffLineSpacing * 3 / 2);
+        GrFillRect(currentGState, x - g_staffLineSpacing * 3 / 5, top + g_staffLineSpacing,
+                x + g_staffLineSpacing * 3 / 5, top + g_staffLineSpacing * 3 / 2);
         break;
     case DU_2:
         GrFillRect(currentGState, x - g_staffLineSpacing * 3 / 5, mid - g_staffLineSpacing / 2, x + g_staffLineSpacing * 3 / 5, mid);
@@ -586,18 +596,21 @@ static void DrawRest(byte dur, Boolean dot, sword x, sword top)
         break;
     default:
         /* Achtel und kuerzer: Haken an einem schraegen Strich */
-        k = dur - DU_8 + 1;
-        y0 = mid - g_staffLineSpacing / 2 - (k - 1) * g_staffLineSpacing / 2;
-        xr = x + g_staffLineSpacing / 3;
-        LineW(g_staffLineSpacing / 8);
-        Line(xr, y0, xr - (k * g_staffLineSpacing) / 4 - g_staffLineSpacing / 4, y0 + k * g_staffLineSpacing + g_staffLineSpacing / 2);
-        for (j = 0; j < k; j++) {
-            Glyph(GL_RESTHOOK, xr - (j * g_staffLineSpacing) / 4, y0 + j * g_staffLineSpacing, FALSE);
+        hooks = dur - DU_8 + 1;
+        stemTop = mid - g_staffLineSpacing / 2 - (hooks - 1) * g_staffLineSpacing / 2;
+        stemX = x + g_staffLineSpacing / 3;
+        SetLineWidth(g_staffLineSpacing / 8);
+        Line(stemX, stemTop, stemX - (hooks * g_staffLineSpacing) / 4 - g_staffLineSpacing / 4,
+                stemTop + hooks * g_staffLineSpacing + g_staffLineSpacing / 2);
+        for (j = 0; j < hooks; j++) {
+            Glyph(GL_RESTHOOK, stemX - (j * g_staffLineSpacing) / 4, stemTop + j * g_staffLineSpacing, FALSE);
         }
         break;
     }
     if (dot) {
-        GrFillEllipse(currentGState, x + g_staffLineSpacing, mid - g_staffLineSpacing / 2 - g_staffLineSpacing / 6, x + g_staffLineSpacing + g_staffLineSpacing / 3, mid - g_staffLineSpacing / 2 + g_staffLineSpacing / 6);
+        GrFillEllipse(currentGState, x + g_staffLineSpacing,
+                mid - g_staffLineSpacing / 2 - g_staffLineSpacing / 6,
+                x + g_staffLineSpacing + g_staffLineSpacing / 3, mid - g_staffLineSpacing / 2 + g_staffLineSpacing / 6);
     }
 }
 
@@ -611,32 +624,32 @@ static void DrawRest(byte dur, Boolean dot, sword x, sword top)
  ***********************************************************************/
 static void DrawTie(sword x1, sword x2, sword y, Boolean down)
 {
-    sword  h, d = down ? 1 : -1, i, n = 12;
-    sdword t, u, a, b;
+    sword  height, direction = down ? 1 : -1, i, steps = 12;
+    sdword before, after, outer, inner;
 
     if (x2 - x1 < g_staffLineSpacing / 2) x2 = x1 + g_staffLineSpacing / 2;
-    h = (x2 - x1) / 6;
-    if (h > g_staffLineSpacing) h = g_staffLineSpacing;
-    if (h < g_staffLineSpacing / 2) h = g_staffLineSpacing / 2;
-    y += d * g_staffLineSpacing / 2;
-    for (i = 0; i <= n; i++) {
-        t = i;
-        u = n - i;
-        /* Bezier mit Kontrollpunkten auf Hoehe h: y = 3 t u h / n^2 */
-        a = (3 * t * u * h * 4) / (3 * n * n);
-        b = (3 * t * u * (h - g_staffLineSpacing / 5) * 4) / (3 * n * n);
-        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / n);
-        glyphPointBuffer[i].P_y = y + d * (sword) a;
-        glyphPointBuffer[2 * n + 1 - i].P_x = glyphPointBuffer[i].P_x;
-        glyphPointBuffer[2 * n + 1 - i].P_y = y + d * (sword) b;
+    height = (x2 - x1) / 6;
+    if (height > g_staffLineSpacing) height = g_staffLineSpacing;
+    if (height < g_staffLineSpacing / 2) height = g_staffLineSpacing / 2;
+    y += direction * g_staffLineSpacing / 2;
+    for (i = 0; i <= steps; i++) {
+        before = i;
+        after = steps - i;
+        /* Bezier mit Kontrollpunkten auf Hoehe h: y = 3 before after h / steps^2 */
+        outer = (3 * before * after * height * 4) / (3 * steps * steps);
+        inner = (3 * before * after * (height - g_staffLineSpacing / 5) * 4) / (3 * steps * steps);
+        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / steps);
+        glyphPointBuffer[i].P_y = y + direction * (sword) outer;
+        glyphPointBuffer[2 * steps + 1 - i].P_x = glyphPointBuffer[i].P_x;
+        glyphPointBuffer[2 * steps + 1 - i].P_y = y + direction * (sword) inner;
     }
-    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * n + 2);
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * steps + 2);
 }
 
 #pragma code_seg()
 
 /* siehe SlurCode; Aufruf aus DrawStaffEvents */
-static void DrawExpression(word si, word s, sword top, sword bot);
+static void DrawExpression(word sysIndex, word part, sword top, sword bottom);
 
 #pragma code_seg("DrawCode")
 
@@ -648,10 +661,10 @@ static void DrawExpression(word si, word s, sword top, sword bot);
  * VORGEHEN:    Der von der Mittellinie weiter entfernte Ton entscheidet:
  *              liegt er darueber (oder gleich weit), Hals nach unten.
  ***********************************************************************/
-static sbyte StemDir(const NEvent *p, sword bot)
+static sbyte StemDir(const NEvent *event, sword bottom)
 {
-    sword mid = bot + 4;
-    return ((p->st[p->n - 1] - mid) >= (mid - p->st[0])) ? -1 : 1;
+    sword mid = bottom + 4;
+    return ((event->NE_step[event->NE_count - 1] - mid) >= (mid - event->NE_step[0])) ? -1 : 1;
 }
 
 /***********************************************************************
@@ -663,38 +676,38 @@ static sbyte StemDir(const NEvent *p, sword bot)
  * VORGEHEN:    Der Punkt steht dicht am Notenkopf und nie auf einer
  *              Linie, der Akzent weiter aussen, ausserhalb der Linien.
  ***********************************************************************/
-static sword DrawArtic(word s, word i, sword top, sword bot, Boolean draw)
+static sword DrawArtic(word part, word i, sword top, sword bottom, Boolean draw)
 {
-    const NEvent *p = &g_lockedStaffEvents[s][it[i].e];
-    sbyte   dir = it[i].dir ? it[i].dir : StemDir(p, bot);
-    Boolean up = ArticAbove(s, p, it[i].stem, dir);
-    sword   d = g_staffLineSpacing, sg = up ? -1 : 1, x = it[i].x, y, r = d / 5;
-    sword   n = up ? p->st[p->n - 1] : p->st[0];
-    Boolean atStem = (Boolean) (it[i].dir && (it[i].dir > 0) == up);
+    const NEvent *event = &g_lockedStaffEvents[part][drawItems[i].IT_event];
+    sbyte   dir = drawItems[i].IT_stemDir ? drawItems[i].IT_stemDir : StemDir(event, bottom);
+    Boolean up = ArticAbove(part, event, drawItems[i].IT_voiceStem, dir);
+    sword   space = g_staffLineSpacing, direction = up ? -1 : 1, x = drawItems[i].IT_x, y, radius = space / 5;
+    sword   step = up ? event->NE_step[event->NE_count - 1] : event->NE_step[0];
+    Boolean atStem = (Boolean) (drawItems[i].IT_stemDir && (drawItems[i].IT_stemDir > 0) == up);
 
-    if (draw) Ink(it[i].ink);
-    y = atStem ? it[i].yEnd : StepY(top, bot, n) + sg * d / 2;
-    if (p->fl & EF_STACC) {
+    if (draw) SetInk(drawItems[i].IT_ink);
+    y = atStem ? drawItems[i].IT_stemEndY : StepY(top, bottom, step) + direction * space / 2;
+    if (event->NE_flags & EF_STACC) {
         if (atStem) {
-            y += sg * d * 2 / 3;
+            y += direction * space * 2 / 3;
         } else {
-            n -= sg * 2;
-            if (n >= bot && n <= bot + 8 && !((n - bot) & 1)) n -= sg;
-            y = StepY(top, bot, n);
+            step -= direction * 2;
+            if (step >= bottom && step <= bottom + 8 && !((step - bottom) & 1)) step -= direction;
+            y = StepY(top, bottom, step);
         }
-        if (draw) GrFillEllipse(currentGState, x - r, y - r, x + r, y + r);
-        y += sg * d / 3;
+        if (draw) GrFillEllipse(currentGState, x - radius, y - radius, x + radius, y + radius);
+        y += direction * space / 3;
     }
-    if (p->fl & EF_ACCENT) {
+    if (event->NE_flags & EF_ACCENT) {
         if (up && y > top) y = top;
-        if (!up && y < top + d * 4) y = top + d * 4;
-        y += sg * d * 3 / 4;
+        if (!up && y < top + space * 4) y = top + space * 4;
+        y += direction * space * 3 / 4;
         if (draw) {
-            LineW(d / 7);
-            Line(x - d * 3 / 4, y - d * 2 / 5, x + d * 3 / 4, y);
-            Line(x - d * 3 / 4, y + d * 2 / 5, x + d * 3 / 4, y);
+            SetLineWidth(space / 7);
+            Line(x - space * 3 / 4, y - space * 2 / 5, x + space * 3 / 4, y);
+            Line(x - space * 3 / 4, y + space * 2 / 5, x + space * 3 / 4, y);
         }
-        y += sg * d / 2;
+        y += direction * space / 2;
     }
     return y;
 }
@@ -705,84 +718,86 @@ static sword DrawArtic(word s, word i, sword top, sword bot, Boolean draw)
  * ZWECK:       "3" zu jeder Triole der Zeile, wenn noetig mit Klammer.
  * AUFGERUFEN:  DrawStaffEvents, nachdem it[] gefuellt ist (Haelse und
  *              Balken stehen schon fest)
- * VORGEHEN:    Gruppen je Takt mit TriGroupLen bilden. Die Zahl steht
+ * VORGEHEN:    Gruppen je Takt mit TripletGroupLength bilden. Die Zahl steht
  *              auf der Halsseite, bei Zeilen mit Liedtext immer oben.
  *              Verbindet ein Balken auf dieser Seite alle Noten, genuegt
  *              die Zahl; sonst zeigt eine Klammer, was dazugehoert. Eine
  *              unvollstaendige Triole ist am Bildschirm rot.
  ***********************************************************************/
-static void DrawTriplets(word s, sword top, sword bot)
+static void DrawTriplets(word part, sword top, sword bottom)
 {
     word    i, n, len, j;
-    sword   sum, x1, x2, xm, y, yy, w, hw = g_staffLineSpacing * 3 / 5, d;
-    dword   nb;
+    sword   sum, x1, x2, middleX, y, edge, width, headHalf = g_staffLineSpacing * 3 / 5, direction;
+    dword   barEnd;
     Boolean full, up, beam;
-    const NEvent *p;
+    const NEvent *event;
 
-    for (i = 0; i < nIt; i += len) {
+    for (i = 0; i < drawItemCount; i += len) {
         len = 1;
-        if ((g_lockedStaffEvents[s][it[i].e].fl & (EF_TRI | EF_HIDDEN)) != EF_TRI) continue;
+        if ((g_lockedStaffEvents[part][drawItems[i].IT_event].NE_flags & (EF_TRI | EF_HIDDEN)) != EF_TRI) continue;
         /* hoechstens bis zum Taktstrich */
-        nb = NextBar(ON(s, it[i].e));
-        for (n = 1; i + n < nIt && ON(s, it[i + n].e) < nb; n++) ;
-        len = TriGroupLen(&g_lockedStaffEvents[s][it[i].e], n, FALSE, &full);
+        barEnd = NextBar(ONSET(part, drawItems[i].IT_event));
+        for (n = 1; i + n < drawItemCount && ONSET(part, drawItems[i + n].IT_event) < barEnd; n++) ;
+        len = TripletGroupLength(&g_lockedStaffEvents[part][drawItems[i].IT_event], n, FALSE, &full);
         if (!len) len = 1;
-        x1 = it[i].x - hw;
-        x2 = it[i + len - 1].x + hw;
+        x1 = drawItems[i].IT_x - headHalf;
+        x2 = drawItems[i + len - 1].IT_x + headHalf;
         if (x2 < clipX0 - g_staffLineSpacing * 2 || x1 > clipX1 + g_staffLineSpacing * 2) continue;
         sum = 0;
-        beam = (it[i].grp != 0xff);
+        beam = (drawItems[i].IT_beamGroup != 0xff);
         for (j = i; j < i + len; j++) {
-            sum += it[j].dir;
-            if (it[j].grp != it[i].grp) beam = FALSE;
+            sum += drawItems[j].IT_stemDir;
+            if (drawItems[j].IT_beamGroup != drawItems[i].IT_beamGroup) beam = FALSE;
         }
-        up = it[i].stem ? it[i].stem > 0 : (STAFF_LYRICS(PART_STAFF(s)) || sum >= 0);
-        if (beam && (it[i].dir > 0) != up) beam = FALSE;
+        up = drawItems[i].IT_voiceStem ? drawItems[i].IT_voiceStem > 0 : (STAFF_LYRICS(PART_STAFF(part)) || sum >= 0);
+        if (beam && (drawItems[i].IT_stemDir > 0) != up) beam = FALSE;
         /* aeusserste Hoehe der Gruppe, mindestens der Rand der Zeile */
         y = up ? top : top + g_staffLineSpacing * 4;
         for (j = i; j < i + len; j++) {
-            p = &g_lockedStaffEvents[s][it[j].e];
-            if (!it[j].dir && !p->n) continue;          /* Pause */
+            event = &g_lockedStaffEvents[part][drawItems[j].IT_event];
+            if (!drawItems[j].IT_stemDir && !event->NE_count) continue;          /* Pause */
             if (up) {
-                yy = (it[j].dir > 0) ? it[j].yEnd : StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing / 2;
-                if (yy < y) y = yy;
+                edge = (drawItems[j].IT_stemDir > 0) ? drawItems[j].IT_stemEndY :
+                        StepY(top, bottom, event->NE_step[event->NE_count - 1]) - g_staffLineSpacing / 2;
+                if (edge < y) y = edge;
             } else {
-                yy = (it[j].dir < 0) ? it[j].yEnd : StepY(top, bot, p->st[0]) + g_staffLineSpacing / 2;
-                if (yy > y) y = yy;
+                edge = (drawItems[j].IT_stemDir < 0) ? drawItems[j].IT_stemEndY :
+                        StepY(top, bottom, event->NE_step[0]) + g_staffLineSpacing / 2;
+                if (edge > y) y = edge;
             }
         }
-        d = up ? -1 : 1;
-        y += d * g_staffLineSpacing * 11 / 10;                          /* Mitte der Zahl */
-        xm = (x1 + x2) / 2;
+        direction = up ? -1 : 1;
+        y += direction * g_staffLineSpacing * 11 / 10;                          /* Mitte der Zahl */
+        middleX = (x1 + x2) / 2;
         if (beam) {
-            xm = (it[i].xStem + it[i + len - 1].xStem) / 2;
+            middleX = (drawItems[i].IT_stemX + drawItems[i + len - 1].IT_stemX) / 2;
         }
-        Ink(full ? INK_BLACK : INK_WARN);
-        Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 7 / 4, TS_BOLD | TS_ITALIC);
-        w = (sword) TextW("3", 1);
-        TextBase(xm - w / 2, y + g_staffLineSpacing * 3 / 5, "3", 1);
+        SetInk(full ? INK_BLACK : INK_WARN);
+        SetFont(FID_DTC_URW_ROMAN, g_staffLineSpacing * 7 / 4, TS_BOLD | TS_ITALIC);
+        width = (sword) DrawnTextWidth("3", 1);
+        DrawTextAt(middleX - width / 2, y + g_staffLineSpacing * 3 / 5, "3", 1);
         if (beam) continue;
         /* Klammer: links und rechts der Zahl, Haken zu den Noten hin */
-        LineW(g_staffLineSpacing / 8);
-        Line(x1, y - d * g_staffLineSpacing * 3 / 5, x1, y);
-        Line(x2, y - d * g_staffLineSpacing * 3 / 5, x2, y);
-        if (xm - w > x1) Line(x1, y, xm - w, y);
-        if (xm + w < x2) Line(xm + w, y, x2, y);
+        SetLineWidth(g_staffLineSpacing / 8);
+        Line(x1, y - direction * g_staffLineSpacing * 3 / 5, x1, y);
+        Line(x2, y - direction * g_staffLineSpacing * 3 / 5, x2, y);
+        if (middleX - width > x1) Line(x1, y, middleX - width, y);
+        if (middleX + width < x2) Line(middleX + width, y, x2, y);
     }
 }
 
 /* Der Kopf der ganzen Note ist breiter: Zugabe fuer die zweite Stimme, die
  * rechts daneben steht */
-static sword WiderHead(word part, word e)
+static sword WiderHead(word part, word index)
 {
-    return (sword) ((g_lockedStaffEvents[part][e].dur == DU_1) ? g_staffLineSpacing / 3 : 0);
+    return (sword) ((g_lockedStaffEvents[part][index].NE_duration == DU_1) ? g_staffLineSpacing / 3 : 0);
 }
 
 /***********************************************************************
  *              DrawStaffEvents
  ***********************************************************************
- * ZWECK:       Alle Noten und Pausen von Notenzeile s in System si.
- * VORGEHEN:    1. Ereignisse der Zeile sammeln (it[]), Lage aus der
+ * ZWECK:       Alle Noten und Pausen der Stimme part in System sysIndex.
+ * VORGEHEN:    1. Ereignisse der Zeile sammeln (drawItems), Lage aus der
  *                 Spalte, Farbe (markiert, klingt, Takt ueberfuellt).
  *              2. Balkengruppen bilden; Halsrichtung je Gruppe aus der
  *                 Summe der Abstaende zur Mittellinie; Balkenlinie
@@ -795,120 +810,126 @@ static sword WiderHead(word part, word e)
  *              5. Triolen (DrawTriplets).
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-static void DrawStaffEvents(word si, word s)
+static void DrawStaffEvents(word sysIndex, word part)
 {
-    Sys    *q = &g_layoutSystems[si];
-    sword   top = q->sy[PART_STAFF(s)], bot = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(s)]], xR = g_layoutColumns[q->c1].x;
-    sword   hw = g_staffLineSpacing * 3 / 5, x, y, yy, k, j, i, g, gEnd, sum, ln, tieX2;
-    sword   ys[MAX_CHORD_TONES], xs[MAX_CHORD_TONES], ax, lw = g_staffLineSpacing / 8;
-    sdword  dy, dx, shift, lineY, need, minLen;
-    word    e, n, selFirst = 0, selCount;
-    byte    accs[MAX_CHORD_TONES], accCol[MAX_CHORD_TONES], c;
-    dword   t, nb;
-    Boolean disp[MAX_CHORD_TONES], any;
-    Boolean two = (Boolean) (g_staffEventCount[VOICE2(PART_STAFF(s))] != 0);
+    Sys    *sys = &g_layoutSystems[sysIndex];
+    sword   top = sys->SY_staffY[PART_STAFF(part)], bottom = g_clefBottomStep[g_scoreHeader.SH_clef[PART_STAFF(part)]], rightEdge = g_layoutColumns[sys->SY_lastColumn].CO_x;
+    sword   headHalf = g_staffLineSpacing * 3 / 5, x, y, y2, accIndex, j, i, group, gEnd, sum, line, tieX2;
+    sword   headY[MAX_CHORD_TONES], headX[MAX_CHORD_TONES], accX, lineWidth = g_staffLineSpacing / 8;
+    sdword  beamRise, beamRun, shift, lineY, need, minLen;
+    word    index, n, selFirst = 0, selCount;
+    byte    accKind[MAX_CHORD_TONES], accSlot[MAX_CHORD_TONES], slot;
+    dword   time, barEnd;
+    Boolean shifted[MAX_CHORD_TONES], any;
+    Boolean twoVoices = (Boolean) (g_staffEventCount[VOICE2(PART_STAFF(part))] != 0);
     word    accBefore = 0;              /* Vorzeichen der anderen Stimme daneben */
-    const NEvent *p;
-    Item   *a, *b;
+    const NEvent *event;
+    Item   *item, *lastItem;
 
     /* 1. sammeln */
     selCount = SelectionGet(&selFirst);
-    nIt = 0;
-    AccidentalReset(q->t0);
-    nb = NextBar(q->t0);
-    for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1 && nIt < MAXITEM; e++) {
-        a = &it[nIt++];
-        p = &g_lockedStaffEvents[s][e];
-        t = ON(s, e);
-        a->e = e;
-        a->x = a->col = ColumnX(si, t);
-        a->stem = 0;
-        if (two) {
-            a->stem = VoiceStem(s, t);
-            if (VoiceShifted(s, e)) a->x += 2 * hw + lw + WiderHead(PART_STAFF(s), VoiceOther(s, t));
+    drawItemCount = 0;
+    AccidentalReset(sys->SY_start);
+    barEnd = NextBar(sys->SY_start);
+    for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end &&
+            drawItemCount < MAXITEM; index++) {
+        item = &drawItems[drawItemCount++];
+        event = &g_lockedStaffEvents[part][index];
+        time = ONSET(part, index);
+        item->IT_event = index;
+        item->IT_x = item->IT_columnX = ColumnX(sysIndex, time);
+        item->IT_voiceStem = 0;
+        if (twoVoices) {
+            item->IT_voiceStem = VoiceStem(part, time);
+            if (VoiceShifted(part, index)) item->IT_x += 2 * headHalf + lineWidth + WiderHead(PART_STAFF(part), VoiceOther(part, time));
         }
-        a->grp = 0xff;
-        a->dir = 0;
-        a->lev = (p->dur >= DU_8) ? p->dur - DU_8 + 1 : 0;
-        a->ink = INK_BLACK;
-        if (t + EventTicks(p) > NextBar(t) && t + EventTicks(p) <= ON(s, g_staffEventCount[s])) a->ink = INK_WARN;
-        if (g_playing && g_playingEventPerPart[s] == e) a->ink = INK_PLAY;
-        if (s == g_curPart && e >= selFirst && e < selFirst + selCount) a->ink = INK_SEL;
-        else if (p->fl & EF_HIDDEN) a->ink = INK_HIDDEN;
+        item->IT_beamGroup = 0xff;
+        item->IT_stemDir = 0;
+        item->IT_beams = (event->NE_duration >= DU_8) ? event->NE_duration - DU_8 + 1 : 0;
+        item->IT_ink = INK_BLACK;
+        if (time + EventTicks(event) > NextBar(time) && time + EventTicks(event) <= ONSET(part,
+                g_staffEventCount[part])) item->IT_ink = INK_WARN;
+        if (g_playing && g_playingEventPerPart[part] == index) item->IT_ink = INK_PLAY;
+        if (part == g_curPart && index >= selFirst && index < selFirst + selCount) item->IT_ink = INK_SEL;
+        else if (event->NE_flags & EF_HIDDEN) item->IT_ink = INK_HIDDEN;
     }
 
     /* 2. Halsrichtung, Balkengruppen */
-    for (i = 0; i < (sword) nIt; i++) {
-        p = &g_lockedStaffEvents[s][it[i].e];
-        if ((p->fl & EF_REST) || !p->n) continue;
-        if (p->dur != DU_1) it[i].dir = it[i].stem ? it[i].stem : StemDir(p, bot);
+    for (i = 0; i < (sword) drawItemCount; i++) {
+        event = &g_lockedStaffEvents[part][drawItems[i].IT_event];
+        if ((event->NE_flags & EF_REST) || !event->NE_count) continue;
+        if (event->NE_duration != DU_1) drawItems[i].IT_stemDir = drawItems[i].IT_voiceStem ?
+                drawItems[i].IT_voiceStem : StemDir(event, bottom);
     }
-    g = 0;
-    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+    group = 0;
+    for (i = 0; i < (sword) drawItemCount; i = gEnd + 1) {
         gEnd = i;
-        while (gEnd + 1 < (sword) nIt && BeamedWithNext(s, it[gEnd].e)) gEnd++;
-        p = &g_lockedStaffEvents[s][it[i].e];
-        if ((p->fl & EF_REST) || !p->n || p->dur == DU_1) continue;
+        while (gEnd + 1 < (sword) drawItemCount && BeamedWithNext(part, drawItems[gEnd].IT_event)) gEnd++;
+        event = &g_lockedStaffEvents[part][drawItems[i].IT_event];
+        if ((event->NE_flags & EF_REST) || !event->NE_count || event->NE_duration == DU_1) continue;
         /* Halsende ohne Balken: 3,5 Linienabstaende, mindestens bis zur
          * Mittellinie; 16tel/32tel etwas laenger */
         if (gEnd == i) {
-            a = &it[i];
-            if (a->dir > 0) {
-                y = StepY(top, bot, p->st[p->n - 1]);
-                a->yEnd = y - g_staffLineSpacing * 7 / 2 - (a->lev > 1 ? (a->lev - 1) * g_staffLineSpacing / 2 : 0);
-                if (a->yEnd > top + g_staffLineSpacing * 2) a->yEnd = top + g_staffLineSpacing * 2;
-                a->xStem = a->x + hw - lw / 2;
+            item = &drawItems[i];
+            if (item->IT_stemDir > 0) {
+                y = StepY(top, bottom, event->NE_step[event->NE_count - 1]);
+                item->IT_stemEndY = y - g_staffLineSpacing * 7 / 2 - (item->IT_beams > 1 ?
+                        (item->IT_beams - 1) * g_staffLineSpacing / 2 : 0);
+                if (item->IT_stemEndY > top + g_staffLineSpacing * 2) item->IT_stemEndY = top + g_staffLineSpacing * 2;
+                item->IT_stemX = item->IT_x + headHalf - lineWidth / 2;
             } else {
-                y = StepY(top, bot, p->st[0]);
-                a->yEnd = y + g_staffLineSpacing * 7 / 2 + (a->lev > 1 ? (a->lev - 1) * g_staffLineSpacing / 2 : 0);
-                if (a->yEnd < top + g_staffLineSpacing * 2) a->yEnd = top + g_staffLineSpacing * 2;
-                a->xStem = a->x - hw + lw / 2;
+                y = StepY(top, bottom, event->NE_step[0]);
+                item->IT_stemEndY = y + g_staffLineSpacing * 7 / 2 + (item->IT_beams > 1 ?
+                        (item->IT_beams - 1) * g_staffLineSpacing / 2 : 0);
+                if (item->IT_stemEndY < top + g_staffLineSpacing * 2) item->IT_stemEndY = top + g_staffLineSpacing * 2;
+                item->IT_stemX = item->IT_x - headHalf + lineWidth / 2;
             }
             continue;
         }
         /* Gruppe i .. gEnd: gemeinsame Richtung */
         sum = 0;
         for (j = i; j <= gEnd; j++) {
-            p = &g_lockedStaffEvents[s][it[j].e];
-            sum += p->st[p->n - 1] + p->st[0] - 2 * (bot + 4);
+            event = &g_lockedStaffEvents[part][drawItems[j].IT_event];
+            sum += event->NE_step[event->NE_count - 1] + event->NE_step[0] - 2 * (bottom + 4);
         }
         for (j = i; j <= gEnd; j++) {
-            it[j].dir = it[i].stem ? it[i].stem : (sum >= 0) ? -1 : 1;
-            it[j].grp = (byte) g;
-            it[j].xStem = it[j].x + (it[j].dir > 0 ? hw - lw / 2 : -hw + lw / 2);
+            drawItems[j].IT_stemDir = drawItems[i].IT_voiceStem ? drawItems[i].IT_voiceStem : (sum >= 0) ? -1 : 1;
+            drawItems[j].IT_beamGroup = (byte) group;
+            drawItems[j].IT_stemX = drawItems[j].IT_x + (drawItems[j].IT_stemDir > 0 ?
+                    headHalf - lineWidth / 2 : -headHalf + lineWidth / 2);
         }
-        a = &it[i];
-        b = &it[gEnd];
+        item = &drawItems[i];
+        lastItem = &drawItems[gEnd];
         /* Balkenlinie durch die idealen Halsenden von erster und letzter Note */
-        p = &g_lockedStaffEvents[s][a->e];
-        y = (a->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing * 7 / 2
-                         : StepY(top, bot, p->st[0]) + g_staffLineSpacing * 7 / 2;
-        p = &g_lockedStaffEvents[s][b->e];
-        yy = (b->dir > 0) ? StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing * 7 / 2
-                          : StepY(top, bot, p->st[0]) + g_staffLineSpacing * 7 / 2;
-        dy = yy - y;
-        if (dy > g_staffLineSpacing) dy = g_staffLineSpacing;
-        if (dy < -g_staffLineSpacing) dy = -g_staffLineSpacing;
-        dx = b->xStem - a->xStem;
-        if (dx < 1) dx = 1;
-        /* Verschieben: jeder Hals mindestens 2,5 g_staffLineSpacing (+ weitere Balken) */
+        event = &g_lockedStaffEvents[part][item->IT_event];
+        y = (item->IT_stemDir > 0) ? StepY(top, bottom, event->NE_step[event->NE_count - 1]) - g_staffLineSpacing * 7 / 2
+                         : StepY(top, bottom, event->NE_step[0]) + g_staffLineSpacing * 7 / 2;
+        event = &g_lockedStaffEvents[part][lastItem->IT_event];
+        y2 = (lastItem->IT_stemDir > 0) ? StepY(top, bottom, event->NE_step[event->NE_count - 1]) - g_staffLineSpacing * 7 / 2
+                          : StepY(top, bottom, event->NE_step[0]) + g_staffLineSpacing * 7 / 2;
+        beamRise = y2 - y;
+        if (beamRise > g_staffLineSpacing) beamRise = g_staffLineSpacing;
+        if (beamRise < -g_staffLineSpacing) beamRise = -g_staffLineSpacing;
+        beamRun = lastItem->IT_stemX - item->IT_stemX;
+        if (beamRun < 1) beamRun = 1;
+        /* Verschieben: jeder Hals mindestens 2,5 Linienabstaende (+ weitere Balken) */
         shift = 0;
         for (j = i; j <= gEnd; j++) {
-            p = &g_lockedStaffEvents[s][it[j].e];
-            minLen = g_staffLineSpacing * 5 / 2 + (it[j].lev - 1) * (g_staffLineSpacing * 3 / 4);
-            lineY = y + (dy * (it[j].xStem - a->xStem)) / dx;
-            if (a->dir > 0) {
-                need = StepY(top, bot, p->st[p->n - 1]) - minLen - lineY;
+            event = &g_lockedStaffEvents[part][drawItems[j].IT_event];
+            minLen = g_staffLineSpacing * 5 / 2 + (drawItems[j].IT_beams - 1) * (g_staffLineSpacing * 3 / 4);
+            lineY = y + (beamRise * (drawItems[j].IT_stemX - item->IT_stemX)) / beamRun;
+            if (item->IT_stemDir > 0) {
+                need = StepY(top, bottom, event->NE_step[event->NE_count - 1]) - minLen - lineY;
                 if (need < shift) shift = need;
             } else {
-                need = StepY(top, bot, p->st[0]) + minLen - lineY;
+                need = StepY(top, bottom, event->NE_step[0]) + minLen - lineY;
                 if (need > shift) shift = need;
             }
         }
         for (j = i; j <= gEnd; j++) {
-            it[j].yEnd = y + (sword) ((dy * (it[j].xStem - a->xStem)) / dx + shift);
+            drawItems[j].IT_stemEndY = y + (sword) ((beamRise * (drawItems[j].IT_stemX - item->IT_stemX)) / beamRun + shift);
         }
-        g++;
+        group++;
     }
 
     /* Die Raender um den Zeichenbereich (6, 4, 2 bzw. 1 Linien-
@@ -920,199 +941,201 @@ static void DrawStaffEvents(word si, word s)
      * Was ausserhalb liegt, schneidet die GState-Maske ohnehin weg. */
     /* 3. zeichnen (nur Ereignisse im Zeichenbereich; gesammelt und
      * gerechnet wurde alles, damit Vorzeichen und Balken stimmen) */
-    for (i = 0; i < (sword) nIt; i++) {
-        a = &it[i];
+    for (i = 0; i < (sword) drawItemCount; i++) {
+        item = &drawItems[i];
         /* Beim Abspielen enger: Der Ausschnitt enthaelt die
          * geaenderten Spalten schon mit Rand (links 4, rechts
          * 3 Linienabstaende in DrawPlayClip), Nachbarn ausser-
          * halb aendern ihre Farbe nicht und stehen schon da.
          * Mit dem grosszuegigen Rand wurden je Notenwechsel
          * viele Nachbarn in allen Stimmen neu gemalt. */
-        if (g_playClipActive ? (a->x < clipX0 || a->x > clipX1)
-                     : (a->x < clipX0 - g_staffLineSpacing * 6 || a->x > clipX1 + g_staffLineSpacing * 6)) {
-            if (two) continue;
+        if (g_playClipActive ? (item->IT_x < clipX0 || item->IT_x > clipX1)
+                     : (item->IT_x < clipX0 - g_staffLineSpacing * 6 || item->IT_x > clipX1 + g_staffLineSpacing * 6)) {
+            if (twoVoices) continue;
             /* Vorzeichen-Zustand trotzdem mitfuehren */
-            t = ON(s, a->e);
-            if (t >= nb) { AccidentalReset(t); nb = NextBar(t); }
-            p = &g_lockedStaffEvents[s][a->e];
-            if (!(p->fl & EF_REST))
-                for (j = 0; j < (sword) p->n; j++)
-                    AccidentalShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
+            time = ONSET(part, item->IT_event);
+            if (time >= barEnd) { AccidentalReset(time); barEnd = NextBar(time); }
+            event = &g_lockedStaffEvents[part][item->IT_event];
+            if (!(event->NE_flags & EF_REST))
+                for (j = 0; j < (sword) event->NE_count; j++)
+                    AccidentalShow(event->NE_step[j], event->NE_alter[j], TiedFromPrevious(part, item->IT_event, event->NE_step[j]));
             continue;
         }
-        p = &g_lockedStaffEvents[s][a->e];
-        t = ON(s, a->e);
-        if (two) {
-            accBefore = VoiceAccidentals(s, a->e);      /* beide Stimmen */
-        } else if (t >= nb) {
-            AccidentalReset(t);
-            nb = NextBar(t);
+        event = &g_lockedStaffEvents[part][item->IT_event];
+        time = ONSET(part, item->IT_event);
+        if (twoVoices) {
+            accBefore = VoiceAccidentals(part, item->IT_event);      /* beide Stimmen */
+        } else if (time >= barEnd) {
+            AccidentalReset(time);
+            barEnd = NextBar(time);
         }
-        if ((p->fl & EF_HIDDEN) && !onScreen) continue;
-        Ink(a->ink);
-        if ((p->fl & EF_REST) || !p->n) {
+        if ((event->NE_flags & EF_HIDDEN) && !onScreen) continue;
+        SetInk(item->IT_ink);
+        if ((event->NE_flags & EF_REST) || !event->NE_count) {
             /* zwei Stimmen: Pausen nach oben bzw. unten versetzt; gilt sie
              * fuer beide, steht eine in der Mitte */
-            y = top - a->stem * 2 * g_staffLineSpacing;
-            if (a->stem && VoiceSharedRest(s, a->e)) {
-                if (a->stem < 0 && a->ink == INK_BLACK) continue;
+            y = top - item->IT_voiceStem * 2 * g_staffLineSpacing;
+            if (item->IT_voiceStem && VoiceSharedRest(part, item->IT_event)) {
+                if (item->IT_voiceStem < 0 && item->IT_ink == INK_BLACK) continue;
                 y = top;
             }
-            DrawRest(p->dur, (p->fl & EF_DOT) != 0, a->x, y);
+            DrawRest(event->NE_duration, (event->NE_flags & EF_DOT) != 0, item->IT_x, y);
             continue;
         }
-        n = p->n;
+        n = event->NE_count;
         /* Koepfe: Sekunden auf die andere Seite des Halses */
         for (j = 0; j < (sword) n; j++) {
-            ys[j] = StepY(top, bot, p->st[j]);
-            disp[j] = FALSE;
+            headY[j] = StepY(top, bottom, event->NE_step[j]);
+            shifted[j] = FALSE;
         }
-        if (a->dir >= 0) {
+        if (item->IT_stemDir >= 0) {
             for (j = 1; j < (sword) n; j++) {
-                if (p->st[j] - p->st[j - 1] <= 1 && !disp[j - 1]) disp[j] = TRUE;
+                if (event->NE_step[j] - event->NE_step[j - 1] <= 1 && !shifted[j - 1]) shifted[j] = TRUE;
             }
         } else {
             for (j = (sword) n - 2; j >= 0; j--) {
-                if (p->st[j + 1] - p->st[j] <= 1 && !disp[j + 1]) disp[j] = TRUE;
+                if (event->NE_step[j + 1] - event->NE_step[j] <= 1 && !shifted[j + 1]) shifted[j] = TRUE;
             }
         }
         any = FALSE;
         for (j = 0; j < (sword) n; j++) {
-            xs[j] = a->x;
-            if (disp[j]) {
-                xs[j] += (a->dir >= 0) ? 2 * hw - lw : -2 * hw + lw;
+            headX[j] = item->IT_x;
+            if (shifted[j]) {
+                headX[j] += (item->IT_stemDir >= 0) ? 2 * headHalf - lineWidth : -2 * headHalf + lineWidth;
                 any = TRUE;
             }
         }
         /* Hilfslinien */
-        LineW(g_staffLineSpacing / 8);
+        SetLineWidth(g_staffLineSpacing / 8);
         for (j = 0; j < (sword) n; j++) {
-            ln = p->st[j] - bot;
-            for (k = 10; k <= ln; k += 2) {
-                yy = top + g_staffLineSpacing * 4 - k * (g_staffLineSpacing / 2);
-                Line(xs[j] - hw - g_staffLineSpacing * 2 / 5, yy, xs[j] + hw + g_staffLineSpacing * 2 / 5, yy);
+            line = event->NE_step[j] - bottom;
+            for (accIndex = 10; accIndex <= line; accIndex += 2) {
+                y2 = top + g_staffLineSpacing * 4 - accIndex * (g_staffLineSpacing / 2);
+                Line(headX[j] - headHalf - g_staffLineSpacing * 2 / 5, y2, headX[j] + headHalf + g_staffLineSpacing * 2 / 5, y2);
             }
-            for (k = -2; k >= ln; k -= 2) {
-                yy = top + g_staffLineSpacing * 4 - k * (g_staffLineSpacing / 2);
-                Line(xs[j] - hw - g_staffLineSpacing * 2 / 5, yy, xs[j] + hw + g_staffLineSpacing * 2 / 5, yy);
+            for (accIndex = -2; accIndex >= line; accIndex -= 2) {
+                y2 = top + g_staffLineSpacing * 4 - accIndex * (g_staffLineSpacing / 2);
+                Line(headX[j] - headHalf - g_staffLineSpacing * 2 / 5, y2, headX[j] + headHalf + g_staffLineSpacing * 2 / 5, y2);
             }
         }
         /* Koepfe */
         for (j = 0; j < (sword) n; j++) {
-            if (p->dur == DU_1) Glyph(GL_HEADWHOLE, xs[j], ys[j], FALSE);
-            else if (p->dur == DU_2) Glyph(GL_HEADHALF, xs[j], ys[j], FALSE);
-            else Glyph(GL_HEADBLACK, xs[j], ys[j], FALSE);
+            if (event->NE_duration == DU_1) Glyph(GL_HEADWHOLE, headX[j], headY[j], FALSE);
+            else if (event->NE_duration == DU_2) Glyph(GL_HEADHALF, headX[j], headY[j], FALSE);
+            else Glyph(GL_HEADBLACK, headX[j], headY[j], FALSE);
         }
         /* Vorzeichen, von oben nach unten gestaffelt */
         for (j = (sword) n - 1; j >= 0; j--) {
-            accs[j] = AccidentalShow(p->st[j], p->al[j], TiedFromPrev(s, a->e, p->st[j]));
-            accCol[j] = 0;
-            if (!accs[j]) continue;
-            for (c = (byte) accBefore; c < 3; c++) {
-                for (k = (sword) n - 1; k > j; k--) {
-                    if (accs[k] && accCol[k] == c && p->st[k] - p->st[j] < 6) break;
+            accKind[j] = AccidentalShow(event->NE_step[j], event->NE_alter[j], TiedFromPrevious(part, item->IT_event, event->NE_step[j]));
+            accSlot[j] = 0;
+            if (!accKind[j]) continue;
+            for (slot = (byte) accBefore; slot < 3; slot++) {
+                for (accIndex = (sword) n - 1; accIndex > j; accIndex--) {
+                    if (accKind[accIndex] && accSlot[accIndex] == slot && event->NE_step[accIndex] - event->NE_step[j] < 6) break;
                 }
-                if (k == j) break;
+                if (accIndex == j) break;
             }
-            accCol[j] = c;
-            ax = a->col - hw - g_staffLineSpacing / 4 - AccHalf(accs[j]) - c * (g_staffLineSpacing * 9 / 8);
-            if (any && a->dir < 0) ax -= 2 * hw;
-            DrawAcc(accs[j], ax, ys[j]);
+            accSlot[j] = slot;
+            accX = item->IT_columnX - headHalf - g_staffLineSpacing / 4 - AccidentalHalfWidth(accKind[j]) - slot * (g_staffLineSpacing * 9 / 8);
+            if (any && item->IT_stemDir < 0) accX -= 2 * headHalf;
+            DrawAccidental(accKind[j], accX, headY[j]);
         }
         /* Punkte: im Zwischenraum rechts neben dem Kopf */
-        if (p->fl & EF_DOT) {
+        if (event->NE_flags & EF_DOT) {
             /* die Koepfe der zweiten Stimme rechts daneben freilassen */
-            k = 0;
-            if (a->stem > 0) {
-                n = VoiceOther(s, t);
-                if (n != NO_EVENT && VoiceShifted(VOICE2(s), n)) k = 2 * hw + lw + WiderHead(s, a->e);
-                n = p->n;
+            accIndex = 0;
+            if (item->IT_voiceStem > 0) {
+                n = VoiceOther(part, time);
+                if (n != NO_EVENT && VoiceShifted(VOICE2(part), n)) accIndex = 2 * headHalf + lineWidth + WiderHead(part, item->IT_event);
+                n = event->NE_count;
             }
             for (j = 0; j < (sword) n; j++) {
-                yy = ys[j];
-                if (((p->st[j] - bot) & 1) == 0) yy -= g_staffLineSpacing / 2;
-                x = a->x + k + hw + g_staffLineSpacing / 2 + ((any && a->dir > 0) ? 2 * hw : 0);
-                GrFillEllipse(currentGState, x - g_staffLineSpacing / 6, yy - g_staffLineSpacing / 6, x + g_staffLineSpacing / 6, yy + g_staffLineSpacing / 6);
+                y2 = headY[j];
+                if (((event->NE_step[j] - bottom) & 1) == 0) y2 -= g_staffLineSpacing / 2;
+                x = item->IT_x + accIndex + headHalf + g_staffLineSpacing / 2 + ((any && item->IT_stemDir > 0) ? 2 * headHalf : 0);
+                GrFillEllipse(currentGState, x - g_staffLineSpacing / 6, y2 - g_staffLineSpacing / 6,
+                        x + g_staffLineSpacing / 6, y2 + g_staffLineSpacing / 6);
             }
         }
         /* Hals und Faehnchen */
-        if (a->dir) {
-            y = (a->dir > 0) ? ys[0] - g_staffLineSpacing / 6 : ys[n - 1] + g_staffLineSpacing / 6;
-            LineW(lw);
-            Line(a->xStem, y, a->xStem, a->yEnd);
-            if (a->grp == 0xff && a->lev) {
-                for (k = 0; k < (sword) a->lev; k++) {
-                    yy = a->yEnd + (a->dir > 0 ? k : -k) * (g_staffLineSpacing * 3 / 4);
-                    Glyph(GL_FLAG, a->xStem + lw / 2 - lw, yy, a->dir < 0);
+        if (item->IT_stemDir) {
+            y = (item->IT_stemDir > 0) ? headY[0] - g_staffLineSpacing / 6 : headY[n - 1] + g_staffLineSpacing / 6;
+            SetLineWidth(lineWidth);
+            Line(item->IT_stemX, y, item->IT_stemX, item->IT_stemEndY);
+            if (item->IT_beamGroup == 0xff && item->IT_beams) {
+                for (accIndex = 0; accIndex < (sword) item->IT_beams; accIndex++) {
+                    y2 = item->IT_stemEndY + (item->IT_stemDir > 0 ? accIndex : -accIndex) * (g_staffLineSpacing * 3 / 4);
+                    Glyph(GL_FLAG, item->IT_stemX + lineWidth / 2 - lineWidth, y2, item->IT_stemDir < 0);
                 }
             }
         }
         /* Haltebogen zum naechsten Ereignis (gleiche Stufe) */
-        if ((p->fl & EF_TIE) && a->e + 1 < g_staffEventCount[s]) {
-            b = (i + 1 < (sword) nIt) ? &it[i + 1] : 0;
-            tieX2 = b ? b->x - hw - g_staffLineSpacing / 6 : xR - g_staffLineSpacing / 3;
+        if ((event->NE_flags & EF_TIE) && item->IT_event + 1 < g_staffEventCount[part]) {
+            lastItem = (i + 1 < (sword) drawItemCount) ? &drawItems[i + 1] : 0;
+            tieX2 = lastItem ? lastItem->IT_x - headHalf - g_staffLineSpacing / 6 : rightEdge - g_staffLineSpacing / 3;
             for (j = 0; j < (sword) n; j++) {
-                for (k = 0; k < (sword) g_lockedStaffEvents[s][a->e + 1].n; k++) {
-                    if (g_lockedStaffEvents[s][a->e + 1].st[k] == p->st[j]) break;
+                for (accIndex = 0; accIndex < (sword) g_lockedStaffEvents[part][item->IT_event + 1].NE_count; accIndex++) {
+                    if (g_lockedStaffEvents[part][item->IT_event + 1].NE_step[accIndex] == event->NE_step[j]) break;
                 }
-                if (k >= (sword) g_lockedStaffEvents[s][a->e + 1].n) continue;
-                DrawTie(xs[j] + hw + g_staffLineSpacing / 6, tieX2, ys[j],
-                        a->stem ? (a->stem < 0) : (n > 1) ? (j < (sword) n / 2) : (a->dir > 0));
+                if (accIndex >= (sword) g_lockedStaffEvents[part][item->IT_event + 1].NE_count) continue;
+                DrawTie(headX[j] + headHalf + g_staffLineSpacing / 6, tieX2, headY[j],
+                        item->IT_voiceStem ? (item->IT_voiceStem < 0) : (n > 1) ? (j < (sword) n / 2) : (item->IT_stemDir > 0));
             }
         }
     }
 
     /* 4. Balken */
-    for (i = 0; i < (sword) nIt; i = gEnd + 1) {
+    for (i = 0; i < (sword) drawItemCount; i = gEnd + 1) {
         gEnd = i;
-        if (it[i].grp == 0xff) continue;
-        while (gEnd + 1 < (sword) nIt && it[gEnd + 1].grp == it[i].grp) gEnd++;
-        a = &it[i];
-        b = &it[gEnd];
-        if (b->xStem < clipX0 - g_staffLineSpacing * 2 || a->xStem > clipX1 + g_staffLineSpacing * 2) continue;
-        dx = b->xStem - a->xStem;
-        if (dx < 1) dx = 1;
-        dy = b->yEnd - a->yEnd;
-        for (k = 1; k <= 3; k++) {
-            /* Balken Nr. k: zwischen Nachbarn, die beide mindestens k haben */
-            yy = (a->dir > 0) ? (k - 1) * (g_staffLineSpacing * 3 / 4) : -(k - 1) * (g_staffLineSpacing * 3 / 4) - g_staffLineSpacing / 2;
+        if (drawItems[i].IT_beamGroup == 0xff) continue;
+        while (gEnd + 1 < (sword) drawItemCount && drawItems[gEnd + 1].IT_beamGroup == drawItems[i].IT_beamGroup) gEnd++;
+        item = &drawItems[i];
+        lastItem = &drawItems[gEnd];
+        if (lastItem->IT_stemX < clipX0 - g_staffLineSpacing * 2 || item->IT_stemX > clipX1 + g_staffLineSpacing * 2) continue;
+        beamRun = lastItem->IT_stemX - item->IT_stemX;
+        if (beamRun < 1) beamRun = 1;
+        beamRise = lastItem->IT_stemEndY - item->IT_stemEndY;
+        for (accIndex = 1; accIndex <= 3; accIndex++) {
+            /* Balken Nr. accIndex: zwischen Nachbarn, die beide mindestens accIndex haben */
+            y2 = (item->IT_stemDir > 0) ? (accIndex - 1) * (g_staffLineSpacing * 3 / 4) :
+                    -(accIndex - 1) * (g_staffLineSpacing * 3 / 4) - g_staffLineSpacing / 2;
             for (j = i; j <= gEnd; j++) {
-                Item *c1 = &it[j], *c2;
-                sword xa, xb;
-                if (c1->lev < k) continue;
-                Ink(c1->ink);
-                if (j < gEnd && it[j + 1].lev >= k) {
-                    c2 = &it[j + 1];
-                    xa = c1->xStem - lw / 2;
-                    xb = c2->xStem + lw / 2;
-                } else if ((j == i || it[j - 1].lev < k) && k > 1) {
+                Item *from = &drawItems[j], *next;
+                sword beamX1, beamX2;
+                if (from->IT_beams < accIndex) continue;
+                SetInk(from->IT_ink);
+                if (j < gEnd && drawItems[j + 1].IT_beams >= accIndex) {
+                    next = &drawItems[j + 1];
+                    beamX1 = from->IT_stemX - lineWidth / 2;
+                    beamX2 = next->IT_stemX + lineWidth / 2;
+                } else if ((j == i || drawItems[j - 1].IT_beams < accIndex) && accIndex > 1) {
                     /* Stummel: nach rechts, beim letzten nach links */
                     if (j < gEnd) {
-                        xa = c1->xStem - lw / 2;
-                        xb = c1->xStem + g_staffLineSpacing;
+                        beamX1 = from->IT_stemX - lineWidth / 2;
+                        beamX2 = from->IT_stemX + g_staffLineSpacing;
                     } else {
-                        xa = c1->xStem - g_staffLineSpacing;
-                        xb = c1->xStem + lw / 2;
+                        beamX1 = from->IT_stemX - g_staffLineSpacing;
+                        beamX2 = from->IT_stemX + lineWidth / 2;
                     }
                 } else {
                     continue;
                 }
-                Quad(xa, a->yEnd + (sword) (dy * (xa - a->xStem) / dx) + yy,
-                     xb, a->yEnd + (sword) (dy * (xb - a->xStem) / dx) + yy, g_staffLineSpacing / 2);
+                Quad(beamX1, item->IT_stemEndY + (sword) (beamRise * (beamX1 - item->IT_stemX) / beamRun) + y2,
+                     beamX2, item->IT_stemEndY + (sword) (beamRise * (beamX2 - item->IT_stemX) / beamRun) + y2, g_staffLineSpacing / 2);
             }
         }
     }
 
     /* Staccato, Akzente */
-    for (i = 0; i < (sword) nIt; i++) {
-        p = &g_lockedStaffEvents[s][it[i].e];
-        if ((p->fl & EF_ARTIC) && !(p->fl & EF_REST) && p->n) (void) DrawArtic(s, i, top, bot, TRUE);
+    for (i = 0; i < (sword) drawItemCount; i++) {
+        event = &g_lockedStaffEvents[part][drawItems[i].IT_event];
+        if ((event->NE_flags & EF_ARTIC) && !(event->NE_flags & EF_REST) && event->NE_count) (void) DrawArtic(part, i, top, bottom, TRUE);
     }
 
     /* 5. Triolen; beim Abspielen aendert sich daran nichts */
     if (!g_playClipActive || g_cursorClip) {
-        DrawTriplets(s, top, bot);
-        DrawExpression(si, s, top, bot);        /* Boegen, Fermaten */
+        DrawTriplets(part, top, bottom);
+        DrawExpression(sysIndex, part, top, bottom);        /* Boegen, Fermaten */
     }
 }
 
@@ -1126,92 +1149,93 @@ static void DrawStaffEvents(word si, word s)
  * ZWECK:       Aeusserste Hoehe von it[i] oben (up) oder unten: Hals-
  *              ende oder Notenkopf, bei Pausen der Rand der Zeile.
  ***********************************************************************/
-static sword EventEdge(word s, word i, sword top, sword bot, Boolean up)
+static sword EventEdge(word part, word i, sword top, sword bottom, Boolean up)
 {
-    const NEvent *p = &g_lockedStaffEvents[s][it[i].e];
+    const NEvent *event = &g_lockedStaffEvents[part][drawItems[i].IT_event];
 
-    if ((p->fl & EF_REST) || !p->n) {
-        top -= it[i].stem * 2 * g_staffLineSpacing;     /* versetzte Pause */
+    if ((event->NE_flags & EF_REST) || !event->NE_count) {
+        top -= drawItems[i].IT_voiceStem * 2 * g_staffLineSpacing;     /* versetzte Pause */
         return up ? top : top + g_staffLineSpacing * 4;
     }
-    if ((p->fl & EF_ARTIC) &&
-        ArticAbove(s, p, it[i].stem, it[i].dir ? it[i].dir : StemDir(p, bot)) == up)
-        return DrawArtic(s, i, top, bot, FALSE);
-    if (up) return (it[i].dir > 0) ? it[i].yEnd
-                                   : StepY(top, bot, p->st[p->n - 1]) - g_staffLineSpacing / 2;
-    return (it[i].dir < 0) ? it[i].yEnd : StepY(top, bot, p->st[0]) + g_staffLineSpacing / 2;
+    if ((event->NE_flags & EF_ARTIC) &&
+        ArticAbove(part, event, drawItems[i].IT_voiceStem, drawItems[i].IT_stemDir ? drawItems[i].IT_stemDir :
+                StemDir(event, bottom)) == up)
+        return DrawArtic(part, i, top, bottom, FALSE);
+    if (up) return (drawItems[i].IT_stemDir > 0) ? drawItems[i].IT_stemEndY
+                                   : StepY(top, bottom, event->NE_step[event->NE_count - 1]) - g_staffLineSpacing / 2;
+    return (drawItems[i].IT_stemDir < 0) ? drawItems[i].IT_stemEndY : StepY(top, bottom, event->NE_step[0]) + g_staffLineSpacing / 2;
 }
 
 /***********************************************************************
  *              SlurShape
  ***********************************************************************
  * ZWECK:       Bogen von (x1, y1) nach (x2, y2) malen.
- * PARAMETER:   h     Woelbung in der Mitte
- *              up    nach oben gewoelbt
+ * PARAMETER:   height  Woelbung in der Mitte
+ *              up      nach oben gewoelbt
  * VORGEHEN:    Wie DrawTie: aeussere und innere Kurve als ein Vieleck,
  *              in der Mitte dick, an den Enden spitz.
  ***********************************************************************/
-static void SlurShape(sword x1, sword y1, sword x2, sword y2, sword h, Boolean up)
+static void SlurShape(sword x1, sword y1, sword x2, sword y2, sword height, Boolean up)
 {
-    sword  i, n = 20, d = up ? -1 : 1, y, in = h - g_staffLineSpacing / 4;
-    sdword f;
+    sword  i, steps = 20, direction = up ? -1 : 1, y, inner = height - g_staffLineSpacing / 4;
+    sdword curve;
 
-    for (i = 0; i <= n; i++) {
-        f = (sdword) 4 * i * (n - i);           /* 0 .. n * n */
-        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / n);
-        y = y1 + (sword) (((sdword) (y2 - y1) * i) / n);
-        glyphPointBuffer[i].P_y = y + d * (sword) (f * h / (n * n));
-        glyphPointBuffer[2 * n + 1 - i].P_x = glyphPointBuffer[i].P_x;
-        glyphPointBuffer[2 * n + 1 - i].P_y = y + d * (sword) (f * in / (n * n));
+    for (i = 0; i <= steps; i++) {
+        curve = (sdword) 4 * i * (steps - i);           /* 0 .. steps * steps */
+        glyphPointBuffer[i].P_x = x1 + (sword) (((sdword) (x2 - x1) * i) / steps);
+        y = y1 + (sword) (((sdword) (y2 - y1) * i) / steps);
+        glyphPointBuffer[i].P_y = y + direction * (sword) (curve * height / (steps * steps));
+        glyphPointBuffer[2 * steps + 1 - i].P_x = glyphPointBuffer[i].P_x;
+        glyphPointBuffer[2 * steps + 1 - i].P_y = y + direction * (sword) (curve * inner / (steps * steps));
     }
-    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * n + 2);
+    GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 2 * steps + 2);
 }
 
 /***********************************************************************
  *              DrawSlur
  ***********************************************************************
  * ZWECK:       Der Teil eines Bindebogens, der in diesem System liegt.
- * PARAMETER:   a, b  Ereignisse, an denen er beginnt und endet
- *              VORAUSSETZUNG: it[] ist fuer diese Zeile gefuellt
+ * PARAMETER:   startEvent, endEvent  Ereignisse, an denen er beginnt und endet
+ *              VORAUSSETZUNG: drawItems ist fuer diese Zeile gefuellt
  * VORGEHEN:    Enden ueber (unter) der ersten und letzten Note; laeuft
  *              er weiter, bis zum Rand des Systems. Woelbung so gross,
  *              dass auch die Noten dazwischen frei bleiben.
  ***********************************************************************/
-static void DrawSlur(word si, word s, word a, word b, sword top, sword bot)
+static void DrawSlur(word sysIndex, word staff, word startEvent, word endEvent, sword top, sword bottom)
 {
-    Sys    *q = &g_layoutSystems[si];
-    Boolean up = SlurAbove(s, a, b);
-    word    i, i0 = 0, i1 = nIt - 1;
-    sword   d = g_staffLineSpacing, sg = up ? -1 : 1, x1, y1, x2, y2, h, y, u;
-    sdword  need, k;
+    Sys    *sys = &g_layoutSystems[sysIndex];
+    Boolean up = SlurAbove(staff, startEvent, endEvent);
+    word    i, first = 0, last = drawItemCount - 1;
+    sword   space = g_staffLineSpacing, direction = up ? -1 : 1, x1, y1, x2, y2, height, y, along;
+    sdword  need, curve;
 
-    while (i0 < nIt && it[i0].e < a) i0++;
-    while (i1 > 0 && it[i1].e > b) i1--;
-    if (i0 >= nIt || i1 < i0) return;
-    x1 = it[i0].x;
-    y1 = EventEdge(s, i0, top, bot, up) + sg * d / 2;
-    x2 = it[i1].x;
-    y2 = EventEdge(s, i1, top, bot, up) + sg * d / 2;
-    if (it[i0].e > a) x1 = q->xL + HeaderWidth(q->c0) - d;     /* von vorher */
-    if (it[i1].e < b) x2 = g_layoutColumns[q->c1].x - d / 3;                 /* geht weiter */
-    if (x2 < x1 + d) x2 = x1 + d;
+    while (first < drawItemCount && drawItems[first].IT_event < startEvent) first++;
+    while (last > 0 && drawItems[last].IT_event > endEvent) last--;
+    if (first >= drawItemCount || last < first) return;
+    x1 = drawItems[first].IT_x;
+    y1 = EventEdge(staff, first, top, bottom, up) + direction * space / 2;
+    x2 = drawItems[last].IT_x;
+    y2 = EventEdge(staff, last, top, bottom, up) + direction * space / 2;
+    if (drawItems[first].IT_event > startEvent) x1 = sys->SY_left + HeaderWidth(sys->SY_firstColumn) - space;     /* von vorher */
+    if (drawItems[last].IT_event < endEvent) x2 = g_layoutColumns[sys->SY_lastColumn].CO_x - space / 3;                 /* geht weiter */
+    if (x2 < x1 + space) x2 = x1 + space;
     /* nicht zu steil: das Ende naeher an den Noten nach aussen */
-    if (sg * (y1 - y2) > 3 * d) y2 = y1 - sg * 3 * d;
-    if (sg * (y2 - y1) > 3 * d) y1 = y2 - sg * 3 * d;
-    h = (x2 - x1) / 10;
-    if (h < d * 4 / 5) h = d * 4 / 5;
-    if (h > d * 8 / 5) h = d * 8 / 5;
-    for (i = i0 + 1; i < i1; i++) {
-        u = (sword) (((sdword) (it[i].x - x1) * 64) / (x2 - x1));
-        k = (sdword) u * (64 - u);              /* 1024 in der Mitte */
-        if (k < 200) k = 200;
-        y = y1 + (sword) (((sdword) (y2 - y1) * u) / 64);
-        need = (sdword) sg * (EventEdge(s, i, top, bot, up) - y) + d / 3;
-        need = need * 1024 / k;
-        if (need > d * 4) need = d * 4;
-        if (need > h) h = (sword) need;
+    if (direction * (y1 - y2) > 3 * space) y2 = y1 - direction * 3 * space;
+    if (direction * (y2 - y1) > 3 * space) y1 = y2 - direction * 3 * space;
+    height = (x2 - x1) / 10;
+    if (height < space * 4 / 5) height = space * 4 / 5;
+    if (height > space * 8 / 5) height = space * 8 / 5;
+    for (i = first + 1; i < last; i++) {
+        along = (sword) (((sdword) (drawItems[i].IT_x - x1) * 64) / (x2 - x1));
+        curve = (sdword) along * (64 - along);              /* 1024 in der Mitte */
+        if (curve < 200) curve = 200;
+        y = y1 + (sword) (((sdword) (y2 - y1) * along) / 64);
+        need = (sdword) direction * (EventEdge(staff, i, top, bottom, up) - y) + space / 3;
+        need = need * 1024 / curve;
+        if (need > space * 4) need = space * 4;
+        if (need > height) height = (sword) need;
     }
-    SlurShape(x1, y1, x2, y2, h, up);
+    SlurShape(x1, y1, x2, y2, height, up);
 }
 
 /* Fermate mit der Mitte x, Unterkante y; down: auf dem Kopf stehend unter
@@ -1219,72 +1243,73 @@ static void DrawSlur(word si, word s, word a, word b, sword top, sword bot)
 static void DrawFermata(sword x, sword y, Boolean down)
 {
     /* Halbkreis in 1/32: Kosinus und Sinus von 0 bis 180 Grad */
-    static const sbyte co[9] = { 32, 30, 23, 12, 0, -12, -23, -30, -32 };
-    static const sbyte si[9] = { 0, 12, 23, 30, 32, 30, 23, 12, 0 };
-    sword i, d = g_staffLineSpacing, r = d / 5, sg = down ? -1 : 1;
+    static const sbyte cosine[9] = { 32, 30, 23, 12, 0, -12, -23, -30, -32 };
+    static const sbyte sine[9] = { 0, 12, 23, 30, 32, 30, 23, 12, 0 };
+    sword i, space = g_staffLineSpacing, dotRadius = space / 5, direction = down ? -1 : 1;
 
     for (i = 0; i < 9; i++) {
-        glyphPointBuffer[i].P_x = x + (sword) (((sdword) co[i] * d * 5 / 4) / 32);
-        glyphPointBuffer[i].P_y = y - sg * (sword) (((sdword) si[i] * d * 5 / 4) / 32);
-        glyphPointBuffer[17 - i].P_x = x + (sword) (((sdword) co[i] * d * 9 / 8) / 32);
-        glyphPointBuffer[17 - i].P_y = y - sg * (sword) (((sdword) si[i] * d * 7 / 8) / 32);
+        glyphPointBuffer[i].P_x = x + (sword) (((sdword) cosine[i] * space * 5 / 4) / 32);
+        glyphPointBuffer[i].P_y = y - direction * (sword) (((sdword) sine[i] * space * 5 / 4) / 32);
+        glyphPointBuffer[17 - i].P_x = x + (sword) (((sdword) cosine[i] * space * 9 / 8) / 32);
+        glyphPointBuffer[17 - i].P_y = y - direction * (sword) (((sdword) sine[i] * space * 7 / 8) / 32);
     }
     GrFillPolygon(currentGState, ODD_EVEN, glyphPointBuffer, 18);
-    GrFillEllipse(currentGState, x - r, y - sg * d / 4 - r, x + r, y - sg * d / 4 + r);
+    GrFillEllipse(currentGState, x - dotRadius, y - direction * space / 4 - dotRadius, x + dotRadius,
+            y - direction * space / 4 + dotRadius);
 }
 
 /***********************************************************************
  *              DrawExpression
  ***********************************************************************
- * ZWECK:       Bindeboegen und Fermaten von Notenzeile s in System si.
+ * ZWECK:       Bindeboegen und Fermaten der Stimme part in System sysIndex.
  * AUFGERUFEN:  DrawStaffEvents, wenn Haelse und Balken feststehen
  * VORGEHEN:    Ein Bogen kann in einem frueheren System beginnen, darum
  *              erst dort nachsehen. Ein Bogen ohne Ende ist ein kurzer
  *              roter Ansatz (nur am Bildschirm).
  ***********************************************************************/
-static void DrawExpression(word si, word s, sword top, sword bot)
+static void DrawExpression(word sysIndex, word part, sword top, sword bottom)
 {
-    word    i, a, b, over = NO_EVENT;
-    sword   y, d = g_staffLineSpacing, sg;
-    byte    f;
+    word    i, slurStart, slurEnd, slurOver = NO_EVENT;
+    sword   y, space = g_staffLineSpacing, direction;
+    byte    flags;
     Boolean up, down;
 
-    if (!g_markCount || !nIt) return;
-    Ink(INK_BLACK);
-    a = SlurBefore(s, it[0].e);
-    if (a != NO_EVENT) {
-        b = SlurEnd(s, a);
-        if (b != NO_EVENT && b >= it[0].e) {
-            DrawSlur(si, s, a, b, top, bot);
-            if (SlurAbove(s, a, b) != (it[0].stem < 0)) over = b;
+    if (!g_markCount || !drawItemCount) return;
+    SetInk(INK_BLACK);
+    slurStart = SlurBefore(part, drawItems[0].IT_event);
+    if (slurStart != NO_EVENT) {
+        slurEnd = SlurEnd(part, slurStart);
+        if (slurEnd != NO_EVENT && slurEnd >= drawItems[0].IT_event) {
+            DrawSlur(sysIndex, part, slurStart, slurEnd, top, bottom);
+            if (SlurAbove(part, slurStart, slurEnd) != (drawItems[0].IT_voiceStem < 0)) slurOver = slurEnd;
         }
     }
-    for (i = 0; i < nIt; i++) {
-        f = ExprOf(s, it[i].e);
-        if (f & MX_SLUR) {
-            b = SlurEnd(s, it[i].e);
-            if (b != NO_EVENT) {
-                DrawSlur(si, s, it[i].e, b, top, bot);
-                if (SlurAbove(s, it[i].e, b) != (it[i].stem < 0)) over = b;
+    for (i = 0; i < drawItemCount; i++) {
+        flags = ExprOf(part, drawItems[i].IT_event);
+        if (flags & MX_SLUR) {
+            slurEnd = SlurEnd(part, drawItems[i].IT_event);
+            if (slurEnd != NO_EVENT) {
+                DrawSlur(sysIndex, part, drawItems[i].IT_event, slurEnd, top, bottom);
+                if (SlurAbove(part, drawItems[i].IT_event, slurEnd) != (drawItems[i].IT_voiceStem < 0)) slurOver = slurEnd;
             } else if (onScreen) {
-                up = SlurAbove(s, it[i].e, it[i].e);
-                y = EventEdge(s, i, top, bot, up) + (up ? -d / 2 : d / 2);
-                Ink(INK_WARN);
-                SlurShape(it[i].x, y, it[i].x + d * 5 / 2, y, d * 4 / 5, up);
-                Ink(INK_BLACK);
+                up = SlurAbove(part, drawItems[i].IT_event, drawItems[i].IT_event);
+                y = EventEdge(part, i, top, bottom, up) + (up ? -space / 2 : space / 2);
+                SetInk(INK_WARN);
+                SlurShape(drawItems[i].IT_x, y, drawItems[i].IT_x + space * 5 / 2, y, space * 4 / 5, up);
+                SetInk(INK_BLACK);
             }
         }
-        if (f & MX_FERMATA) {
-            down = (Boolean) (it[i].stem < 0);
-            sg = down ? -1 : 1;
-            y = EventEdge(s, i, top, bot, (Boolean) !down);
+        if (flags & MX_FERMATA) {
+            down = (Boolean) (drawItems[i].IT_voiceStem < 0);
+            direction = down ? -1 : 1;
+            y = EventEdge(part, i, top, bottom, (Boolean) !down);
             if (!down && y > top) y = top;
-            if (down && y < top + d * 4) y = top + d * 4;
-            y -= sg * d * 2 / 3;
+            if (down && y < top + space * 4) y = top + space * 4;
+            y -= direction * space * 2 / 3;
             /* ueber den Bogen bzw. die "3" der Triole */
-            if (over != NO_EVENT && it[i].e <= over) y -= sg * d * 2;
-            else if (g_lockedStaffEvents[s][it[i].e].fl & EF_TRI) y -= sg * d * 2;
-            DrawFermata(it[i].x, y, down);
+            if (slurOver != NO_EVENT && drawItems[i].IT_event <= slurOver) y -= direction * space * 2;
+            else if (g_lockedStaffEvents[part][drawItems[i].IT_event].NE_flags & EF_TRI) y -= direction * space * 2;
+            DrawFermata(drawItems[i].IT_x, y, down);
         }
     }
 }
@@ -1292,74 +1317,74 @@ static void DrawExpression(word si, word s, sword top, sword bot)
 /***********************************************************************
  *              DrawHairpin
  ***********************************************************************
- * ZWECK:       Der Teil einer Gabel (lauter/leiser), der in System si
+ * ZWECK:       Der Teil einer Gabel (lauter/leiser), der in System sysIndex
  *              liegt.
- * PARAMETER:   e  Ereignis, an dem sie beginnt, y  Mitte
+ * PARAMETER:   index  Ereignis, an dem sie beginnt, y  Mitte
  ***********************************************************************/
-static void DrawHairpin(word si, word s, word e, sword y)
+static void DrawHairpin(word sysIndex, word part, word index, sword y)
 {
-    Sys    *q = &g_layoutSystems[si];
-    dword   t0 = ON(s, e), t1;
-    word    k = HairStop(s, e, &t1);
-    sword   d = g_staffLineSpacing, x0, x1, w = d * 7 / 10, h0 = 0, h1 = w;
-    sdword  len = (sdword) (t1 - t0);
+    Sys    *sys = &g_layoutSystems[sysIndex];
+    dword   startTime = ONSET(part, index), endTime;
+    word    k = HairStop(part, index, &endTime);
+    sword   space = g_staffLineSpacing, x0, x1, width = space * 7 / 10, openLeft = 0, openRight = width;
+    sdword  len = (sdword) (endTime - startTime);
 
-    if (t1 <= q->t0 || t0 >= q->t1 || len <= 0) return;
-    if (t0 < q->t0) {                   /* kommt aus dem vorigen System */
-        x0 = q->xL + HeaderWidth(q->c0);
-        h0 = (sword) (((sdword) w * (sdword) (q->t0 - t0)) / len);
+    if (endTime <= sys->SY_start || startTime >= sys->SY_end || len <= 0) return;
+    if (startTime < sys->SY_start) {                   /* kommt aus dem vorigen System */
+        x0 = sys->SY_left + HeaderWidth(sys->SY_firstColumn);
+        openLeft = (sword) (((sdword) width * (sdword) (sys->SY_start - startTime)) / len);
     } else {
-        x0 = ColumnX(si, t0) - d / 2;
-        if (ExprOf(s, e) & MX_DYN) x0 += d * 5 / 2;
+        x0 = ColumnX(sysIndex, startTime) - space / 2;
+        if (ExprOf(part, index) & MX_DYN) x0 += space * 5 / 2;
     }
-    if (t1 >= q->t1) {                  /* geht weiter oder endet am Strich */
-        x1 = g_layoutColumns[q->c1].x - d;
-        h1 = (sword) (((sdword) w * (sdword) (q->t1 - t0)) / len);
-        if (h1 > w) h1 = w;
+    if (endTime >= sys->SY_end) {                  /* geht weiter oder endet am Strich */
+        x1 = g_layoutColumns[sys->SY_lastColumn].CO_x - space;
+        openRight = (sword) (((sdword) width * (sdword) (sys->SY_end - startTime)) / len);
+        if (openRight > width) openRight = width;
     } else {
-        x1 = ColumnX(si, t1);
-        if (k == NO_EVENT || (ExprOf(s, k) & MX_DYN)) x1 -= d * 3 / 2;
-        else x1 += d / 2;
+        x1 = ColumnX(sysIndex, endTime);
+        if (k == NO_EVENT || (ExprOf(part, k) & MX_DYN)) x1 -= space * 3 / 2;
+        else x1 += space / 2;
     }
-    if (x1 < x0 + d) x1 = x0 + d;
-    if ((ExprOf(s, e) & MX_HAIR) == MX_DIM) {
-        h0 = w - h0;
-        h1 = w - h1;
+    if (x1 < x0 + space) x1 = x0 + space;
+    if ((ExprOf(part, index) & MX_HAIR) == MX_DIM) {
+        openLeft = width - openLeft;
+        openRight = width - openRight;
     }
-    LineW(d / 8);
-    Line(x0, y - h0, x1, y - h1);
-    Line(x0, y + h0, x1, y + h1);
+    SetLineWidth(space / 8);
+    Line(x0, y - openLeft, x1, y - openRight);
+    Line(x0, y + openLeft, x1, y + openRight);
 }
 
 /***********************************************************************
  *              DrawDynamics
  ***********************************************************************
  * ZWECK:       Lautstaerkezeichen (p, mf ...) und Gabeln der Notenzeile.
- * VORAUSSETZUNG: Lage aus ExprRoom (Sys.dy)
+ * VORAUSSETZUNG: Lage aus ExprRoom (Sys.SY_dynamicsY)
  ***********************************************************************/
-static void DrawDynamics(word si, word s)
+static void DrawDynamics(word sysIndex, word part)
 {
     static const char names[8][4] = { "", "pp", "p", "mp", "mf", "f", "ff", "sfz" };
-    Sys  *q = &g_layoutSystems[si];
-    sword y, d = g_staffLineSpacing;
-    word  e;
-    byte  f;
-    const char *t;
+    Sys  *sys = &g_layoutSystems[sysIndex];
+    sword y, space = g_staffLineSpacing;
+    word  index;
+    byte  flags;
+    const char *name;
 
-    if (!g_markCount || !q->dy[PART_STAFF(s)]) return;
-    y = q->sy[PART_STAFF(s)] + q->dy[PART_STAFF(s)];
-    Ink(INK_BLACK);
-    e = HairFrom(s, q->e0[s]);
-    if (e != NO_EVENT) DrawHairpin(si, s, e, y - d / 2);
-    for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
-        f = ExprOf(s, e);
-        if (f & MX_DYN) {
-            t = names[f >> MX_DYN_SHIFT];
-            Font(FID_DTC_URW_ROMAN, d * 5 / 2, TS_BOLD | TS_ITALIC);
-            TextBase(ColumnX(si, ON(s, e)) - d * 4 / 5, y, t, strlen(t));
+    if (!g_markCount || !sys->SY_dynamicsY[PART_STAFF(part)]) return;
+    y = sys->SY_staffY[PART_STAFF(part)] + sys->SY_dynamicsY[PART_STAFF(part)];
+    SetInk(INK_BLACK);
+    index = HairFrom(part, sys->SY_firstEvent[part]);
+    if (index != NO_EVENT) DrawHairpin(sysIndex, part, index, y - space / 2);
+    for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+        flags = ExprOf(part, index);
+        if (flags & MX_DYN) {
+            name = names[flags >> MX_DYN_SHIFT];
+            SetFont(FID_DTC_URW_ROMAN, space * 5 / 2, TS_BOLD | TS_ITALIC);
+            DrawTextAt(ColumnX(sysIndex, ONSET(part, index)) - space * 4 / 5, y, name, strlen(name));
         }
-        f &= MX_HAIR;
-        if (f == MX_CRESC || f == MX_DIM) DrawHairpin(si, s, e, y - d / 2);
+        flags &= MX_HAIR;
+        if (flags == MX_CRESC || flags == MX_DIM) DrawHairpin(sysIndex, part, index, y - space / 2);
     }
 }
 
@@ -1374,7 +1399,7 @@ void DrawSyllableText(sword x, sword y, const char *p, word len)
 
     if (len > sizeof(buf)) len = sizeof(buf);
     for (i = 0; i < len; i++) buf[i] = (p[i] == '~') ? ' ' : p[i];
-    TextBase(x, y, buf, len);
+    DrawTextAt(x, y, buf, len);
 }
 
 /* Breite einer Silbe in der gesetzten Schrift ("~" wie Leerzeichen) */
@@ -1385,16 +1410,16 @@ sword SyllableTextWidth(const char *p, word len)
 
     if (len > sizeof(buf)) len = sizeof(buf);
     for (i = 0; i < len; i++) buf[i] = (p[i] == '~') ? ' ' : p[i];
-    return TextW(buf, len);
+    return DrawnTextWidth(buf, len);
 }
 
 /***********************************************************************
  *              DrawLyrics
  ***********************************************************************
- * ZWECK:       Liedtext von Part s in System si, je Strophe eine
+ * ZWECK:       Liedtext von Part part in System sysIndex, je Strophe eine
  *              Zeile.
  * VORGEHEN:    Die Strophe von vorn lesen und die Silben wie beim Satz
- *              auf die Noten verteilen (k zaehlt die Noten mit Silbe);
+ *              auf die Noten verteilen (slot zaehlt die Noten mit Silbe);
  *              gezeichnet werden nur die Silben dieses Systems, mittig
  *              unter dem Notenkopf. Zwischen getrennten Silben ein
  *              Bindestrich in der Mitte der Luecke (am Zeilenende gleich
@@ -1406,104 +1431,105 @@ sword SyllableTextWidth(const char *p, word len)
  *              Schreibmarke am Ende der Silbe.
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-void DrawLyrics(word si, word s)
+void DrawLyrics(word sysIndex, word part)
 {
-    Sys        *q = &g_layoutSystems[si];
-    const char *lp, *sy;
-    word        v, e, len, nSyl, k;
-    byte        sf, pf;
-    sword       x, y, w, xa, pxR, extEnd, hyW, pt = LyrPt(), cx, cw;
-    char        num[8], *np;
-    Boolean     have, caret;
+    Sys        *sys = &g_layoutSystems[sysIndex];
+    const char *text, *syllable;
+    word        verse, index, len, sylCount, slot;
+    byte        syllableFlags, prevFlags;
+    sword       x, y, width, left, prevRight, lineEnd, hyphenWidth, pointSize = LyricsPointSize(), caretX, caretWidth;
+    char        num[8], *numEnd;
+    Boolean     hasPrev, caret;
 
-    ElFont(TE_LYRICS);
-    hyW = TextW("-", 1);
-    LineW(g_staffLineSpacing / 12);
-    for (v = 0; v < g_verseCount[s]; v++) {
-        lp = VerseStart(s, v);
-        y = q->ly[s] + v * LyrLineH() + pt * UNITS_PER_POINT;
-        caret = onScreen && g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricPart && v == g_lyricVerse;
-        have = FALSE;
-        pf = 0;
-        pxR = 0;
-        extEnd = 0;
-        nSyl = 0;
-        k = 0;
-        cx = -1;
-        cw = 0;
-        for (e = 0; e < g_staffEventCount[s]; e++) {
-            if (!LyricSlot(s, e)) continue;
-            sy = lp ? NextSyl(&lp, &len, &sf) : NULL;
-            if (!sy) {
-                lp = NULL;
+    SetElementFont(TE_LYRICS);
+    hyphenWidth = DrawnTextWidth("-", 1);
+    SetLineWidth(g_staffLineSpacing / 12);
+    for (verse = 0; verse < g_verseCount[part]; verse++) {
+        text = VerseStart(part, verse);
+        y = sys->SY_lyricsY[part] + verse * LyricsLineHeight() + pointSize * UNITS_PER_POINT;
+        caret = onScreen && g_textEditingActive && g_activeTextElement == TE_LYRICS && part == g_lyricPart && verse == g_lyricVerse;
+        hasPrev = FALSE;
+        prevFlags = 0;
+        prevRight = 0;
+        lineEnd = 0;
+        sylCount = 0;
+        slot = 0;
+        caretX = -1;
+        caretWidth = 0;
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            if (!LyricSlot(part, index)) continue;
+            syllable = text ? NextSyllable(&text, &len, &syllableFlags) : NULL;
+            if (!syllable) {
+                text = NULL;
                 len = 0;
-                sf = SY_SKIP;
+                syllableFlags = SY_SKIP;
             }
-            if (e < q->e0[s] || ON(s, e) >= q->t1) {
-                if (!(sf & SY_SKIP)) nSyl++;
-                k++;
-                if (ON(s, e) >= q->t1) break;
+            if (index < sys->SY_firstEvent[part] || ONSET(part, index) >= sys->SY_end) {
+                if (!(syllableFlags & SY_SKIP)) sylCount++;
+                slot++;
+                if (ONSET(part, index) >= sys->SY_end) break;
                 continue;
             }
-            x = ColumnX(si, ON(s, e));
-            if (k == g_lyricSyllableIndex && caret) {
-                cx = x;
-                cw = 0;
+            x = ColumnX(sysIndex, ONSET(part, index));
+            if (slot == g_lyricSyllableIndex && caret) {
+                caretX = x;
+                caretWidth = 0;
             }
-            k++;
-            if (sf & SY_SKIP) {
-                if (have && !(pf & SY_HYPH) && sy) extEnd = x + g_staffLineSpacing * 3 / 5;
-                if (!lp && !caret) break;
+            slot++;
+            if (syllableFlags & SY_SKIP) {
+                if (hasPrev && !(prevFlags & SY_HYPH) && syllable) lineEnd = x + g_staffLineSpacing * 3 / 5;
+                if (!text && !caret) break;
                 continue;
             }
-            Ink(INK_BLACK);
-            w = SyllableTextWidth(sy, len);
-            xa = x - w / 2;
-            if (xa + w < clipX0 - g_staffLineSpacing * 4 || xa > clipX1 + g_staffLineSpacing * 4) {
-                pxR = xa + w; pf = sf; have = TRUE; extEnd = 0; nSyl++;
+            SetInk(INK_BLACK);
+            width = SyllableTextWidth(syllable, len);
+            left = x - width / 2;
+            if (left + width < clipX0 - g_staffLineSpacing * 4 || left > clipX1 + g_staffLineSpacing * 4) {
+                prevRight = left + width; prevFlags = syllableFlags; hasPrev = TRUE; lineEnd = 0; sylCount++;
                 continue;
             }
-            if (have && (pf & SY_HYPH)) {
-                TextBase((pxR + xa - hyW) / 2, y, "-", 1);
-            } else if (have && extEnd > pxR + g_staffLineSpacing / 2) {
-                Line(pxR + g_staffLineSpacing / 6, y + UNITS_PER_POINT, extEnd, y + UNITS_PER_POINT);
+            if (hasPrev && (prevFlags & SY_HYPH)) {
+                DrawTextAt((prevRight + left - hyphenWidth) / 2, y, "-", 1);
+            } else if (hasPrev && lineEnd > prevRight + g_staffLineSpacing / 2) {
+                Line(prevRight + g_staffLineSpacing / 6, y + UNITS_PER_POINT, lineEnd, y + UNITS_PER_POINT);
             }
-            if (!nSyl && g_verseCount[s] > 1) {
+            if (!sylCount && g_verseCount[part] > 1) {
                 /* Strophennummer "2." links vor der ersten Silbe */
-                np = AppendNumber(num, v + 1, 1);
-                *np++ = '.';
-                TextBase(xa - TextW(num, (word) (np - num)) - g_staffLineSpacing / 2, y, num,
-                         (word) (np - num));
+                numEnd = AppendNumber(num, verse + 1, 1);
+                *numEnd++ = '.';
+                DrawTextAt(left - DrawnTextWidth(num, (word) (numEnd - num)) - g_staffLineSpacing / 2, y, num,
+                         (word) (numEnd - num));
             }
-            DrawSyllableText(xa, y, sy, len);
-            if (cx == x) cw = w;
-            pxR = xa + w;
-            pf = sf;
-            have = TRUE;
-            extEnd = 0;
-            nSyl++;
+            DrawSyllableText(left, y, syllable, len);
+            if (caretX == x) caretWidth = width;
+            prevRight = left + width;
+            prevFlags = syllableFlags;
+            hasPrev = TRUE;
+            lineEnd = 0;
+            sylCount++;
         }
-        Ink(INK_BLACK);
-        if (have && (pf & SY_HYPH)) {
-            TextBase(pxR + hyW, y, "-", 1);
-        } else if (have && extEnd > pxR + g_staffLineSpacing / 2) {
-            Line(pxR + g_staffLineSpacing / 6, y + UNITS_PER_POINT, extEnd, y + UNITS_PER_POINT);
+        SetInk(INK_BLACK);
+        if (hasPrev && (prevFlags & SY_HYPH)) {
+            DrawTextAt(prevRight + hyphenWidth, y, "-", 1);
+        } else if (hasPrev && lineEnd > prevRight + g_staffLineSpacing / 2) {
+            Line(prevRight + g_staffLineSpacing / 6, y + UNITS_PER_POINT, lineEnd, y + UNITS_PER_POINT);
         }
-        if (cx >= 0) {
+        if (caretX >= 0) {
             /* Rahmen um die Silbe, Schreibmarke an ihrem Ende (leer:
              * unter dem Notenkopf) */
-            x = cw ? cx + cw / 2 : cx;
-            if (cw < g_staffLineSpacing * 2) cw = g_staffLineSpacing * 2;
-            Ink(INK_CURSOR);
-            LineW(UNITS_PER_POINT);
-            xa = cx - cw / 2 - UNITS_PER_POINT * 2;
-            w = cw + UNITS_PER_POINT * 4;
-            Line(xa, y + pt * UNITS_PER_POINT / 3, xa + w, y + pt * UNITS_PER_POINT / 3);
-            Line(xa, y - pt * UNITS_PER_POINT, xa + w, y - pt * UNITS_PER_POINT);
-            Line(xa, y - pt * UNITS_PER_POINT, xa, y + pt * UNITS_PER_POINT / 3);
-            Line(xa + w, y - pt * UNITS_PER_POINT, xa + w, y + pt * UNITS_PER_POINT / 3);
-            GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pt * UNITS_PER_POINT * 9 / 10, x + UNITS_PER_POINT, y + pt * UNITS_PER_POINT / 4);
-            LineW(g_staffLineSpacing / 12);
+            x = caretWidth ? caretX + caretWidth / 2 : caretX;
+            if (caretWidth < g_staffLineSpacing * 2) caretWidth = g_staffLineSpacing * 2;
+            SetInk(INK_CURSOR);
+            SetLineWidth(UNITS_PER_POINT);
+            left = caretX - caretWidth / 2 - UNITS_PER_POINT * 2;
+            width = caretWidth + UNITS_PER_POINT * 4;
+            Line(left, y + pointSize * UNITS_PER_POINT / 3, left + width, y + pointSize * UNITS_PER_POINT / 3);
+            Line(left, y - pointSize * UNITS_PER_POINT, left + width, y - pointSize * UNITS_PER_POINT);
+            Line(left, y - pointSize * UNITS_PER_POINT, left, y + pointSize * UNITS_PER_POINT / 3);
+            Line(left + width, y - pointSize * UNITS_PER_POINT, left + width, y + pointSize * UNITS_PER_POINT / 3);
+            GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pointSize * UNITS_PER_POINT * 9 / 10,
+                    x + UNITS_PER_POINT, y + pointSize * UNITS_PER_POINT / 4);
+            SetLineWidth(g_staffLineSpacing / 12);
         }
     }
 }
@@ -1520,26 +1546,26 @@ void DrawLyrics(word si, word s)
  *              sich den dicken Strich.
  * PARAMETER:   vocal  im Chor je Notenzeile ein eigener Strich
  ***********************************************************************/
-static void DrawRepeat(const Sys *q, sword x, Boolean end, Boolean start, Boolean vocal)
+static void DrawRepeat(const Sys *sys, sword x, Boolean end, Boolean start, Boolean vocal)
 {
-    word  s, k, last = g_scoreHeader.nStaff - 1;
-    sword d = g_staffLineSpacing, y0, y1, y, r = g_staffLineSpacing / 4, dx;
+    word  staff, k, last = g_scoreHeader.SH_staffCount - 1;
+    sword space = g_staffLineSpacing, y0, y1, y, radius = g_staffLineSpacing / 4, dotX;
 
-    for (s = 0; s <= last; s++) {
-        y0 = q->sy[s];
-        y1 = (vocal || s == last) ? y0 + d * 4 : q->sy[s + 1];
-        GrFillRect(currentGState, x - d / 2, y0, x, y1);
-        if (end) Line(x - d * 9 / 10, y0, x - d * 9 / 10, y1);
-        if (start) Line(x + d * 2 / 5, y0, x + d * 2 / 5, y1);
+    for (staff = 0; staff <= last; staff++) {
+        y0 = sys->SY_staffY[staff];
+        y1 = (vocal || staff == last) ? y0 + space * 4 : sys->SY_staffY[staff + 1];
+        GrFillRect(currentGState, x - space / 2, y0, x, y1);
+        if (end) Line(x - space * 9 / 10, y0, x - space * 9 / 10, y1);
+        if (start) Line(x + space * 2 / 5, y0, x + space * 2 / 5, y1);
         for (k = 0; k < 2; k++) {       /* Punkte im 2. und 3. Zwischenraum */
-            y = y0 + d * 3 / 2 + k * d;
+            y = y0 + space * 3 / 2 + k * space;
             if (end) {
-                dx = x - d * 7 / 5;
-                GrFillEllipse(currentGState, dx - r, y - r, dx + r, y + r);
+                dotX = x - space * 7 / 5;
+                GrFillEllipse(currentGState, dotX - radius, y - radius, dotX + radius, y + radius);
             }
             if (start) {
-                dx = x + d * 9 / 10;
-                GrFillEllipse(currentGState, dx - r, y - r, dx + r, y + r);
+                dotX = x + space * 9 / 10;
+                GrFillEllipse(currentGState, dotX - radius, y - radius, dotX + radius, y + radius);
             }
         }
     }
@@ -1550,61 +1576,62 @@ static void DrawRepeat(const Sys *q, sword x, Boolean end, Boolean start, Boolea
  ***********************************************************************
  * ZWECK:       Akkordsymbole und, ueber der obersten Zeile, Klammern
  *              fuer 1./2. Schluss, "Fine" und "D.C. al Fine".
- * VORAUSSETZUNG: LockAll(); Lage aus MarksRoom (Sys.cy, Sys.vy)
+ * VORAUSSETZUNG: LockAll(); Lage aus MarksRoom (Sys.SY_chordY, Sys.SY_voltaY)
  ***********************************************************************/
-static void DrawMarks(word si)
+static void DrawMarks(word sysIndex)
 {
-    Sys   *q = &g_layoutSystems[si];
-    word   s, e, c, n;
-    sword  x0, x1, y, w;
-    byte   r, f, prev, next;
-    const char *t;
+    Sys   *sys = &g_layoutSystems[sysIndex];
+    word   part, index, column, len;
+    sword  x0, x1, y, width;
+    byte   number, flags, prev, next;
+    const char *text;
 
     if (!g_markCount) return;
-    Ink(INK_BLACK);
-    FOR_EACH_PART(s) {
-        if (!q->cy[PART_STAFF(s)]) continue;
-        Font(FID_DTC_URW_SANS, ChordPt() * UNITS_PER_POINT, 0);
-        for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
-            r = g_lockedStaffEvents[s][e].res;
-            if (!r || r > g_markCount) continue;
-            t = g_lockedMarks[r - 1].MK_chord;
-            if (*t) TextBase(ColumnX(si, ON(s, e)) - g_staffLineSpacing * 3 / 5,
-                             q->sy[PART_STAFF(s)] - q->cy[PART_STAFF(s)], t, strlen(t));
+    SetInk(INK_BLACK);
+    FOR_EACH_PART(part) {
+        if (!sys->SY_chordY[PART_STAFF(part)]) continue;
+        SetFont(FID_DTC_URW_SANS, ChordPt() * UNITS_PER_POINT, 0);
+        for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (!number || number > g_markCount) continue;
+            text = g_lockedMarks[number - 1].MK_chord;
+            if (*text) DrawTextAt(ColumnX(sysIndex, ONSET(part, index)) - g_staffLineSpacing * 3 / 5,
+                             sys->SY_staffY[PART_STAFF(part)] - sys->SY_chordY[PART_STAFF(part)], text, strlen(text));
         }
     }
-    if (!q->vy) return;
-    y = q->sy[0] - q->vy;
-    LineW(g_staffLineSpacing / 8);
-    x0 = q->xL + HeaderWidth(q->c0);
+    if (!sys->SY_voltaY) return;
+    y = sys->SY_staffY[0] - sys->SY_voltaY;
+    SetLineWidth(g_staffLineSpacing / 8);
+    x0 = sys->SY_left + HeaderWidth(sys->SY_firstColumn);
     prev = 0;
-    if (q->c0 && g_layoutColumns[q->c0 - 1].kind != COL_NOTE) prev = g_layoutColumns[q->c0 - 1].fl;
-    for (c = q->c0; c <= q->c1; c++) {
-        if (g_layoutColumns[c].kind == COL_NOTE) continue;
-        f = g_layoutColumns[c].fl;
-        x1 = g_layoutColumns[c].x;
-        next = BarFlagsAfter(c);
-        if (f & MB_VOLTA) {
+    if (sys->SY_firstColumn && g_layoutColumns[sys->SY_firstColumn - 1].CO_kind != COL_NOTE)
+            prev = g_layoutColumns[sys->SY_firstColumn - 1].CO_flags;
+    for (column = sys->SY_firstColumn; column <= sys->SY_lastColumn; column++) {
+        if (g_layoutColumns[column].CO_kind == COL_NOTE) continue;
+        flags = g_layoutColumns[column].CO_flags;
+        x1 = g_layoutColumns[column].CO_x;
+        next = BarFlagsAfter(column);
+        if (flags & MB_VOLTA) {
             Line(x0, y, x1 - g_staffLineSpacing / 4, y);
-            if ((prev & MB_VOLTA) != (f & MB_VOLTA)) {
+            if ((prev & MB_VOLTA) != (flags & MB_VOLTA)) {
                 Line(x0, y, x0, y + g_staffLineSpacing * 9 / 5);
-                Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 3 / 2, 0);
-                t = ((f & MB_VOLTA) == MB_VOLTA1) ? "1." :
-                    ((f & MB_VOLTA) == MB_VOLTA2) ? "2." : "1. 2.";
-                TextBase(x0 + g_staffLineSpacing / 2, y + g_staffLineSpacing * 8 / 5, t, strlen(t));
+                SetFont(FID_DTC_URW_ROMAN, g_staffLineSpacing * 3 / 2, 0);
+                text = ((flags & MB_VOLTA) == MB_VOLTA1) ? "1." :
+                    ((flags & MB_VOLTA) == MB_VOLTA2) ? "2." : "1. 2.";
+                DrawTextAt(x0 + g_staffLineSpacing / 2, y + g_staffLineSpacing * 8 / 5, text, strlen(text));
             }
             /* rechts geschlossen, wo zurueckgesprungen wird */
-            if ((f & (MB_VOLTA1 | MB_END)) && (next & MB_VOLTA) != (f & MB_VOLTA))
+            if ((flags & (MB_VOLTA1 | MB_END)) && (next & MB_VOLTA) != (flags & MB_VOLTA))
                 Line(x1 - g_staffLineSpacing / 4, y, x1 - g_staffLineSpacing / 4, y + g_staffLineSpacing * 9 / 5);
         }
-        if (f & (MB_FINE | MB_DC)) {
-            Font(FID_DTC_URW_ROMAN, g_staffLineSpacing * 7 / 4, TS_BOLD | TS_ITALIC);
-            t = !(f & MB_DC) ? "Fine" : MarksAny(MB_FINE) ? "D.C. al Fine" : "D.C.";
-            n = strlen(t);
-            w = TextW(t, n);
-            TextBase(x1 - w - g_staffLineSpacing / 2, y + g_staffLineSpacing * 8 / 5, t, n);
+        if (flags & (MB_FINE | MB_DC)) {
+            SetFont(FID_DTC_URW_ROMAN, g_staffLineSpacing * 7 / 4, TS_BOLD | TS_ITALIC);
+            text = !(flags & MB_DC) ? "Fine" : MarksAny(MB_FINE) ? "D.C. al Fine" : "D.C.";
+            len = strlen(text);
+            width = DrawnTextWidth(text, len);
+            DrawTextAt(x1 - width - g_staffLineSpacing / 2, y + g_staffLineSpacing * 8 / 5, text, len);
         }
-        prev = f;
+        prev = flags;
         x0 = x1;
     }
 }
@@ -1612,159 +1639,160 @@ static void DrawMarks(word si)
 /***********************************************************************
  *              DrawSystem
  ***********************************************************************
- * ZWECK:       Zeichnet System si: Linien, Klammern, Zeilenanfang,
+ * ZWECK:       Zeichnet System sysIndex: Linien, Klammern, Zeilenanfang,
  *              Taktstriche, Taktnummer, Noten, Cursor.
  ***********************************************************************/
-static void DrawSystem(word si)
+static void DrawSystem(word sysIndex)
 {
-    Sys    *q = &g_layoutSystems[si];
-    sword   xL = q->xL, xR = g_layoutColumns[q->c1].x, x, y0, y1, top, k;
-    word    s, c, last = g_scoreHeader.nStaff - 1;
+    Sys    *sys = &g_layoutSystems[sysIndex];
+    sword   left = sys->SY_left, right = g_layoutColumns[sys->SY_lastColumn].CO_x, x, y0, y1, top, k;
+    word    staff, column, last = g_scoreHeader.SH_staffCount - 1;
     char    buf[8], *p;
-    Boolean vocal = (g_scoreHeader.preset == PR_CHOIR);
-    const MeterRegion *region = &g_regions[RegionAt(ColumnStart(q->c0))];
-    Boolean empty = (g_layoutColumns[q->c1].t == 0);    /* noch keine Note: leere Zeile */
+    Boolean vocal = (g_scoreHeader.SH_preset == PR_CHOIR);
+    const MeterRegion *region = &g_regions[RegionAt(ColumnStart(sys->SY_firstColumn))];
+    Boolean empty = (g_layoutColumns[sys->SY_lastColumn].CO_time == 0);    /* noch keine Note: leere Zeile */
 
-    if (empty) xR = PG_W - MG_R;
-    else xR += ChangeWidth(q->t1);      /* Wechsel am Zeilenende angekuendigt */
-    Ink(INK_BLACK);
+    if (empty) right = PG_W - MG_R;
+    else right += ChangeWidth(sys->SY_end);      /* Wechsel am Zeilenende angekuendigt */
+    SetInk(INK_BLACK);
     /* Notenlinien */
-    LineW(g_staffLineSpacing / 10);
-    for (s = 0; s <= last; s++) {
+    SetLineWidth(g_staffLineSpacing / 10);
+    for (staff = 0; staff <= last; staff++) {
         for (k = 0; k < 5; k++) {
             /* Notenlinien laufen ueber die ganze Systembreite; ohne
              * diese Begrenzung wuerde jede Linie den Ausschnitt beim
              * Abspielen wieder auf Seitenbreite aufziehen. */
             /* nur das Stueck Linie im Zeichenbereich */
-            sword lx0 = (xL > clipX0) ? xL : clipX0;
-            sword lx1 = (xR < clipX1) ? xR : clipX1;
-            if (lx1 >= lx0) Line(lx0, q->sy[s] + k * g_staffLineSpacing, lx1, q->sy[s] + k * g_staffLineSpacing);
+            sword lx0 = (left > clipX0) ? left : clipX0;
+            sword lx1 = (right < clipX1) ? right : clipX1;
+            if (lx1 >= lx0) Line(lx0, sys->SY_staffY[staff] + k * g_staffLineSpacing, lx1, sys->SY_staffY[staff] + k * g_staffLineSpacing);
         }
     }
-    y0 = q->sy[0];
-    y1 = q->sy[last] + g_staffLineSpacing * 4;
+    y0 = sys->SY_staffY[0];
+    y1 = sys->SY_staffY[last] + g_staffLineSpacing * 4;
     /* Klammern und Anfangsstrich (beim Abspielen steht er schon) */
-    if (!g_playClipActive && last && xL >= clipX0 - g_staffLineSpacing * 4 && xL <= clipX1 + g_staffLineSpacing * 4) {
-        LineW(g_staffLineSpacing / 8);
-        Line(xL, y0, xL, y1);
-        if (g_scoreHeader.preset == PR_PIANO) {
-            DrawBrace(xL, y0, y1);
-        } else if (g_scoreHeader.preset == PR_SOLO_PNO) {
-            DrawBrace(xL, q->sy[1], y1);
+    if (!g_playClipActive && last && left >= clipX0 - g_staffLineSpacing * 4 && left <= clipX1 + g_staffLineSpacing * 4) {
+        SetLineWidth(g_staffLineSpacing / 8);
+        Line(left, y0, left, y1);
+        if (g_scoreHeader.SH_preset == PR_PIANO) {
+            DrawBrace(left, y0, y1);
+        } else if (g_scoreHeader.SH_preset == PR_SOLO_PNO) {
+            DrawBrace(left, sys->SY_staffY[1], y1);
         } else {
-            DrawBracket(xL, y0, y1);
+            DrawBracket(left, y0, y1);
         }
     }
     /* Schluessel, Tonart, Taktart (beim Abspielen stehen sie schon) */
-    for (s = 0; !g_playClipActive && s <= last && xL <= clipX1 + g_staffLineSpacing * 2; s++) {
-        top = q->sy[s];
-        DrawClef(g_scoreHeader.clef[s], xL + g_staffLineSpacing / 2, top);
-        x = DrawKey(g_scoreHeader.clef[s], xL + g_staffLineSpacing * 4, top, region->RG_key, FALSE);
-        if (HeaderMeter(q->c0)) DrawMeter(x, top, region->RG_num, region->RG_den);
+    for (staff = 0; !g_playClipActive && staff <= last && left <= clipX1 + g_staffLineSpacing * 2; staff++) {
+        top = sys->SY_staffY[staff];
+        DrawClef(g_scoreHeader.SH_clef[staff], left + g_staffLineSpacing / 2, top);
+        x = DrawKey(g_scoreHeader.SH_clef[staff], left + g_staffLineSpacing * 4, top, region->RG_key, FALSE);
+        if (HeaderMeter(sys->SY_firstColumn)) DrawMeter(x, top, region->RG_num, region->RG_den);
     }
     /* Taktnummer am Zeilenanfang (ausser in der ersten Zeile) */
-    if (si > 0 && !g_playClipActive) {
-        Font(FID_DTC_URW_SANS, g_staffLineSpacing * 3 / 2, TS_ITALIC);
-        p = AppendNumber(buf, q->meas, 1);
-        TextBase(xL, y0 - g_staffLineSpacing, buf, (word) (p - buf));
+    if (sysIndex > 0 && !g_playClipActive) {
+        SetFont(FID_DTC_URW_SANS, g_staffLineSpacing * 3 / 2, TS_ITALIC);
+        p = AppendNumber(buf, sys->SY_measure, 1);
+        DrawTextAt(left, y0 - g_staffLineSpacing, buf, (word) (p - buf));
     }
     /* Taktstriche */
-    LineW(g_staffLineSpacing / 8);
-    for (c = q->c0; c <= q->c1 && !empty; c++) {
-        if (g_layoutColumns[c].kind == COL_NOTE) continue;
-        x = g_layoutColumns[c].x;
-        if ((!g_playClipActive || g_cursorClip) && ChangeAt(g_layoutColumns[c].t) &&
+    SetLineWidth(g_staffLineSpacing / 8);
+    for (column = sys->SY_firstColumn; column <= sys->SY_lastColumn && !empty; column++) {
+        if (g_layoutColumns[column].CO_kind == COL_NOTE) continue;
+        x = g_layoutColumns[column].CO_x;
+        if ((!g_playClipActive || g_cursorClip) && ChangeAt(g_layoutColumns[column].CO_time) &&
             x <= clipX1 && x + g_staffLineSpacing * 14 >= clipX0) {
             /* Punkte einer beginnenden Wiederholung stehen davor */
-            DrawChange(q, g_layoutColumns[c].t, x + g_staffLineSpacing / 3 +
-                       ((c < q->c1 && (BarFlagsAfter(c) & MB_START)) ? g_staffLineSpacing * 3 / 2 : 0));
-            Ink(INK_BLACK);
-            LineW(g_staffLineSpacing / 8);
+            DrawChange(sys, g_layoutColumns[column].CO_time, x + g_staffLineSpacing / 3 +
+                       ((column < sys->SY_lastColumn && (BarFlagsAfter(column) & MB_START)) ? g_staffLineSpacing * 3 / 2 : 0));
+            SetInk(INK_BLACK);
+            SetLineWidth(g_staffLineSpacing / 8);
         }
         if (x < clipX0 - g_staffLineSpacing || x > clipX1 + g_staffLineSpacing) continue;
         /* Wiederholung: Ende dieses, Anfang des naechsten Takts. Am
          * Zeilenende steht der Anfang erst vorn in der neuen Zeile. */
-        k = (sword) (g_layoutColumns[c].fl & MB_END);
-        if (c < q->c1 && (BarFlagsAfter(c) & MB_START)) k |= MB_START;
+        k = (sword) (g_layoutColumns[column].CO_flags & MB_END);
+        if (column < sys->SY_lastColumn && (BarFlagsAfter(column) & MB_START)) k |= MB_START;
         if (k) {
-            DrawRepeat(q, x, (Boolean) ((k & MB_END) != 0), (Boolean) ((k & MB_START) != 0), vocal);
+            DrawRepeat(sys, x, (Boolean) ((k & MB_END) != 0), (Boolean) ((k & MB_START) != 0), vocal);
             continue;
         }
-        if (g_layoutColumns[c].kind == COL_END && c == q->c1) {
+        if (g_layoutColumns[column].CO_kind == COL_END && column == sys->SY_lastColumn) {
             GrFillRect(currentGState, x - g_staffLineSpacing / 2, y0, x, y1);
             x -= g_staffLineSpacing;
         }
         if (vocal) {
-            for (s = 0; s <= last; s++) Line(x, q->sy[s], x, q->sy[s] + g_staffLineSpacing * 4);
+            for (staff = 0; staff <= last; staff++) Line(x, sys->SY_staffY[staff], x, sys->SY_staffY[staff] + g_staffLineSpacing * 4);
         } else {
             Line(x, y0, x, y1);
         }
     }
     /* Wiederholung am Zeilenanfang */
-    if (!empty && (BarFlagsAfter(q->c0 ? q->c0 - 1 : 0xffff) & MB_START)) {
-        x = xL + HeaderWidth(q->c0) + g_staffLineSpacing / 2;
+    if (!empty && (BarFlagsAfter(sys->SY_firstColumn ? sys->SY_firstColumn - 1 : 0xffff) & MB_START)) {
+        x = left + HeaderWidth(sys->SY_firstColumn) + g_staffLineSpacing / 2;
         if (x >= clipX0 - g_staffLineSpacing && x <= clipX1 + g_staffLineSpacing)
-            DrawRepeat(q, x, FALSE, TRUE, vocal);
+            DrawRepeat(sys, x, FALSE, TRUE, vocal);
     }
-    if (!g_playClipActive) DrawMarks(si);
+    if (!g_playClipActive) DrawMarks(sysIndex);
     /* Noten und Liedtext. Liedtext beim Abspielen nicht:
      * Er steht schon da, nichts loescht ihn, und DrawLyrics
      * liest die Strophe je Aufruf von vorn - bei Maria
      * 3 Strophen mal 4 Zeilen je Notenwechsel. */
-    for (s = 0; s <= last; s++) {
+    for (staff = 0; staff <= last; staff++) {
         if (!g_playClipActive || g_cursorClip) {
-            DrawDynamics(si, s);
-            DrawDynamics(si, VOICE2(s));
+            DrawDynamics(sysIndex, staff);
+            DrawDynamics(sysIndex, VOICE2(staff));
         }
-        DrawStaffEvents(si, s);
-        if (g_staffEventCount[VOICE2(s)]) DrawStaffEvents(si, VOICE2(s));
-        if (STAFF_LYRICS(s) && !g_playClipActive) {
-            DrawLyrics(si, s);
-            DrawLyrics(si, VOICE2(s));
+        DrawStaffEvents(sysIndex, staff);
+        if (g_staffEventCount[VOICE2(staff)]) DrawStaffEvents(sysIndex, VOICE2(staff));
+        if (STAFF_LYRICS(staff) && !g_playClipActive) {
+            DrawLyrics(sysIndex, staff);
+            DrawLyrics(sysIndex, VOICE2(staff));
         }
     }
 }
 
 /***********************************************************************
- *              DrawHdLine
+ *              DrawHeaderLine
  ***********************************************************************
  * ZWECK:       Eine Kopfzeile zeichnen: Text in seiner Schrift, links-,
  *              rechtsbuendig oder mittig; leer und mit dem Text-
  *              Werkzeug als grauer Platzhalter; mit Schreibmarke, wenn
  *              sie gerade bearbeitet wird.
- * PARAMETER:   el     Textart (TE_...)
- *              align  0 = links ab MG_L, 1 = Mitte, 2 = rechts bis MG_R
- *              y      Grundlinie (intern)
- *              ph     Platzhalter-Text
+ * PARAMETER:   element      Textart (TE_...)
+ *              align        0 = links ab MG_L, 1 = Mitte, 2 = rechts bis MG_R
+ *              y            Grundlinie (intern)
+ *              placeholder  Platzhalter-Text
  ***********************************************************************/
-static void DrawHdLine(byte el, word align, sword y, const char *ph)
+static void DrawHeaderLine(byte element, word align, sword y, const char *placeholder)
 {
     word        max, len;
-    sword       w, x, pt = TextElementPointSize(el);
-    const char *t = TextElementText(el, &max);
+    sword       width, x, pointSize = TextElementPointSize(element);
+    const char *text = TextElementText(element, &max);
 
-    len = strlen(t);
-    ElFont(el);
+    len = strlen(text);
+    SetElementFont(element);
     if (!len) {
-        if (!onScreen || !HdShowAll()) return;
-        Ink(C_LIGHT_GRAY);
-        t = ph;
-        len = strlen(ph);
+        if (!onScreen || !HeaderShowAll()) return;
+        SetInk(C_LIGHT_GRAY);
+        text = placeholder;
+        len = strlen(placeholder);
     } else {
-        Ink(INK_BLACK);
+        SetInk(INK_BLACK);
     }
-    w = TextW(t, len);
-    x = (align == 0) ? MG_L : (align == 1) ? (PG_W - w) / 2 : PG_W - MG_R - w;
-    TextBase(x, y, t, len);
-    if (onScreen && g_textEditingActive && g_activeTextElement == el) {
+    width = DrawnTextWidth(text, len);
+    x = (align == 0) ? MG_L : (align == 1) ? (PG_W - width) / 2 : PG_W - MG_R - width;
+    DrawTextAt(x, y, text, len);
+    if (onScreen && g_textEditingActive && g_activeTextElement == element) {
         /* Schreibmarke: senkrechter Strich vor Zeichen g_headerCaret */
-        if (!t[0] || t == ph) {
+        if (!text[0] || text == placeholder) {
             x = (align == 0) ? MG_L : (align == 1) ? PG_W / 2 : PG_W - MG_R;
         } else {
-            x += TextW(t, (g_headerCaret < len) ? g_headerCaret : len);
+            x += DrawnTextWidth(text, (g_headerCaret < len) ? g_headerCaret : len);
         }
-        Ink(INK_CURSOR);
-        GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pt * UNITS_PER_POINT * 9 / 10, x + UNITS_PER_POINT, y + pt * UNITS_PER_POINT / 4);
+        SetInk(INK_CURSOR);
+        GrFillRect(currentGState, x - UNITS_PER_POINT / 2, y - pointSize * UNITS_PER_POINT * 9 / 10,
+                x + UNITS_PER_POINT, y + pointSize * UNITS_PER_POINT / 4);
     }
 }
 
@@ -1780,31 +1808,32 @@ static void DrawHdLine(byte el, word align, sword y, const char *ph)
 static void DrawTitle(void)
 {
     char  buf[16], *p;
-    sword yT, yS, yN, yM, x;
+    sword yTitle, ySub, yNames, yTempo, x;
 
-    TitleRows(&yT, &yS, &yN, &yM);
-    if (yT) DrawHdLine(TE_TITLE, 1, yT, T("Titel", "Title"));
-    if (yS) DrawHdLine(TE_SUBTITLE, 1, yS, T("Untertitel", "Subtitle"));
-    if (yN) {
-        DrawHdLine(TE_LYRICIST, 0, yN, T("Texter", "Lyricist"));
-        DrawHdLine(TE_COMPOSER, 2, yN, T("Komponist", "Composer"));
+    TitleRows(&yTitle, &ySub, &yNames, &yTempo);
+    if (yTitle) DrawHeaderLine(TE_TITLE, 1, yTitle, T("Titel", "Title"));
+    if (ySub) DrawHeaderLine(TE_SUBTITLE, 1, ySub, T("Untertitel", "Subtitle"));
+    if (yNames) {
+        DrawHeaderLine(TE_LYRICIST, 0, yNames, T("Texter", "Lyricist"));
+        DrawHeaderLine(TE_COMPOSER, 2, yNames, T("Komponist", "Composer"));
     }
-    if (yM) {
+    if (yTempo) {
         /* Viertelnote mit Hals, dann " = 100" */
-        Ink(INK_BLACK);
+        SetInk(INK_BLACK);
         x = MG_L + g_staffLineSpacing;
-        Glyph(GL_HEADBLACK, x, yM - g_staffLineSpacing / 3, FALSE);
-        LineW(g_staffLineSpacing / 8);
-        Line(x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yM - g_staffLineSpacing / 3, x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yM - g_staffLineSpacing * 3);
-        Font(FID_DTC_URW_ROMAN, 11 * UNITS_PER_POINT, 0);
+        Glyph(GL_HEADBLACK, x, yTempo - g_staffLineSpacing / 3, FALSE);
+        SetLineWidth(g_staffLineSpacing / 8);
+        Line(x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yTempo - g_staffLineSpacing / 3,
+                x + g_staffLineSpacing * 3 / 5 - g_staffLineSpacing / 16, yTempo - g_staffLineSpacing * 3);
+        SetFont(FID_DTC_URW_ROMAN, 11 * UNITS_PER_POINT, 0);
         buf[0] = ' ';
         buf[1] = '=';
         buf[2] = ' ';
-        p = AppendNumber(buf + 3, g_scoreHeader.tempo, 1);
-        TextBase(x + g_staffLineSpacing, yM, buf, (word) (p - buf));
+        p = AppendNumber(buf + 3, g_scoreHeader.SH_tempo, 1);
+        DrawTextAt(x + g_staffLineSpacing, yTempo, buf, (word) (p - buf));
     }
     /* Rechte: mittig am Fuss der ersten Seite */
-    DrawHdLine(TE_RIGHTS, 1, RIGHTS_Y, T("Rechte", "Rights"));
+    DrawHeaderLine(TE_RIGHTS, 1, RIGHTS_Y, T("Rechte", "Rights"));
 }
 
 /***********************************************************************
@@ -1827,41 +1856,46 @@ static void DrawTitle(void)
  * GfxDrawLayer plus hier). Die Maske bleibt der kleine
  * Ausschnitt beim Abspielen, PCT_INTERSECTION in GfxDrawLayer
  * beschraenkt zusaetzlich auf die Seite. */
-static void DrawLayerHere(GStateHandle gs, word pg, Boolean back, Boolean screen)
+static void DrawLayerHere(GStateHandle gstate, word page, Boolean back, Boolean screen)
 {
     Boolean drawn;
     if (!g_drawGfxLayers) return;
-    GrSaveState(gs);
-    GrApplyScale(gs, MakeWWFixed(UNITS_PER_POINT), MakeWWFixed(UNITS_PER_POINT));
-    GrApplyTranslation(gs, MakeWWFixed(-PageLeft(pg)),
-                       MakeWWFixed(-PageTop(pg)));
+    GrSaveState(gstate);
+    GrApplyScale(gstate, MakeWWFixed(UNITS_PER_POINT), MakeWWFixed(UNITS_PER_POINT));
+    GrApplyTranslation(gstate, MakeWWFixed(-PageLeft(page)),
+                       MakeWWFixed(-PageTop(page)));
     /* Ausschnitt in Dokumentpunkten mitgeben (intern durch
      * UNITS_PER_POINT, plus Seitenecke): GfxDrawLayer zeichnet die Ebene
      * nur, wenn ein Objekt ihn beruehrt. Beim Abspielen ist
      * das der kleine Ausschnitt um die Note, beim Druck die
      * ganze Seite. Wurde gezeichnet, war die Bibliothek am
      * GState - Ink muss danach einmal zuruecksetzen. */
-    drawn = GfxDrawLayer(gs, pg, back, !screen,
-                         PageLeft(pg) + clipX0 / UNITS_PER_POINT,
-                         PageTop(pg) + clipY0 / UNITS_PER_POINT,
-                         PageLeft(pg) + clipX1 / UNITS_PER_POINT,
-                         PageTop(pg) + clipY1 / UNITS_PER_POINT);
-    GrRestoreState(gs);
+    drawn = GfxDrawLayer(gstate, page, back, !screen,
+                         PageLeft(page) + clipX0 / UNITS_PER_POINT,
+                         PageTop(page) + clipY0 / UNITS_PER_POINT,
+                         PageLeft(page) + clipX1 / UNITS_PER_POINT,
+                         PageTop(page) + clipY1 / UNITS_PER_POINT);
+    GrRestoreState(gstate);
     if (drawn) inkReset = TRUE;
 }
-void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
+
+/* Eine Seite zeichnen: Systeme, Kopf, Seitenzahl, Cursor.
+ * PARAMETER: screen      Bildschirm (Cursor und Farben) oder Drucker
+ *            cx0 .. cy1  Ausschnitt (intern), der gebraucht wird
+ * VORAUSSETZUNG: GState steht auf der linken oberen Seitenecke */
+void DrawPage(GStateHandle gstate, word page, Boolean screen, sword cy0, sword cy1,
          sword cx0, sword cx1)
 {
-    word  i, ci;
+    word  i, cursorSystem;
     sword x;
     char  buf[16], *p;
-    word  w;
+    word  width;
 
-    currentGState = gs;
+    currentGState = gstate;
     onScreen = screen;
     /* Neuer Zeichendurchlauf, vielleicht neuer GState oder
      * eine grobj-Ebene war vorher dran (Bildschirm: Ebene
-     * hinter den Noten malt vor DrawPage): Ink setzt die
+     * hinter den Noten malt vor DrawPage): SetInk setzt die
      * Zeichenwerte beim ersten Farbwechsel einmal zurueck,
      * danach nicht mehr bei jedem Wechsel. */
     inkReset = TRUE;
@@ -1871,41 +1905,41 @@ void DrawPage(GStateHandle gs, word pg, Boolean screen, sword cy0, sword cy1,
     minimumLineWidth = screen ? (sword) ((UNITS_PER_POINT * 100 + g_settingZoom - 1) / g_settingZoom) : 1;
     LockAll();
     GrSetLineEnd(currentGState, LE_BUTTCAP);
-    DrawLayerHere(gs, pg, TRUE, screen);    /* Grafik hinter den Noten */
+    DrawLayerHere(gstate, page, TRUE, screen);    /* Grafik hinter den Noten */
     /* Kopf immer zeichnen (ausser beim Uebermalen einer Note): Was
      * ausserhalb des Zeichenbereichs liegt, schneidet die Maske des
      * GState weg - eine eigene Bedingung dafuer liess den Kopf
      * verschwinden, wenn der Bereich danebenlag. */
-    if (pg == 0 && g_drawHeader) DrawTitle();
+    if (page == 0 && g_drawHeader) DrawTitle();
     for (i = 0; i < g_layoutSystemCount; i++) {
-        if (g_layoutSystems[i].page != pg) continue;
-        if (g_layoutSystems[i].yBot < cy0 || g_layoutSystems[i].yTop > cy1) continue;
+        if (g_layoutSystems[i].SY_page != page) continue;
+        if (g_layoutSystems[i].SY_bottom < cy0 || g_layoutSystems[i].SY_top > cy1) continue;
         DrawSystem(i);
     }
-    DrawLayerHere(gs, pg, FALSE, screen);   /* Grafik vor den Noten */
+    DrawLayerHere(gstate, page, FALSE, screen);   /* Grafik vor den Noten */
     /* Cursor */
     if (screen && g_layoutSystemCount && !g_playing && g_mouseMode == MM_POINTER && !GfxSelCount()) {
-        x = CursorX(&ci);
-        if (g_layoutSystems[ci].page == pg) {
-            sword y0 = g_layoutSystems[ci].sy[PART_STAFF(g_curPart)] - g_staffLineSpacing;
+        x = CursorX(&cursorSystem);
+        if (g_layoutSystems[cursorSystem].SY_page == page) {
+            sword y0 = g_layoutSystems[cursorSystem].SY_staffY[PART_STAFF(g_curPart)] - g_staffLineSpacing;
             sword y1 = y0 + g_staffLineSpacing * 6;
 
             /* zwei Stimmen: Der Cursor zeigt, in welche man schreibt */
             if (PART_VOICE(g_curPart)) y0 += g_staffLineSpacing * 3;
             else if (g_staffEventCount[VOICE2(g_curPart)]) y1 -= g_staffLineSpacing * 3;
-            Ink(PART_VOICE(g_curPart) ? INK_CURSOR2 : INK_CURSOR);
+            SetInk(PART_VOICE(g_curPart) ? INK_CURSOR2 : INK_CURSOR);
             GrFillRect(currentGState, x - g_staffLineSpacing / 10, y0, x + g_staffLineSpacing / 10, y1);
         }
     }
     /* Seitenzahl ab Seite 2 (immer; die Maske schneidet weg) */
-    if (pg > 0 && g_drawHeader) {
-        Ink(INK_BLACK);
-        Font(FID_DTC_URW_ROMAN, 10 * UNITS_PER_POINT, 0);
+    if (page > 0 && g_drawHeader) {
+        SetInk(INK_BLACK);
+        SetFont(FID_DTC_URW_ROMAN, 10 * UNITS_PER_POINT, 0);
         strcpy(buf, "- ");
-        p = AppendNumber(buf + 2, pg + 1, 1);
+        p = AppendNumber(buf + 2, page + 1, 1);
         strcpy(p, " -");
-        w = TextW(buf, strlen(buf));
-        TextBase((PG_W - (sword) w) / 2, PG_H - 28 * UNITS_PER_POINT, buf, strlen(buf));
+        width = DrawnTextWidth(buf, strlen(buf));
+        DrawTextAt((PG_W - (sword) width) / 2, PG_H - 28 * UNITS_PER_POINT, buf, strlen(buf));
     }
     UnlockAll();
     currentGState = NullHandle;

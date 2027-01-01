@@ -12,8 +12,8 @@
 /* Die Markierung reicht von g_selectionAnchor bis g_selectedEvent (beide
  * eingeschlossen, Reihenfolge beliebig). g_selectedEvent ist das Ende, das
  * mit Umschalt+Pfeil wandert; 0xffff = nichts markiert. */
-extern word g_selectedEvent;
-extern word g_selectionAnchor;
+extern word g_selectedEvent;            /* Markierung: bewegliches Ende (nselect.goh) */
+extern word g_selectionAnchor;          /* ... und festes Ende */
 
 /* Markieren (nur die Variablen, gezeichnet wird mit CursorChanged) */
 void     SelectNone(void);

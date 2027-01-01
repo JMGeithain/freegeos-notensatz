@@ -12,7 +12,7 @@
 /* Lage eines Rahmens; Masse intern (1/8 Punkt), y ab dem ersten Rahmen */
 typedef struct {
     word    VB_start, VB_len;   /* Stueck des Texts */
-    sword   VB_x, VB_y, VB_w, VB_h;
+    sword   VB_x, VB_y, VB_w, VB_h;     /* Lage und Groesse des Rahmens */
 } VerseBox;
 
 /* Ergebnis von VersesPlace */
@@ -21,6 +21,6 @@ typedef struct {
 #define VP_FULL     2           /* angelegt, aber unter den Noten war
                                  * auf der letzten Seite kein Platz */
 
-extern word VersesSplit(const char *t, word len, VerseBox *v);
-extern sword VersesArrange(const char *t, VerseBox *v, word n);
-extern byte VersesPlace(char *t, word len);
+extern word VersesSplit(const char *text, word len, VerseBox *boxes);
+extern sword VersesArrange(const char *text, VerseBox *boxes, word n);
+extern byte VersesPlace(char *text, word len);

@@ -5,9 +5,9 @@
  *  Schleife: markierte Takte, die F5 wiederholt abspielt.
  ***********************************************************************/
 
-extern Boolean g_loopActive;    /* Takte sind markiert */
-extern dword   g_loopFrom;      /* Beginn des ersten Takts (Ticks) */
-extern dword   g_loopTo;        /* Ende des letzten Takts (Ticks) */
+extern Boolean g_loopActive;            /* Takte sind markiert */
+extern dword   g_loopFrom;              /* Beginn des ersten Takts (Ticks) */
+extern dword   g_loopTo;                /* Ende des letzten Takts (Ticks) */
 
 /* Hellblau; bei 16 Farben nimmt GEOS dafuer Hellgrau. Angabe fuer
  * GrSetAreaColor hinter dem GState */
@@ -15,9 +15,9 @@ extern dword   g_loopTo;        /* Ende des letzten Takts (Ticks) */
 #define LOOP_DRAG_MIN 12        /* kuerzere Zuege markieren nichts (Punkte) */
 
 void     LoopClear(void);                       /* Markierung aufheben */
-Boolean  LoopSet(dword a, dword b);             /* Takte mit a und b und alle dazwischen */
-void     LoopToggle(dword t);                   /* Taste L beim Takt mit t */
+Boolean  LoopSet(dword from, dword to);             /* Takte mit a und b und alle dazwischen */
+void     LoopToggle(dword time);                   /* Taste L beim Takt mit t */
 Boolean  LoopDrag(sword x0, sword y0, sword x1, sword y1);
 void     LoopCheck(void);                       /* nach einer Aenderung der Noten */
 Boolean  LoopCovers(word i, sword x);           /* liegt x im System i darin? */
-void     LoopDraw(GStateHandle gs, word page);  /* Markierung malen */
+void     LoopDraw(GStateHandle gstate, word page);  /* Markierung malen */

@@ -84,66 +84,59 @@
 /* ---- Texthilfen (Statuszeile, Zeichnen) ---- */
 
 /* n-tes Feld aus "a|b|c" */
-static const char *StringField(const char *s, word n, word *len)
+static const char *StringField(const char *text, word n, word *len)
 {
-    while (n && *s) {
-        if (*s++ == '|') n--;
+    while (n && *text) {
+        if (*text++ == '|') n--;
     }
     *len = 0;
-    while (s[*len] && s[*len] != '|') (*len)++;
-    return s;
+    while (text[*len] && text[*len] != '|') (*len)++;
+    return text;
 }
 
 /* Feld an buf anhaengen; liefert das neue Ende */
-char *AppendStringField(char *buf, optr o, word n)
+char *AppendStringField(char *buf, optr object, word n)
 {
     word        len;
-    const char *p = StringField(STR(o), n, &len);
+    const char *p = StringField(STR(object), n, &len);
     memcpy(buf, p, len);
     buf[len] = 0;
     return buf + len;
 }
 
-/* Zahl v (mindestens digits Stellen) nach p; liefert das neue Ende */
-char *AppendNumber(char *p, word v, word digits)
+/* Zahl value (mindestens digits Stellen) nach p; liefert das neue Ende */
+char *AppendNumber(char *p, word value, word digits)
 {
-    char  t[6];
+    char  reversed[6];
     word  n = 0;
     do {
-        t[n++] = (char) ('0' + v % 10);
-        v /= 10;
-    } while ((v || n < digits) && n < 5);
-    while (n) *p++ = t[--n];
+        reversed[n++] = (char) ('0' + value % 10);
+        value /= 10;
+    } while ((value || n < digits) && n < 5);
+    while (n) *p++ = reversed[--n];
     *p = 0;
     return p;
 }
 
 /* Satz-Ergebnis (Speicherbloecke, im UI-Thread gelockt benutzt) */
 static MemHandle layoutColumnsHandle, layoutSystemsHandle, onsetTimesHandle;
-/* g_layoutColumns: Definition im Hauptmodul (nstate) Spalten */
-/* g_layoutSystems: Definition im Hauptmodul (nstate) Systeme */
-/* g_onsetTimes: Definition im Hauptmodul (nstate) Einsatzzeiten, siehe ON() */
-/* g_lockedStaffEvents: Definition im Hauptmodul (nstate) gelockte Notenzeilen */
-/* g_lockedLyrics: Definition im Hauptmodul (nstate) gelockter Liedtext je Notenzeile */
 static MemHandle lyricWidthsHandle;
 static byte   *lyricHalfWidths;                 /* je Spalte: halbe Silbenbreite (Punkte),
                                      * Bit 7 = Bindestrich folgt */
-/* g_verseCount: Definition im Hauptmodul (nstate) Strophen je Notenzeile (beim Satz) */
 static word    layoutLockDepth;
-/* g_staffLineSpacing: Definition im Hauptmodul (nstate) Linienabstand (intern) */
 static Boolean scoreTooLong;             /* mehr als MAXPAGES Seiten */
-static sbyte   keySignatureTable[7];           /* Vorzeichen der Tonart je Stammton */
-static sbyte   accidentalMemory[ACC_N];        /* Vorzeichengedaechtnis im Takt */
+static sbyte   keySignatureTable[7];     /* Vorzeichen der Tonart je Stammton */
+static sbyte   accidentalMemory[ACC_N];  /* Vorzeichengedaechtnis im Takt */
 
-/* Einsatzzeit von Ereignis e in Notenzeile s; ON(s, g_staffEventCount[s]) = Ende.
- * Je Notenzeile genau g_staffEventCount[s] + 1 Eintraege hintereinander
- * (g_onsetOffsets[s] = Anfang der Zeile im Block, LayoutSize rechnet
+/* Einsatzzeiten: ONSET(part, index) ist die Zeit von Ereignis index der
+ * Stimme part, ONSET(part, g_staffEventCount[part]) ihr Ende. Je Stimme
+ * genau g_staffEventCount[part] + 1 Eintraege hintereinander
+ * (g_onsetOffsets[part] = Anfang der Stimme im Block, LayoutSize rechnet
  * es aus). Frueher bekam jede der vier Zeilen so viel Platz
  * wie die laengste Zeile plus Luft - bei ungleichen Stimmen
  * oder einer einzigen langen Zeile lagen bis zu drei
  * Viertel des Blocks ungenutzt im Heap (bei 1500 Ereignissen
  * 24 KB statt 6 KB, KR-16 am 22.12.2026). */
-/* g_onsetOffsets: Definition im Hauptmodul (nstate) Anfang je Notenzeile in g_onsetTimes[] */
 static word    onsetCapacity;               /* Eintraege, die in onsetTimesHandle passen */
 
 /* Seitenmasse in Punkten je Format (PF_...): A4 = 595 x 842,
@@ -154,13 +147,13 @@ static const word pageHeightPtTable[NUM_PAGE_FORMATS] = { 842, 595, 1191, 842 };
 /* Seitenbreite der Partitur in Punkten (unsinniges Format = A4 hoch) */
 word PageWidthPt(void)
 {
-    return pageWidthPtTable[g_scoreHeader.pageFmt < NUM_PAGE_FORMATS ? g_scoreHeader.pageFmt : PF_A4P];
+    return pageWidthPtTable[g_scoreHeader.SH_pageFormat < NUM_PAGE_FORMATS ? g_scoreHeader.SH_pageFormat : PF_A4P];
 }
 
 /* Seitenhoehe der Partitur in Punkten */
 word PageHeightPt(void)
 {
-    return pageHeightPtTable[g_scoreHeader.pageFmt < NUM_PAGE_FORMATS ? g_scoreHeader.pageFmt : PF_A4P];
+    return pageHeightPtTable[g_scoreHeader.SH_pageFormat < NUM_PAGE_FORMATS ? g_scoreHeader.SH_pageFormat : PF_A4P];
 }
 
 /* Wie viele Seiten passen am Bildschirm untereinander in eine
@@ -196,13 +189,13 @@ static word    layoutColumnCapacity, layoutSystemCapacity;      /* Platz in den 
  ***********************************************************************/
 void LayoutAlloc(void)
 {
-    word s;
+    word staff;
 
     /* klein anfangen; LayoutSize vergroessert nach Bedarf */
     layoutColumnCapacity = 64;
     layoutSystemCapacity = 4;
     onsetCapacity = 256;
-    for (s = 0; s < MAX_PARTS; s++) g_onsetOffsets[s] = s * 32;
+    for (staff = 0; staff < MAX_PARTS; staff++) g_onsetOffsets[staff] = staff * 32;
     layoutColumnsHandle = MemAlloc(layoutColumnCapacity * sizeof(Col), HF_SWAPABLE, HAF_ZERO_INIT);
     layoutSystemsHandle = MemAlloc(layoutSystemCapacity * sizeof(Sys), HF_SWAPABLE, HAF_ZERO_INIT);
     onsetTimesHandle = MemAlloc(onsetCapacity * sizeof(dword), HF_SWAPABLE, HAF_ZERO_INIT);
@@ -232,8 +225,8 @@ void LayoutAlloc(void)
  *              Stimmen im gleichen Rhythmus viermal zu viel
  *              (30 Seiten: 5104 statt 1502 Spalten, 41 KB statt
  *              12 KB im Heap, KR-16 am 22.12.2026).
- *              Systeme hoechstens: Takte + 1 (LayoutShrink gibt
- *              den Rest nach dem Satz wieder her);
+ *              Systeme hoechstens: Takte + 1 (Layout gibt den Rest
+ *              am Ende des Satzes wieder her);
  *              Einsatzzeiten: je Notenzeile genau g_staffEventCount + 1
  *              Eintraege (g_onsetOffsets), plus etwas Luft im Block,
  *              damit kleine Aenderungen nicht gleich wieder
@@ -241,66 +234,66 @@ void LayoutAlloc(void)
  ***********************************************************************/
 static Boolean LayoutSize(void)
 {
-    word   s, e, cols, syss, onNeed, newOfs[MAX_PARTS];
+    word   part, index, columnsNeeded, systemsNeeded, onNeed, newOfs[MAX_PARTS];
     word   pos[MAX_PARTS];
-    dword  T = 0, t, L = MeasureTicksMin(), bars, tmin, ton[MAX_PARTS];
-    NEvent *p, *pp[MAX_PARTS];
+    dword  total = 0, time, barTicks = MeasureTicksMin(), bars, tmin, onsets[MAX_PARTS];
+    NEvent *event, *events[MAX_PARTS];
 
     if (layoutLockDepth) return TRUE;         /* gelockt: so lassen */
-    FOR_EACH_PART(s) {
-        t = 0;
-        p = (NEvent *) MemLock(g_staffEventsHandle[s]);
-        for (e = 0; e < g_staffEventCount[s]; e++) t += EventTicks(&p[e]);
-        MemUnlock(g_staffEventsHandle[s]);
-        if (t > T) T = t;
+    FOR_EACH_PART(part) {
+        time = 0;
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        for (index = 0; index < g_staffEventCount[part]; index++) time += EventTicks(&event[index]);
+        MemUnlock(g_staffEventsHandle[part]);
+        if (time > total) total = time;
     }
-    bars = T / (L ? L : 1) + 3;
+    bars = total / (barTicks ? barTicks : 1) + 3;
     if (bars > MAXCOL) bars = MAXCOL;
     /* Verschiedene Einsatzzeiten zaehlen, wie Layout Schritt 2
      * die Spalten anlegt: Je Notenzeile Einsatzzeit des
      * naechsten Ereignisses merken, kleinste zaehlen und alle
      * Zeilen mit dieser Zeit vorruecken. Kein Speicher noetig,
      * nur die Notenzeilen kurz locken. */
-    cols = 2;                           /* Ende + Luft */
-    for (s = 0; s < MAX_PARTS; s++) {
-        pos[s] = 0;
-        ton[s] = 0;
-        pp[s] = (PART_STAFF(s) < g_scoreHeader.nStaff) ?
-            (NEvent *) MemLock(g_staffEventsHandle[s]) : NULL;
+    columnsNeeded = 2;                           /* Ende + Luft */
+    for (part = 0; part < MAX_PARTS; part++) {
+        pos[part] = 0;
+        onsets[part] = 0;
+        events[part] = (PART_STAFF(part) < g_scoreHeader.SH_staffCount) ?
+            (NEvent *) MemLock(g_staffEventsHandle[part]) : NULL;
     }
     for (;;) {
         tmin = 0xffffffffUL;
-        FOR_EACH_PART(s)
-            if (pos[s] < g_staffEventCount[s] && ton[s] < tmin) tmin = ton[s];
+        FOR_EACH_PART(part)
+            if (pos[part] < g_staffEventCount[part] && onsets[part] < tmin) tmin = onsets[part];
         if (tmin == 0xffffffffUL) break;
-        cols++;
-        FOR_EACH_PART(s)
-            if (pos[s] < g_staffEventCount[s] && ton[s] == tmin)
-                ton[s] += EventTicks(&pp[s][pos[s]++]);
+        columnsNeeded++;
+        FOR_EACH_PART(part)
+            if (pos[part] < g_staffEventCount[part] && onsets[part] == tmin)
+                onsets[part] += EventTicks(&events[part][pos[part]++]);
     }
-    FOR_EACH_PART(s) MemUnlock(g_staffEventsHandle[s]);
-    cols += (word) bars;
-    if (cols > MAXCOL) cols = MAXCOL;
-    syss = (bars > MAXSYS) ? MAXSYS : (word) bars;
-    /* Einsatzzeiten exakt je Zeile: Anfang g_onsetOffsets[s], dahinter
-     * g_staffEventCount[s] + 1 Eintraege (letzter = Ende der Zeile). Zeilen
-     * ueber g_scoreHeader.nStaff bekommen keinen Platz, ON() wird nur
+    FOR_EACH_PART(part) MemUnlock(g_staffEventsHandle[part]);
+    columnsNeeded += (word) bars;
+    if (columnsNeeded > MAXCOL) columnsNeeded = MAXCOL;
+    systemsNeeded = (bars > MAXSYS) ? MAXSYS : (word) bars;
+    /* Einsatzzeiten exakt je Zeile: Anfang g_onsetOffsets[part], dahinter
+     * g_staffEventCount[part] + 1 Eintraege (letzter = Ende der Zeile). Zeilen
+     * ueber g_scoreHeader.SH_staffCount bekommen keinen Platz, ONSET() wird nur
      * fuer sichtbare Zeilen benutzt. */
     onNeed = 0;
-    for (s = 0; s < MAX_PARTS; s++) {
-        newOfs[s] = onNeed;
-        if (PART_STAFF(s) < g_scoreHeader.nStaff) onNeed += g_staffEventCount[s] + 1;
+    for (part = 0; part < MAX_PARTS; part++) {
+        newOfs[part] = onNeed;
+        if (PART_STAFF(part) < g_scoreHeader.SH_staffCount) onNeed += g_staffEventCount[part] + 1;
     }
     if (onNeed < 16) onNeed = 16;
 
-    if (cols > layoutColumnCapacity || cols + 256 < layoutColumnCapacity) {
-        if (!MemReAlloc(layoutColumnsHandle, cols * sizeof(Col), 0)) return FALSE;
-        if (!MemReAlloc(lyricWidthsHandle, cols, 0)) return FALSE;
-        layoutColumnCapacity = cols;
+    if (columnsNeeded > layoutColumnCapacity || columnsNeeded + 256 < layoutColumnCapacity) {
+        if (!MemReAlloc(layoutColumnsHandle, columnsNeeded * sizeof(Col), 0)) return FALSE;
+        if (!MemReAlloc(lyricWidthsHandle, columnsNeeded, 0)) return FALSE;
+        layoutColumnCapacity = columnsNeeded;
     }
-    if (syss > layoutSystemCapacity || syss + 32 < layoutSystemCapacity) {
-        if (!MemReAlloc(layoutSystemsHandle, syss * sizeof(Sys), 0)) return FALSE;
-        layoutSystemCapacity = syss;
+    if (systemsNeeded > layoutSystemCapacity || systemsNeeded + 32 < layoutSystemCapacity) {
+        if (!MemReAlloc(layoutSystemsHandle, systemsNeeded * sizeof(Sys), 0)) return FALSE;
+        layoutSystemCapacity = systemsNeeded;
     }
     if (onNeed > onsetCapacity || onNeed + 1024 < onsetCapacity) {
         /* Etwas Luft lassen (256 Eintraege = 1 KB), damit
@@ -310,7 +303,7 @@ static Boolean LayoutSize(void)
         if (!MemReAlloc(onsetTimesHandle, want * sizeof(dword), 0)) return FALSE;
         onsetCapacity = want;
     }
-    for (s = 0; s < MAX_PARTS; s++) g_onsetOffsets[s] = newOfs[s];
+    for (part = 0; part < MAX_PARTS; part++) g_onsetOffsets[part] = newOfs[part];
     return TRUE;
 }
 
@@ -323,13 +316,13 @@ static Boolean LayoutSize(void)
  ***********************************************************************/
 void LockAll(void)
 {
-    word s;
+    word part;
 
     if (layoutLockDepth++) return;
-    for (s = 0; s < MAX_PARTS; s++)
-        g_lockedStaffEvents[s] = (NEvent *) MemLock(g_staffEventsHandle[s]);
-    for (s = 0; s < MAX_PARTS; s++) {
-        g_lockedLyrics[s] = g_lyricsHandle[s] ? (char *) MemLock(g_lyricsHandle[s]) : NULL;
+    for (part = 0; part < MAX_PARTS; part++)
+        g_lockedStaffEvents[part] = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    for (part = 0; part < MAX_PARTS; part++) {
+        g_lockedLyrics[part] = g_lyricsHandle[part] ? (char *) MemLock(g_lyricsHandle[part]) : NULL;
     }
     g_lockedMarks = (Mark *) MemLock(g_marksHandle);
     g_layoutColumns = (Col *) MemLock(layoutColumnsHandle);
@@ -342,13 +335,13 @@ void LockAll(void)
  * aeusserste LockAll endet. */
 void UnlockAll(void)
 {
-    word s;
+    word part;
 
     if (!layoutLockDepth || --layoutLockDepth) return;
-    for (s = 0; s < MAX_PARTS; s++) MemUnlock(g_staffEventsHandle[s]);
-    for (s = 0; s < MAX_PARTS; s++) {
-        if (g_lyricsHandle[s]) MemUnlock(g_lyricsHandle[s]);
-        g_lockedLyrics[s] = NULL;
+    for (part = 0; part < MAX_PARTS; part++) MemUnlock(g_staffEventsHandle[part]);
+    for (part = 0; part < MAX_PARTS; part++) {
+        if (g_lyricsHandle[part]) MemUnlock(g_lyricsHandle[part]);
+        g_lockedLyrics[part] = NULL;
     }
     MemUnlock(g_marksHandle);
     MemUnlock(layoutColumnsHandle);
@@ -359,67 +352,67 @@ void UnlockAll(void)
 
 /* ---- Zeit und Takt ---- */
 
-/* MeasureStart, NextBar, MeasNum: siehe nmeter.goc */
+/* MeasureStart, NextBar, MeasureNumber: siehe nmeter.goc */
 
 /***********************************************************************
- *              BeatGroup
+ *              BeatOf
  ***********************************************************************
- * ZWECK:       Nummer der Balkengruppe von Zeitpunkt t im Takt.
+ * ZWECK:       Nummer der Balkengruppe von Zeitpunkt time im Takt.
  * VORGEHEN:    Achtel werden je Schlag zusammengebalkt: im x/4-Takt je
  *              Viertel, im x/2-Takt je Halbe, in 3/8, 6/8, 9/8, 12/8
  *              je punktierte Viertel. Im Auftakt wird vom Taktende her
  *              gezaehlt, damit die Gruppen wie in einem vollen Takt
  *              liegen.
  ***********************************************************************/
-static word BeatGroup(dword t)
+static word BeatOf(dword time)
 {
-    const MeterRegion *r = &g_regions[RegionAt(t)];
+    const MeterRegion *region = &g_regions[RegionAt(time)];
     dword rel, beat;
 
-    if (r->RG_den == 8 && r->RG_num % 3 == 0) beat = 72;
-    else if (r->RG_den == 2) beat = 96;
+    if (region->RG_den == 8 && region->RG_num % 3 == 0) beat = 72;
+    else if (region->RG_den == 2) beat = 96;
     else beat = 48;
-    rel = (t < r->RG_start) ? t + r->RG_ticks - r->RG_start : (t - r->RG_start) % r->RG_ticks;
+    rel = (time < region->RG_start) ? time + region->RG_ticks - region->RG_start : (time - region->RG_start) % region->RG_ticks;
     return (word) (rel / beat);
 }
 
 /* Note (keine Pause) mit Achtel oder kuerzer? */
-static Boolean Beamable(const NEvent *e)
+static Boolean Beamable(const NEvent *event)
 {
-    return !(e->fl & EF_REST) && e->n && e->dur >= DU_8;
+    return !(event->NE_flags & EF_REST) && event->NE_count && event->NE_duration >= DU_8;
 }
 
 /***********************************************************************
  *              BeamedWithNext
  ***********************************************************************
- * ZWECK:       Wird Ereignis e der Notenzeile s mit dem naechsten durch
+ * ZWECK:       Wird Ereignis index der Notenzeile part mit dem naechsten durch
  *              einen Balken verbunden?
  * VORGEHEN:    Beide balkbar, im selben Takt und in derselben
  *              Balkengruppe.
  ***********************************************************************/
-Boolean BeamedWithNext(word s, word e)
+Boolean BeamedWithNext(word part, word index)
 {
-    dword ta, tb;
+    dword start, next;
 
-    if (e + 1 >= g_staffEventCount[s]) return FALSE;
-    if (!Beamable(&g_lockedStaffEvents[s][e]) || !Beamable(&g_lockedStaffEvents[s][e + 1])) return FALSE;
-    ta = ON(s, e);
-    tb = ON(s, e + 1);
-    return MeasureStart(ta) == MeasureStart(tb) && BeatGroup(ta) == BeatGroup(tb) &&
-           tb < NextBar(ta);
+    if (index + 1 >= g_staffEventCount[part]) return FALSE;
+    if (!Beamable(&g_lockedStaffEvents[part][index]) || !Beamable(&g_lockedStaffEvents[part][index + 1])) return FALSE;
+    start = ONSET(part, index);
+    next = ONSET(part, index + 1);
+    return MeasureStart(start) == MeasureStart(next) && BeatOf(start) == BeatOf(next) &&
+           next < NextBar(start);
 }
 
 /* ---- Vorzeichen ---- */
 
-/* Taktanfang bei t: es gelten wieder nur die Vorzeichen der Tonart */
-void AccidentalReset(dword t)
+/* Taktanfang bei time: es gelten wieder nur die Vorzeichen der Tonart */
+void AccidentalReset(dword time)
 {
     static sbyte last = 127;            /* Tonart in keySignatureTable */
-    sbyte key = KeyAt(t);
+    sbyte key = KeyAt(time);
     word  i;
 
     if (key != last)
-        for (i = 0; i < 7; i++) keySignatureTable[i] = KeyAlt(i, key);
+        for (i = 0; i < 7; i++) keySignatureTable[i] = KeyAlter(i, key);
     last = key;
     for (i = 0; i < ACC_N; i++) accidentalMemory[i] = keySignatureTable[(i + 70 - ACC_OFS) % 7];
 }
@@ -428,8 +421,8 @@ void AccidentalReset(dword t)
  *              AccidentalShow
  ***********************************************************************
  * ZWECK:       Braucht ein Ton ein Vorzeichen? Wenn ja, welches.
- * PARAMETER:   st, al  Stufe und Alteration
- *              tied    Ton ist an den vorigen gebunden (dann nie)
+ * PARAMETER:   step, alter  Stufe und Alteration
+ *              tied         Ton ist an den vorigen gebunden (dann nie)
  * RUECKGABE:   ACC_NONE, ACC_SHARP, ...
  * VORGEHEN:    Ein Vorzeichen gilt bis zum Taktende fuer diese Stufe
  *              (in dieser Oktave). Steht schon das Richtige "im
@@ -437,18 +430,18 @@ void AccidentalReset(dword t)
  *              der Ton keins; sonst bekommt er eins und das Gedaechtnis
  *              merkt es sich.
  ***********************************************************************/
-byte AccidentalShow(sword st, sword al, Boolean tied)
+byte AccidentalShow(sword step, sword alter, Boolean tied)
 {
-    sword i = st + ACC_OFS;
+    sword i = step + ACC_OFS;
 
     if (i < 0) i = 0;
     if (i >= ACC_N) i = ACC_N - 1;
-    if (tied || accidentalMemory[i] == al) {
-        accidentalMemory[i] = (sbyte) al;
+    if (tied || accidentalMemory[i] == alter) {
+        accidentalMemory[i] = (sbyte) alter;
         return ACC_NONE;
     }
-    accidentalMemory[i] = (sbyte) al;
-    switch (al) {
+    accidentalMemory[i] = (sbyte) alter;
+    switch (alter) {
     case 1:  return ACC_SHARP;
     case -1: return ACC_FLAT;
     case 2:  return ACC_DSHARP;
@@ -457,16 +450,16 @@ byte AccidentalShow(sword st, sword al, Boolean tied)
     return ACC_NAT;
 }
 
-/* Ist Ton st von Ereignis e an das vorige Ereignis gebunden? */
-Boolean TiedFromPrev(word s, word e, sword st)
+/* Ist Ton st von Ereignis index an das vorige Ereignis gebunden? */
+Boolean TiedFromPrevious(word part, word index, sword step)
 {
-    const NEvent *p;
+    const NEvent *event;
     word i;
 
-    if (e == 0) return FALSE;
-    p = &g_lockedStaffEvents[s][e - 1];
-    if (!(p->fl & EF_TIE) || (p->fl & EF_REST)) return FALSE;
-    for (i = 0; i < p->n; i++) if (p->st[i] == st) return TRUE;
+    if (index == 0) return FALSE;
+    event = &g_lockedStaffEvents[part][index - 1];
+    if (!(event->NE_flags & EF_TIE) || (event->NE_flags & EF_REST)) return FALSE;
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == step) return TRUE;
     return FALSE;
 }
 
@@ -476,65 +469,65 @@ Boolean TiedFromPrev(word s, word e, sword st)
  * naechsten Spalte (gap in Ticks), in 1/16 Linienabstand */
 static word BaseSpace(dword gap)
 {
-    static const word gt[7] = { 6, 12, 24, 48, 96, 192, 384 };
-    static const word gs[7] = { 27, 34, 42, 53, 69, 90, 112 };
+    static const word gaps[7] = { 6, 12, 24, 48, 96, 192, 384 };
+    static const word spaces[7] = { 27, 34, 42, 53, 69, 90, 112 };
     word i;
 
-    if (gap <= gt[0]) return gs[0];
+    if (gap <= gaps[0]) return spaces[0];
     for (i = 1; i < 7; i++) {
-        if (gap <= gt[i]) {
-            return gs[i - 1] + (word) (((gap - gt[i - 1]) * (gs[i] - gs[i - 1])) /
-                                       (gt[i] - gt[i - 1]));
+        if (gap <= gaps[i]) {
+            return spaces[i - 1] + (word) (((gap - gaps[i - 1]) * (spaces[i] - spaces[i - 1])) /
+                                       (gaps[i] - gaps[i - 1]));
         }
     }
-    return gs[6] + (word) ((gap - 384) / 24);
+    return spaces[6] + (word) ((gap - 384) / 24);
 }
 
-/* Platz fuer die Vorzeichen vor Spalte c */
-static sword AccidentalWidth(word c)
+/* Platz fuer die Vorzeichen vor Spalte column */
+static sword AccidentalWidth(word column)
 {
-    if (c >= g_layoutColumnCount || g_layoutColumns[c].kind != COL_NOTE) return 0;
-    return (sword) (g_layoutColumns[c].fl & CF_ACCMASK) * (g_staffLineSpacing * 9 / 8);
+    if (column >= g_layoutColumnCount || g_layoutColumns[column].CO_kind != COL_NOTE) return 0;
+    return (sword) (g_layoutColumns[column].CO_flags & CF_ACCMASK) * (g_staffLineSpacing * 9 / 8);
 }
 
 /* Breite der geschweiften Klammer / eckigen Klammer links */
 static sword BraceWidth(void)
 {
-    return (g_scoreHeader.nStaff > 1) ? g_staffLineSpacing * 3 / 2 : 0;
+    return (g_scoreHeader.SH_staffCount > 1) ? g_staffLineSpacing * 3 / 2 : 0;
 }
 
-/* Zahl der Vorzeichen, die ein Tonartwechsel in Abschnitt r zeigt: die der
+/* Zahl der Vorzeichen, die ein Tonartwechsel in Abschnitt regionIndex zeigt: die der
  * neuen Tonart, nach C-Dur die Aufloesungszeichen der alten */
-sword KeyChangeSigns(word r)
+sword KeyChangeSigns(word regionIndex)
 {
-    sword k = g_regions[r].RG_key ? g_regions[r].RG_key : g_regions[r - 1].RG_key;
+    sword signs = g_regions[regionIndex].RG_key ? g_regions[regionIndex].RG_key : g_regions[regionIndex - 1].RG_key;
 
-    return (k < 0) ? -k : k;
+    return (signs < 0) ? -signs : signs;
 }
 
 /***********************************************************************
  *              ChangeWidth
  ***********************************************************************
- * ZWECK:       Platz hinter dem Taktstrich bei t fuer neue Tonart und
+ * ZWECK:       Platz hinter dem Taktstrich bei time fuer neue Tonart und
  *              Taktart; 0, wenn dort nichts wechselt.
  ***********************************************************************/
-sword ChangeWidth(dword t)
+sword ChangeWidth(dword time)
 {
-    word  r = ChangeAt(t);
-    sword w = g_staffLineSpacing / 2;
+    word  regionIndex = ChangeAt(time);
+    sword width = g_staffLineSpacing / 2;
 
-    if (!r) return 0;
-    if (g_regions[r].RG_flags & CHF_KEY) w += KeyChangeSigns(r) * g_staffLineSpacing + g_staffLineSpacing / 2;
-    if (g_regions[r].RG_flags & CHF_METER) w += g_staffLineSpacing * 5 / 2;
-    return w;
+    if (!regionIndex) return 0;
+    if (g_regions[regionIndex].RG_flags & CHF_KEY) width += KeyChangeSigns(regionIndex) * g_staffLineSpacing + g_staffLineSpacing / 2;
+    if (g_regions[regionIndex].RG_flags & CHF_METER) width += g_staffLineSpacing * 5 / 2;
+    return width;
 }
 
-/* Zeit, zu der ein System mit der ersten Spalte c beginnt: der Strich
+/* Zeit, zu der ein System mit der ersten Spalte column beginnt: der Strich
  * davor. (Die Spalte selbst kann spaeter liegen, wenn eine Note ueber den
  * Taktstrich klingt.) */
-dword ColumnStart(word c)
+dword ColumnStart(word column)
 {
-    return c ? g_layoutColumns[c - 1].t : 0;
+    return column ? g_layoutColumns[column - 1].CO_time : 0;
 }
 
 /***********************************************************************
@@ -542,24 +535,24 @@ dword ColumnStart(word c)
  ***********************************************************************
  * ZWECK:       Breite des Zeilenanfangs: Schluessel, Tonart und (in der
  *              ersten Zeile und wo sie wechselt) Taktart.
- * PARAMETER:   c     erste Spalte des Systems (Sys.c0)
+ * PARAMETER:   column     erste Spalte des Systems (Sys.SY_firstColumn)
  ***********************************************************************/
-sword HeaderWidth(word c)
+sword HeaderWidth(word column)
 {
-    dword t = ColumnStart(c);
-    sword w = g_staffLineSpacing * 4;                           /* Schluessel */
-    sword k = KeyAt(t);
+    dword time = ColumnStart(column);
+    sword width = g_staffLineSpacing * 4;                           /* Schluessel */
+    sword signs = KeyAt(time);
 
-    if (k < 0) k = -k;
-    if (k) w += k * g_staffLineSpacing + g_staffLineSpacing / 2;
-    if (HeaderMeter(c)) w += g_staffLineSpacing * 3;
-    return w;
+    if (signs < 0) signs = -signs;
+    if (signs) width += signs * g_staffLineSpacing + g_staffLineSpacing / 2;
+    if (HeaderMeter(column)) width += g_staffLineSpacing * 3;
+    return width;
 }
 
-/* Steht am Anfang des Systems mit der ersten Spalte c die Taktart? */
-Boolean HeaderMeter(word c)
+/* Steht am Anfang des Systems mit der ersten Spalte column die Taktart? */
+Boolean HeaderMeter(word column)
 {
-    return (Boolean) (!c || (g_regions[ChangeAt(ColumnStart(c))].RG_flags & CHF_METER));
+    return (Boolean) (!column || (g_regions[ChangeAt(ColumnStart(column))].RG_flags & CHF_METER));
 }
 
 #pragma code_seg()
@@ -572,54 +565,54 @@ Boolean HeaderMeter(word c)
 /***********************************************************************
  *              TextElementFormat
  ***********************************************************************
- * ZWECK:       Schrift, Groesse (Punkte) und Stil von Textart el; was
+ * ZWECK:       Schrift, Groesse (Punkte) und Stil von Textart element; was
  *              in g_scoreText.fmt[] 0 ist, kommt aus der Vorgabe: URW Roman;
  *              Titel 20 fett, Untertitel 13, Texter und Komponist 11,
  *              Rechte 8, Liedtext 3 Punkte groesser als der
  *              Linienabstand (folgt also der Notengroesse).
  ***********************************************************************/
-void TextElementFormat(byte el, FontID *fid, sword *pt, TextStyle *st)
+void TextElementFormat(byte element, FontID *fid, sword *pointSize, TextStyle *style)
 {
     static const byte defPt[NUM_TEXT_ELEMENTS] = { 20, 13, 11, 11, 8, 0 };
-    const TextFmt *f;
+    const TextFmt *format;
 
-    if (el >= NUM_TEXT_ELEMENTS) {                    /* Grafik-Textobjekt: Schrift
+    if (element >= NUM_TEXT_ELEMENTS) {                    /* Grafik-Textobjekt: Schrift
                                          * verwaltet grobj selbst */
         *fid = FID_DTC_URW_ROMAN;
-        *pt = 12;
-        *st = 0;
+        *pointSize = 12;
+        *style = 0;
         return;
     }
-    f = &g_scoreText.fmt[el];
+    format = &g_scoreText.fmt[element];
 
-    *fid = f->fid ? f->fid : FID_DTC_URW_ROMAN;
-    *pt = f->size ? f->size : (el == TE_LYRICS ? g_scoreHeader.size + 3 : defPt[el]);
-    if (f->fid || f->size || f->style) {
-        *st = (TextStyle) f->style;
+    *fid = format->fid ? format->fid : FID_DTC_URW_ROMAN;
+    *pointSize = format->size ? format->size : (element == TE_LYRICS ? g_scoreHeader.SH_staffSize + 3 : defPt[element]);
+    if (format->fid || format->size || format->style) {
+        *style = (TextStyle) format->style;
     } else {
-        *st = (el == TE_TITLE) ? TS_BOLD : 0;
+        *style = (element == TE_TITLE) ? TS_BOLD : 0;
     }
 }
 
 /* Groesse einer Textart in Punkten */
-sword TextElementPointSize(byte el)
+sword TextElementPointSize(byte element)
 {
-    FontID    fid;
-    sword     pt;
-    TextStyle st;
+    FontID    font;
+    sword     pointSize;
+    TextStyle style;
 
-    TextElementFormat(el, &fid, &pt, &st);
-    return pt;
+    TextElementFormat(element, &font, &pointSize, &style);
+    return pointSize;
 }
 
 /* Text einer Kopfzeile und Platz dafuer (mit der 0) */
-char *TextElementText(byte el, word *max)
+char *TextElementText(byte element, word *max)
 {
-    switch (el) {
-    case TE_TITLE:    *max = sizeof(g_scoreHeader.title);    return g_scoreHeader.title;
+    switch (element) {
+    case TE_TITLE:    *max = sizeof(g_scoreHeader.SH_title);    return g_scoreHeader.SH_title;
     case TE_SUBTITLE: *max = sizeof(g_scoreText.subtitle); return g_scoreText.subtitle;
     case TE_LYRICIST: *max = sizeof(g_scoreText.lyricist); return g_scoreText.lyricist;
-    case TE_COMPOSER: *max = sizeof(g_scoreHeader.composer); return g_scoreHeader.composer;
+    case TE_COMPOSER: *max = sizeof(g_scoreHeader.SH_composer); return g_scoreHeader.SH_composer;
     case TE_RIGHTS:   *max = sizeof(g_scoreText.rights);   return g_scoreText.rights;
     }
     *max = 0;
@@ -628,51 +621,50 @@ char *TextElementText(byte el, word *max)
 
 /* Liedtext: Schriftgroesse (Punkte) und Zeilenabstand (intern) */
 
-/* Leere Kopfzeilen als Platzhalter zeigen (Text-Werkzeug, nicht beim
- * Drucken) */
+sword SyllableWidth(const char *p, word len, sword pointSize);
 
 /***********************************************************************
  *              TextWidth
  ***********************************************************************
- * ZWECK:       Breite eines Texts in Textart el (intern).
- * PARAMETER:   g  GState zum Messen (ohne Verkleinerung); NullHandle:
- *                 grob schaetzen (SyllableWidth)
+ * ZWECK:       Breite eines Texts in der Textart element (intern).
+ * PARAMETER:   gstate   GState zum Messen (ohne Verkleinerung);
+ *                       NullHandle: grob schaetzen (SyllableWidth)
+ *              element  Textart TE_...
+ *              p, len   Text und seine Laenge
  * VORGEHEN:    Schrift in Punkten setzen, GrTextWidth liefert Punkte.
  ***********************************************************************/
-sword SyllableWidth(const char *p, word len, sword pt);
-
-sword TextWidth(GStateHandle g, byte el, const char *p, word len)
+sword TextWidth(GStateHandle gstate, byte element, const char *p, word len)
 {
-    FontID    fid;
-    sword     pt;
-    TextStyle st;
+    FontID    font;
+    sword     pointSize;
+    TextStyle style;
 
-    TextElementFormat(el, &fid, &pt, &st);
+    TextElementFormat(element, &font, &pointSize, &style);
     if (!len) return 0;
-    if (!g) return SyllableWidth(p, len, pt) * ((st & TS_BOLD) ? 11 : 10) / 10;
-    GrSetFont(g, fid, MakeWWFixed(pt));
-    GrSetTextStyle(g, st, (TextStyle) (~st & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
-    return (sword) GrTextWidth(g, p, len) * UNITS_PER_POINT;
+    if (!gstate) return SyllableWidth(p, len, pointSize) * ((style & TS_BOLD) ? 11 : 10) / 10;
+    GrSetFont(gstate, font, MakeWWFixed(pointSize));
+    GrSetTextStyle(gstate, style, (TextStyle) (~style & (TS_BOLD | TS_ITALIC | TS_UNDERLINE)));
+    return (sword) GrTextWidth(gstate, p, len) * UNITS_PER_POINT;
 }
 
 /***********************************************************************
  *              VerseStart
  ***********************************************************************
- * ZWECK:       Anfang von Strophe v (0 = erste) im Liedtext von
- *              Notenzeile s.
+ * ZWECK:       Anfang von Strophe verse (0 = erste) im Liedtext der
+ *              Stimme staff.
  * RUECKGABE:   Zeiger in den Text oder NULL (keine solche Strophe)
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-const char *VerseStart(word s, word v)
+const char *VerseStart(word staff, word verse)
 {
-    const char *p = g_lockedLyrics[s];
+    const char *p = g_lockedLyrics[staff];
 
     if (!p) return NULL;
-    while (v) {
+    while (verse) {
         while (*p && *p != '\r') p++;
         if (!*p) return NULL;
         p++;
-        v--;
+        verse--;
     }
     return p;
 }
@@ -680,21 +672,21 @@ const char *VerseStart(word s, word v)
 /***********************************************************************
  *              VerseCount
  ***********************************************************************
- * ZWECK:       Zahl der Strophen von Notenzeile s: Zeilen bis zur
+ * ZWECK:       Zahl der Strophen von Notenzeile staff: Zeilen bis zur
  *              letzten, in der etwas steht (hoechstens MAXVERSE).
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-word VerseCount(word s)
+word VerseCount(word staff)
 {
-    const char *p = g_lockedLyrics[s];
-    word        n = 0, v = 0;
+    const char *p = g_lockedLyrics[staff];
+    word        n = 0, count = 0;
     Boolean     any = FALSE;
 
     if (!p) return 0;
     for (;; p++) {
         if (*p == '\r' || !*p) {
-            v++;
-            if (any) n = v;
+            count++;
+            if (any) n = count;
             any = FALSE;
             if (!*p) break;
         } else if (*p != ' ' && *p != '\t') {
@@ -705,56 +697,56 @@ word VerseCount(word s)
 }
 
 /***********************************************************************
- *              NextSyl
+ *              NextSyllable
  ***********************************************************************
  * ZWECK:       Naechste Silbe einer Strophe.
- * PARAMETER:   pp   Lesestelle (wird weitergesetzt)
- *              len  Laenge der Silbe (0 bei "_")
- *              fl   SY_HYPH (Bindestrich folgt), SY_SKIP ("_")
+ * PARAMETER:   source  Lesestelle (wird weitergesetzt)
+ *              len     Laenge der Silbe (0 bei "_")
+ *              flags   SY_HYPH (Bindestrich folgt), SY_SKIP ("_")
  * RUECKGABE:   Anfang der Silbe, NULL am Ende der Strophe
  * VORGEHEN:    Leerzeichen ueberspringen; "_" ist ein Zeichen fuer
  *              sich; sonst bis Leerzeichen, "-", "_" oder Zeilenende.
  *              Ein "-" gehoert zur Silbe davor. Ein einzelnes "-"
  *              zaehlt wie "_".
  ***********************************************************************/
-const char *NextSyl(const char **pp, word *len, byte *fl)
+const char *NextSyllable(const char **source, word *len, byte *flags)
 {
-    const char *p = *pp, *q;
+    const char *start = *source, *end;
 
-    *fl = 0;
+    *flags = 0;
     *len = 0;
-    if (!p) return NULL;
-    while (*p == ' ' || *p == '\t') p++;
-    if (!*p || *p == '\r') {
-        *pp = p;
+    if (!start) return NULL;
+    while (*start == ' ' || *start == '\t') start++;
+    if (!*start || *start == '\r') {
+        *source = start;
         return NULL;
     }
-    if (*p == '_') {
-        *pp = p + 1;
-        *fl = SY_SKIP;
-        return p;
+    if (*start == '_') {
+        *source = start + 1;
+        *flags = SY_SKIP;
+        return start;
     }
-    q = p;
-    while (*q && *q != '\r' && *q != ' ' && *q != '\t' && *q != '-' && *q != '_') q++;
-    *len = (word) (q - p);
-    if (*q == '-') {
-        *fl = SY_HYPH;
-        q++;
+    end = start;
+    while (*end && *end != '\r' && *end != ' ' && *end != '\t' && *end != '-' && *end != '_') end++;
+    *len = (word) (end - start);
+    if (*end == '-') {
+        *flags = SY_HYPH;
+        end++;
     }
-    if (!*len) *fl = SY_SKIP;
-    *pp = q;
-    return p;
+    if (!*len) *flags = SY_SKIP;
+    *source = end;
+    return start;
 }
 
-/* Bekommt Ereignis e eine Silbe? (keine Pause, nicht ganz angebunden) */
-Boolean LyricSlot(word s, word e)
+/* Bekommt Ereignis index eine Silbe? (keine Pause, nicht ganz angebunden) */
+Boolean LyricSlot(word part, word index)
 {
-    const NEvent *p = &g_lockedStaffEvents[s][e];
+    const NEvent *event = &g_lockedStaffEvents[part][index];
     word i;
 
-    if ((p->fl & EF_REST) || !p->n) return FALSE;
-    for (i = 0; i < p->n; i++) {
-        if (!TiedFromPrev(s, e, p->st[i])) return TRUE;
+    if ((event->NE_flags & EF_REST) || !event->NE_count) return FALSE;
+    for (i = 0; i < event->NE_count; i++) {
+        if (!TiedFromPrevious(part, index, event->NE_step[i])) return TRUE;
     }
     return FALSE;
 }
@@ -766,39 +758,39 @@ Boolean LyricSlot(word s, word e)
  *              ohne GState: Zeichenbreiten der Times-Schrift grob
  *              in Hundertstel der Schriftgroesse, eher etwas zu breit.
  ***********************************************************************/
-sword SyllableWidth(const char *p, word len, sword pt)
+sword SyllableWidth(const char *p, word len, sword pointSize)
 {
-    dword w = 0;
-    byte  c;
+    dword width = 0;
+    byte  ch;
 
     while (len--) {
-        c = (byte) *p++;
-        if (c == 'i' || c == 'j' || c == 'l' || c == 'r' || c == 't' ||
-            c == 'f' || c == 'I' || c == '.' || c == ',' || c == ';' ||
-            c == ':' || c == '!' || c == '\'') {
-            w += 30;
-        } else if (c == 'm' || c == 'w' || c == 'M' || c == 'W') {
-            w += 82;
-        } else if (c >= 'A' && c <= 'Z') {
-            w += 70;
-        } else if (c == ' ' || c == '~') {
-            w += 28;
+        ch = (byte) *p++;
+        if (ch == 'i' || ch == 'j' || ch == 'l' || ch == 'r' || ch == 't' ||
+            ch == 'f' || ch == 'I' || ch == '.' || ch == ',' || ch == ';' ||
+            ch == ':' || ch == '!' || ch == '\'') {
+            width += 30;
+        } else if (ch == 'm' || ch == 'w' || ch == 'M' || ch == 'W') {
+            width += 82;
+        } else if (ch >= 'A' && ch <= 'Z') {
+            width += 70;
+        } else if (ch == ' ' || ch == '~') {
+            width += 28;
         } else {
-            w += 52;
+            width += 52;
         }
     }
-    return (sword) ((w * pt * UNITS_PER_POINT) / 100);
+    return (sword) ((width * pointSize * UNITS_PER_POINT) / 100);
 }
 
 /* Breite einer Silbe im Liedtext ("~" wie Leerzeichen), intern */
-sword LyricWidth(GStateHandle g, const char *p, word len)
+sword LyricWidth(GStateHandle gstate, const char *p, word len)
 {
     char buf[64];
     word i;
 
     if (len > sizeof(buf)) len = sizeof(buf);
     for (i = 0; i < len; i++) buf[i] = (p[i] == '~') ? ' ' : p[i];
-    return TextWidth(g, TE_LYRICS, buf, len);
+    return TextWidth(gstate, TE_LYRICS, buf, len);
 }
 
 /***********************************************************************
@@ -814,9 +806,9 @@ sword LyricWidth(GStateHandle g, const char *p, word len)
  ***********************************************************************/
 sword TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo)
 {
-    sword   y = MG_T, pt, pn;
-    Boolean title = HdShow(g_scoreHeader.title), sub = HdShow(g_scoreText.subtitle);
-    Boolean names = HdShow(g_scoreText.lyricist) || HdShow(g_scoreHeader.composer);
+    sword   y = MG_T, pointSize, namesSize;
+    Boolean title = HeaderShown(g_scoreHeader.SH_title), sub = HeaderShown(g_scoreText.subtitle);
+    Boolean names = HeaderShown(g_scoreText.lyricist) || HeaderShown(g_scoreHeader.SH_composer);
 
     *yTitle = *ySub = *yNames = *yTempo = 0;
     if (!title && !sub && !names) return g_staffLineSpacing * 2;
@@ -825,15 +817,15 @@ sword TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo)
         *yTitle = y;
     }
     if (sub) {
-        pt = TextElementPointSize(TE_SUBTITLE);
-        y += pt * UNITS_PER_POINT * (title ? 14 : 11) / 10;
+        pointSize = TextElementPointSize(TE_SUBTITLE);
+        y += pointSize * UNITS_PER_POINT * (title ? 14 : 11) / 10;
         *ySub = y;
     }
-    pn = TextElementPointSize(TE_LYRICIST);
-    if (TextElementPointSize(TE_COMPOSER) > pn) pn = TextElementPointSize(TE_COMPOSER);
-    y += pn * UNITS_PER_POINT * 2 + (sub ? 0 : 4 * UNITS_PER_POINT);
+    namesSize = TextElementPointSize(TE_LYRICIST);
+    if (TextElementPointSize(TE_COMPOSER) > namesSize) namesSize = TextElementPointSize(TE_COMPOSER);
+    y += namesSize * UNITS_PER_POINT * 2 + (sub ? 0 : 4 * UNITS_PER_POINT);
     if (names) *yNames = y;
-    if (HdShow(g_scoreText.lyricist)) y += 26 * UNITS_PER_POINT;    /* Tempo unter den Texter (Hals!) */
+    if (HeaderShown(g_scoreText.lyricist)) y += 26 * UNITS_PER_POINT;    /* Tempo unter den Texter (Hals!) */
     *yTempo = y;
     return y - MG_T + 16 * UNITS_PER_POINT;
 }
@@ -843,120 +835,118 @@ sword TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo)
 /***********************************************************************
  *              SlotEvent / SlotIndex
  ***********************************************************************
- * ZWECK:       k-te Note mit Silbe in Notenzeile s (0xffff: keine) bzw.
- *              umgekehrt: die wievielte ist Ereignis e?
+ * ZWECK:       k-te Note mit Silbe in Notenzeile part (0xffff: keine) bzw.
+ *              umgekehrt: die wievielte ist Ereignis index?
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-word SlotEvent(word s, word k)
+word SlotEvent(word part, word k)
 {
-    word e;
+    word index;
 
-    for (e = 0; e < g_staffEventCount[s]; e++) {
-        if (!LyricSlot(s, e)) continue;
-        if (!k) return e;
+    for (index = 0; index < g_staffEventCount[part]; index++) {
+        if (!LyricSlot(part, index)) continue;
+        if (!k) return index;
         k--;
     }
     return 0xffff;
 }
 
-/* Die wievielte Silbe des Liedtexts gehoert zu Ereignis e? (Pausen und
+/* Die wievielte Silbe des Liedtexts gehoert zu Ereignis index? (Pausen und
  * angebundene Noten zaehlen nicht mit.) */
-word SlotIndex(word s, word e)
+word SlotIndex(word part, word index)
 {
     word i, k = 0;
 
-    for (i = 0; i < e && i < g_staffEventCount[s]; i++) if (LyricSlot(s, i)) k++;
+    for (i = 0; i < index && i < g_staffEventCount[part]; i++) if (LyricSlot(part, i)) k++;
     return k;
 }
-
-/* Zahl der Noten mit Silbe in Notenzeile s */
 
 #pragma code_seg()
 
 #pragma code_seg("LayoutCode")
 
-/* Zeichen (MB_...) des Takts, der hinter Spalte c beginnt; 0xffff: des
+/* Zeichen (MB_...) des Takts, der hinter Spalte column beginnt; 0xffff: des
  * ersten Takts. Sie stehen in der Spalte seines Taktstrichs. */
-byte BarFlagsAfter(word c)
+byte BarFlagsAfter(word column)
 {
-    for (c = (word) (c + 1); c < g_layoutColumnCount; c++)
-        if (g_layoutColumns[c].kind != COL_NOTE) return g_layoutColumns[c].fl;
+    for (column = (word) (column + 1); column < g_layoutColumnCount; column++)
+        if (g_layoutColumns[column].CO_kind != COL_NOTE) return g_layoutColumns[column].CO_flags;
     return 0;
 }
 
 /* Spalte anfuegen */
-static void AddCol(dword t, byte kind)
+static void AddCol(dword time, byte kind)
 {
     if (g_layoutColumnCount >= layoutColumnCapacity) return;
-    g_layoutColumns[g_layoutColumnCount].t = t;
-    g_layoutColumns[g_layoutColumnCount].kind = kind;
-    g_layoutColumns[g_layoutColumnCount].fl = 0;
-    g_layoutColumns[g_layoutColumnCount].x = 0;
+    g_layoutColumns[g_layoutColumnCount].CO_time = time;
+    g_layoutColumns[g_layoutColumnCount].CO_kind = kind;
+    g_layoutColumns[g_layoutColumnCount].CO_flags = 0;
+    g_layoutColumns[g_layoutColumnCount].CO_x = 0;
     g_layoutColumnCount++;
 }
 
 /***********************************************************************
  *              StaffExtent
  ***********************************************************************
- * ZWECK:       Wie weit ragen die Noten beider Stimmen von Notenzeile s
- *              in System y ueber bzw. unter die Notenlinien hinaus (mit
+ * ZWECK:       Wie weit ragen die Noten beider Stimmen von Notenzeile staff
+ *              in System sys ueber bzw. unter die Notenlinien hinaus (mit
  *              Haelsen)?
  * PARAMETER:   above, below  Ergebnis in internen Einheiten
  ***********************************************************************/
-static void StaffExtent(word s, const Sys *y, sword *above, sword *below)
+static void StaffExtent(word staff, const Sys *sys, sword *above, sword *below)
 {
-    word  e, part;
-    sword bot = g_clefBottomStep[g_scoreHeader.clef[s]], hi, lo, top, low, a = 0, b = 0, tri;
+    word  index, part;
+    sword bottom = g_clefBottomStep[g_scoreHeader.SH_clef[staff]], highest, lowest, top, low, aboveSteps = 0, belowSteps = 0, tri;
     sbyte stem;
-    const NEvent *p;
+    const NEvent *event;
 
-    for (part = s; part < MAX_PARTS; part += MAX_STAVES)
-    for (e = y->e0[part]; e < g_staffEventCount[part] && ON(part, e) < y->t1; e++) {
-        p = &g_lockedStaffEvents[part][e];
-        if (p->fl & EF_HIDDEN) continue;
-        stem = VoiceStem(part, ON(part, e));
+    for (part = staff; part < MAX_PARTS; part += MAX_STAVES)
+    for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+        event = &g_lockedStaffEvents[part][index];
+        if (event->NE_flags & EF_HIDDEN) continue;
+        stem = VoiceStem(part, ONSET(part, index));
         /* Triole: Platz fuer "3" und Klammer (2 Linienabstaende), bei
          * Liedtext immer oben (siehe DrawTriplets) */
-        tri = (p->fl & EF_TRI) ? 4 : 0;
+        tri = (event->NE_flags & EF_TRI) ? 4 : 0;
         if (stem < 0) {
-            if (tri > b) b = tri;
-        } else if (tri > a) a = tri;
-        if ((p->fl & EF_REST) || !p->n) {
-            if (stem > 0 && a < 4) a = 4;       /* versetzte Pause */
-            if (stem < 0 && b < 4) b = 4;
+            if (tri > belowSteps) belowSteps = tri;
+        } else if (tri > aboveSteps) aboveSteps = tri;
+        if ((event->NE_flags & EF_REST) || !event->NE_count) {
+            if (stem > 0 && aboveSteps < 4) aboveSteps = 4;       /* versetzte Pause */
+            if (stem < 0 && belowSteps < 4) belowSteps = 4;
             continue;
         }
-        hi = p->st[p->n - 1] - bot;
-        lo = p->st[0] - bot;
-        top = hi;
-        low = lo;
-        if (p->dur != DU_1) {
-            if (stem ? stem > 0 : hi + lo < 8) top = (lo + 7 > hi) ? lo + 7 : hi;   /* Hals hoch */
-            else low = (hi - 7 < lo) ? hi - 7 : lo;                 /* Hals runter */
+        highest = event->NE_step[event->NE_count - 1] - bottom;
+        lowest = event->NE_step[0] - bottom;
+        top = highest;
+        low = lowest;
+        if (event->NE_duration != DU_1) {
+            if (stem ? stem > 0 : highest + lowest < 8) top = (lowest + 7 > highest) ? lowest + 7 : highest;   /* Hals hoch */
+            else low = (highest - 7 < lowest) ? highest - 7 : lowest;                 /* Hals runter */
         }
         if (stem >= 0) top += tri;
-        if (stem ? stem < 0 : !STAFF_LYRICS(s)) low -= tri;
-        if (p->fl & EF_ARTIC) {
+        if (stem ? stem < 0 : !STAFF_LYRICS(staff)) low -= tri;
+        if (event->NE_flags & EF_ARTIC) {
             /* Staccatopunkt und Akzent (DrawArtic). Unter einem Balken kann
              * der Hals anders stehen als hier gedacht: beide Seiten. */
-            Boolean both = (Boolean) (!stem && p->dur >= DU_8);
-            Boolean over = ArticAbove(part, p, stem, (sbyte) ((hi + lo < 8) ? 1 : -1));
-            sword   room = ((p->fl & EF_STACC) ? 2 : 0) + ((p->fl & EF_ACCENT) ? 3 : 0);
+            Boolean both = (Boolean) (!stem && event->NE_duration >= DU_8);
+            Boolean over = ArticAbove(part, event, stem, (sbyte) ((highest + lowest < 8) ? 1 : -1));
+            sword   room = ((event->NE_flags & EF_STACC) ? 2 : 0) + ((event->NE_flags & EF_ACCENT) ? 3 : 0);
 
             if (over || both) {
-                if ((p->fl & EF_ACCENT) && top < 8) top = 8;
+                if ((event->NE_flags & EF_ACCENT) && top < 8) top = 8;
                 top += room;
             }
             if (!over || both) {
-                if ((p->fl & EF_ACCENT) && low > 0) low = 0;
+                if ((event->NE_flags & EF_ACCENT) && low > 0) low = 0;
                 low -= room;
             }
         }
-        if (top - 8 > a) a = top - 8;
-        if (-low > b) b = -low;
+        if (top - 8 > aboveSteps) aboveSteps = top - 8;
+        if (-low > belowSteps) belowSteps = -low;
     }
-    *above = a * g_staffLineSpacing / 2 + g_staffLineSpacing / 2;
-    *below = b * g_staffLineSpacing / 2 + g_staffLineSpacing / 2;
+    *above = aboveSteps * g_staffLineSpacing / 2 + g_staffLineSpacing / 2;
+    *below = belowSteps * g_staffLineSpacing / 2 + g_staffLineSpacing / 2;
 }
 
 /***********************************************************************
@@ -968,229 +958,234 @@ static void StaffExtent(word s, const Sys *y, sword *above, sword *below)
  ***********************************************************************/
 void Layout(void)
 {
-    word   s, e, c, k, b, i, first, pos[MAX_PARTS];
-    dword  T = 0, t, tmin, tb, used, target, cum;
-    sword  avail0, avail, hw, lead, x0, minimumColumnWidth, yPos, h, gTop, gap, minGap;
-    sword  ab[MAX_STAVES], be[MAX_STAVES], off[MAX_STAVES];
-    word   page, meas, firstOnPage, v, len;
-    sword  lo[MAX_STAVES], need, dummy, tail;
-    GStateHandle mg;
-    byte   acc, nAcc, sf, hw2;
-    const char *lp, *sy;
-    Boolean isLast, sec;
-    const NEvent *p;
-    Sys   *y;
+    word   staff, index, column, next, lastBar, i, first, pos[MAX_PARTS];
+    dword  total = 0, time, earliest, barTime, used, target, position;
+    sword  avail0, avail, headerWidth, lead, notesX, minimumColumnWidth, yPos, height, gTop, gap, minGap;
+    sword  above[MAX_STAVES], below[MAX_STAVES], staffOffset[MAX_STAVES];
+    word   page, measure, firstOnPage, verse, len;
+    sword  lyricsOffset[MAX_STAVES], need, dummy, tail;
+    GStateHandle gstate;
+    byte   acc, accCount, syllableFlags, halfWidth;
+    const char *text, *syllable;
+    Boolean isLast, second;
+    const NEvent *event;
+    Sys   *sys;
 
-    g_staffLineSpacing = (sword) g_scoreHeader.size * UNITS_PER_POINT;
+    g_staffLineSpacing = (sword) g_scoreHeader.SH_staffSize * UNITS_PER_POINT;
     if (g_staffLineSpacing < 4 * UNITS_PER_POINT) g_staffLineSpacing = 4 * UNITS_PER_POINT;     /* mikro ist die kleinste Groesse */
     ChangesResolve();
     LayoutSize();                           /* Bloecke passend machen */
     LockAll();
 
     /* 1. Einsatzzeiten (nie ueber den Block hinaus schreiben) */
-    FOR_EACH_PART(s) {
-        t = 0;
-        for (e = 0; e < g_staffEventCount[s]; e++) {
-            ON(s, e) = t;
-            t += EventTicks(&g_lockedStaffEvents[s][e]);
+    FOR_EACH_PART(staff) {
+        time = 0;
+        for (index = 0; index < g_staffEventCount[staff]; index++) {
+            ONSET(staff, index) = time;
+            time += EventTicks(&g_lockedStaffEvents[staff][index]);
         }
-        ON(s, e) = t;
-        if (t > T) T = t;
+        ONSET(staff, index) = time;
+        if (time > total) total = time;
     }
 
     /* 2. Spalten: Zeitpunkte und Taktstriche */
     g_layoutColumnCount = 0;
-    for (s = 0; s < MAX_PARTS; s++) pos[s] = 0;
-    tb = NextBar(0);
+    for (staff = 0; staff < MAX_PARTS; staff++) pos[staff] = 0;
+    barTime = NextBar(0);
     for (;;) {
-        tmin = 0xffffffffUL;
-        FOR_EACH_PART(s) {
-            if (pos[s] < g_staffEventCount[s] && ON(s, pos[s]) < tmin) tmin = ON(s, pos[s]);
+        earliest = 0xffffffffUL;
+        FOR_EACH_PART(staff) {
+            if (pos[staff] < g_staffEventCount[staff] && ONSET(staff, pos[staff]) < earliest) earliest = ONSET(staff, pos[staff]);
         }
-        if (tb < T && tb <= tmin) {
-            AddCol(tb, COL_BAR);
-            tb = NextBar(tb);
+        if (barTime < total && barTime <= earliest) {
+            AddCol(barTime, COL_BAR);
+            barTime = NextBar(barTime);
             continue;
         }
-        if (tmin == 0xffffffffUL || g_layoutColumnCount >= layoutColumnCapacity - 1) break;
-        AddCol(tmin, COL_NOTE);
-        FOR_EACH_PART(s) {
-            if (pos[s] < g_staffEventCount[s] && ON(s, pos[s]) == tmin) pos[s]++;
+        if (earliest == 0xffffffffUL || g_layoutColumnCount >= layoutColumnCapacity - 1) break;
+        AddCol(earliest, COL_NOTE);
+        FOR_EACH_PART(staff) {
+            if (pos[staff] < g_staffEventCount[staff] && ONSET(staff, pos[staff]) == earliest) pos[staff]++;
         }
     }
-    AddCol(T, COL_END);
+    AddCol(total, COL_END);
 
     /* 3a. Was steht in jeder Spalte? (Vorzeichen, Punkte, Faehnchen) */
-    FOR_EACH_PART(s) {
-        c = 0;
+    FOR_EACH_PART(staff) {
+        column = 0;
         AccidentalReset(0);
-        for (e = 0; e < g_staffEventCount[s]; e++) {
-            t = ON(s, e);
-            while (c < g_layoutColumnCount && (g_layoutColumns[c].t < t || (g_layoutColumns[c].t == t && g_layoutColumns[c].kind != COL_NOTE))) {
-                if (g_layoutColumns[c].kind == COL_BAR) AccidentalReset(g_layoutColumns[c].t);
-                c++;
+        for (index = 0; index < g_staffEventCount[staff]; index++) {
+            time = ONSET(staff, index);
+            while (column < g_layoutColumnCount && (g_layoutColumns[column].CO_time < time ||
+                    (g_layoutColumns[column].CO_time == time && g_layoutColumns[column].CO_kind != COL_NOTE))) {
+                if (g_layoutColumns[column].CO_kind == COL_BAR) AccidentalReset(g_layoutColumns[column].CO_time);
+                column++;
             }
-            if (c >= g_layoutColumnCount) break;
-            p = &g_lockedStaffEvents[s][e];
-            if (p->fl & EF_DOT) g_layoutColumns[c].fl |= CF_DOT;
-            if ((p->fl & EF_REST) || !p->n) continue;
-            nAcc = 0;
-            sec = VoiceShifted(s, e);
+            if (column >= g_layoutColumnCount) break;
+            event = &g_lockedStaffEvents[staff][index];
+            if (event->NE_flags & EF_DOT) g_layoutColumns[column].CO_flags |= CF_DOT;
+            if ((event->NE_flags & EF_REST) || !event->NE_count) continue;
+            accCount = 0;
+            second = VoiceShifted(staff, index);
             /* zwei Stimmen: Vorzeichen gelten fuer beide */
-            if (g_staffEventCount[VOICE2(PART_STAFF(s))]) nAcc = (byte) VoiceAccidentals(s, e);
-            for (i = 0; i < p->n; i++) {
-                acc = AccidentalShow(p->st[i], p->al[i], TiedFromPrev(s, e, p->st[i]));
-                if (acc) nAcc++;
-                if (i && p->st[i] - p->st[i - 1] <= 1) sec = TRUE;
+            if (g_staffEventCount[VOICE2(PART_STAFF(staff))]) accCount = (byte) VoiceAccidentals(staff, index);
+            for (i = 0; i < event->NE_count; i++) {
+                acc = AccidentalShow(event->NE_step[i], event->NE_alter[i], TiedFromPrevious(staff, index, event->NE_step[i]));
+                if (acc) accCount++;
+                if (i && event->NE_step[i] - event->NE_step[i - 1] <= 1) second = TRUE;
             }
-            if (nAcc > 3) nAcc = 3;
-            if (nAcc > (g_layoutColumns[c].fl & CF_ACCMASK)) {
-                g_layoutColumns[c].fl = (byte) ((g_layoutColumns[c].fl & ~CF_ACCMASK) | nAcc);
+            if (accCount > 3) accCount = 3;
+            if (accCount > (g_layoutColumns[column].CO_flags & CF_ACCMASK)) {
+                g_layoutColumns[column].CO_flags = (byte) ((g_layoutColumns[column].CO_flags & ~CF_ACCMASK) | accCount);
             }
-            if (sec) g_layoutColumns[c].fl |= CF_SEC;
-            if (Beamable(p) && !BeamedWithNext(s, e) && !(e && BeamedWithNext(s, e - 1))) {
-                g_layoutColumns[c].fl |= CF_FLAG;
+            if (second) g_layoutColumns[column].CO_flags |= CF_SEC;
+            if (Beamable(event) && !BeamedWithNext(staff, index) && !(index && BeamedWithNext(staff, index - 1))) {
+                g_layoutColumns[column].CO_flags |= CF_FLAG;
             }
         }
     }
 
     MarksToColumns();                   /* Wiederholungen an die Striche */
 
-    /* 3c. Liedtext: halbe Breite der Silben je Spalte (in Punkten,
+    /* 3b. Liedtext: halbe Breite der Silben je Spalte (in Punkten,
      *     Bit 7 = Bindestrich zur naechsten Silbe); gemessen mit einem
      *     GState ohne Fenster */
     memset(lyricHalfWidths, 0, g_layoutColumnCount);
-    mg = GrCreateState(NullHandle);
+    gstate = GrCreateState(NullHandle);
     memset(g_verseCount, 0, MAX_PARTS);
-    FOR_EACH_PART(s) {
-        if (PART_VOICE(s) && !g_staffEventCount[s]) continue;
-        g_verseCount[s] = (byte) VerseCount(s);
+    FOR_EACH_PART(staff) {
+        if (PART_VOICE(staff) && !g_staffEventCount[staff]) continue;
+        g_verseCount[staff] = (byte) VerseCount(staff);
         /* beim Schreiben: Zeile der Schreibmarke gibt es schon */
-        if (g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricPart && !g_printing && g_verseCount[s] < g_lyricVerse + 1) {
-            g_verseCount[s] = g_lyricVerse + 1;
+        if (g_textEditingActive && g_activeTextElement == TE_LYRICS && staff == g_lyricPart && !g_printing &&
+                g_verseCount[staff] < g_lyricVerse + 1) {
+            g_verseCount[staff] = g_lyricVerse + 1;
         }
-        for (v = 0; v < g_verseCount[s]; v++) {
-            lp = VerseStart(s, v);
-            c = 0;
-            for (e = 0; e < g_staffEventCount[s] && lp; e++) {
-                if (!LyricSlot(s, e)) continue;
-                sy = NextSyl(&lp, &len, &sf);
-                if (!sy) break;
-                if (sf & SY_SKIP) continue;
-                t = ON(s, e);
-                while (c < g_layoutColumnCount && (g_layoutColumns[c].t < t || (g_layoutColumns[c].t == t && g_layoutColumns[c].kind != COL_NOTE))) c++;
-                if (c >= g_layoutColumnCount) break;
-                need = LyricWidth(mg, sy, len) / (2 * UNITS_PER_POINT) + 1;
+        for (verse = 0; verse < g_verseCount[staff]; verse++) {
+            text = VerseStart(staff, verse);
+            column = 0;
+            for (index = 0; index < g_staffEventCount[staff] && text; index++) {
+                if (!LyricSlot(staff, index)) continue;
+                syllable = NextSyllable(&text, &len, &syllableFlags);
+                if (!syllable) break;
+                if (syllableFlags & SY_SKIP) continue;
+                time = ONSET(staff, index);
+                while (column < g_layoutColumnCount && (g_layoutColumns[column].CO_time < time ||
+                        (g_layoutColumns[column].CO_time == time && g_layoutColumns[column].CO_kind != COL_NOTE))) column++;
+                if (column >= g_layoutColumnCount) break;
+                need = LyricWidth(gstate, syllable, len) / (2 * UNITS_PER_POINT) + 1;
                 if (need > 127) need = 127;
-                hw2 = (byte) need;
-                if (hw2 < (lyricHalfWidths[c] & 0x7f)) hw2 = lyricHalfWidths[c] & 0x7f;
-                lyricHalfWidths[c] = hw2 | (byte) ((lyricHalfWidths[c] & 0x80) | ((sf & SY_HYPH) ? 0x80 : 0));
+                halfWidth = (byte) need;
+                if (halfWidth < (lyricHalfWidths[column] & 0x7f)) halfWidth = lyricHalfWidths[column] & 0x7f;
+                lyricHalfWidths[column] = halfWidth | (byte) ((lyricHalfWidths[column] & 0x80) | ((syllableFlags & SY_HYPH) ? 0x80 : 0));
             }
         }
     }
 
 
-    /* 3b. Breite je Spalte (vorlaeufig in g_layoutColumns[].x) */
-    for (c = 0; c < g_layoutColumnCount; c++) {
-        switch (g_layoutColumns[c].kind) {
+    /* 3c. Breite je Spalte (vorlaeufig in Col.CO_x) */
+    for (column = 0; column < g_layoutColumnCount; column++) {
+        switch (g_layoutColumns[column].CO_kind) {
         case COL_NOTE:
-            minimumColumnWidth = (sword) ((BaseSpace(g_layoutColumns[c + 1].t - g_layoutColumns[c].t) * (dword) g_staffLineSpacing) / 16);
-            if (g_layoutColumns[c].fl & CF_DOT) minimumColumnWidth += g_staffLineSpacing * 2 / 3;
-            if (g_layoutColumns[c].fl & CF_FLAG) minimumColumnWidth += g_staffLineSpacing * 2 / 3;
-            if (g_layoutColumns[c].fl & CF_SEC) minimumColumnWidth += g_staffLineSpacing;
+            minimumColumnWidth = (sword) ((BaseSpace(g_layoutColumns[column + 1].CO_time - g_layoutColumns[column].CO_time) * (dword) g_staffLineSpacing) / 16);
+            if (g_layoutColumns[column].CO_flags & CF_DOT) minimumColumnWidth += g_staffLineSpacing * 2 / 3;
+            if (g_layoutColumns[column].CO_flags & CF_FLAG) minimumColumnWidth += g_staffLineSpacing * 2 / 3;
+            if (g_layoutColumns[column].CO_flags & CF_SEC) minimumColumnWidth += g_staffLineSpacing;
+            /* Platz fuer die Punkte vor dem Wiederholungsstrich */
+            if (column + 1 < g_layoutColumnCount && g_layoutColumns[column + 1].CO_kind != COL_NOTE &&
+                (g_layoutColumns[column + 1].CO_flags & MB_END)) minimumColumnWidth += g_staffLineSpacing * 6 / 5;
             /* Platz fuer die Silben bis zur naechsten Spalte */
-            /* Punkte vor dem Wiederholungsstrich */
-            if (c + 1 < g_layoutColumnCount && g_layoutColumns[c + 1].kind != COL_NOTE &&
-                (g_layoutColumns[c + 1].fl & MB_END)) minimumColumnWidth += g_staffLineSpacing * 6 / 5;
-            if (lyricHalfWidths[c]) {
-                need = (lyricHalfWidths[c] & 0x7f) * UNITS_PER_POINT + ((lyricHalfWidths[c] & 0x80) ? g_staffLineSpacing * 2 : g_staffLineSpacing * 3 / 4);
-                if (c + 1 < g_layoutColumnCount && g_layoutColumns[c + 1].kind == COL_NOTE) need += (lyricHalfWidths[c + 1] & 0x7f) * UNITS_PER_POINT;
+            if (lyricHalfWidths[column]) {
+                need = (lyricHalfWidths[column] & 0x7f) * UNITS_PER_POINT + ((lyricHalfWidths[column] & 0x80) ?
+                        g_staffLineSpacing * 2 : g_staffLineSpacing * 3 / 4);
+                if (column + 1 < g_layoutColumnCount && g_layoutColumns[column + 1].CO_kind == COL_NOTE)
+                        need += (lyricHalfWidths[column + 1] & 0x7f) * UNITS_PER_POINT;
                 if (minimumColumnWidth < need) minimumColumnWidth = need;
             }
             break;
         case COL_BAR:
             minimumColumnWidth = g_staffLineSpacing * 3 / 2;
-            if (c + 1 < g_layoutColumnCount && g_layoutColumns[c + 1].kind != COL_NOTE) minimumColumnWidth = g_staffLineSpacing * 5;   /* leerer Takt */
-            if (c + 1 < g_layoutColumnCount && g_layoutColumns[c + 1].kind == COL_NOTE && lyricHalfWidths[c + 1]) {
-                need = (lyricHalfWidths[c + 1] & 0x7f) * UNITS_PER_POINT + g_staffLineSpacing / 2;
+            if (column + 1 < g_layoutColumnCount && g_layoutColumns[column + 1].CO_kind != COL_NOTE) minimumColumnWidth = g_staffLineSpacing * 5;   /* leerer Takt */
+            if (column + 1 < g_layoutColumnCount && g_layoutColumns[column + 1].CO_kind == COL_NOTE && lyricHalfWidths[column + 1]) {
+                need = (lyricHalfWidths[column + 1] & 0x7f) * UNITS_PER_POINT + g_staffLineSpacing / 2;
                 if (minimumColumnWidth < need) minimumColumnWidth = need;
             }
-            if (BarFlagsAfter(c) & MB_START) minimumColumnWidth += g_staffLineSpacing * 3 / 2;
-            minimumColumnWidth += ChangeWidth(g_layoutColumns[c].t);
+            if (BarFlagsAfter(column) & MB_START) minimumColumnWidth += g_staffLineSpacing * 3 / 2;
+            minimumColumnWidth += ChangeWidth(g_layoutColumns[column].CO_time);
             break;
         default:
             minimumColumnWidth = 0;
             break;
         }
-        g_layoutColumns[c].x = minimumColumnWidth + AccidentalWidth(c + 1);
+        g_layoutColumns[column].CO_x = minimumColumnWidth + AccidentalWidth(column + 1);
     }
 
-    ChordSpacing(mg);                   /* Akkordsymbole nebeneinander */
-    if (mg) GrDestroyState(mg);
+    ChordSpacing(gstate);                   /* Akkordsymbole nebeneinander */
+    if (gstate) GrDestroyState(gstate);
 
     /* 4. Zeilenumbruch und Blocksatz */
     avail0 = PG_W - MG_L - MG_R - BraceWidth();
     g_layoutSystemCount = 0;
-    c = 0;
-    meas = MeasNum(0);
-    for (s = 0; s < MAX_PARTS; s++) pos[s] = 0;
-    while (c < g_layoutColumnCount && g_layoutSystemCount < layoutSystemCapacity) {
-        y = &g_layoutSystems[g_layoutSystemCount];
-        hw = HeaderWidth(c);
-        avail = avail0 - hw;
-        lead = g_staffLineSpacing + AccidentalWidth(c);
+    column = 0;
+    measure = MeasureNumber(0);
+    for (staff = 0; staff < MAX_PARTS; staff++) pos[staff] = 0;
+    while (column < g_layoutColumnCount && g_layoutSystemCount < layoutSystemCapacity) {
+        sys = &g_layoutSystems[g_layoutSystemCount];
+        headerWidth = HeaderWidth(column);
+        avail = avail0 - headerWidth;
+        lead = g_staffLineSpacing + AccidentalWidth(column);
         /* Wiederholung am Zeilenanfang: Striche und Punkte */
-        if (BarFlagsAfter(c ? c - 1 : 0xffff) & MB_START) lead += g_staffLineSpacing * 2;
+        if (BarFlagsAfter(column ? column - 1 : 0xffff) & MB_START) lead += g_staffLineSpacing * 2;
         used = lead;
         tail = 0;
-        b = 0xffff;                             /* letzter Strich der Zeile */
-        k = c;
-        while (k < g_layoutColumnCount) {
-            /* naechster Takt: Spalten k .. Strich e */
+        lastBar = 0xffff;                             /* letzter Strich der Zeile */
+        next = column;
+        while (next < g_layoutColumnCount) {
+            /* naechster Takt: Spalten next .. Strich e */
             minimumColumnWidth = 0;
-            e = k;
-            while (e < g_layoutColumnCount - 1 && g_layoutColumns[e].kind == COL_NOTE) {
-                minimumColumnWidth += g_layoutColumns[e].x;
-                e++;
+            index = next;
+            while (index < g_layoutColumnCount - 1 && g_layoutColumns[index].CO_kind == COL_NOTE) {
+                minimumColumnWidth += g_layoutColumns[index].CO_x;
+                index++;
             }
             /* Ein Wechsel hinter dem letzten Strich wird schon am Ende
              * dieser Zeile angekuendigt: Platz dafuer (tail) */
-            dummy = ChangeWidth(g_layoutColumns[e].t);
-            if (b != 0xffff && (sdword) used + g_layoutColumns[b].x + minimumColumnWidth + dummy > avail) break;
+            dummy = ChangeWidth(g_layoutColumns[index].CO_time);
+            if (lastBar != 0xffff && (sdword) used + g_layoutColumns[lastBar].CO_x + minimumColumnWidth + dummy > avail) break;
             tail = dummy;
-            if (b != 0xffff) used += g_layoutColumns[b].x;
+            if (lastBar != 0xffff) used += g_layoutColumns[lastBar].CO_x;
             used += minimumColumnWidth;
-            b = e;
-            k = e + 1;
-            if (g_layoutColumns[e].kind == COL_END) break;
+            lastBar = index;
+            next = index + 1;
+            if (g_layoutColumns[index].CO_kind == COL_END) break;
         }
-        if (b == 0xffff) b = g_layoutColumnCount - 1;
-        isLast = (g_layoutColumns[b].kind == COL_END);
+        if (lastBar == 0xffff) lastBar = g_layoutColumnCount - 1;
+        isLast = (g_layoutColumns[lastBar].CO_kind == COL_END);
         target = used;
         avail -= tail;
         if (!isLast || used * 10 > (dword) avail * 7) target = avail;
-        if (T == 0) target = g_staffLineSpacing * 2;            /* leer: Cursor gleich vorn */
+        if (total == 0) target = g_staffLineSpacing * 2;            /* leer: Cursor gleich vorn */
         if (target < 1) target = 1;
-        y->c0 = c;
-        y->c1 = b;
-        y->meas = meas;
-        y->xL = MG_L + BraceWidth();
-        x0 = y->xL + hw;
-        cum = lead;
-        for (i = c; i <= b; i++) {
-            minimumColumnWidth = g_layoutColumns[i].x;
-            g_layoutColumns[i].x = x0 + (sword) ((cum * target) / (used ? used : 1));
-            cum += minimumColumnWidth;
-            if (g_layoutColumns[i].kind == COL_BAR) meas++;
+        sys->SY_firstColumn = column;
+        sys->SY_lastColumn = lastBar;
+        sys->SY_measure = measure;
+        sys->SY_left = MG_L + BraceWidth();
+        notesX = sys->SY_left + headerWidth;
+        position = lead;
+        for (i = column; i <= lastBar; i++) {
+            minimumColumnWidth = g_layoutColumns[i].CO_x;
+            g_layoutColumns[i].CO_x = notesX + (sword) ((position * target) / (used ? used : 1));
+            position += minimumColumnWidth;
+            if (g_layoutColumns[i].CO_kind == COL_BAR) measure++;
         }
-        y->t0 = g_layoutColumns[c].t;
-        y->t1 = g_layoutColumns[b].t;
-        FOR_EACH_PART(s) {
-            while (pos[s] < g_staffEventCount[s] && ON(s, pos[s]) < y->t0) pos[s]++;
-            y->e0[s] = pos[s];
+        sys->SY_start = g_layoutColumns[column].CO_time;
+        sys->SY_end = g_layoutColumns[lastBar].CO_time;
+        FOR_EACH_PART(staff) {
+            while (pos[staff] < g_staffEventCount[staff] && ONSET(staff, pos[staff]) < sys->SY_start) pos[staff]++;
+            sys->SY_firstEvent[staff] = pos[staff];
         }
         g_layoutSystemCount++;
-        c = b + 1;
+        column = lastBar + 1;
     }
 
     /* 5. Hoehen und Seitenumbruch */
@@ -1198,30 +1193,31 @@ void Layout(void)
     page = 0;
     firstOnPage = 0;
     yPos = MG_T + TitleRows(&dummy, &dummy, &dummy, &dummy);
-    minGap = (g_scoreHeader.preset == PR_PIANO) ? g_staffLineSpacing * 4 : g_staffLineSpacing * 5;
+    minGap = (g_scoreHeader.SH_preset == PR_PIANO) ? g_staffLineSpacing * 4 : g_staffLineSpacing * 5;
     for (first = 0; first < g_layoutSystemCount; first++) {
-        y = &g_layoutSystems[first];
-        for (s = 0; s < g_scoreHeader.nStaff; s++) StaffExtent(s, y, &ab[s], &be[s]);
-        ExprRoom(y, ab, be);            /* Boegen, Fermaten, Lautstaerke */
-        MarksRoom(y, ab);
-        for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        sys = &g_layoutSystems[first];
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) StaffExtent(staff, sys, &above[staff], &below[staff]);
+        ExprRoom(sys, above, below);            /* Boegen, Fermaten, Lautstaerke */
+        MarksRoom(sys, above);
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
             /* Liedtext unter der Notenzeile: Abstand nach den tiefsten
              * Noten, dann je Strophe eine Zeile; zuerst die der
              * ersten Stimme, darunter die der zweiten */
-            lo[s] = g_staffLineSpacing * 4 + ((be[s] > g_staffLineSpacing * 3 / 2) ? be[s] : g_staffLineSpacing * 3 / 2) + g_staffLineSpacing / 2;
-            if (STAFF_LYRICS(s)) be[s] = lo[s] - g_staffLineSpacing * 4 + STAFF_LYRICS(s) * LyrLineH();
+            lyricsOffset[staff] = g_staffLineSpacing * 4 + ((below[staff] > g_staffLineSpacing * 3 / 2) ?
+                    below[staff] : g_staffLineSpacing * 3 / 2) + g_staffLineSpacing / 2;
+            if (STAFF_LYRICS(staff)) below[staff] = lyricsOffset[staff] - g_staffLineSpacing * 4 + STAFF_LYRICS(staff) * LyricsLineHeight();
         }
-        gTop = ab[0] + g_staffLineSpacing;
+        gTop = above[0] + g_staffLineSpacing;
         if (gTop < g_staffLineSpacing * 2) gTop = g_staffLineSpacing * 2;
-        off[0] = gTop;
-        for (s = 1; s < g_scoreHeader.nStaff; s++) {
-            gap = be[s - 1] + ab[s] + g_staffLineSpacing * 3 / 2;
+        staffOffset[0] = gTop;
+        for (staff = 1; staff < g_scoreHeader.SH_staffCount; staff++) {
+            gap = below[staff - 1] + above[staff] + g_staffLineSpacing * 3 / 2;
             if (gap < minGap) gap = minGap;
-            off[s] = off[s - 1] + g_staffLineSpacing * 4 + gap;
+            staffOffset[staff] = staffOffset[staff - 1] + g_staffLineSpacing * 4 + gap;
         }
-        h = off[g_scoreHeader.nStaff - 1] + g_staffLineSpacing * 4 + ((be[g_scoreHeader.nStaff - 1] + g_staffLineSpacing > g_staffLineSpacing * 2) ?
-                                            be[g_scoreHeader.nStaff - 1] + g_staffLineSpacing : g_staffLineSpacing * 2);
-        if (yPos + h > PG_H - MG_B && first > firstOnPage) {
+        height = staffOffset[g_scoreHeader.SH_staffCount - 1] + g_staffLineSpacing * 4 + ((below[g_scoreHeader.SH_staffCount - 1] + g_staffLineSpacing > g_staffLineSpacing * 2) ?
+                                            below[g_scoreHeader.SH_staffCount - 1] + g_staffLineSpacing : g_staffLineSpacing * 2);
+        if (yPos + height > PG_H - MG_B && first > firstOnPage) {
             page++;
             firstOnPage = first;
             yPos = MG_T;
@@ -1236,15 +1232,15 @@ void Layout(void)
             page = MAXPAGES - 1;
             break;
         }
-        y->page = page;
-        for (s = 0; s < g_scoreHeader.nStaff; s++) {
-            y->sy[s] = yPos + off[s];
-            y->ly[s] = y->sy[s] + lo[s];
-            y->ly[VOICE2(s)] = y->ly[s] + g_verseCount[s] * LyrLineH();
+        sys->SY_page = page;
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+            sys->SY_staffY[staff] = yPos + staffOffset[staff];
+            sys->SY_lyricsY[staff] = sys->SY_staffY[staff] + lyricsOffset[staff];
+            sys->SY_lyricsY[VOICE2(staff)] = sys->SY_lyricsY[staff] + g_verseCount[staff] * LyricsLineHeight();
         }
-        y->yTop = yPos;
-        y->yBot = yPos + h;
-        yPos += h + g_staffLineSpacing;
+        sys->SY_top = yPos;
+        sys->SY_bottom = yPos + height;
+        yPos += height + g_staffLineSpacing;
     }
     g_pageCount = page + 1;
     UnlockAll();
@@ -1312,12 +1308,12 @@ sword PageTop(word p)
 }
 
 /* Seite unter dem Bildschirmpunkt (x, y) und die Lage darin in
- * internen Einheiten (px, py). Rueckgabe 0xffff, wenn der Punkt
+ * internen Einheiten (pageX, pageY). Rueckgabe 0xffff, wenn der Punkt
  * links/oberhalb des Blattbereichs oder rechts von der letzten
  * Seitenspalte liegt; in den Abstaenden zwischen den Seiten
- * kommt die naechste Seite mit px/py ausserhalb der Seite
+ * kommt die naechste Seite mit pageX/pageY ausserhalb der Seite
  * heraus, dann findet die Trefferpruefung kein System. */
-word PageAt(sword x, sword y, sword *px, sword *py)
+word PageAt(sword x, sword y, sword *pageX, sword *pageY)
 {
     word pageColumn, row, p;
 
@@ -1326,21 +1322,21 @@ word PageAt(sword x, sword y, sword *px, sword *py)
     row = (word) ((y - DOC_M) / (PageHeightPt() + PAGE_GAP));
     if (pageColumn >= PageColumns() || row >= MaxRows()) return 0xffff;
     p = (word) (pageColumn * MaxRows() + row);
-    *px = (sword) ((x - PageLeft(p)) * UNITS_PER_POINT);
-    *py = (sword) ((y - PageTop(p)) * UNITS_PER_POINT);
+    *pageX = (sword) ((x - PageLeft(p)) * UNITS_PER_POINT);
+    *pageY = (sword) ((y - PageTop(p)) * UNITS_PER_POINT);
     return p;
 }
 
-/* Beruehrt Seite p das Rechteck (l, t, r, b) in
+/* Beruehrt Seite p das Rechteck (areaLeft, areaTop, right, b) in
  * Dokumentpunkten? Damit das Neuzeichnen bei vielen Seiten
  * nur die sichtbaren Blaetter und Ebenen anfasst, statt alle
  * Seiten der Partitur durchzugehen. */
-Boolean PageInRect(word p, sword l, sword t, sword r, sword b)
+Boolean PageInRect(word p, sword areaLeft, sword areaTop, sword right, sword bottom)
 {
     sword left = PageLeft(p), top = PageTop(p);
 
-    return (Boolean)(left <= r && left + PageWidthPt() + 4 >= l &&
-                     top <= b && top + PageHeightPt() + 4 >= t);
+    return (Boolean)(left <= right && left + PageWidthPt() + 4 >= areaLeft &&
+                     top <= bottom && top + PageHeightPt() + 4 >= areaTop);
 }
 
 /***********************************************************************
@@ -1404,11 +1400,11 @@ void Relayout(void)
     /* Druck-Steuerung nur bei echter Aenderung: Jede Meldung liess das
      * Fenster neu anordnen und die Partitur ein zweites Mal aufbauen. */
     if (printPages == g_pageCount && printW == PageWidthPt() &&
-        printH == PageHeightPt() && printFmt == g_scoreHeader.pageFmt) return;
+        printH == PageHeightPt() && printFmt == g_scoreHeader.SH_pageFormat) return;
     printPages = g_pageCount;
     printW = PageWidthPt();
     printH = PageHeightPt();
-    printFmt = g_scoreHeader.pageFmt;
+    printFmt = g_scoreHeader.SH_pageFormat;
     @send NPrintControl::MSG_PRINT_CONTROL_SET_TOTAL_PAGE_RANGE(1, g_pageCount);
     /* Format (Groesse und Ausrichtung) an die Druck-Steuerung, damit
      * ihr Dialog gleich das richtige Papier zeigt. Raender 0: die
@@ -1417,58 +1413,58 @@ void Relayout(void)
     psr.PSR_width = PageWidthPt();
     psr.PSR_height = PageHeightPt();
     psr.PSR_layout.PL_paper =
-        (g_scoreHeader.pageFmt == PF_A4L || g_scoreHeader.pageFmt == PF_A3L) ?
+        (g_scoreHeader.SH_pageFormat == PF_A4L || g_scoreHeader.SH_pageFormat == PF_A3L) ?
         (PO_LANDSCAPE << 3) : (PO_PORTRAIT << 3);
     @send NPrintControl::MSG_PRINT_CONTROL_SET_DOC_SIZE_INFO(&psr);
 }
 
 /* ---- Abfragen fuer Eingabe, Maus und Zeichnen ---- */
 
-/* Einsatzzeit von Ereignis e (e = g_staffEventCount: Ende der Notenzeile) */
-dword EventOnset(word s, word e)
+/* Einsatzzeit von Ereignis index (e = g_staffEventCount: Ende der Notenzeile) */
+dword EventOnset(word part, word index)
 {
-    dword t;
+    dword time;
     LockAll();
-    t = ON(s, e);
+    time = ONSET(part, index);
     UnlockAll();
-    return t;
+    return time;
 }
 
-/* erstes Ereignis von Notenzeile s, das zur Zeit t oder spaeter beginnt */
-word EventAtTime(word s, dword t)
+/* erstes Ereignis von Notenzeile part, das zur Zeit time oder spaeter beginnt */
+word EventAtTime(word part, dword time)
 {
-    word e;
+    word index;
     LockAll();
-    for (e = 0; e < g_staffEventCount[s] && ON(s, e) < t; e++) ;
+    for (index = 0; index < g_staffEventCount[part] && ONSET(part, index) < time; index++) ;
     UnlockAll();
-    return e;
+    return index;
 }
 
 /***********************************************************************
  *              ColumnX
  ***********************************************************************
- * ZWECK:       Waagrechte Lage zum Zeitpunkt t in System i: die
- *              Notenspalte zu t, sonst die naechste Spalte danach.
+ * ZWECK:       Waagrechte Lage zum Zeitpunkt time in System i: die
+ *              Notenspalte zu time, sonst die naechste Spalte danach.
  * VORAUSSETZUNG: LockAll()
  ***********************************************************************/
-sword ColumnX(word i, dword t)
+sword ColumnX(word i, dword time)
 {
-    word c, last = g_layoutSystems[i].c1;
+    word column, last = g_layoutSystems[i].SY_lastColumn;
 
-    for (c = g_layoutSystems[i].c0; c < last; c++) {
-        if (g_layoutColumns[c].t > t) break;
-        if (g_layoutColumns[c].t == t && g_layoutColumns[c].kind == COL_NOTE) break;
+    for (column = g_layoutSystems[i].SY_firstColumn; column < last; column++) {
+        if (g_layoutColumns[column].CO_time > time) break;
+        if (g_layoutColumns[column].CO_time == time && g_layoutColumns[column].CO_kind == COL_NOTE) break;
     }
-    return g_layoutColumns[c].x;
+    return g_layoutColumns[column].CO_x;
 }
 
-/* System, in dem Zeitpunkt t liegt (nach dem Ende: das letzte) */
-word SystemAt(dword t)
+/* System, in dem Zeitpunkt time liegt (nach dem Ende: das letzte) */
+word SystemAt(dword time)
 {
     word i;
 
     for (i = 0; i < g_layoutSystemCount; i++) {
-        if (t >= g_layoutSystems[i].t0 && t < g_layoutSystems[i].t1) return i;
+        if (time >= g_layoutSystems[i].SY_start && time < g_layoutSystems[i].SY_end) return i;
     }
     return g_layoutSystemCount ? g_layoutSystemCount - 1 : 0;
 }
@@ -1480,13 +1476,13 @@ word SystemAt(dword t)
  *              Ereignis g_curPos der Notenzeile g_curPart).
  * VORAUSSETZUNG: LockAll(), g_layoutSystemCount > 0
  ***********************************************************************/
-sword CursorX(word *si)
+sword CursorX(word *sysIndex)
 {
-    dword t = VoiceCursorTime();
-    word  i = SystemAt(t);
+    dword time = VoiceCursorTime();
+    word  i = SystemAt(time);
 
-    *si = i;
-    return ColumnX(i, t) - g_staffLineSpacing * 6 / 5;
+    *sysIndex = i;
+    return ColumnX(i, time) - g_staffLineSpacing * 6 / 5;
 }
 
 /***********************************************************************
@@ -1497,7 +1493,7 @@ sword CursorX(word *si)
 void ShowCursor(void)
 {
     word  i;
-    sword x, yt, yb, top;
+    sword x, cursorTop, bottom, top;
 
     if (g_textEditingActive) {                       /* Text-Werkzeug: Schreibmarke zeigen */
         ShowTextCaret();
@@ -1506,16 +1502,16 @@ void ShowCursor(void)
     if (!g_layoutSystemCount) return;
     LockAll();
     x = CursorX(&i);
-    top = PageTop(g_layoutSystems[i].page);
-    yt = top + (g_layoutSystems[i].sy[PART_STAFF(g_curPart)] - g_staffLineSpacing * 2) / UNITS_PER_POINT;
-    yb = top + (g_layoutSystems[i].sy[PART_STAFF(g_curPart)] + g_staffLineSpacing * 6) / UNITS_PER_POINT;
-    x = PageLeft(g_layoutSystems[i].page) + x / UNITS_PER_POINT;
+    top = PageTop(g_layoutSystems[i].SY_page);
+    cursorTop = top + (g_layoutSystems[i].SY_staffY[PART_STAFF(g_curPart)] - g_staffLineSpacing * 2) / UNITS_PER_POINT;
+    bottom = top + (g_layoutSystems[i].SY_staffY[PART_STAFF(g_curPart)] + g_staffLineSpacing * 6) / UNITS_PER_POINT;
+    x = PageLeft(g_layoutSystems[i].SY_page) + x / UNITS_PER_POINT;
     UnlockAll();
     /* Reihenfolge: y-Merkmale, y-Rand, x-Merkmale, x-Rand, unten,
      * rechts, oben, links - gerollt wird nur, wenn noetig */
     @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
                                                 0, MRVM_50_PERCENT,
-                                                yb, x + 20, yt, x - 20);
+                                                bottom, x + 20, cursorTop, x - 20);
 }
 
 /***********************************************************************
@@ -1527,24 +1523,24 @@ void ShowCursor(void)
  ***********************************************************************/
 void CursorInvalidate(void)
 {
-    GStateHandle gs;
+    GStateHandle gstate;
     word  i;
     sword x, y, left, top;
 
     if (!g_layoutSystemCount) return;
-    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-    if (!gs) return;
+    gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gstate) return;
     LockAll();
     x = CursorX(&i);
-    y = g_layoutSystems[i].sy[PART_STAFF(g_curPart)];
-    left = PageLeft(g_layoutSystems[i].page);
-    top = PageTop(g_layoutSystems[i].page);
-    GrInvalRect(gs, left + x / UNITS_PER_POINT - 3,
+    y = g_layoutSystems[i].SY_staffY[PART_STAFF(g_curPart)];
+    left = PageLeft(g_layoutSystems[i].SY_page);
+    top = PageTop(g_layoutSystems[i].SY_page);
+    GrInvalRect(gstate, left + x / UNITS_PER_POINT - 3,
                 top + (y - g_staffLineSpacing * 2) / UNITS_PER_POINT,
                 left + x / UNITS_PER_POINT + 3,
                 top + (y + g_staffLineSpacing * 6) / UNITS_PER_POINT);
     UnlockAll();
-    GrDestroyState(gs);
+    GrDestroyState(gstate);
 }
 
 /***********************************************************************
@@ -1557,30 +1553,30 @@ void CursorInvalidate(void)
  ***********************************************************************/
 void EventsInvalidate(word staff, word first, word end)
 {
-    GStateHandle gs;
+    GStateHandle gstate;
     word  i;
     sword x0, x1, y, left, top;
 
     if (end > g_staffEventCount[staff]) end = g_staffEventCount[staff];
     if (!g_layoutSystemCount || first >= end) return;
-    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-    if (!gs) return;
+    gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gstate) return;
     LockAll();
     while (first < end) {
-        i = SystemAt(ON(staff, first));
-        x0 = x1 = ColumnX(i, ON(staff, first));
-        for (first++; first < end && SystemAt(ON(staff, first)) == i; first++)
-            x1 = ColumnX(i, ON(staff, first));
-        y = g_layoutSystems[i].sy[PART_STAFF(staff)];
-        left = PageLeft(g_layoutSystems[i].page);
-        top = PageTop(g_layoutSystems[i].page);
-        GrInvalRect(gs, left + (x0 - g_staffLineSpacing * 4) / UNITS_PER_POINT,
+        i = SystemAt(ONSET(staff, first));
+        x0 = x1 = ColumnX(i, ONSET(staff, first));
+        for (first++; first < end && SystemAt(ONSET(staff, first)) == i; first++)
+            x1 = ColumnX(i, ONSET(staff, first));
+        y = g_layoutSystems[i].SY_staffY[PART_STAFF(staff)];
+        left = PageLeft(g_layoutSystems[i].SY_page);
+        top = PageTop(g_layoutSystems[i].SY_page);
+        GrInvalRect(gstate, left + (x0 - g_staffLineSpacing * 4) / UNITS_PER_POINT,
                     top + (y - g_staffLineSpacing * 8) / UNITS_PER_POINT,
                     left + (x1 + g_staffLineSpacing * 5) / UNITS_PER_POINT,
                     top + (y + g_staffLineSpacing * 12) / UNITS_PER_POINT);
     }
     UnlockAll();
-    GrDestroyState(gs);
+    GrDestroyState(gstate);
 }
 
 /***********************************************************************
@@ -1594,23 +1590,23 @@ void EventsInvalidate(word staff, word first, word end)
 dword LayoutChecksum(void)
 {
     dword sum = g_pageCount;
-    word  i, n, s;
+    word  i, n, staff;
     const byte *p;
-    const Sys  *y;
+    const Sys  *sys;
 
     LockAll();
     p = (const byte *) g_layoutColumns;
     n = g_layoutColumnCount * sizeof(Col);
     for (i = 0; i < n; i++) sum = (sum << 5) + (sum >> 27) + p[i];
     for (i = 0; i < g_layoutSystemCount; i++) {
-        y = &g_layoutSystems[i];
-        sum = sum * 31 + y->page;
-        sum = sum * 31 + y->c1;
-        for (s = 0; s < g_scoreHeader.nStaff; s++) {
-            sum = sum * 31 + (word) y->sy[s];
-            sum = sum * 31 + (word) y->dy[s];
-            sum = sum * 31 + (word) y->cy[s];
-            if (STAFF_LYRICS(s)) sum = sum * 31 + (word) y->ly[s] + g_verseCount[s];
+        sys = &g_layoutSystems[i];
+        sum = sum * 31 + sys->SY_page;
+        sum = sum * 31 + sys->SY_lastColumn;
+        for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+            sum = sum * 31 + (word) sys->SY_staffY[staff];
+            sum = sum * 31 + (word) sys->SY_dynamicsY[staff];
+            sum = sum * 31 + (word) sys->SY_chordY[staff];
+            if (STAFF_LYRICS(staff)) sum = sum * 31 + (word) sys->SY_lyricsY[staff] + g_verseCount[staff];
         }
     }
     UnlockAll();
@@ -1626,62 +1622,62 @@ dword LayoutChecksum(void)
  ***********************************************************************/
 void MeasureInvalidate(void)
 {
-    GStateHandle gs;
-    const NEvent *e;
-    word  ev, i, c;
+    GStateHandle gstate;
+    const NEvent *event;
+    word  index, i, column;
     sword x0, x1, y, left, top, above, below;
-    dword t;
+    dword time;
 
-    ev = g_selectedEvent != 0xffff ? g_selectedEvent : g_curPos ? g_curPos - 1 : 0;
-    if (!g_layoutSystemCount || ev >= g_staffEventCount[g_curPart]) return;
-    gs = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
-    if (!gs) return;
+    index = g_selectedEvent != 0xffff ? g_selectedEvent : g_curPos ? g_curPos - 1 : 0;
+    if (!g_layoutSystemCount || index >= g_staffEventCount[g_curPart]) return;
+    gstate = @call NScore::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!gstate) return;
     LockAll();
-    t = ON(g_curPart, ev);
-    i = SystemAt(t);
-    y = g_layoutSystems[i].sy[PART_STAFF(g_curPart)];
+    time = ONSET(g_curPart, index);
+    i = SystemAt(time);
+    y = g_layoutSystems[i].SY_staffY[PART_STAFF(g_curPart)];
     x0 = 0;
     x1 = PageWidthPt() * UNITS_PER_POINT;
-    e = &g_lockedStaffEvents[g_curPart][ev];
-    if (!(e->fl & EF_TIE) && !(ev && (e[-1].fl & EF_TIE)) && !ExprSpans(g_curPart, ev))
-        for (c = g_layoutSystems[i].c0; c <= g_layoutSystems[i].c1; c++) {
-            if (g_layoutColumns[c].kind != COL_BAR &&
-                g_layoutColumns[c].kind != COL_END) continue;
-            if (g_layoutColumns[c].t <= t) x0 = g_layoutColumns[c].x;
+    event = &g_lockedStaffEvents[g_curPart][index];
+    if (!(event->NE_flags & EF_TIE) && !(index && (event[-1].NE_flags & EF_TIE)) && !ExprSpans(g_curPart, index))
+        for (column = g_layoutSystems[i].SY_firstColumn; column <= g_layoutSystems[i].SY_lastColumn; column++) {
+            if (g_layoutColumns[column].CO_kind != COL_BAR &&
+                g_layoutColumns[column].CO_kind != COL_END) continue;
+            if (g_layoutColumns[column].CO_time <= time) x0 = g_layoutColumns[column].CO_x;
             else {
-                x1 = g_layoutColumns[c].x + g_staffLineSpacing * 2;
+                x1 = g_layoutColumns[column].CO_x + g_staffLineSpacing * 2;
                 break;
             }
         }
-    left = PageLeft(g_layoutSystems[i].page);
-    top = PageTop(g_layoutSystems[i].page);
+    left = PageLeft(g_layoutSystems[i].SY_page);
+    top = PageTop(g_layoutSystems[i].SY_page);
     /* Hoehe: was die Zeile jetzt braucht, dazu eine Oktave fuer die
      * Note an ihrer alten Stelle */
     StaffExtent(PART_STAFF(g_curPart), &g_layoutSystems[i], &above, &below);
-    GrInvalRect(gs, left + x0 / UNITS_PER_POINT - 2,
+    GrInvalRect(gstate, left + x0 / UNITS_PER_POINT - 2,
                 top + (y - above - g_staffLineSpacing * 5) / UNITS_PER_POINT,
                 left + x1 / UNITS_PER_POINT + 2,
                 top + (y + below + g_staffLineSpacing * 9) / UNITS_PER_POINT);
     UnlockAll();
-    GrDestroyState(gs);
+    GrDestroyState(gstate);
 }
 
 /* Ergebnis einer Trefferpruefung mit der Maus */
 
 /* Wie viele Stufen liegt eine Note oder Pause von Stufe step entfernt? */
-static sword HitHeight(const NEvent *e, sword step, sword bot, word part)
+static sword HitHeight(const NEvent *event, sword step, sword bottom, word part)
 {
-    sword d, best = 0x7fff;
+    sword distance, best = 0x7fff;
     word  k;
 
-    if ((e->fl & EF_REST) || !e->n) {   /* Pausen: oben und unten */
-        d = step - (bot + (PART_VOICE(part) ? 0 : 8));
-        return (d < 0) ? -d : d;
+    if ((event->NE_flags & EF_REST) || !event->NE_count) {   /* Pausen: oben und unten */
+        distance = step - (bottom + (PART_VOICE(part) ? 0 : 8));
+        return (distance < 0) ? -distance : distance;
     }
-    for (k = 0; k < e->n; k++) {
-        d = step - e->st[k];
-        if (d < 0) d = -d;
-        if (d < best) best = d;
+    for (k = 0; k < event->NE_count; k++) {
+        distance = step - event->NE_step[k];
+        if (distance < 0) distance = -distance;
+        if (distance < best) best = distance;
     }
     return best;
 }
@@ -1691,7 +1687,7 @@ static sword HitHeight(const NEvent *e, sword step, sword bot, word part)
  ***********************************************************************
  * ZWECK:       Was liegt unter dem Mauszeiger?
  * PARAMETER:   x, y  Lage in der Partitur (Punkte, Bildschirm)
- *              h     Ergebnis
+ *              hit   Ergebnis
  * RUECKGABE:   FALSE, wenn neben allen Systemen geklickt wurde
  * VORGEHEN:    Seite -> System (dessen Hoehenbereich) -> naechste
  *              Notenzeile -> Stufe aus der Hoehe -> Ereignis, dessen
@@ -1701,97 +1697,98 @@ static sword HitHeight(const NEvent *e, sword step, sword bot, word part)
  *              naechste, auch in der Hoehe. Das Notenwerkzeug bleibt in
  *              der Stimme, in der der Cursor steht.
  ***********************************************************************/
-Boolean HitTest(sword x, sword y, HitInfo *h)
+Boolean HitTest(sword x, sword y, HitInfo *hit)
 {
-    word   p, i, s, e, v, c, best = 0xffff;
-    sword  px, py, d, bd, ex, bot, reach;
-    sdword dd;
-    Sys   *q;
+    word   p, i, staff, index, part, column, best = 0xffff;
+    sword  pageX, pageY, distance, bestDistance, eventX, bottom, reach;
+    sdword noteDistance;        /* erst Hoehe in Stufen, dann kleinster Abstand */
+    Sys   *sys;
 
     if (!g_layoutSystemCount) return FALSE;
-    p = PageAt(x, y, &px, &py);
+    p = PageAt(x, y, &pageX, &pageY);
     if (p == 0xffff) return FALSE;
     LockAll();
     for (i = 0; i < g_layoutSystemCount; i++) {
-        q = &g_layoutSystems[i];
-        if (q->page == p && py >= q->yTop - g_staffLineSpacing && py <= q->yBot + g_staffLineSpacing) break;
+        sys = &g_layoutSystems[i];
+        if (sys->SY_page == p && pageY >= sys->SY_top - g_staffLineSpacing && pageY <= sys->SY_bottom + g_staffLineSpacing) break;
     }
     if (i >= g_layoutSystemCount) {
         UnlockAll();
         return FALSE;
     }
-    q = &g_layoutSystems[i];
+    sys = &g_layoutSystems[i];
     /* naechste Notenzeile */
-    s = 0;
-    bd = 0x7fff;
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        d = py - (q->sy[s] + g_staffLineSpacing * 2);
-        if (d < 0) d = -d;
-        if (d < bd) {
-            bd = d;
-            v = s;
+    staff = 0;
+    bestDistance = 0x7fff;
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+        distance = pageY - (sys->SY_staffY[staff] + g_staffLineSpacing * 2);
+        if (distance < 0) distance = -distance;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            part = staff;
         }
     }
-    s = v;
-    bot = g_clefBottomStep[g_scoreHeader.clef[s]];
-    dd = (sdword) (q->sy[s] + g_staffLineSpacing * 4) - py;
-    dd = (dd >= 0) ? (dd + g_staffLineSpacing / 4) / (g_staffLineSpacing / 2) : (dd - g_staffLineSpacing / 4) / (g_staffLineSpacing / 2);
-    h->step = bot + (sword) dd;
-    if (h->step < ST_MIN) h->step = ST_MIN;
-    if (h->step > ST_MAX) h->step = ST_MAX;
+    staff = part;
+    bottom = g_clefBottomStep[g_scoreHeader.SH_clef[staff]];
+    noteDistance = (sdword) (sys->SY_staffY[staff] + g_staffLineSpacing * 4) - pageY;
+    noteDistance = (noteDistance >= 0) ? (noteDistance + g_staffLineSpacing / 4) / (g_staffLineSpacing / 2) :
+            (noteDistance - g_staffLineSpacing / 4) / (g_staffLineSpacing / 2);
+    hit->step = bottom + (sword) noteDistance;
+    if (hit->step < ST_MIN) hit->step = ST_MIN;
+    if (hit->step > ST_MAX) hit->step = ST_MAX;
     /* Ereignis oder Einfuegestelle */
-    h->eventIndex = 0xffff;
-    h->isNote = FALSE;
+    hit->eventIndex = 0xffff;
+    hit->isNote = FALSE;
     /* Trefferflaeche: bei mikro/tiny nicht kleiner als bei "klein",
      * sonst trifft man die Noten mit der Maus kaum noch. */
     reach = g_staffLineSpacing < 6 * UNITS_PER_POINT ? 6 * UNITS_PER_POINT : g_staffLineSpacing;
     /* ohne Treffer: die Stimme, in der man gerade schreibt */
-    h->part = (byte) s;
-    if (PART_VOICE(g_curPart) && (g_mouseMode == MM_NOTE || PART_STAFF(g_curPart) == s || g_staffEventCount[VOICE2(s)]))
-        h->part = (byte) VOICE2(s);
-    dd = 0x7fffffffL;
-    for (v = s; v < MAX_PARTS; v += MAX_STAVES) {
-        if (g_mouseMode == MM_NOTE && v != h->part) continue;
-        for (e = q->e0[v]; e < g_staffEventCount[v] && ON(v, e) < q->t1; e++) {
-            const NEvent *n = &g_lockedStaffEvents[v][e];
+    hit->part = (byte) staff;
+    if (PART_VOICE(g_curPart) && (g_mouseMode == MM_NOTE || PART_STAFF(g_curPart) == staff || g_staffEventCount[VOICE2(staff)]))
+        hit->part = (byte) VOICE2(staff);
+    noteDistance = 0x7fffffffL;
+    for (part = staff; part < MAX_PARTS; part += MAX_STAVES) {
+        if (g_mouseMode == MM_NOTE && part != hit->part) continue;
+        for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+            const NEvent *n = &g_lockedStaffEvents[part][index];
             sdword score;
-            ex = ColumnX(i, ON(v, e));
-            if (VoiceShifted(v, e)) ex += g_staffLineSpacing * 6 / 5;
-            d = px - ex;
-            if (d < 0) d = -d;
-            if (d >= reach) continue;
-            score = (sdword) d * 2;
-            if (g_staffEventCount[VOICE2(s)]) {         /* Hoehe zaehlt mit */
-                if (n->fl & EF_HIDDEN) score += g_staffLineSpacing * 20;
-                else score += (sdword) HitHeight(n, h->step, bot, v) * g_staffLineSpacing / 2;
+            eventX = ColumnX(i, ONSET(part, index));
+            if (VoiceShifted(part, index)) eventX += g_staffLineSpacing * 6 / 5;
+            distance = pageX - eventX;
+            if (distance < 0) distance = -distance;
+            if (distance >= reach) continue;
+            score = (sdword) distance * 2;
+            if (g_staffEventCount[VOICE2(staff)]) {         /* Hoehe zaehlt mit */
+                if (n->NE_flags & EF_HIDDEN) score += g_staffLineSpacing * 20;
+                else score += (sdword) HitHeight(n, hit->step, bottom, part) * g_staffLineSpacing / 2;
             }
-            if (score < dd) {
-                dd = score;
-                best = e;
-                h->part = (byte) v;
+            if (score < noteDistance) {
+                noteDistance = score;
+                best = index;
+                hit->part = (byte) part;
             }
         }
     }
-    s = h->part;
-    for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++)
-        if (ColumnX(i, ON(s, e)) > px) break;
-    h->pos = e;
+    staff = hit->part;
+    for (index = sys->SY_firstEvent[staff]; index < g_staffEventCount[staff] && ONSET(staff, index) < sys->SY_end; index++)
+        if (ColumnX(i, ONSET(staff, index)) > pageX) break;
+    hit->pos = index;
     if (best != 0xffff) {
-        h->eventIndex = best;
-        h->isNote = !(g_lockedStaffEvents[s][best].fl & EF_REST) && g_lockedStaffEvents[s][best].n;
+        hit->eventIndex = best;
+        hit->isNote = !(g_lockedStaffEvents[staff][best].NE_flags & EF_REST) && g_lockedStaffEvents[staff][best].NE_count;
     }
     /* Zeit unter dem Mauszeiger: der Zeitpunkt der naechsten Noten in
      * Reichweite, sonst der Anfang des Takts */
-    h->time = q->t0;
-    for (c = q->c0; c <= q->c1; c++) {
-        if (g_layoutColumns[c].kind == COL_NOTE) {
-            d = px - g_layoutColumns[c].x;
-            if (d < reach && d > -reach) {
-                h->time = g_layoutColumns[c].t;
+    hit->time = sys->SY_start;
+    for (column = sys->SY_firstColumn; column <= sys->SY_lastColumn; column++) {
+        if (g_layoutColumns[column].CO_kind == COL_NOTE) {
+            distance = pageX - g_layoutColumns[column].CO_x;
+            if (distance < reach && distance > -reach) {
+                hit->time = g_layoutColumns[column].CO_time;
                 break;
             }
-        } else if (g_layoutColumns[c].x < px) {
-            h->time = g_layoutColumns[c].t;
+        } else if (g_layoutColumns[column].CO_x < pageX) {
+            hit->time = g_layoutColumns[column].CO_time;
         }
     }
     UnlockAll();
@@ -1892,12 +1889,12 @@ void UpdateStatus(void)
         /* Schleife: welche Takte, und wie es weitergeht */
         p = AppendStringField(p, @StrLoop, 0);
         *p++ = ' ';
-        p = AppendNumber(p, MeasNum(g_loopFrom), 1);
+        p = AppendNumber(p, MeasureNumber(g_loopFrom), 1);
         *p++ = ' ';
         if (NextBar(g_loopFrom) < g_loopTo) {
             p = AppendStringField(p, @StrLoop, 1);
             *p++ = ' ';
-            p = AppendNumber(p, MeasNum(g_loopTo - 1), 1);
+            p = AppendNumber(p, MeasureNumber(g_loopTo - 1), 1);
             *p++ = ' ';
         }
         strcpy(p, " |  ");
@@ -1909,7 +1906,7 @@ void UpdateStatus(void)
     }
     p = AppendStringField(p, @StrStatus, 0);
     *p++ = ' ';
-    p = AppendNumber(p, MeasNum(VoiceCursorTime()), 1);
+    p = AppendNumber(p, MeasureNumber(VoiceCursorTime()), 1);
     strcpy(p, "  |  ");
     p += strlen(p);
     p = AppendStringField(p, @StrStatus, 1);
@@ -1921,7 +1918,7 @@ void UpdateStatus(void)
     }
     strcpy(p, " (");
     p += 2;
-    p = AppendStringField(p, @StrClef, g_scoreHeader.clef[PART_STAFF(g_curPart)]);
+    p = AppendStringField(p, @StrClef, g_scoreHeader.SH_clef[PART_STAFF(g_curPart)]);
     strcpy(p, ")  |  ");
     p += strlen(p);
     p = AppendStringField(p, @StrDur, g_inputDuration);

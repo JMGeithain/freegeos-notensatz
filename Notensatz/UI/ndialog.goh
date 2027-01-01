@@ -134,7 +134,7 @@
 @object GenItemClass NPDen8 = { GI_visMoniker = "/8"; GII_identifier = 8; }
 
 /* Auftakt: Auswahl nach Notenwerten. Die Kennung ist die Zahl der Achtel
- * (ScoreHdr.pickup). Bis 2.5 stand hier ein Zahlenfeld in Achteln; wer
+ * (ScoreHdr.SH_pickup). Bis 2.5 stand hier ein Zahlenfeld in Achteln; wer
  * fuer eine Viertel "1" eintrug, bekam rote Noten (Johannes, 27.12.2026). */
 @object GenInteractionClass NPPickupBox = {
     GI_visMoniker = @K_NPPICKUP, @M_NPPICKUP;

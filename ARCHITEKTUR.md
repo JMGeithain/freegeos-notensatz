@@ -60,6 +60,28 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
   Darum zeichnet `GfxDrawBackHandles()` die Griffe am Ende von
   `MSG_VIS_DRAW` nach (nur `..._RAW`, die Bibliothek invertiert).
 
+### Namen im Quelltext (durchgesehen am 1. Januar 2027)
+
+- **Felder** tragen wie im SDK zwei Großbuchstaben ihrer Struktur:
+  `NE_` NEvent, `SH_` ScoreHdr, `SY_` Sys, `CO_` Col, `IT_` Item,
+  `PE_` PEvent, `ID_` InstrDef, `VO_` Voice, `MK_` Mark, `RG_` MeterRegion,
+  `MN_`/`MS_`/`GR_`/`MW_` für den MIDI-Import.
+- **Konstanten** ebenso nach Gruppe: `EF_` Merkmale eines Ereignisses,
+  `DU_` Notenwerte, `MM_` Werkzeuge, `TE_` Textarten, `GC_` Befehle im
+  Menü Grafik. Alle stehen mit Bedeutung in `ntypes.goh`.
+- **Immer gleich benannt:** `part` Stimme 0..7, `staff` Notenzeile 0..3,
+  `index` Ereignis in einer Stimme, `event` Zeiger darauf, `column` Spalte
+  im Satz, `sys`/`sysIndex` System, `time` Zeit in Ticks, `step` Stufe,
+  `alter` Alteration, `gstate` GState.
+- **Kurz bleiben** nur `i`, `j`, `k` (Zähler), `n` (Anzahl), `p` (Zeiger
+  oder Seite), `x`, `y` mit `x0`/`x1` (Lage), `at`, `to`, `ok`.
+- **Vorsilben von Funktionen:** `Mi…` Schritte des MIDI-Imports, `Write…`
+  und `Read…` Dateien, `Gfx…` Grafikebenen, `Draw…` Zeichnen,
+  `FileNC_…`/`FileNP_…` Körper der gleichnamigen Nachrichten.
+- **Kommentare:** größere Funktionen haben einen Kopf (ZWECK, PARAMETER,
+  RÜCKGABE, VORGEHEN), kleine eine Zeile davor; gemeinsame Variablen sind
+  bei Definition und `extern` erklärt.
+
 ## Module (Musterumbau 2.0.1, 25. Dezember 2026)
 
 Jede Implementierung ist eine eigene `.goc`-Übersetzungseinheit;
@@ -696,9 +718,9 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 ## Triolen und Transponieren (2.1, 23.12.2026)
 
 - **Modul `nops.goc`/`nops.goh`** (Ressource `NoteOpsCode`):
-  `TriGroupLen`, `TransPlan`, `TransEvents`. Keine Oberfläche, kein Zugriff
+  `TripletGroupLength`, `TransPlan`, `TransEvents`. Keine Oberfläche, kein Zugriff
   auf die Partitur; der Aufrufer sperrt den Block.
-- **Datenmodell:** Merkmal `EF_TRI` (8) in `NEvent.fl`, `EvTicks` liefert
+- **Datenmodell:** Merkmal `EF_TRI` (8) in `NEvent.NE_flags`, `EvTicks` liefert
   2/3. TPQ 48 geht bei allen Werten auf. Dateikennung bleibt `NOTSATZ4`.
 - **Gruppen** werden nicht gespeichert, sondern je Takt aus den Dauern
   gebildet: voll bei Viertel, Halbe, Ganze; kürzer nur bei drei gleichen
@@ -706,7 +728,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - **Zeichnen:** `DrawTriplets` nach den Balken; `StaffExtent` hält zwei
   Linienabstände frei. Beim Abspielen übersprungen, außer wenn der Cursor
   gelöscht wird (`cursorClip`), weil sein weißer Strich die Klammer trifft.
-- **MIDI-Import:** `MiTriScan` zählt je Viertel und Notenzeile die Abstände
+- **MIDI-Import:** `MiTripletScan` zählt je Viertel und Notenzeile die Abstände
   der Tonanfänge zum geraden und zum Triolenraster, `MiGridAt` entscheidet.
 
 ## Speicher (seit 2.1.3)
@@ -738,11 +760,11 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 
 ## Akkorde und Wiederholungen (seit 2.3)
 
-- `nmarks.goc`: Das früher freie Byte `NEvent.res` ist die Nummer eines
+- `nmarks.goc`: Das früher freie Byte `NEvent.NE_mark` ist die Nummer eines
   Eintrags (`Mark`: Akkord, Taktzeichen `MB_...`) in einer Tabelle mit
   höchstens 255 verschiedenen Einträgen. Taktzeichen gelten für den Takt, in
   dem die Note beginnt.
-- Satz: `MarksToColumns` legt die Zeichen in `Col.fl` des Taktstrichs,
+- Satz: `MarksToColumns` legt die Zeichen in `Col.CO_flags` des Taktstrichs,
   `ChordSpacing` macht Platz zwischen Akkorden, `MarksRoom` darüber.
 - Ablauf: `PlanBuild` zerlegt die Partitur in Stücke (`playSegs`), denen
   `BuildPlay`, `PlayTicks` und `WriteMidi` folgen.
@@ -770,8 +792,8 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   vor `MarksRoom`), `DynStart`/`DynAt` (Anschlagstärke). Bögen sind nur zwei
   Merkmale an Noten, das Ende wird gesucht, nichts muss mitgezählt werden.
 - `ndraw.goc` (`SlurCode`): `DrawExpression` nach Hälsen und Balken,
-  `DrawDynamics` mit der Grundlinie `Sys.dy`.
-- `PEvent.d3` trägt die Anschlagstärke; ohne Zeichen wie bisher 90 (MIDI 80).
+  `DrawDynamics` mit der Grundlinie `Sys.SY_dynamicsY`.
+- `PEvent.PE_velocity` trägt die Anschlagstärke; ohne Zeichen wie bisher 90 (MIDI 80).
 
 ## Mehrere Noten markieren (2.6)
 
@@ -811,7 +833,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 
 ## Staccato, Akzent, Fermate (2.8)
 
-- `EF_STACC` und `EF_ACCENT` stehen in `NEvent.fl`, nicht in der Tabelle der
+- `EF_STACC` und `EF_ACCENT` stehen in `NEvent.NE_flags`, nicht in der Tabelle der
   Zeichen (die hat nur 255 Plätze). Seite: `ArticAbove`, Platz: `StaffExtent`,
   Zeichnen und Rand für Bögen: `DrawArtic`.
 - Klang: `NoteVelocity`, `NoteEnd` (beide `nexpr.goc`), benutzt von `PlayStaff`
@@ -819,7 +841,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - **Fermaten:** `HoldsBuild` sammelt sie im Ablauf (`g_playSegs`).
   `HoldShift` rechnet Ablaufzeit in Spielzeit um, `HoldUnshift` zurück (für die
   grüne Note).
-- **MIDI-Block 7D „NA“** (`WrArtics`): Spur, Part, Merkmale, Partiturzeit,
+- **MIDI-Block 7D „NA“** (`WriteMidiArtics`): Spur, Part, Merkmale, Partiturzeit,
   Zeit und Ende im Ablauf. `MiArticLength` verlängert die Töne vor `MiFold`,
   `MiArticFlags` setzt danach die Merkmale.
 
@@ -839,7 +861,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   Taktnummer (6 Byte), `ChangesResolve` berechnet daraus Abschnitte mit ihrer
   Zeit (`g_regions`, Nr. 0 = Angaben aus `ScoreHdr`). Es läuft am Anfang von
   `Layout` und nach jeder Änderung.
-- Alle Fragen nach Takten gehen über `MeasureStart`, `NextBar`, `MeasNum`,
+- Alle Fragen nach Takten gehen über `MeasureStart`, `NextBar`, `MeasureNumber`,
   `MeasureTime`, nach der Tonart über `KeyAt(Zeit)`. Mit `MeasureTicks()`
   darf man keine Takte mehr zählen: Das ist nur die Länge am Anfang.
 - **Satz:** `ChangeWidth(t)` ist der Platz hinter dem Strich bei `t`. Endet
@@ -847,7 +869,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   zeigt den Wechsel im Kopf (`HeaderMeter`, `HeaderWidth`).
 - **Datei:** Abschnitt `CH` ganz am Ende (`CHANGES_TAG`), in `*.NOT` zwei
   Felder am Ende von `NotMap`. Ältere Fassungen überlesen beides.
-- **MIDI:** `WrTimeline` ordnet Tempo (Fermaten), Taktart und Tonart in Spur 0
+- **MIDI:** `WriteTimeline` ordnet Tempo (Fermaten), Taktart und Tonart in Spur 0
   nach der Zeit im Ablauf. Block 7D `NC` enthält die Tabelle für den eigenen
   Import; `MiChanges` wertet sonst FF 58 und FF 59 aus.
 
@@ -859,7 +881,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   wie weit seine Note vom Taktanfang entfernt ist (`FO_offset`) und was davor
   noch fehlt (`FO_removed`). Beides steht nicht in der Datei.
 - **Liedtext:** `g_lyricsHandle`, `g_lyricsLength`, `g_lockedLyrics`,
-  `g_verseCount` und `Sys.ly` zählen jetzt in Parts. Ob unter einer Zeile Text
+  `g_verseCount` und `Sys.SY_lyricsY` zählen jetzt in Parts. Ob unter einer Zeile Text
   steht, sagt `STAFF_LYRICS(s)`. Datei: Abschnitt `L2` (`LYRICS_TAG`) am Ende,
   in `*.NOT` zwei Felder am Ende von `NotMap`, in MIDI der Block `NL` in der
   Spur der zweiten Stimme.

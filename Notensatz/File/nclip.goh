@@ -14,7 +14,7 @@
 
 /* Dienste dieses Moduls */
 void SendSelectNotify(Boolean force);
-void SendFontNotify(FontID fid, sword pt, TextStyle st);
+void SendFontNotify(FontID font, sword pointSize, TextStyle style);
 void ClipCopy(Boolean cut);
 void ClipDelete(void);
 void ClipPaste(void);

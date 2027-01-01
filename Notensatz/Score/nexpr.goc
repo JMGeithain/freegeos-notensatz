@@ -23,229 +23,229 @@
 
 #pragma code_seg("ExprCode")
 
-#define NO_TIME     0xffffffffUL
-#define VEL_MIN     30
-#define VEL_MAX     120
-#define VEL_SFZ     118
+#define NO_TIME     0xffffffffUL        /* keine Zeit (DS_accent) */
+#define VEL_MIN     30          /* Anschlag: leiser wird keine Note, */
+#define VEL_MAX     120         /* ... lauter auch nicht, */
+#define VEL_SFZ     118         /* ... und so laut ist ein sfz */
 #define VEL_ACCENT  18          /* Akzent: so viel lauter */
 #define HOLD_MAX    (2 * TICKS_PER_QUARTER)     /* Fermate: laengster Halt */
 #define HAIR_STEP   20          /* Gabel ohne Ziel: so viel lauter/leiser */
 
-/* Vortragszeichen von Ereignis e der Notenzeile s, 0 = keine */
-byte ExprOf(word s, word e)
+/* Vortragszeichen von Ereignis index der Notenzeile part, 0 = keine */
+byte ExprOf(word part, word index)
 {
-    byte r = g_lockedStaffEvents[s][e].res;
+    byte number = g_lockedStaffEvents[part][index].NE_mark;
 
-    return (byte) ((r && r <= g_markCount) ? g_lockedMarks[r - 1].MK_expr : 0);
+    return (byte) ((number && number <= g_markCount) ? g_lockedMarks[number - 1].MK_expr : 0);
 }
 
 /* ---- Bindeboegen ---- */
 
 /* Ereignis, an dem der Bogen endet, der bei e beginnt. NO_EVENT: Er ist
  * noch offen (kein Ende bis zum naechsten Bogen). */
-word SlurEnd(word s, word e)
+word SlurEnd(word part, word index)
 {
     word k;
-    byte f;
+    byte flags;
 
-    for (k = e + 1; k < g_staffEventCount[s]; k++) {
-        f = ExprOf(s, k);
-        if (f & MX_SLUREND) return k;
-        if (f & MX_SLUR) break;
+    for (k = index + 1; k < g_staffEventCount[part]; k++) {
+        flags = ExprOf(part, k);
+        if (flags & MX_SLUREND) return k;
+        if (flags & MX_SLUR) break;
     }
     return NO_EVENT;
 }
 
 /* Letztes Ereignis vor e, an dem ein Bogen beginnt */
-word SlurBefore(word s, word e)
+word SlurBefore(word part, word index)
 {
     if (!g_markCount) return NO_EVENT;
-    while (e--) if (ExprOf(s, e) & MX_SLUR) return e;
+    while (index--) if (ExprOf(part, index) & MX_SLUR) return index;
     return NO_EVENT;
 }
 
 /***********************************************************************
  *              SlurAbove
  ***********************************************************************
- * ZWECK:       Steht der Bogen von a bis b ueber oder unter den Noten?
+ * ZWECK:       Steht der Bogen von first bis last ueber oder unter den Noten?
  * VORGEHEN:    Auf der Seite der Notenkoepfe: Zeigen alle Haelse nach
  *              oben, steht er unten, sonst oben. Bei zwei Stimmen die
  *              erste immer oben, die zweite unten.
  ***********************************************************************/
-Boolean SlurAbove(word s, word a, word b)
+Boolean SlurAbove(word part, word first, word last)
 {
-    sword mid = g_clefBottomStep[g_scoreHeader.clef[PART_STAFF(s)]] + 4;
-    word  e;
-    const NEvent *p;
+    sword mid = g_clefBottomStep[g_scoreHeader.SH_clef[PART_STAFF(part)]] + 4;
+    word  index;
+    const NEvent *event;
 
-    if (a < g_staffEventCount[s] && VoiceStem(s, ON(s, a)))
-        return (Boolean) !PART_VOICE(s);
-    for (e = a; e <= b && e < g_staffEventCount[s]; e++) {
-        p = &g_lockedStaffEvents[s][e];
-        if ((p->fl & EF_REST) || !p->n) continue;
-        if (p->st[p->n - 1] - mid >= mid - p->st[0]) return TRUE;
+    if (first < g_staffEventCount[part] && VoiceStem(part, ONSET(part, first)))
+        return (Boolean) !PART_VOICE(part);
+    for (index = first; index <= last && index < g_staffEventCount[part]; index++) {
+        event = &g_lockedStaffEvents[part][index];
+        if ((event->NE_flags & EF_REST) || !event->NE_count) continue;
+        if (event->NE_step[event->NE_count - 1] - mid >= mid - event->NE_step[0]) return TRUE;
     }
     return FALSE;
 }
 
 /* Hat die Notenzeile einen Bogen ohne Ende? (Hinweis in der Statuszeile) */
-Boolean SlurOpen(word s)
+Boolean SlurOpen(word part)
 {
-    word    a;
+    word    start;
     Boolean open;
 
     if (!g_markCount) return FALSE;
     LockAll();
-    a = SlurBefore(s, g_staffEventCount[s]);
-    open = (Boolean) (a != NO_EVENT && SlurEnd(s, a) == NO_EVENT);
+    start = SlurBefore(part, g_staffEventCount[part]);
+    open = (Boolean) (start != NO_EVENT && SlurEnd(part, start) == NO_EVENT);
     UnlockAll();
     return open;
 }
 
-/* Bits von Ereignis e aendern: erst clear weg, dann set dazu */
-static Boolean ExprChange(word s, word e, byte clear, byte set)
+/* Bits von Ereignis index aendern: erst clear weg, dann set dazu */
+static Boolean ExprChange(word staff, word index, byte clear, byte set)
 {
-    Mark m;
+    Mark mark;
 
-    MarkGet(s, e, &m);
-    m.MK_expr = (byte) ((m.MK_expr & ~clear) | set);
-    return MarkPut(s, e, &m);
+    MarkGet(staff, index, &mark);
+    mark.MK_expr = (byte) ((mark.MK_expr & ~clear) | set);
+    return MarkPut(staff, index, &mark);
 }
 
 /***********************************************************************
  *              SlurToggle
  ***********************************************************************
  * ZWECK:       Taste S: Bogen beginnen, beenden oder entfernen.
- * PARAMETER:   s, e  die markierte Note
+ * PARAMETER:   part, index  die markierte Note
  * RUECKGABE:   SLT_...
  * VORGEHEN:    Ist davor noch ein Bogen offen, endet er hier. Steht die
  *              Note unter einem fertigen Bogen, wird dieser entfernt.
  *              Sonst beginnt hier ein neuer.
  ***********************************************************************/
-byte SlurToggle(word s, word e)
+byte SlurToggle(word part, word index)
 {
-    word a, b = NO_EVENT;
-    byte f;
+    word start, end = NO_EVENT;
+    byte flags;
 
     LockAll();
-    f = ExprOf(s, e);
-    a = SlurBefore(s, e);
-    if (a != NO_EVENT) b = SlurEnd(s, a);
-    if (a != NO_EVENT && b == NO_EVENT && !(f & MX_SLUR)) {
+    flags = ExprOf(part, index);
+    start = SlurBefore(part, index);
+    if (start != NO_EVENT) end = SlurEnd(part, start);
+    if (start != NO_EVENT && end == NO_EVENT && !(flags & MX_SLUR)) {
         UnlockAll();
-        return (byte) (ExprChange(s, e, 0, MX_SLUREND) ? SLT_CLOSED : SLT_FULL);
+        return (byte) (ExprChange(part, index, 0, MX_SLUREND) ? SLT_CLOSED : SLT_FULL);
     }
-    if (a == NO_EVENT || b == NO_EVENT || e > b) {      /* nicht darunter */
-        a = NO_EVENT;
-        if (f & MX_SLUR) {
-            a = e;
-            b = SlurEnd(s, e);
+    if (start == NO_EVENT || end == NO_EVENT || index > end) {      /* nicht darunter */
+        start = NO_EVENT;
+        if (flags & MX_SLUR) {
+            start = index;
+            end = SlurEnd(part, index);
         }
     }
     UnlockAll();
-    if (a == NO_EVENT)
-        return (byte) (ExprChange(s, e, 0, MX_SLUR) ? SLT_STARTED : SLT_FULL);
-    (void) ExprChange(s, a, MX_SLUR, 0);
-    if (b != NO_EVENT) (void) ExprChange(s, b, MX_SLUREND, 0);
+    if (start == NO_EVENT)
+        return (byte) (ExprChange(part, index, 0, MX_SLUR) ? SLT_STARTED : SLT_FULL);
+    (void) ExprChange(part, start, MX_SLUR, 0);
+    if (end != NO_EVENT) (void) ExprChange(part, end, MX_SLUREND, 0);
     return SLT_REMOVED;
 }
 
 /***********************************************************************
  *              SlurRange
  ***********************************************************************
- * ZWECK:       Taste S bei mehreren markierten Noten: Bogen von a bis b.
+ * ZWECK:       Taste S bei mehreren markierten Noten: Bogen von first bis b.
  *              Gibt es genau den schon, wird er entfernt.
  * RUECKGABE:   SLT_...
  * VORGEHEN:    Boegen, die sich mit dem neuen ueberschneiden, fallen weg.
  *              Ein Bogen, der bei a endet oder bei b beginnt, bleibt.
  ***********************************************************************/
-byte SlurRange(word s, word a, word b)
+byte SlurRange(word part, word first, word last)
 {
     word    k, end, before, beforeEnd = NO_EVENT, after = NO_EVENT;
     Boolean same;
-    byte    f, clear;
+    byte    flags, clear;
 
     LockAll();
-    end = SlurEnd(s, a);
-    same = (Boolean) ((ExprOf(s, a) & MX_SLUR) && end == b);
-    before = SlurBefore(s, a);
+    end = SlurEnd(part, first);
+    same = (Boolean) ((ExprOf(part, first) & MX_SLUR) && end == last);
+    before = SlurBefore(part, first);
     if (before != NO_EVENT) {
-        beforeEnd = SlurEnd(s, before);
-        if (beforeEnd != NO_EVENT && beforeEnd <= a) before = NO_EVENT;
+        beforeEnd = SlurEnd(part, before);
+        if (beforeEnd != NO_EVENT && beforeEnd <= first) before = NO_EVENT;
     }
-    for (k = a; k < b; k++)             /* beginnt darin, endet dahinter */
-        if (ExprOf(s, k) & MX_SLUR) {
-            end = SlurEnd(s, k);
-            if (end != NO_EVENT && end > b) after = end;
+    for (k = first; k < last; k++)             /* beginnt darin, endet dahinter */
+        if (ExprOf(part, k) & MX_SLUR) {
+            end = SlurEnd(part, k);
+            if (end != NO_EVENT && end > last) after = end;
         }
     UnlockAll();
     if (before != NO_EVENT) {           /* laeuft von vorn herein */
-        (void) ExprChange(s, before, MX_SLUR, 0);
-        if (beforeEnd != NO_EVENT && beforeEnd > b) after = beforeEnd;
+        (void) ExprChange(part, before, MX_SLUR, 0);
+        if (beforeEnd != NO_EVENT && beforeEnd > last) after = beforeEnd;
     }
-    if (after != NO_EVENT) (void) ExprChange(s, after, MX_SLUREND, 0);
-    for (k = a; k <= b; k++) {
+    if (after != NO_EVENT) (void) ExprChange(part, after, MX_SLUREND, 0);
+    for (k = first; k <= last; k++) {
         clear = MX_SLUR | MX_SLUREND;
-        if (k == a && before == NO_EVENT) clear = MX_SLUR;
-        if (k == b && after == NO_EVENT) clear = MX_SLUREND;
+        if (k == first && before == NO_EVENT) clear = MX_SLUR;
+        if (k == last && after == NO_EVENT) clear = MX_SLUREND;
         LockAll();
-        f = ExprOf(s, k);
+        flags = ExprOf(part, k);
         UnlockAll();
-        if (f & clear) (void) ExprChange(s, k, clear, 0);
+        if (flags & clear) (void) ExprChange(part, k, clear, 0);
     }
     if (same) return SLT_REMOVED;
-    if (!ExprChange(s, a, 0, MX_SLUR) || !ExprChange(s, b, 0, MX_SLUREND)) return SLT_FULL;
+    if (!ExprChange(part, first, 0, MX_SLUR) || !ExprChange(part, last, 0, MX_SLUREND)) return SLT_FULL;
     return SLT_CLOSED;
 }
 
 /***********************************************************************
  *              ExprKeep
  ***********************************************************************
- * ZWECK:       Ereignis e wird geloescht: Was laenger reicht als die
+ * ZWECK:       Ereignis index wird geloescht: Was laenger reicht als die
  *              Note, an die Nachbarn geben.
  * AUFGERUFEN:  MarkKeepBar
- * PARAMETER:   f  seine Zeichen
+ * PARAMETER:   flags  seine Zeichen
  * VORGEHEN:    Bogenanfang nach rechts, Bogenende nach links. Bliebe
  *              nur eine Note unter dem Bogen, faellt er weg. Lautstaerke
  *              und Gabel nach rechts, wenn dort nichts steht. Eine
  *              Fermate geht mit ihrer Note.
  ***********************************************************************/
-void ExprKeep(word s, word e, byte f)
+void ExprKeep(word part, word index, byte flags)
 {
-    Mark m;
-    word n = g_staffEventCount[s];
+    Mark mark;
+    word n = g_staffEventCount[part];
 
-    if (e + 1 < n) {
-        MarkGet(s, e + 1, &m);
-        if (f & MX_SLUR) {
-            if (m.MK_expr & MX_SLUREND) m.MK_expr &= ~MX_SLUREND;
-            else m.MK_expr |= MX_SLUR;
+    if (index + 1 < n) {
+        MarkGet(part, index + 1, &mark);
+        if (flags & MX_SLUR) {
+            if (mark.MK_expr & MX_SLUREND) mark.MK_expr &= ~MX_SLUREND;
+            else mark.MK_expr |= MX_SLUR;
         }
-        if (!(m.MK_expr & MX_DYN)) m.MK_expr |= f & MX_DYN;
-        if (!(m.MK_expr & MX_HAIR)) m.MK_expr |= f & MX_HAIR;
-        (void) MarkPut(s, e + 1, &m);
+        if (!(mark.MK_expr & MX_DYN)) mark.MK_expr |= flags & MX_DYN;
+        if (!(mark.MK_expr & MX_HAIR)) mark.MK_expr |= flags & MX_HAIR;
+        (void) MarkPut(part, index + 1, &mark);
     }
-    if ((f & MX_SLUREND) && e) {
-        MarkGet(s, e - 1, &m);
-        if (m.MK_expr & MX_SLUR) m.MK_expr &= ~MX_SLUR;
-        else m.MK_expr |= MX_SLUREND;
-        (void) MarkPut(s, e - 1, &m);
+    if ((flags & MX_SLUREND) && index) {
+        MarkGet(part, index - 1, &mark);
+        if (mark.MK_expr & MX_SLUR) mark.MK_expr &= ~MX_SLUR;
+        else mark.MK_expr |= MX_SLUREND;
+        (void) MarkPut(part, index - 1, &mark);
     }
 }
 
 /* ---- Lautstaerke ---- */
 
 /* Ereignis vor e, dessen Gabel bei e noch laeuft */
-word HairFrom(word s, word e)
+word HairFrom(word part, word index)
 {
-    byte f;
+    byte flags;
 
     if (!g_markCount) return NO_EVENT;
-    while (e--) {
-        f = ExprOf(s, e);
-        if (!(f & (MX_DYN | MX_HAIR))) continue;
-        f &= MX_HAIR;
-        return (word) ((f == MX_CRESC || f == MX_DIM) ? e : NO_EVENT);
+    while (index--) {
+        flags = ExprOf(part, index);
+        if (!(flags & (MX_DYN | MX_HAIR))) continue;
+        flags &= MX_HAIR;
+        return (word) ((flags == MX_CRESC || flags == MX_DIM) ? index : NO_EVENT);
     }
     return NO_EVENT;
 }
@@ -253,186 +253,186 @@ word HairFrom(word s, word e)
 /***********************************************************************
  *              HairStop
  ***********************************************************************
- * ZWECK:       Wo endet die Gabel, die bei Ereignis e beginnt?
+ * ZWECK:       Wo endet die Gabel, die bei Ereignis index beginnt?
  * RUECKGABE:   Ereignis mit dem naechsten Lautstaerkezeichen oder
- *              Gabelende, *t seine Zeit. NO_EVENT: Es kommt keins mehr,
- *              dann endet sie mit dem Takt (*t).
+ *              Gabelende, *time seine Zeit. NO_EVENT: Es kommt keins mehr,
+ *              dann endet sie mit dem Takt (*time).
  ***********************************************************************/
-word HairStop(word s, word e, dword *t)
+word HairStop(word part, word index, dword *time)
 {
     word k;
 
-    for (k = e + 1; k < g_staffEventCount[s]; k++)
-        if (ExprOf(s, k) & (MX_DYN | MX_HAIR)) {
-            *t = ON(s, k);
+    for (k = index + 1; k < g_staffEventCount[part]; k++)
+        if (ExprOf(part, k) & (MX_DYN | MX_HAIR)) {
+            *time = ONSET(part, k);
             return k;
         }
-    *t = NextBar(ON(s, e));
+    *time = NextBar(ONSET(part, index));
     return NO_EVENT;
 }
 
 /***********************************************************************
  *              HairRange
  ***********************************************************************
- * ZWECK:       Tasten < und >: Gabel von Ereignis a bis b. Gibt es genau
+ * ZWECK:       Tasten < und >: Gabel von Ereignis first bis b. Gibt es genau
  *              die schon, wird sie entfernt.
- * PARAMETER:   a, b   a == b: nur der Anfang, sie reicht bis zum naechsten
- *                     Zeichen oder Taktende
- *              hair   MX_CRESC oder MX_DIM
+ * PARAMETER:   first, last  a == b: nur der Anfang, sie reicht bis zum naechsten
+ *                    Zeichen oder Taktende
+ *              hair         MX_CRESC oder MX_DIM
  * RUECKGABE:   FALSE: Tabelle der Zeichen voll
  * VORGEHEN:    Gabeln, die mittendrin beginnen oder enden, fallen weg;
  *              Lautstaerkezeichen bleiben, dort endet die Gabel. Beginnt
  *              bei b die naechste, endet unsere von selbst.
  ***********************************************************************/
-Boolean HairRange(word s, word a, word b, byte hair)
+Boolean HairRange(word part, word first, word last, byte hair)
 {
     word    k, end;
-    dword   t;
-    byte    f, old;
+    dword   time;
+    byte    flags, old;
     Boolean same, orphan = FALSE;
 
     LockAll();
-    old = (byte) (ExprOf(s, a) & MX_HAIR);
-    end = HairStop(s, a, &t);
-    same = (Boolean) (old == hair && (a == b || end == b));
+    old = (byte) (ExprOf(part, first) & MX_HAIR);
+    end = HairStop(part, first, &time);
+    same = (Boolean) (old == hair && (first == last || end == last));
     /* Das Ende einer frueheren Gabel hinter b gehoert dann zu nichts */
-    k = HairFrom(s, b + 1);
-    if (k != NO_EVENT && k < b) {
-        k = HairStop(s, k, &t);
-        if (k != NO_EVENT && k > b && (ExprOf(s, k) & MX_HAIR) == MX_HAIREND) {
+    k = HairFrom(part, last + 1);
+    if (k != NO_EVENT && k < last) {
+        k = HairStop(part, k, &time);
+        if (k != NO_EVENT && k > last && (ExprOf(part, k) & MX_HAIR) == MX_HAIREND) {
             end = k;
             orphan = TRUE;
         }
     }
     UnlockAll();
     if (same) {
-        (void) ExprChange(s, a, MX_HAIR, 0);
+        (void) ExprChange(part, first, MX_HAIR, 0);
         if (end != NO_EVENT) {
             LockAll();
-            f = (byte) (ExprOf(s, end) & MX_HAIR);
+            flags = (byte) (ExprOf(part, end) & MX_HAIR);
             UnlockAll();
-            if (f == MX_HAIREND) (void) ExprChange(s, end, MX_HAIR, 0);
+            if (flags == MX_HAIREND) (void) ExprChange(part, end, MX_HAIR, 0);
         }
         return TRUE;
     }
-    if (a == b) return ExprChange(s, a, MX_HAIR, hair);
-    if (orphan) (void) ExprChange(s, end, MX_HAIR, 0);
-    for (k = a + 1; k <= b; k++) {
+    if (first == last) return ExprChange(part, first, MX_HAIR, hair);
+    if (orphan) (void) ExprChange(part, end, MX_HAIR, 0);
+    for (k = first + 1; k <= last; k++) {
         LockAll();
-        f = ExprOf(s, k);
+        flags = ExprOf(part, k);
         UnlockAll();
-        if (k == b && ((f & MX_HAIR) == MX_CRESC || (f & MX_HAIR) == MX_DIM)) break;
-        if (f & MX_HAIR) (void) ExprChange(s, k, MX_HAIR, 0);
-        if (f & MX_DYN) break;
+        if (k == last && ((flags & MX_HAIR) == MX_CRESC || (flags & MX_HAIR) == MX_DIM)) break;
+        if (flags & MX_HAIR) (void) ExprChange(part, k, MX_HAIR, 0);
+        if (flags & MX_DYN) break;
     }
-    if (k > b && !ExprChange(s, b, 0, MX_HAIREND)) return FALSE;
-    return ExprChange(s, a, MX_HAIR, hair);
+    if (k > last && !ExprChange(part, last, 0, MX_HAIREND)) return FALSE;
+    return ExprChange(part, first, MX_HAIR, hair);
 }
 
-/* Reicht ein Bogen oder eine Gabel ueber Ereignis e? Dann genuegt es
+/* Reicht ein Bogen oder eine Gabel ueber Ereignis index? Dann genuegt es
  * nicht, nach einer Aenderung nur den Takt neu zu zeichnen. */
-Boolean ExprSpans(word s, word e)
+Boolean ExprSpans(word part, word index)
 {
-    word a, b;
+    word start, end;
 
     if (!g_markCount) return FALSE;
-    if (ExprOf(s, e)) return TRUE;
-    a = SlurBefore(s, e);
-    if (a == NO_EVENT) return FALSE;
-    b = SlurEnd(s, a);
-    return (Boolean) (b != NO_EVENT && b > e);
+    if (ExprOf(part, index)) return TRUE;
+    start = SlurBefore(part, index);
+    if (start == NO_EVENT) return FALSE;
+    end = SlurEnd(part, start);
+    return (Boolean) (end != NO_EVENT && end > index);
 }
 
 /***********************************************************************
  *              DynStart
  ***********************************************************************
- * ZWECK:       Anschlagstaerken von Notenzeile s vorbereiten.
+ * ZWECK:       Anschlagstaerken von Notenzeile part vorbereiten.
  * PARAMETER:   base  Staerke, solange kein Zeichen steht
  * VORGEHEN:    Hat die Zeile selbst keine Lautstaerkezeichen, gelten die
  *              der naechsten Zeile darueber (Klavier: Zeichen zwischen
  *              den Zeilen gelten fuer beide Haende). Die zweite Stimme
  *              folgt ebenso der ersten.
  ***********************************************************************/
-void DynStart(DynState *d, word s, byte base)
+void DynStart(DynState *state, word part, byte base)
 {
-    word k, e, n = PART_STAFF(s) + 1 + PART_VOICE(s);
+    word k, index, n = PART_STAFF(part) + 1 + PART_VOICE(part);
 
-    d->DS_staff = s;
+    state->DS_staff = part;
     while (n && g_markCount) {
         n--;
-        k = (n > PART_STAFF(s)) ? s : n;        /* zweite Stimme zuerst selbst */
-        for (e = 0; e < g_staffEventCount[k]; e++)
-            if (ExprOf(k, e) & (MX_DYN | MX_HAIR)) break;
-        if (e < g_staffEventCount[k]) {
-            d->DS_staff = k;
+        k = (n > PART_STAFF(part)) ? part : n;        /* zweite Stimme zuerst selbst */
+        for (index = 0; index < g_staffEventCount[k]; index++)
+            if (ExprOf(k, index) & (MX_DYN | MX_HAIR)) break;
+        if (index < g_staffEventCount[k]) {
+            state->DS_staff = k;
             break;
         }
     }
-    d->DS_next = 0;
-    d->DS_base = d->DS_level = base;
-    d->DS_hair = FALSE;
-    d->DS_accent = NO_TIME;
+    state->DS_next = 0;
+    state->DS_base = state->DS_level = base;
+    state->DS_hair = FALSE;
+    state->DS_accent = NO_TIME;
 }
 
 /***********************************************************************
  *              DynAt
  ***********************************************************************
- * ZWECK:       Anschlagstaerke (1..127) einer Note zur Zeit t.
- * VORGEHEN:    Die Zeichen bis t der Reihe nach anwenden; die Zeiten
+ * ZWECK:       Anschlagstaerke (1..127) einer Note zur Zeit time.
+ * VORGEHEN:    Die Zeichen bis time der Reihe nach anwenden; die Zeiten
  *              steigen meist, nach einem Ruecksprung (Wiederholung) von
  *              vorn. In einer Gabel gleichmaessig zum naechsten Zeichen,
  *              ohne Zeichen am Ende um HAIR_STEP.
  ***********************************************************************/
-byte DynAt(DynState *d, dword t)
+byte DynAt(DynState *state, dword time)
 {
-    static const byte level[7] = { 0, 40, 54, 68, 82, 98, 118 };
-    word  s = d->DS_staff, k;
-    dword on;
-    sword v;
-    byte  f, n;
+    static const byte levels[7] = { 0, 40, 54, 68, 82, 98, 118 };
+    word  part = state->DS_staff, stop;
+    dword onset;
+    sword target;
+    byte  flags, dynamic;
 
-    if (!g_markCount) return d->DS_base;
-    if (d->DS_next && ON(s, d->DS_next - 1) > t) {
-        d->DS_next = 0;
-        d->DS_level = d->DS_base;
-        d->DS_hair = FALSE;
-        d->DS_accent = NO_TIME;
+    if (!g_markCount) return state->DS_base;
+    if (state->DS_next && ONSET(part, state->DS_next - 1) > time) {
+        state->DS_next = 0;
+        state->DS_level = state->DS_base;
+        state->DS_hair = FALSE;
+        state->DS_accent = NO_TIME;
     }
-    while (d->DS_next < g_staffEventCount[s] && ON(s, d->DS_next) <= t) {
-        f = ExprOf(s, d->DS_next);
-        on = ON(s, d->DS_next);
-        if (f & (MX_DYN | MX_HAIR)) {
-            if (d->DS_hair) d->DS_level = d->DS_v1;
-            d->DS_hair = FALSE;
-            n = (byte) (f >> MX_DYN_SHIFT);
-            if (n == DYN_SFZ) d->DS_accent = on;        /* nur diese Note */
-            else if (n) d->DS_level = level[n];
-            f &= MX_HAIR;
-            if (f == MX_CRESC || f == MX_DIM) {
-                k = HairStop(s, d->DS_next, &d->DS_t1);
-                n = (byte) ((k == NO_EVENT) ? 0 : ExprOf(s, k) >> MX_DYN_SHIFT);
-                d->DS_v0 = d->DS_level;
+    while (state->DS_next < g_staffEventCount[part] && ONSET(part, state->DS_next) <= time) {
+        flags = ExprOf(part, state->DS_next);
+        onset = ONSET(part, state->DS_next);
+        if (flags & (MX_DYN | MX_HAIR)) {
+            if (state->DS_hair) state->DS_level = state->DS_endLevel;
+            state->DS_hair = FALSE;
+            dynamic = (byte) (flags >> MX_DYN_SHIFT);
+            if (dynamic == DYN_SFZ) state->DS_accent = onset;        /* nur diese Note */
+            else if (dynamic) state->DS_level = levels[dynamic];
+            flags &= MX_HAIR;
+            if (flags == MX_CRESC || flags == MX_DIM) {
+                stop = HairStop(part, state->DS_next, &state->DS_endTime);
+                dynamic = (byte) ((stop == NO_EVENT) ? 0 : ExprOf(part, stop) >> MX_DYN_SHIFT);
+                state->DS_startLevel = state->DS_level;
                 /* Ziel nur, wenn es in der Richtung der Gabel liegt; sonst
                  * (leiser werden, dann f) springt es erst am Zeichen */
-                if (n && n != DYN_SFZ && (level[n] > d->DS_v0) == (f == MX_CRESC)) {
-                    v = level[n];
+                if (dynamic && dynamic != DYN_SFZ && (levels[dynamic] > state->DS_startLevel) == (flags == MX_CRESC)) {
+                    target = levels[dynamic];
                 } else {
-                    v = (f == MX_CRESC) ? d->DS_level + HAIR_STEP : d->DS_level - HAIR_STEP;
-                    if (v > VEL_MAX) v = VEL_MAX;
-                    if (v < VEL_MIN) v = VEL_MIN;
+                    target = (flags == MX_CRESC) ? state->DS_level + HAIR_STEP : state->DS_level - HAIR_STEP;
+                    if (target > VEL_MAX) target = VEL_MAX;
+                    if (target < VEL_MIN) target = VEL_MIN;
                 }
-                d->DS_v1 = (byte) v;
-                d->DS_t0 = on;
-                d->DS_hair = TRUE;
+                state->DS_endLevel = (byte) target;
+                state->DS_startTime = onset;
+                state->DS_hair = TRUE;
             }
         }
-        d->DS_next++;
+        state->DS_next++;
     }
-    if (d->DS_accent == t) return VEL_SFZ;
-    if (!d->DS_hair) return d->DS_level;
-    if (t >= d->DS_t1) return d->DS_v1;
-    return (byte) ((sword) d->DS_v0 + (sword) (((sdword) ((sword) d->DS_v1 - (sword) d->DS_v0) *
-                   (sdword) (t - d->DS_t0)) / (sdword) (d->DS_t1 - d->DS_t0)));
+    if (state->DS_accent == time) return VEL_SFZ;
+    if (!state->DS_hair) return state->DS_level;
+    if (time >= state->DS_endTime) return state->DS_endLevel;
+    return (byte) ((sword) state->DS_startLevel + (sword) (((sdword) ((sword) state->DS_endLevel - (sword) state->DS_startLevel) *
+                   (sdword) (time - state->DS_startTime)) / (sdword) (state->DS_endTime - state->DS_startTime)));
 }
 
 /* ---- Staccato und Akzent ---- */
@@ -446,36 +446,36 @@ byte DynAt(DynState *d, dword t)
  * VORGEHEN:    Am Notenkopf, also gegenueber vom Hals. Bei zwei Stimmen
  *              aussen. In Triolen auf der Seite ohne die "3".
  ***********************************************************************/
-Boolean ArticAbove(word part, const NEvent *p, sbyte stem, sbyte dir)
+Boolean ArticAbove(word part, const NEvent *event, sbyte stem, sbyte dir)
 {
-    if (stem) return (Boolean) ((stem > 0) == !(p->fl & EF_TRI));
-    if ((p->fl & EF_TRI) && STAFF_LYRICS(PART_STAFF(part))) return FALSE;
+    if (stem) return (Boolean) ((stem > 0) == !(event->NE_flags & EF_TRI));
+    if ((event->NE_flags & EF_TRI) && STAFF_LYRICS(PART_STAFF(part))) return FALSE;
     return (Boolean) (dir < 0);
 }
 
-/* Anschlagstaerke von Ereignis e */
-byte NoteVelocity(DynState *d, word part, word e)
+/* Anschlagstaerke von Ereignis index */
+byte NoteVelocity(DynState *state, word part, word index)
 {
-    word v = DynAt(d, ON(part, e));
+    word velocity = DynAt(state, ONSET(part, index));
 
-    if (g_lockedStaffEvents[part][e].fl & EF_ACCENT) v += VEL_ACCENT;
-    return (byte) ((v > VEL_MAX) ? VEL_MAX : v);
+    if (g_lockedStaffEvents[part][index].NE_flags & EF_ACCENT) velocity += VEL_ACCENT;
+    return (byte) ((velocity > VEL_MAX) ? VEL_MAX : velocity);
 }
 
-/* Wann verstummt Ereignis e? Staccato nach der Haelfte, ausser es ist an
+/* Wann verstummt Ereignis index? Staccato nach der Haelfte, ausser es ist an
  * das naechste gebunden. */
-dword NoteEnd(word part, word e)
+dword NoteEnd(word part, word index)
 {
-    dword on = ON(part, e), off = ON(part, e + 1);
+    dword onset = ONSET(part, index), off = ONSET(part, index + 1);
 
-    if ((g_lockedStaffEvents[part][e].fl & (EF_STACC | EF_TIE)) != EF_STACC) return off;
-    return on + (off - on) / 2;
+    if ((g_lockedStaffEvents[part][index].NE_flags & (EF_STACC | EF_TIE)) != EF_STACC) return off;
+    return onset + (off - onset) / 2;
 }
 
 /* ---- Fermaten beim Abspielen ---- */
 
 Hold g_holds[MAX_HOLDS];                /* nach HO_at geordnet */
-word g_holdCount;
+word g_holdCount;                       /* ... ihre Zahl */
 
 /* Halt an der Stelle at einreihen; stehen dort schon Fermaten anderer
  * Stimmen, gilt die laengste */
@@ -505,22 +505,22 @@ static void HoldAdd(dword at, word extra)
  ***********************************************************************/
 void HoldsBuild(void)
 {
-    const PlaySeg *g;
-    word  s, e, i;
+    const PlaySeg *seg;
+    word  part, index, i;
     dword off, len;
 
     g_holdCount = 0;
     if (!g_markCount) return;
     for (i = 0; i < g_playSegCount; i++) {
-        g = &g_playSegs[i];
-        FOR_EACH_PART(s) {
-            if (PART_STAFF(s) >= g_scoreHeader.nStaff) continue;
-            for (e = 0; e < g_staffEventCount[s] && ON(s, e) < g->PS_to; e++) {
-                if (ON(s, e) < g->PS_from || !(ExprOf(s, e) & MX_FERMATA)) continue;
-                off = ON(s, e + 1);
-                len = off - ON(s, e);
-                if (off > g->PS_to) off = g->PS_to;
-                HoldAdd(g->PS_at + off - g->PS_from,
+        seg = &g_playSegs[i];
+        FOR_EACH_PART(part) {
+            if (PART_STAFF(part) >= g_scoreHeader.SH_staffCount) continue;
+            for (index = 0; index < g_staffEventCount[part] && ONSET(part, index) < seg->PS_to; index++) {
+                if (ONSET(part, index) < seg->PS_from || !(ExprOf(part, index) & MX_FERMATA)) continue;
+                off = ONSET(part, index + 1);
+                len = off - ONSET(part, index);
+                if (off > seg->PS_to) off = seg->PS_to;
+                HoldAdd(seg->PS_at + off - seg->PS_from,
                         (word) ((len > HOLD_MAX) ? HOLD_MAX : len));
             }
         }
@@ -553,62 +553,62 @@ dword HoldUnshift(dword at)
 /***********************************************************************
  *              ExprRoom
  ***********************************************************************
- * ZWECK:       Platz ueber und unter den Notenzeilen von System y.
+ * ZWECK:       Platz ueber und unter den Notenzeilen von System sys.
  * AUFGERUFEN:  Layout, vor MarksRoom (Akkorde stehen darueber)
  * PARAMETER:   above, below  Hoehe der Noten je Zeile; wachsen
- *              Ergebnis in y->dy: Grundlinie der Lautstaerkezeichen ab
+ *              Ergebnis in SY_dynamicsY: Grundlinie der Lautstaerkezeichen ab
  *              der obersten Notenlinie, 0 = keine
  * VORGEHEN:    Boegen je 2 Linienabstaende, Fermate 2, Lautstaerke 5/2.
  *              Lautstaerke steht unter der Zeile, bei Liedtext darueber.
  ***********************************************************************/
-void ExprRoom(Sys *y, sword *above, sword *below)
+void ExprRoom(Sys *sys, sword *above, sword *below)
 {
-    word    s, part, e, a, b;
-    byte    f, all, fermata[2];
+    word    staff, part, index, start, end;
+    byte    flags, all, fermata[2];
     Boolean up, down;
-    sword   d = g_staffLineSpacing;
+    sword   space = g_staffLineSpacing;
 
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        y->dy[s] = 0;
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff++) {
+        sys->SY_dynamicsY[staff] = 0;
         if (!g_markCount) continue;
         all = 0;
         fermata[0] = fermata[1] = 0;            /* oben, unten */
         up = down = FALSE;
-        for (part = s; part < MAX_PARTS; part += MAX_STAVES) {
+        for (part = staff; part < MAX_PARTS; part += MAX_STAVES) {
             /* Bogen, der aus dem vorigen System kommt */
-            a = SlurBefore(part, y->e0[part]);
-            if (a != NO_EVENT) {
-                b = SlurEnd(part, a);
-                if (b != NO_EVENT && b >= y->e0[part]) {
-                    if (SlurAbove(part, a, b)) up = TRUE;
+            start = SlurBefore(part, sys->SY_firstEvent[part]);
+            if (start != NO_EVENT) {
+                end = SlurEnd(part, start);
+                if (end != NO_EVENT && end >= sys->SY_firstEvent[part]) {
+                    if (SlurAbove(part, start, end)) up = TRUE;
                     else down = TRUE;
                 }
             }
-            for (e = y->e0[part]; e < g_staffEventCount[part] && ON(part, e) < y->t1; e++) {
-                f = ExprOf(part, e);
-                all |= f;
-                if (f & MX_FERMATA) fermata[VoiceStem(part, ON(part, e)) < 0] = 1;
-                if (f & MX_HAIREND) all |= MX_DYN;
-                if (!(f & MX_SLUR)) continue;
-                b = SlurEnd(part, e);
-                if (SlurAbove(part, e, (b == NO_EVENT) ? e : b)) up = TRUE;
+            for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+                flags = ExprOf(part, index);
+                all |= flags;
+                if (flags & MX_FERMATA) fermata[VoiceStem(part, ONSET(part, index)) < 0] = 1;
+                if (flags & MX_HAIREND) all |= MX_DYN;
+                if (!(flags & MX_SLUR)) continue;
+                end = SlurEnd(part, index);
+                if (SlurAbove(part, index, (end == NO_EVENT) ? index : end)) up = TRUE;
                 else down = TRUE;
             }
-            a = HairFrom(part, y->e0[part]);
-            if (a != NO_EVENT) all |= MX_DYN;
+            start = HairFrom(part, sys->SY_firstEvent[part]);
+            if (start != NO_EVENT) all |= MX_DYN;
         }
-        if (up) above[s] += d * 2;
-        if (down) below[s] += d * 2;
-        if (fermata[0]) above[s] += d * 2;
-        if (fermata[1]) below[s] += d * 2;
+        if (up) above[staff] += space * 2;
+        if (down) below[staff] += space * 2;
+        if (fermata[0]) above[staff] += space * 2;
+        if (fermata[1]) below[staff] += space * 2;
         if (!(all & MX_DYN)) continue;
-        if (STAFF_LYRICS(s)) {
-            y->dy[s] = -(above[s] + d / 2);
-            above[s] += d * 5 / 2;
+        if (STAFF_LYRICS(staff)) {
+            sys->SY_dynamicsY[staff] = -(above[staff] + space / 2);
+            above[staff] += space * 5 / 2;
         } else {
-            if (below[s] < d) below[s] = d;
-            y->dy[s] = d * 4 + below[s] + d * 7 / 4;
-            below[s] += d * 5 / 2;
+            if (below[staff] < space) below[staff] = space;
+            sys->SY_dynamicsY[staff] = space * 4 + below[staff] + space * 7 / 4;
+            below[staff] += space * 5 / 2;
         }
     }
 }

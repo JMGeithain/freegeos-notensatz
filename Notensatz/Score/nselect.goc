@@ -24,6 +24,7 @@
 
 #pragma code_seg("SelectCode")
 
+/* Markierung aufheben */
 void SelectNone(void)
 {
     g_selectedEvent = g_selectionAnchor = NO_EVENT;
@@ -67,12 +68,12 @@ void SelectTo(word event)
  ***********************************************************************/
 word SelectionGet(word *first)
 {
-    word a = g_selectionAnchor, b = g_selectedEvent, n = g_staffEventCount[g_curPart];
+    word from = g_selectionAnchor, to = g_selectedEvent, n = g_staffEventCount[g_curPart];
 
-    if (b >= n) return 0;                       /* auch NO_EVENT */
-    if (a >= n) a = b;
-    *first = (a < b) ? a : b;
-    return ((a < b) ? b - a : a - b) + 1;
+    if (to >= n) return 0;                       /* auch NO_EVENT */
+    if (from >= n) from = to;
+    *first = (from < to) ? from : to;
+    return ((from < to) ? to - from : from - to) + 1;
 }
 
 /***********************************************************************
@@ -87,32 +88,35 @@ word SelectionGet(word *first)
 /* Ereignisse first .. end - 1 herausnehmen, ohne auf Zeichen zu achten */
 static void EventsRemove(word staff, word first, word end)
 {
-    dword t = ChangesFollowStart(staff, first), ticks = 0;
+    dword time = ChangesFollowStart(staff, first), ticks = 0;
     word  i;
     NEvent *events = (NEvent *) MemLock(g_staffEventsHandle[staff]);
 
-    if (t != NO_FOLLOW) {               /* Wechsel dahinter wandern mit */
+    if (time != NO_FOLLOW) {               /* Wechsel dahinter wandern mit */
         for (i = first; i < end; i++) ticks += EventTicks(&events[i]);
-        ChangesFollow(t, ticks, 0);
+        ChangesFollow(time, ticks, 0);
     }
     memmove(events + first, events + end, (g_staffEventCount[staff] - end) * sizeof(NEvent));
     MemUnlock(g_staffEventsHandle[staff]);
     g_staffEventCount[staff] -= end - first;
 }
 
+/* count Ereignisse ab first loeschen. Traegt eines ein Zeichen, zieht
+ * MarkKeepBar dessen Wiederholungen, Boegen und Lautstaerke vorher auf ein
+ * Nachbar-Ereignis um; darum werden sie von hinten her einzeln behandelt. */
 void EventsDelete(word staff, word first, word count)
 {
-    word e, end = first + count;
+    word index, end = first + count;
     byte mark;
 
-    for (e = end; e-- > first; ) {
-        mark = ((NEvent *) MemLock(g_staffEventsHandle[staff]))[e].res;
+    for (index = end; index-- > first; ) {
+        mark = ((NEvent *) MemLock(g_staffEventsHandle[staff]))[index].NE_mark;
         MemUnlock(g_staffEventsHandle[staff]);
         if (!mark) continue;
-        EventsRemove(staff, e + 1, end);
-        MarkKeepBar(staff, e);
-        EventsRemove(staff, e, e + 1);
-        end = e;
+        EventsRemove(staff, index + 1, end);
+        MarkKeepBar(staff, index);
+        EventsRemove(staff, index, index + 1);
+        end = index;
     }
     EventsRemove(staff, first, end);
 }
@@ -130,30 +134,30 @@ void EventsDelete(word staff, word first, word count)
  ***********************************************************************/
 static void PasteExpr(word staff, word first, word count, Boolean insideSlur)
 {
-    Mark    m;
-    word    e, slurStart = NO_EVENT;
-    byte    f, hair;
+    Mark    mark;
+    word    index, slurStart = NO_EVENT;
+    byte    flags, hair;
     Boolean inHair = FALSE;
 
-    for (e = first; e < first + count; e++) {
-        MarkGet(staff, e, &m);
-        f = m.MK_expr;
-        if (!f) continue;
-        if ((f & MX_SLUREND) && (insideSlur || slurStart == NO_EVENT)) f &= ~MX_SLUREND;
-        if (f & MX_SLUREND) slurStart = NO_EVENT;
-        if (insideSlur) f &= ~MX_SLUR;
-        if (f & MX_SLUR) slurStart = e;
-        hair = f & MX_HAIR;
-        if (hair == MX_HAIREND && !inHair) f &= ~MX_HAIR;
-        if (f & (MX_DYN | MX_HAIR)) inHair = (Boolean) (hair == MX_CRESC || hair == MX_DIM);
-        if (f == m.MK_expr) continue;
-        m.MK_expr = f;
-        (void) MarkPut(staff, e, &m);
+    for (index = first; index < first + count; index++) {
+        MarkGet(staff, index, &mark);
+        flags = mark.MK_expr;
+        if (!flags) continue;
+        if ((flags & MX_SLUREND) && (insideSlur || slurStart == NO_EVENT)) flags &= ~MX_SLUREND;
+        if (flags & MX_SLUREND) slurStart = NO_EVENT;
+        if (insideSlur) flags &= ~MX_SLUR;
+        if (flags & MX_SLUR) slurStart = index;
+        hair = flags & MX_HAIR;
+        if (hair == MX_HAIREND && !inHair) flags &= ~MX_HAIR;
+        if (flags & (MX_DYN | MX_HAIR)) inHair = (Boolean) (hair == MX_CRESC || hair == MX_DIM);
+        if (flags == mark.MK_expr) continue;
+        mark.MK_expr = flags;
+        (void) MarkPut(staff, index, &mark);
     }
     if (slurStart != NO_EVENT) {                /* Bogen ohne Ende */
-        MarkGet(staff, slurStart, &m);
-        m.MK_expr &= ~MX_SLUR;
-        (void) MarkPut(staff, slurStart, &m);
+        MarkGet(staff, slurStart, &mark);
+        mark.MK_expr &= ~MX_SLUR;
+        (void) MarkPut(staff, slurStart, &mark);
     }
 }
 
@@ -161,7 +165,7 @@ static void PasteExpr(word staff, word first, word count, Boolean insideSlur)
  *              EventsInsert
  ***********************************************************************
  * ZWECK:       Fuegt count Ereignisse vor dem Ereignis pos ein.
- * PARAMETER:   source  die Ereignisse; ihr Feld res verweist auf marks
+ * PARAMETER:   source            die Ereignisse; ihr Feld res verweist auf marks
  *              marks, markCount  Tabelle der Zeichen dazu
  * RUECKGABE:   FALSE, wenn die Tabelle der Zeichen voll wurde (dann
  *              fehlen Akkorde oder Vortragszeichen)
@@ -172,44 +176,44 @@ Boolean EventsInsert(word staff, word pos, const NEvent *source, word count,
                      const Mark *marks, word markCount)
 {
     NEvent *events;
-    word    i, a, b = NO_EVENT;
-    byte    r;
-    dword   t;
-    Mark    m;
+    word    i, slurStart, slurEnd = NO_EVENT;
+    byte    number;
+    dword   time;
+    Mark    mark;
     Boolean insideSlur = FALSE, ok = TRUE;
 
     if (g_markCount) {
         LockAll();
-        a = SlurBefore(staff, pos);
-        if (a != NO_EVENT) {
-            b = SlurEnd(staff, a);
-            insideSlur = (Boolean) (b == NO_EVENT || b >= pos);
+        slurStart = SlurBefore(staff, pos);
+        if (slurStart != NO_EVENT) {
+            slurEnd = SlurEnd(staff, slurStart);
+            insideSlur = (Boolean) (slurEnd == NO_EVENT || slurEnd >= pos);
         }
         UnlockAll();
     }
-    t = ChangesFollowStart(staff, pos);
-    if (t != NO_FOLLOW) {
+    time = ChangesFollowStart(staff, pos);
+    if (time != NO_FOLLOW) {
         dword ticks = 0;
 
         for (i = 0; i < count; i++) ticks += EventTicks(&source[i]);
-        ChangesFollow(t, 0, ticks);
+        ChangesFollow(time, 0, ticks);
     }
     events = (NEvent *) MemLock(g_staffEventsHandle[staff]) + pos;
     memmove(events + count, events, (g_staffEventCount[staff] - pos) * sizeof(NEvent));
     memcpy(events, source, count * sizeof(NEvent));
     for (i = 0; i < count; i++) {
-        events[i].res = 0;
+        events[i].NE_mark = 0;
         /* unsichtbare Pausen gibt es nur in der zweiten Stimme */
-        if (!PART_VOICE(staff)) events[i].fl &= ~EF_HIDDEN;
+        if (!PART_VOICE(staff)) events[i].NE_flags &= ~EF_HIDDEN;
     }
     MemUnlock(g_staffEventsHandle[staff]);
     g_staffEventCount[staff] += count;
     for (i = 0; i < count; i++) {
-        r = source[i].res;
-        if (!r || r > markCount) continue;
-        m = marks[r - 1];
-        m.MK_bar = 0;                   /* Wiederholung gehoert zum Takt */
-        if (!MarkPut(staff, pos + i, &m)) ok = FALSE;
+        number = source[i].NE_mark;
+        if (!number || number > markCount) continue;
+        mark = marks[number - 1];
+        mark.MK_bar = 0;                   /* Wiederholung gehoert zum Takt */
+        if (!MarkPut(staff, pos + i, &mark)) ok = FALSE;
     }
     PasteExpr(staff, pos, count, insideSlur);
     return ok;
@@ -230,26 +234,26 @@ Boolean EventsInsert(word staff, word pos, const NEvent *source, word count,
 Boolean EventsShift(word staff, word first, word count, sword steps,
                     sword alteration, Boolean natural, Boolean write)
 {
-    NEvent *e = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
+    NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
     word    i, k;
-    sword   step, al;
+    sword   step, alter;
     Boolean ok = TRUE;
 
-    for (i = 0; i < count && ok; i++, e++) {
-        if (e->fl & EF_REST) continue;
-        for (k = 0; k < e->n; k++) {
-            step = e->st[k] + steps;
+    for (i = 0; i < count && ok; i++, event++) {
+        if (event->NE_flags & EF_REST) continue;
+        for (k = 0; k < event->NE_count; k++) {
+            step = event->NE_step[k] + steps;
             if (step < ST_MIN || step > ST_MAX) {
                 ok = FALSE;
                 break;
             }
             if (!write) continue;
-            al = steps ? KeyAlt(StepDeg(step), KeyAt(EventOnset(staff, first + i))) : e->al[k];
-            al += alteration;
-            if (al > 2) al = 2;
-            if (al < -2) al = -2;
-            e->st[k] = (sbyte) step;
-            e->al[k] = (sbyte) (natural ? 0 : al);
+            alter = steps ? KeyAlter(StepDegree(step), KeyAt(EventOnset(staff, first + i))) : event->NE_alter[k];
+            alter += alteration;
+            if (alter > 2) alter = 2;
+            if (alter < -2) alter = -2;
+            event->NE_step[k] = (sbyte) step;
+            event->NE_alter[k] = (sbyte) (natural ? 0 : alter);
         }
     }
     MemUnlock(g_staffEventsHandle[staff]);
@@ -261,10 +265,10 @@ static Boolean SharesTone(const NEvent *a, const NEvent *b)
 {
     word i, k;
 
-    if ((a->fl | b->fl) & EF_REST) return FALSE;
-    for (i = 0; i < a->n; i++)
-        for (k = 0; k < b->n; k++)
-            if (a->st[i] == b->st[k] && a->al[i] == b->al[k]) return TRUE;
+    if ((a->NE_flags | b->NE_flags) & EF_REST) return FALSE;
+    for (i = 0; i < a->NE_count; i++)
+        for (k = 0; k < b->NE_count; k++)
+            if (a->NE_step[i] == b->NE_step[k] && a->NE_alter[i] == b->NE_alter[k]) return TRUE;
     return FALSE;
 }
 
@@ -282,35 +286,35 @@ static Boolean SharesTone(const NEvent *a, const NEvent *b)
 void EventsSetFlags(word staff, word first, word count, byte duration,
                     byte set, byte clear, byte toggle)
 {
-    NEvent *e = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
+    NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
     word    i, pass;
     Boolean all = TRUE, fits;
-    dword   t = ChangesFollowStart(staff, first), ticks;
+    dword   time = ChangesFollowStart(staff, first), ticks;
 
     for (pass = 0; pass < 2; pass++) {
         for (i = 0; i < count; i++) {
             fits = TRUE;
             if (toggle & EF_TIE) {
-                if (count > 1) fits = (Boolean) (i + 1 < count && SharesTone(e + i, e + i + 1));
-                else fits = (Boolean) !(e[i].fl & EF_REST);
+                if (count > 1) fits = (Boolean) (i + 1 < count && SharesTone(event + i, event + i + 1));
+                else fits = (Boolean) !(event[i].NE_flags & EF_REST);
             }
             /* unsichtbar koennen nur Pausen sein */
-            if ((toggle & EF_HIDDEN) && !(e[i].fl & EF_REST)) fits = FALSE;
+            if ((toggle & EF_HIDDEN) && !(event[i].NE_flags & EF_REST)) fits = FALSE;
             /* Pausen haben weder Punkt noch Akzent */
-            if ((toggle & EF_ARTIC) && (e[i].fl & EF_REST)) fits = FALSE;
+            if ((toggle & EF_ARTIC) && (event[i].NE_flags & EF_REST)) fits = FALSE;
             if (!pass) {
-                if (fits && !(e[i].fl & toggle)) all = FALSE;
+                if (fits && !(event[i].NE_flags & toggle)) all = FALSE;
                 continue;
             }
-            ticks = EventTicks(&e[i]);
-            if (duration != 0xff) e[i].dur = duration;
-            e[i].fl = (byte) ((e[i].fl | set) & ~clear);
-            if (all) e[i].fl &= ~toggle;
-            else if (fits) e[i].fl |= toggle;
-            if (e[i].fl & EF_REST) e[i].fl &= ~(EF_TIE | EF_ARTIC);
-            if (t == NO_FOLLOW) continue;
-            ChangesFollow(t, ticks, EventTicks(&e[i]));
-            t += EventTicks(&e[i]);
+            ticks = EventTicks(&event[i]);
+            if (duration != 0xff) event[i].NE_duration = duration;
+            event[i].NE_flags = (byte) ((event[i].NE_flags | set) & ~clear);
+            if (all) event[i].NE_flags &= ~toggle;
+            else if (fits) event[i].NE_flags |= toggle;
+            if (event[i].NE_flags & EF_REST) event[i].NE_flags &= ~(EF_TIE | EF_ARTIC);
+            if (time == NO_FOLLOW) continue;
+            ChangesFollow(time, ticks, EventTicks(&event[i]));
+            time += EventTicks(&event[i]);
         }
     }
     MemUnlock(g_staffEventsHandle[staff]);

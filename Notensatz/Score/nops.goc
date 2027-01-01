@@ -22,7 +22,7 @@
 static const byte opsSemi[7] = { 0, 2, 4, 5, 7, 9, 11 };
 
 /***********************************************************************
- *              TriGroupLen
+ *              TripletGroupLength
  ***********************************************************************
  * ZWECK:       Wie viele Ereignisse gehoeren zu der Triole, die mit
  *              e[0] beginnt? In der Datei steht nur je Note das Merkmal
@@ -30,10 +30,10 @@ static const byte opsSemi[7] = { 0, 2, 4, 5, 7, 9, 11 };
  *              aus den Dauern. So stimmen sie nach jedem Einfuegen
  *              und Loeschen von selbst.
  * AUFGERUFEN:  Zeichnen (DrawTriplets), Taste R bei markierter Note
- * PARAMETER:   e, n   Ereignisse ab dem Gruppenanfang (hoechstens n)
- *              any    FALSE: nur Noten mit EF_TRI zaehlen
- *                     TRUE:  nur Noten ohne EF_TRI - "was waere, wenn"
- *              full   Rueckgabe: TRUE = die Triole ist vollstaendig
+ * PARAMETER:   event, n  Ereignisse ab dem Gruppenanfang (hoechstens n)
+ *              any       FALSE: nur Noten mit EF_TRI zaehlen
+ *                        TRUE:  nur Noten ohne EF_TRI - "was waere, wenn"
+ *              full      Rueckgabe: TRUE = die Triole ist vollstaendig
  * RUECKGABE:   Zahl der Ereignisse (0, wenn e[0] nicht passt)
  * VORGEHEN:    Dauern (als Triole) zusammenzaehlen, bis ein gerader
  *              Notenwert voll ist: Viertel, Halbe, Ganze. Kuerzere
@@ -42,7 +42,7 @@ static const byte opsSemi[7] = { 0, 2, 4, 5, 7, 9, 11 };
  *              Sechzehnteln + Achtel schon nach der zweiten Note
  *              Schluss.
  ***********************************************************************/
-word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
+word TripletGroupLength(const NEvent *event, word n, Boolean any, Boolean *full)
 {
     word    i, sum = 0;
     Boolean same = TRUE;
@@ -50,12 +50,13 @@ word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
 
     *full = FALSE;
     for (i = 0; i < n; i++) {
-        if (any ? (e[i].fl & EF_TRI) != 0 : !(e[i].fl & EF_TRI)) break;
-        x = e[i];
-        x.fl |= EF_TRI;
-        if (x.dur != e[0].dur || ((x.fl ^ e[0].fl) & EF_DOT)) same = FALSE;
+        if (any ? (event[i].NE_flags & EF_TRI) != 0 : !(event[i].NE_flags & EF_TRI)) break;
+        x = event[i];
+        x.NE_flags |= EF_TRI;
+        if (x.NE_duration != event[0].NE_duration || ((x.NE_flags ^ event[0].NE_flags) & EF_DOT)) same = FALSE;
         sum += EventTicks(&x);
-        if (i && (sum == TICKS_PER_QUARTER || sum == 2 * TICKS_PER_QUARTER || sum == 4 * TICKS_PER_QUARTER || sum == 8 * TICKS_PER_QUARTER ||
+        if (i && (sum == TICKS_PER_QUARTER || sum == 2 * TICKS_PER_QUARTER || sum == 4 * TICKS_PER_QUARTER ||
+                sum == 8 * TICKS_PER_QUARTER ||
                   (same && i == 2 && (sum == TICKS_PER_QUARTER / 2 || sum == TICKS_PER_QUARTER / 4)))) {
             *full = TRUE;
             return i + 1;
@@ -71,10 +72,10 @@ word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
  * ZWECK:       Aus Intervall und Richtung ausrechnen, um wie viele
  *              Stufen und Halbtoene die Noten wandern und welche
  *              Tonart danach gilt.
- * PARAMETER:   iv       Intervall TI_...
- *              down     TRUE: nach unten
- *              key      Tonart jetzt (+ Kreuze, - Be)
- *              withKey  TRUE: Tonart wandert mit
+ * PARAMETER:   interval      Intervall TI_...
+ *              down          TRUE: nach unten
+ *              key           Tonart jetzt (+ Kreuze, - Be)
+ *              withKey       TRUE: Tonart wandert mit
  *              steps, semis  Rueckgabe: Stufen und Halbtoene
  * RUECKGABE:   neue Tonart
  * VORGEHEN:    Jedes Intervall verschiebt die Tonart im Quintenzirkel
@@ -83,27 +84,27 @@ word TriGroupLen(const NEvent *e, word n, Boolean any, Boolean *full)
  *              Des-Dur): 12 Quinten zurueck, Notennamen eine Stufe
  *              weiter, die Halbtoene bleiben.
  ***********************************************************************/
-sbyte TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
+sbyte TransPlan(byte interval, Boolean down, sbyte key, Boolean withKey,
           sword *steps, sword *semis)
 {
-    static const sbyte st[NTI] = { 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7 };
-    static const sbyte se[NTI] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-    static const sbyte qu[NTI] = { -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5, 0 };
-    sword k;
+    static const sbyte stepTable[NTI] = { 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7 };
+    static const sbyte semiTable[NTI] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+    static const sbyte fifthTable[NTI] = { -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5, 0 };
+    sword newKey;
 
-    if (iv >= NTI) iv = TI_OCT;
-    *steps = down ? -st[iv] : st[iv];
-    *semis = down ? -se[iv] : se[iv];
-    if (!withKey || !qu[iv]) return key;
-    k = key + (down ? -qu[iv] : qu[iv]);
-    if (k > 6) {
-        k -= 12;
+    if (interval >= NTI) interval = TI_OCT;
+    *steps = down ? -stepTable[interval] : stepTable[interval];
+    *semis = down ? -semiTable[interval] : semiTable[interval];
+    if (!withKey || !fifthTable[interval]) return key;
+    newKey = key + (down ? -fifthTable[interval] : fifthTable[interval]);
+    if (newKey > 6) {
+        newKey -= 12;
         (*steps)++;
-    } else if (k < -6) {
-        k += 12;
+    } else if (newKey < -6) {
+        newKey += 12;
         (*steps)--;
     }
-    return (sbyte) k;
+    return (sbyte) newKey;
 }
 
 /***********************************************************************
@@ -115,22 +116,22 @@ sbyte TransPlan(byte iv, Boolean down, sbyte key, Boolean withKey,
  *              an Halbtoenen noch fehlt. Mehr als ein Doppelkreuz oder
  *              Doppel-Be gibt es nicht: dann die Nachbarstufe nehmen.
  ***********************************************************************/
-static Boolean TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
+static Boolean TransTone(sbyte *step, sbyte *alter, sword steps, sword semis)
 {
-    sword s = *st, d, want, a;
+    sword oldStep = *step, newStep, want, newAlter;
 
-    /* +70: Rest auch bei negativen Stufen richtig (wie StepDeg) */
-    want = (s + 70) / 7 * 12 + opsSemi[(s + 70) % 7] + *al + semis;
-    d = s + steps;
+    /* +70: Rest auch bei negativen Stufen richtig (wie StepDegree) */
+    want = (oldStep + 70) / 7 * 12 + opsSemi[(oldStep + 70) % 7] + *alter + semis;
+    newStep = oldStep + steps;
     for (;;) {
-        a = want - ((d + 70) / 7 * 12 + opsSemi[(d + 70) % 7]);
-        if (a > 2) d++;
-        else if (a < -2) d--;
+        newAlter = want - ((newStep + 70) / 7 * 12 + opsSemi[(newStep + 70) % 7]);
+        if (newAlter > 2) newStep++;
+        else if (newAlter < -2) newStep--;
         else break;
     }
-    if (d < ST_MIN || d > ST_MAX) return FALSE;
-    *st = (sbyte) d;
-    *al = (sbyte) a;
+    if (newStep < ST_MIN || newStep > ST_MAX) return FALSE;
+    *step = (sbyte) newStep;
+    *alter = (sbyte) newAlter;
     return TRUE;
 }
 
@@ -139,31 +140,31 @@ static Boolean TransTone(sbyte *st, sbyte *al, sword steps, sword semis)
  ***********************************************************************
  * ZWECK:       Alle Toene von n Ereignissen versetzen.
  * PARAMETER:   steps, semis  aus TransPlan
- *              write  FALSE: nur pruefen, ob alles in den Tonumfang
- *                     passt (vor dem Rueckgaengig-Schnappschuss)
+ *              write         FALSE: nur pruefen, ob alles in den Tonumfang
+ *                            passt (vor dem Rueckgaengig-Schnappschuss)
  * RUECKGABE:   FALSE, wenn ein Ton zu hoch oder zu tief wuerde
  * VORGEHEN:    Danach die Toene im Akkord wieder von tief nach hoch
  *              ordnen - das ist nur noetig, wenn TransTone bei einem
  *              Ton auf die Nachbarstufe ausweichen musste.
  ***********************************************************************/
-Boolean TransEvents(NEvent *e, word n, sword steps, sword semis, Boolean write)
+Boolean TransEvents(NEvent *event, word n, sword steps, sword semis, Boolean write)
 {
     word  i, j, k;
-    sbyte st, al;
+    sbyte step, alter;
 
-    for (i = 0; i < n; i++, e++) {
-        if (e->fl & EF_REST) continue;
-        for (j = 0; j < e->n; j++) {
-            st = e->st[j];
-            al = e->al[j];
-            if (!TransTone(&st, &al, steps, semis)) return FALSE;
+    for (i = 0; i < n; i++, event++) {
+        if (event->NE_flags & EF_REST) continue;
+        for (j = 0; j < event->NE_count; j++) {
+            step = event->NE_step[j];
+            alter = event->NE_alter[j];
+            if (!TransTone(&step, &alter, steps, semis)) return FALSE;
             if (!write) continue;
-            for (k = j; k > 0 && e->st[k - 1] > st; k--) {
-                e->st[k] = e->st[k - 1];
-                e->al[k] = e->al[k - 1];
+            for (k = j; k > 0 && event->NE_step[k - 1] > step; k--) {
+                event->NE_step[k] = event->NE_step[k - 1];
+                event->NE_alter[k] = event->NE_alter[k - 1];
             }
-            e->st[k] = st;
-            e->al[k] = al;
+            event->NE_step[k] = step;
+            event->NE_alter[k] = alter;
         }
     }
     return TRUE;
