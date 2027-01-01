@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################

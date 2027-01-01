@@ -19,12 +19,10 @@ def load(name):
 
 
 s = load('notensat.goc')
-for part in ('nlang.goh', 'nmenu.goh', 'ndialog.goh', 'nbar.goh'):
+for part in ('nmenu.goh', 'ndialog.goh', 'nbar.goh'):
     s = re.sub(r'@include "%s".*' % part, lambda m: load(part), s)
-s = s.replace('@include "nlang.goh"\n', '')
-# Haupt-Header: holt alle anderen .goh (siehe unten); geprueft wird deutsch
-s = re.sub(r'@include "notensat.goh".*', lambda m: load('notensat.goh').replace(
-    '@ifdef NS_LANG_EN\n#define NS_LANG_EN 1\n@endif\n', ''), s)
+# Haupt-Header: holt alle anderen .goh (siehe unten)
+s = re.sub(r'@include "notensat.goh".*', lambda m: load('notensat.goh'), s)
 # Musterumbau 2.0.1: Implementierungen stehen in eigenen .goc-Modulen.
 # Der Pruefstand haengt sie ans Hauptmodul (eine Uebersetzungseinheit
 # wie frueher die eingebundenen .goh-Dateien) und loescht ihre
@@ -46,8 +44,6 @@ for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
             'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice', 'nmeter'):
     body = load(mod + '.goc')
     body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
-    body = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@endif\n', '', body,
-                  flags=re.M | re.S)
     for data in ('kdata.goh', 'nglyph.goh'):
         if data in seen_data:
             body = body.replace('@include "%s"' % data, '')
@@ -62,15 +58,8 @@ for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh', 'nscore.g
              'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
-# Die Oberflaechentexte stehen seit der englischen Fassung als
-# @define-Makros in zwei @ifdef-Zweigen. Der Host-Pruefstand kann
-# damit nichts anfangen, deshalb wird hier die deutsche Fassung
-# herausgeschnitten und @define zu #define gemacht. Geprueft wird
-# so der deutsche Programmablauf; die englischen Texte unterscheiden
-# sich nur in den Zeichenketten.
-# Sprach-Makros: deutsche Fassung pruefen (@ifdef NS_LANG_EN .. @else
-# .. @endif -> else-Zweig behalten, @define -> #define)
-s = re.sub(r'^@ifdef NS_LANG_EN\n.*?^@else\n', '', s, flags=re.M | re.S)
+# Hinweise fuer ResEdit (@localize) braucht der Pruefstand nicht
+s = re.sub(r'^\s*@localize "(?:[^"\\]|\\.)*";\n', '', s, flags=re.M)
 s = re.sub(r'^@endif\n', '', s, flags=re.M)
 s = re.sub(r'^@(ifndef|define) .*\n', '', s, flags=re.M)
 # ngrobj.goh: Klassen nur im Grafikmodul, Host braucht sie nicht

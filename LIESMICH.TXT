@@ -1,4 +1,4 @@
-NOTENSATZ 2.13 FöR FREEGEOS
+NOTENSATZ 2.14 FöR FREEGEOS
 ==========================
 
 Notensatzprogramm in der Art von Capella oder Forte: Noten mit der
@@ -8,21 +8,15 @@ Pausen, Haltebîgen, Akkorde). Seiten drucken (DIN A4/A3, hoch/quer),
 als MIDI-Datei speichern, mit den KlÑngen des Klaviers abspielen.
 
 INSTALLATION
-  Version 2.13 (Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw; Liedtext je Stimme, Gabeln mit < und >; Takt- und Tonartwechsel, Taste M; Werkzeugleiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Bindebîgen, Fermaten, LautstÑrke, Schleife, Triolen, Transponieren,
+  Version 2.14 (öbersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw; Liedtext je Stimme, Gabeln mit < und >; Takt- und Tonartwechsel, Taste M; Werkzeugleiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Bindebîgen, Fermaten, LautstÑrke, Schleife, Triolen, Transponieren,
   Grafik auf grobj.geo). grobj.geo muss in
-  SYSTEM vorhanden sein. Nur eine Sprachfassung in WORLD legen
-  (gleicher Token).
-  notensat.geo (oder notensatec.geo, die FehlerprÅf-Version) in den
-  Ordner WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und
-  im GeoManager "Notensatz" îffnen.
-  Englische Fassung: notensen.geo (FehlerprÅf-Version notensec.geo),
-  gleiche Bedienung und gleiches Dateiformat; nur eine Fassung in
-  WORLD legen. English version: copy notensen.geo into WORLD instead
-  of notensat.geo; scores can be exchanged between both versions.
-  Hilfe: NSHILFE.000 (deutsch) und NSHELP.000 (englisch) aus
-  dem Ordner fertig in den Ordner USERDATA\HELP kopieren.
-  Beide dÅrfen dort nebeneinander liegen; nur eine
-  Sprachfassung des Programms darf in WORLD liegen. Hilfe
+  SYSTEM vorhanden sein.
+  Aus fertig/deutsch NOTENSAT.GEO in den Ordner WORLD und NSHELP.000
+  (Hilfe) in den Ordner USERDATA\HELP der FreeGEOS-Installation
+  kopieren, FreeGEOS starten und im GeoManager "Notensatz" îffnen.
+  Eine alte NOTENSEN.GEO oder NSHILFE.000 lîschen.
+  English version: copy both files from fertig/english instead;
+  scores can be exchanged between both versions. Hilfe
   mit dem Fragezeichen oben im Fenster oder F1 îffnen, in
   Dialogen mit dem Knopf "?".
   Beispiele (MENUETT.NOT, ENTCHEN.NOT)

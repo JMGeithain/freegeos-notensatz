@@ -1,0 +1,2148 @@
+[*********** HEADER ***********]
+
+[source    ] Notensatz
+[path      ] 
+[version   ] 0,0
+[DOS name  ] NOTENSAT.GEO
+
+
+[************ BODY ************]
+
+[resource  ] AppResource
+
+[chunk     ] NTextMoniker
+[original  ] {Notensatz}
+[localize  ]  0,0,Text Moniker
+[translated] {Notensatz}
+[mnemonic  ] null	[shortcut  ] ,
+
+[endresrc  ] AppResource
+
+
+[resource  ] ICONRESOURCE
+
+[endresrc  ] ICONRESOURCE
+
+
+[resource  ] ToolIcons
+
+[endresrc  ] ToolIcons
+
+
+[resource  ] StringsUI
+
+[chunk     ] StrBrand
+[original  ] {Notensatz}
+[localize  ] {Name of the program.} 0,0,Text
+[translated] {Notensatz}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrUntitled
+[original  ] {Untitled}
+[localize  ] {Title of a score that has no name yet.} 0,0,Text
+[translated] {Unbenannt}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrDur
+[original  ] {Whole|Half|Quarter|Eighth|Sixteenth|Thirty-second}
+[localize  ] {Keep the number of | signs: they separate the texts. Note values, longest first.} 0,0,Text
+[translated] {Ganze|Halbe|Viertel|Achtel|Sechzehntel|Zweiunddrei·igstel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrClef
+[original  ] {Treble clef|Bass clef|Alto clef|Tenor clef}
+[localize  ] {Keep the number of | signs: they separate the texts. Clefs: treble, bass, alto, tenor.} 0,0,Text
+[translated] {ViolinschlÅssel|BassschlÅssel|AltschlÅssel|TenorschlÅssel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrStatus
+[original  ] {Bar|Staff|dotted|changed|-|selected|triplet|slur: press S again at its last note|notes and rests selected|voice 1|voice 2}
+[localize  ] {Keep the number of | signs: they separate the texts. Parts of the status line.} 0,0,Text
+[translated] {Takt|Notenzeile|punktiert|geÑndert|-|markiert|Triole|Bogen: an der letzten Note noch einmal S|Noten und Pausen markiert|1. Stimme|2. Stimme}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrLoop
+[original  ] {Loop: bar|to|F5 = play again and again, Esc = remove}
+[localize  ] {Keep the number of | signs: they separate the texts. Status line while bars are marked as a loop.} 0,0,Text
+[translated] {Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrErrOpen
+[original  ] {The file could not be opened.}
+[localize  ]  0,0,Text
+[translated] {Die Datei konnte nicht geîffnet werden.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrErrFormat
+[original  ] {This is not a Notensatz file, or it is damaged.}
+[localize  ]  0,0,Text
+[translated] {Das ist keine Notensatz-Datei, oder sie ist beschÑdigt.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrErrSave
+[original  ] {The file could not be saved.}
+[localize  ]  0,0,Text
+[translated] {Die Datei konnte nicht gespeichert werden.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrErrMidi
+[original  ] {This is not a MIDI file Notensatz can read, or it contains no notes.}
+[localize  ]  0,0,Text
+[translated] {Das ist keine MIDI-Datei, die Notensatz lesen kann, oder sie enthÑlt keine Noten.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrMidiParts
+[original  ] {The MIDI file has more than 4 parts. The 4 with the most notes were taken.}
+[localize  ]  0,0,Text
+[translated] {Die MIDI-Datei hat mehr als 4 Stimmen. îbernommen wurden die 4 mit den meisten Noten.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrMidiLong
+[original  ] {The MIDI file is too long for one score. The end was left out.}
+[localize  ]  0,0,Text
+[translated] {Die MIDI-Datei ist zu lang fÅr eine Partitur. Das Ende wurde weggelassen.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrExists
+[original  ] {The file "@1" already exists. Shall it be overwritten?}
+[localize  ] {@1 is the name of the file.} 0,0,Text
+[translated] {Die Datei "@1" gibt es schon. Soll sie Åberschrieben werden?}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrFull
+[original  ] {This staff is full (1500 notes and rests).}
+[localize  ]  0,0,Text
+[translated] {Diese Notenzeile ist voll (1500 Noten und Pausen).}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrTri
+[original  ] {These notes do not add up to a triplet. Select the first of three notes of equal length (or, for example, a quarter and an eighth).}
+[localize  ]  0,0,Text
+[translated] {Aus diesen Noten wird keine volle Triole. Markieren Sie die erste von drei gleich langen Noten (oder zum Beispiel Viertel und Achtel).}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrVerse
+[original  ] {There is no room left below the music on the last page. The verses now overlap the notes; please drag them to a free spot.}
+[localize  ]  0,0,Text
+[translated] {Unter den Noten ist auf der letzten Seite kein Platz mehr. Die Strophen liegen jetzt Åber den Noten; bitte an eine freie Stelle ziehen.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrMeterFrom
+[original  ] {From bar }
+[localize  ] {The number of a bar follows; keep the space at the end.} 0,0,Text
+[translated] {Ab Takt }
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrNoNote
+[original  ] {There is no note here yet. Please enter notes first.}
+[localize  ]  0,0,Text
+[translated] {Hier steht noch keine Note. Bitte zuerst Noten eingeben.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrNoSelection
+[original  ] {Please select notes first (Shift and arrow keys, or click with Shift).}
+[localize  ]  0,0,Text
+[translated] {Bitte zuerst Noten markieren (Umschalt und Pfeiltasten oder Klick mit Umschalt).}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrPickup
+[original  ] {The pickup must be shorter than a whole bar. There is no pickup now.}
+[localize  ]  0,0,Text
+[translated] {Der Auftakt muss kÅrzer sein als ein ganzer Takt. Jetzt ist kein Auftakt eingestellt.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrRange
+[original  ] {Some notes would become too high or too low. Nothing was changed.}
+[localize  ]  0,0,Text
+[translated] {Einige Noten wÅrden zu hoch oder zu tief. Es wurde nichts geÑndert.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrTooLong
+[original  ] {only the first 200 pages are shown|pages in | columns side by side}
+[localize  ] {Keep the number of | signs: they separate the texts. The number of pages comes between the second and the third text.} 0,0,Text
+[translated] {nur die ersten 200 Seiten werden gezeigt|Seiten in | Spalten nebeneinander}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrGfx
+[original  ] {Graphics|Line|Arrow|Rectangle|Rounded rectangle|Ellipse|Polygon|Text frame|drag with the mouse|click points, double click or Enter = done|drag a frame, then type (Esc = done)|selected  |  drag = move, handles = size, Del = delete, arrows = nudge}
+[localize  ] {Keep the number of | signs: they separate the texts. Status line for graphics: heading, 7 tools, then what to do.} 0,0,Text
+[translated] {Grafik|Linie|Pfeil|Rechteck|abgerundetes Rechteck|Ellipse|Vieleck|Textrahmen|mit der Maus aufziehen|Punkte anklicken, Doppelklick oder Eingabe = fertig|Rahmen aufziehen, dann schreiben (Esc = fertig)|markiert  |  ziehen = verschieben, Griffe = Grî·e, Entf = lîschen, Pfeile = schieben}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrText
+[original  ] {Text|Lyrics|Staff|Verse|Syllable|Title|Subtitle|Lyricist|Composer|Rights|Space or - = next note, _ = note without syllable, Esc = done|Click below a note or on a header line|Up/down arrow = other line, Esc = done}
+[localize  ] {Keep the number of | signs: they separate the texts. Status line for the text tool. Texts 6 to 10 are also the gray placeholders on the page, at most 30 characters each.} 0,0,Text
+[translated] {Text|Liedtext|Notenzeile|Strophe|Silbe|Titel|Untertitel|Texter|Komponist|Rechte|Leertaste oder - = nÑchste Note, _ = Note ohne Silbe, Esc = fertig|Unter eine Note oder auf eine Kopfzeile klicken|Pfeil hoch/runter = andere Zeile, Esc = fertig}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrNoteB
+[original  ] {B}
+[localize  ] {Note name of B natural in chord symbols: B or H.} 0,0,Text
+[translated] {H}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrSong
+[original  ] {SONG}
+[localize  ] {File name if the score has none: capital letters, no umlauts, at most 8 characters.} 0,0,Text
+[translated] {LIED}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrClipText
+[original  ] {Notensatz text}
+[localize  ] {Name of lyrics in the clipboard, at most 30 characters.} 0,0,Text
+[translated] {Notensatz-Text}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] StrClipNotes
+[original  ] {Notensatz notes}
+[localize  ] {Name of notes in the clipboard, at most 30 characters.} 0,0,Text
+[translated] {Notensatz-Noten}
+[mnemonic  ] null	[shortcut  ] ,
+
+[endresrc  ] StringsUI
+
+
+[resource  ] Interface
+
+[chunk     ] _GDCI_noNameText_NDocControl
+[original  ] {No score}
+[localize  ]  0,0,Text
+[translated] {Keine Partitur}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NImportTrigger
+[original  ] {Import *.NOT file}
+[localize  ]  0,0,Text Moniker
+[translated] {*.NOT-Datei importieren}
+[mnemonic  ] m	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExportTrigger
+[original  ] {Export as *.NOT file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als *.NOT-Datei exportieren}
+[mnemonic  ] x	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiInTrigger
+[original  ] {Import MIDI file}
+[localize  ]  0,0,Text Moniker
+[translated] {MIDI-Datei importieren}
+[mnemonic  ] D	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiTrigger
+[original  ] {Save as MIDI file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als MIDI-Datei speichern}
+[mnemonic  ] M	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NInfoTrigger
+[original  ] {About Notensatz}
+[localize  ]  0,0,Text Moniker
+[translated] {Info Åber Notensatz}
+[mnemonic  ] I	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutDialog
+[original  ] {About Notensatz}
+[localize  ]  0,0,Text Moniker
+[translated] {Info Åber Notensatz}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutLine1
+[original  ] {Notensatz}
+[localize  ]  0,0,Text Moniker
+[translated] {Notensatz}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutLine2
+[original  ] {Version 2.14}
+[localize  ] {the language in parentheses, for example: Version 2.14 (Deutsch)} 0,0,Text Moniker
+[translated] {Version 2.14 (Deutsch)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutLine4
+[original  ] {2026-27 c by Mîllerjaner}
+[localize  ]  0,0,Text Moniker
+[translated] {2026-27 c by Mîllerjaner}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutLine5
+[original  ] {Johannes Mîller, Syhra}
+[localize  ]  0,0,Text Moniker
+[translated] {Johannes Mîller, Syhra}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutLine6
+[original  ] {Programmed with the help of AI (Muse, ChatGPT and Claude)}
+[localize  ]  0,0,Text Moniker
+[translated] {Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NAboutOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NOpenDialog
+[original  ] {Import *.NOT file}
+[localize  ]  0,0,Text Moniker
+[translated] {*.NOT-Datei importieren}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NOpenOK
+[original  ] {Import}
+[localize  ]  0,0,Text Moniker
+[translated] {Importieren}
+[mnemonic  ] I	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiInDialog
+[original  ] {Import MIDI file}
+[localize  ]  0,0,Text Moniker
+[translated] {MIDI-Datei importieren}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiInOK
+[original  ] {Import}
+[localize  ]  0,0,Text Moniker
+[translated] {Importieren}
+[mnemonic  ] I	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSaveDialog
+[original  ] {Export as *.NOT file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als *.NOT-Datei exportieren}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSaveName
+[original  ] {Name:}
+[localize  ]  0,0,Text Moniker
+[translated] {Name:}
+[mnemonic  ] N	[shortcut  ] ,
+
+[chunk     ] _GTXI_text_NSaveName
+[original  ] {SONG.NOT}
+[localize  ]  0,0,Text
+[translated] {LIED.NOT}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSaveOK
+[original  ] {Export}
+[localize  ]  0,0,Text Moniker
+[translated] {Exportieren}
+[mnemonic  ] E	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiDialog
+[original  ] {Save as MIDI file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als MIDI-Datei speichern}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiName
+[original  ] {Name:}
+[localize  ]  0,0,Text Moniker
+[translated] {Name:}
+[mnemonic  ] N	[shortcut  ] ,
+
+[chunk     ] _GTXI_text_NMidiName
+[original  ] {SONG.MID}
+[localize  ]  0,0,Text
+[translated] {LIED.MID}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMidiOK
+[original  ] {Save}
+[localize  ]  0,0,Text Moniker
+[translated] {Speichern}
+[mnemonic  ] p	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NCutTrigger
+[original  ] {Cut}
+[localize  ]  0,0,Text Moniker
+[translated] {Ausschneiden}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] Chunk67
+[original  ] {(Physical Ctrl x)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl x)}
+[mnemonic  ] null	[shortcut  ] PC,x
+
+[chunk     ] _GI_visMoniker_NCopyTrigger
+[original  ] {Copy}
+[localize  ]  0,0,Text Moniker
+[translated] {Kopieren}
+[mnemonic  ] K	[shortcut  ] ,
+
+[chunk     ] Chunk69
+[original  ] {(Physical Ctrl c)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl c)}
+[mnemonic  ] null	[shortcut  ] PC,c
+
+[chunk     ] _GI_visMoniker_NPasteTrigger
+[original  ] {Paste}
+[localize  ]  0,0,Text Moniker
+[translated] {EinfÅgen}
+[mnemonic  ] E	[shortcut  ] ,
+
+[chunk     ] Chunk71
+[original  ] {(Physical Ctrl v)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl v)}
+[mnemonic  ] null	[shortcut  ] PC,v
+
+[chunk     ] _GI_visMoniker_NDeleteTrigger
+[original  ] {Delete}
+[localize  ]  0,0,Text Moniker
+[translated] {Lîschen}
+[mnemonic  ] L	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSelAllTrigger
+[original  ] {Select All}
+[localize  ]  0,0,Text Moniker
+[translated] {Alles markieren}
+[mnemonic  ] m	[shortcut  ] ,
+
+[chunk     ] Chunk75
+[original  ] {(Physical Ctrl a)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl a)}
+[mnemonic  ] null	[shortcut  ] PC,a
+
+[chunk     ] _GI_visMoniker_NUndoTrigger
+[original  ] {Undo}
+[localize  ]  0,0,Text Moniker
+[translated] {RÅckgÑngig}
+[mnemonic  ] R	[shortcut  ] ,
+
+[chunk     ] Chunk77
+[original  ] {(Physical Ctrl z)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl z)}
+[mnemonic  ] null	[shortcut  ] PC,z
+
+[chunk     ] _GI_visMoniker_NRedoTrigger
+[original  ] {Redo}
+[localize  ]  0,0,Text Moniker
+[translated] {Wiederholen}
+[mnemonic  ] W	[shortcut  ] ,
+
+[chunk     ] Chunk79
+[original  ] {(Physical Ctrl y)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl y)}
+[mnemonic  ] null	[shortcut  ] PC,y
+
+[chunk     ] _GI_visMoniker_NMenuSharp
+[original  ] {Sharp (key #)}
+[localize  ]  0,0,Text Moniker
+[translated] {Kreuz (Taste #)}
+[mnemonic  ] K	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuFlat
+[original  ] {Flat (key -)}
+[localize  ]  0,0,Text Moniker
+[translated] {Be (Taste -)}
+[mnemonic  ] B	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuNat
+[original  ] {Natural (key =)}
+[localize  ]  0,0,Text Moniker
+[translated] {Auflîsungszeichen (Taste =)}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuTie
+[original  ] {Tie (key T)}
+[localize  ]  0,0,Text Moniker
+[translated] {Haltebogen (Taste T)}
+[mnemonic  ] H	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuTri
+[original  ] {Triplet (key R)}
+[localize  ]  0,0,Text Moniker
+[translated] {Triole (Taste R)}
+[mnemonic  ] T	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuRest
+[original  ] {Insert rest (space bar)}
+[localize  ]  0,0,Text Moniker
+[translated] {Pause einfÅgen (Leertaste)}
+[mnemonic  ] P	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuDelete
+[original  ] {Delete note (Del)}
+[localize  ]  0,0,Text Moniker
+[translated] {Note lîschen (Entf)}
+[mnemonic  ] l	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NFontMenu
+[original  ] {Font}
+[localize  ]  0,0,Text Moniker
+[translated] {Schriftart}
+[mnemonic  ] S	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSizeMenu
+[original  ] {Size}
+[localize  ]  0,0,Text Moniker
+[translated] {Grî·e}
+[mnemonic  ] G	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NStyleMenu
+[original  ] {Style}
+[localize  ]  0,0,Text Moniker
+[translated] {Stil}
+[mnemonic  ] t	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NScoreMenu
+[original  ] {Score}
+[localize  ]  0,0,Text Moniker
+[translated] {Partitur}
+[mnemonic  ] P	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPropsTrigger
+[original  ] {Score Setup}
+[localize  ]  0,0,Text Moniker
+[translated] {Partitur einrichten}
+[mnemonic  ] e	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrTrigger
+[original  ] {Lyrics}
+[localize  ]  0,0,Text Moniker
+[translated] {Liedtext}
+[mnemonic  ] L	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseTrigger
+[original  ] {More Verses}
+[localize  ]  0,0,Text Moniker
+[translated] {Weitere Strophen}
+[mnemonic  ] W	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordTrigger
+[original  ] {Chord Symbols}
+[localize  ]  0,0,Text Moniker
+[translated] {Akkordsymbole}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVoiceTrigger
+[original  ] {First / Second Voice (Z)}
+[localize  ]  0,0,Text Moniker
+[translated] {Erste / zweite Stimme (Z)}
+[mnemonic  ] z	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NCrescTrigger
+[original  ] {Crescendo (<)}
+[localize  ]  0,0,Text Moniker
+[translated] {Lauter werden (<)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NDimTrigger
+[original  ] {Diminuendo (>)}
+[localize  ]  0,0,Text Moniker
+[translated] {Leiser werden (>)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSlurTrigger
+[original  ] {Slur: Start / End (S)}
+[localize  ]  0,0,Text Moniker
+[translated] {Bindebogen: Anfang / Ende (S)}
+[mnemonic  ] B	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExprTrigger
+[original  ] {Expression Marks}
+[localize  ]  0,0,Text Moniker
+[translated] {Vortragszeichen}
+[mnemonic  ] V	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRepeatTrigger
+[original  ] {Repeat Signs}
+[localize  ]  0,0,Text Moniker
+[translated] {Wiederholungszeichen}
+[mnemonic  ] d	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterTrigger
+[original  ] {Meter and Key Change (M)}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt- und Tonartwechsel (M)}
+[mnemonic  ] k	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLoopTrigger
+[original  ] {Mark Bar as Loop (L)}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt als Schleife markieren (L)}
+[mnemonic  ] f	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTransTrigger
+[original  ] {Transpose}
+[localize  ]  0,0,Text Moniker
+[translated] {Transponieren}
+[mnemonic  ] T	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuPlay
+[original  ] {Play (F5)}
+[localize  ]  0,0,Text Moniker
+[translated] {Abspielen (F5)}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuPlayCur
+[original  ] {Play from cursor (F6)}
+[localize  ]  0,0,Text Moniker
+[translated] {Ab Cursor abspielen (F6)}
+[mnemonic  ] C	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMenuStop
+[original  ] {Stop (Esc)}
+[localize  ]  0,0,Text Moniker
+[translated] {Stopp (Esc)}
+[mnemonic  ] S	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSoundMenu
+[original  ] {Sound}
+[localize  ]  0,0,Text Moniker
+[translated] {Klang}
+[mnemonic  ] K	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NHallMenu
+[original  ] {Reverb}
+[localize  ]  0,0,Text Moniker
+[translated] {Hall}
+[mnemonic  ] H	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NHall0
+[original  ] {none}
+[localize  ]  0,0,Text Moniker
+[translated] {ohne}
+[mnemonic  ] o	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NHall1
+[original  ] {Room}
+[localize  ]  0,0,Text Moniker
+[translated] {Zimmer}
+[mnemonic  ] Z	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NHall2
+[original  ] {Hall}
+[localize  ]  0,0,Text Moniker
+[translated] {Saal}
+[mnemonic  ] S	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NHall3
+[original  ] {Church}
+[localize  ]  0,0,Text Moniker
+[translated] {Kirche}
+[mnemonic  ] K	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVolMenu
+[original  ] {Volume}
+[localize  ]  0,0,Text Moniker
+[translated] {LautstÑrke}
+[mnemonic  ] L	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVol1
+[original  ] {quiet}
+[localize  ]  0,0,Text Moniker
+[translated] {leise}
+[mnemonic  ] l	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVol2
+[original  ] {medium}
+[localize  ]  0,0,Text Moniker
+[translated] {mittel}
+[mnemonic  ] m	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVol3
+[original  ] {loud}
+[localize  ]  0,0,Text Moniker
+[translated] {laut}
+[mnemonic  ] a	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVol4
+[original  ] {very loud}
+[localize  ]  0,0,Text Moniker
+[translated] {sehr laut}
+[mnemonic  ] s	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NOutDigital
+[original  ] {Sound card (all sounds)}
+[localize  ]  0,0,Text Moniker
+[translated] {Soundkarte (alle KlÑnge)}
+[mnemonic  ] o	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NOutSynth
+[original  ] {FM synthesizer / PC speaker}
+[localize  ]  0,0,Text Moniker
+[translated] {FM-Synthesizer / PC-Lautsprecher}
+[mnemonic  ] P	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NOptPreview
+[original  ] {Play notes while entering}
+[localize  ]  0,0,Text Moniker
+[translated] {Noten bei der Eingabe anspielen}
+[mnemonic  ] e	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NViewMenu
+[original  ] {View}
+[localize  ]  0,0,Text Moniker
+[translated] {Ansicht}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ50
+[original  ] {50 %}
+[localize  ]  0,0,Text Moniker
+[translated] {50 %}
+[mnemonic  ] 5	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ75
+[original  ] {75 %}
+[localize  ]  0,0,Text Moniker
+[translated] {75 %}
+[mnemonic  ] 7	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ100
+[original  ] {100 %}
+[localize  ]  0,0,Text Moniker
+[translated] {100 %}
+[mnemonic  ] 1	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ125
+[original  ] {125 %}
+[localize  ]  0,0,Text Moniker
+[translated] {125 %}
+[mnemonic  ] 2	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ150
+[original  ] {150 %}
+[localize  ]  0,0,Text Moniker
+[translated] {150 %}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NZ200
+[original  ] {200 %}
+[localize  ]  0,0,Text Moniker
+[translated] {200 %}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GTXI_text_NStatus
+[original  ] { }
+[localize  ]  0,0,Text
+[translated] { }
+[mnemonic  ] null	[shortcut  ] ,
+
+[endresrc  ] Interface
+
+
+[resource  ] DialogUI
+
+[chunk     ] _GI_visMoniker_NPropsDialog
+[original  ] {Score Setup}
+[localize  ]  0,0,Text Moniker
+[translated] {Partitur einrichten}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPTitle
+[original  ] {Title:}
+[localize  ]  0,0,Text Moniker
+[translated] {Titel:}
+[mnemonic  ] T	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSubtitle
+[original  ] {Subtitle:}
+[localize  ]  0,0,Text Moniker
+[translated] {Untertitel:}
+[mnemonic  ] n	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPLyricist
+[original  ] {Lyricist:}
+[localize  ]  0,0,Text Moniker
+[translated] {Texter:}
+[mnemonic  ] x	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPComposer
+[original  ] {Composer:}
+[localize  ]  0,0,Text Moniker
+[translated] {Komponist:}
+[mnemonic  ] K	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPRights
+[original  ] {Rights:}
+[localize  ]  0,0,Text Moniker
+[translated] {Rechte:}
+[mnemonic  ] R	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPresetBox
+[original  ] {Staves:}
+[localize  ]  0,0,Text Moniker
+[translated] {Besetzung:}
+[mnemonic  ] B	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr0
+[original  ] {Treble clef}
+[localize  ]  0,0,Text Moniker
+[translated] {ViolinschlÅssel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr1
+[original  ] {Bass clef}
+[localize  ]  0,0,Text Moniker
+[translated] {BassschlÅssel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr2
+[original  ] {Alto clef (viola)}
+[localize  ]  0,0,Text Moniker
+[translated] {AltschlÅssel (Bratsche)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr3
+[original  ] {Piano (treble and bass clef)}
+[localize  ]  0,0,Text Moniker
+[translated] {Klavier (Violin- und BassschlÅssel)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr4
+[original  ] {Duet (two treble clefs)}
+[localize  ]  0,0,Text Moniker
+[translated] {Duett (zwei ViolinschlÅssel)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr5
+[original  ] {Choir (soprano, alto, tenor, bass)}
+[localize  ]  0,0,Text Moniker
+[translated] {Chor (Sopran, Alt, Tenor, Bass)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPr6
+[original  ] {Melody and piano}
+[localize  ]  0,0,Text Moniker
+[translated] {Melodie und Klavier}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPKeyBox
+[original  ] {Key:}
+[localize  ]  0,0,Text Moniker
+[translated] {Tonart:}
+[mnemonic  ] o	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK0
+[original  ] {C-flat major / A-flat minor (7 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Ces-Dur / as-Moll (7 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK1
+[original  ] {G-flat major / E-flat minor (6 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Ges-Dur / es-Moll (6 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK2
+[original  ] {D-flat major / B-flat minor (5 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Des-Dur / b-Moll (5 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK3
+[original  ] {A-flat major / F minor (4 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {As-Dur / f-Moll (4 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK4
+[original  ] {E-flat major / C minor (3 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Es-Dur / c-Moll (3 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK5
+[original  ] {B-flat major / G minor (2 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {B-Dur / g-Moll (2 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK6
+[original  ] {F major / D minor (1 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {F-Dur / d-Moll (1 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK7
+[original  ] {C major / A minor}
+[localize  ]  0,0,Text Moniker
+[translated] {C-Dur / a-Moll}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK8
+[original  ] {G major / E minor (1 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {G-Dur / e-Moll (1 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK9
+[original  ] {D major / B minor (2 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {D-Dur / h-Moll (2 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK10
+[original  ] {A major / F-sharp minor (3 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {A-Dur / fis-Moll (3 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK11
+[original  ] {E major / C-sharp minor (4 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {E-Dur / cis-Moll (4 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK12
+[original  ] {B major / G-sharp minor (5 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {H-Dur / gis-Moll (5 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK13
+[original  ] {F-sharp major / D-sharp minor (6 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {Fis-Dur / dis-Moll (6 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPK14
+[original  ] {C-sharp major / A-sharp minor (7 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {Cis-Dur / ais-Moll (7 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPMeter
+[original  ] {Time signature:}
+[localize  ]  0,0,Text Moniker
+[translated] {Taktart:}
+[mnemonic  ] a	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPDen2
+[original  ] {/2}
+[localize  ]  0,0,Text Moniker
+[translated] {/2}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPDen4
+[original  ] {/4}
+[localize  ]  0,0,Text Moniker
+[translated] {/4}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPDen8
+[original  ] {/8}
+[localize  ]  0,0,Text Moniker
+[translated] {/8}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPickupBox
+[original  ] {Pickup:}
+[localize  ]  0,0,Text Moniker
+[translated] {Auftakt:}
+[mnemonic  ] u	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu0
+[original  ] {none}
+[localize  ]  0,0,Text Moniker
+[translated] {keiner}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu1
+[original  ] {1 eighth}
+[localize  ]  0,0,Text Moniker
+[translated] {1 Achtel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu2
+[original  ] {1 quarter}
+[localize  ]  0,0,Text Moniker
+[translated] {1 Viertel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu3
+[original  ] {3 eighths (dotted quarter)}
+[localize  ]  0,0,Text Moniker
+[translated] {3 Achtel (punktierte Viertel)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu4
+[original  ] {2 quarters (half)}
+[localize  ]  0,0,Text Moniker
+[translated] {2 Viertel (Halbe)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu5
+[original  ] {5 eighths}
+[localize  ]  0,0,Text Moniker
+[translated] {5 Achtel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu6
+[original  ] {3 quarters}
+[localize  ]  0,0,Text Moniker
+[translated] {3 Viertel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu7
+[original  ] {7 eighths}
+[localize  ]  0,0,Text Moniker
+[translated] {7 Achtel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu8
+[original  ] {4 quarters}
+[localize  ]  0,0,Text Moniker
+[translated] {4 Viertel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu9
+[original  ] {9 eighths}
+[localize  ]  0,0,Text Moniker
+[translated] {9 Achtel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu10
+[original  ] {5 quarters}
+[localize  ]  0,0,Text Moniker
+[translated] {5 Viertel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPPu11
+[original  ] {11 eighths}
+[localize  ]  0,0,Text Moniker
+[translated] {11 Achtel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPTempo
+[original  ] {Tempo (quarter notes per minute):}
+[localize  ]  0,0,Text Moniker
+[translated] {Tempo (Viertel je Minute):}
+[mnemonic  ] m	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPInstrBox
+[original  ] {Sound:}
+[localize  ]  0,0,Text Moniker
+[translated] {Klang:}
+[mnemonic  ] l	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn0
+[original  ] {Grand piano}
+[localize  ]  0,0,Text Moniker
+[translated] {FlÅgel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn1
+[original  ] {E-Piano}
+[localize  ]  0,0,Text Moniker
+[translated] {E-Piano}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn2
+[original  ] {Harpsichord}
+[localize  ]  0,0,Text Moniker
+[translated] {Cembalo}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn3
+[original  ] {Church organ}
+[localize  ]  0,0,Text Moniker
+[translated] {Kirchenorgel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn4
+[original  ] {Jazz organ}
+[localize  ]  0,0,Text Moniker
+[translated] {Jazz-Orgel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn5
+[original  ] {Harmonium}
+[localize  ]  0,0,Text Moniker
+[translated] {Harmonium}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn6
+[original  ] {Accordion}
+[localize  ]  0,0,Text Moniker
+[translated] {Akkordeon}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn7
+[original  ] {Celesta}
+[localize  ]  0,0,Text Moniker
+[translated] {Celesta}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn8
+[original  ] {Vibraphone}
+[localize  ]  0,0,Text Moniker
+[translated] {Vibraphon}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn9
+[original  ] {Music box}
+[localize  ]  0,0,Text Moniker
+[translated] {Spieluhr}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn10
+[original  ] {Strings}
+[localize  ]  0,0,Text Moniker
+[translated] {Streicher}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NIn11
+[original  ] {Harp}
+[localize  ]  0,0,Text Moniker
+[translated] {Harfe}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPFmtBox
+[original  ] {Page format:}
+[localize  ]  0,0,Text Moniker
+[translated] {Seitenformat:}
+[mnemonic  ] S	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPFmtA4P
+[original  ] {DIN A4 portrait}
+[localize  ]  0,0,Text Moniker
+[translated] {DIN A4 hochkant}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPFmtA4L
+[original  ] {DIN A4 landscape}
+[localize  ]  0,0,Text Moniker
+[translated] {DIN A4 quer}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPFmtA3P
+[original  ] {DIN A3 portrait}
+[localize  ]  0,0,Text Moniker
+[translated] {DIN A3 hochkant}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPFmtA3L
+[original  ] {DIN A3 landscape}
+[localize  ]  0,0,Text Moniker
+[translated] {DIN A3 quer}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSizeBox
+[original  ] {Note size:}
+[localize  ]  0,0,Text Moniker
+[translated] {Notengrî·e:}
+[mnemonic  ] g	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSz4
+[original  ] {micro}
+[localize  ]  0,0,Text Moniker
+[translated] {mikro}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSz5
+[original  ] {tiny}
+[localize  ]  0,0,Text Moniker
+[translated] {sehr klein}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSz6
+[original  ] {small}
+[localize  ]  0,0,Text Moniker
+[translated] {klein}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSz7
+[original  ] {medium}
+[localize  ]  0,0,Text Moniker
+[translated] {mittel}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPSz8
+[original  ] {large}
+[localize  ]  0,0,Text Moniker
+[translated] {gro·}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NPOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrDialog
+[original  ] {Lyrics}
+[localize  ]  0,0,Text Moniker
+[translated] {Liedtext}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrStaff
+[original  ] {Staff 1}
+[localize  ]  0,0,Text Moniker
+[translated] {Notenzeile 1}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrHelp1
+[original  ] {Each line is one verse (up to 6). Separate syllables with -:}
+[localize  ]  0,0,Text Moniker
+[translated] {Jede Zeile ist eine Strophe (bis zu 6). Silben mit - trennen:}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrHelp2
+[original  ] {  Twin-kle twin-kle    _ = note without syllable    ~ = space in a syllable}
+[localize  ]  0,0,Text Moniker
+[translated] {  Al-le mei-ne Ent-chen    _ = Note ohne Silbe    ~ = Leerzeichen in einer Silbe}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrHelp3
+[original  ] {Rests and tied notes get no syllable.}
+[localize  ]  0,0,Text Moniker
+[translated] {Pausen und angebundene Noten bekommen keine Silbe.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLyrOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseDialog
+[original  ] {More Verses}
+[localize  ]  0,0,Text Moniker
+[translated] {Weitere Strophen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseHelp1
+[original  ] {One line of text per line. An empty line starts the next verse.}
+[localize  ]  0,0,Text Moniker
+[translated] {Zeile fÅr Zeile schreiben. Eine Leerzeile beginnt die nÑchste Strophe.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseHelp2
+[original  ] {Each verse becomes a text frame of its own below the music.}
+[localize  ]  0,0,Text Moniker
+[translated] {Jede Strophe wird ein eigener Textrahmen unter den Noten.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseHelp3
+[original  ] {Drag it anywhere with the pointer tool.}
+[localize  ]  0,0,Text Moniker
+[translated] {Mit dem Zeiger lÑsst er sich Åberall hin ziehen.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NVerseOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordDialog
+[original  ] {Chord Symbols}
+[localize  ]  0,0,Text Moniker
+[translated] {Akkordsymbole}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordWhere
+[original  ] {Bar 1, staff 1}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt 1, Notenzeile 1}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordText
+[original  ] {Chord at the marked note:}
+[localize  ]  0,0,Text Moniker
+[translated] {Akkord an der markierten Note:}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordHelp
+[original  ] {For example C, G7, Am, F#m, D/F#. Empty = no chord.}
+[localize  ]  0,0,Text Moniker
+[translated] {Zum Beispiel C, G7, Am, Fis, D/Fis. Leer = kein Akkord.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordNext
+[original  ] {Next note}
+[localize  ]  0,0,Text Moniker
+[translated] {NÑchste Note}
+[mnemonic  ] N	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordPrev
+[original  ] {Previous note}
+[localize  ]  0,0,Text Moniker
+[translated] {Vorige Note}
+[mnemonic  ] V	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NChordDone
+[original  ] {Done}
+[localize  ]  0,0,Text Moniker
+[translated] {Fertig}
+[mnemonic  ] F	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRepeatDialog
+[original  ] {Repeat Signs}
+[localize  ]  0,0,Text Moniker
+[translated] {Wiederholungszeichen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRepeatWhere
+[original  ] {Bar 1, staff 1}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt 1, Notenzeile 1}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpStart
+[original  ] {Repeat starts here}
+[localize  ]  0,0,Text Moniker
+[translated] {Wiederholung beginnt hier}
+[mnemonic  ] b	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpEnd
+[original  ] {Repeat ends here}
+[localize  ]  0,0,Text Moniker
+[translated] {Wiederholung endet hier}
+[mnemonic  ] e	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpV1
+[original  ] {1st ending}
+[localize  ]  0,0,Text Moniker
+[translated] {1. Schluss}
+[mnemonic  ] 1	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpV2
+[original  ] {2nd ending}
+[localize  ]  0,0,Text Moniker
+[translated] {2. Schluss}
+[mnemonic  ] 2	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpFine
+[original  ] {Fine (end after D.C.)}
+[localize  ]  0,0,Text Moniker
+[translated] {Fine (Schluss nach D.C.)}
+[mnemonic  ] F	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRpDC
+[original  ] {D.C. (from the beginning again)}
+[localize  ]  0,0,Text Moniker
+[translated] {D.C. (noch einmal von vorn)}
+[mnemonic  ] D	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NRepeatOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterDialog
+[original  ] {Meter and Key Change (M)}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt- und Tonartwechsel (M)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterWhere
+[original  ] {Bar 1, staff 1}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt 1, Notenzeile 1}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterBox
+[original  ] {Time signature:}
+[localize  ]  0,0,Text Moniker
+[translated] {Taktart:}
+[mnemonic  ] a	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMDen2
+[original  ] {/2}
+[localize  ]  0,0,Text Moniker
+[translated] {/2}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMDen4
+[original  ] {/4}
+[localize  ]  0,0,Text Moniker
+[translated] {/4}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMDen8
+[original  ] {/8}
+[localize  ]  0,0,Text Moniker
+[translated] {/8}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterKeyBox
+[original  ] {Key:}
+[localize  ]  0,0,Text Moniker
+[translated] {Tonart:}
+[mnemonic  ] o	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK0
+[original  ] {C-flat major / A-flat minor (7 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Ces-Dur / as-Moll (7 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK1
+[original  ] {G-flat major / E-flat minor (6 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Ges-Dur / es-Moll (6 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK2
+[original  ] {D-flat major / B-flat minor (5 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Des-Dur / b-Moll (5 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK3
+[original  ] {A-flat major / F minor (4 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {As-Dur / f-Moll (4 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK4
+[original  ] {E-flat major / C minor (3 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {Es-Dur / c-Moll (3 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK5
+[original  ] {B-flat major / G minor (2 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {B-Dur / g-Moll (2 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK6
+[original  ] {F major / D minor (1 b)}
+[localize  ]  0,0,Text Moniker
+[translated] {F-Dur / d-Moll (1 b)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK7
+[original  ] {C major / A minor}
+[localize  ]  0,0,Text Moniker
+[translated] {C-Dur / a-Moll}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK8
+[original  ] {G major / E minor (1 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {G-Dur / e-Moll (1 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK9
+[original  ] {D major / B minor (2 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {D-Dur / h-Moll (2 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK10
+[original  ] {A major / F-sharp minor (3 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {A-Dur / fis-Moll (3 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK11
+[original  ] {E major / C-sharp minor (4 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {E-Dur / cis-Moll (4 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK12
+[original  ] {B major / G-sharp minor (5 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {H-Dur / gis-Moll (5 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK13
+[original  ] {F-sharp major / D-sharp minor (6 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {Fis-Dur / dis-Moll (6 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMK14
+[original  ] {C-sharp major / A-sharp minor (7 #)}
+[localize  ]  0,0,Text Moniker
+[translated] {Cis-Dur / ais-Moll (7 #)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterHint
+[original  ] {Applies until the next change.}
+[localize  ]  0,0,Text Moniker
+[translated] {Gilt bis zum nÑchsten Wechsel.}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NMeterOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExprDialog
+[original  ] {Expression Marks}
+[localize  ]  0,0,Text Moniker
+[translated] {Vortragszeichen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExprWhere
+[original  ] {Bar 1, staff 1}
+[localize  ]  0,0,Text Moniker
+[translated] {Takt 1, Notenzeile 1}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExStacc
+[original  ] {Staccato (I)}
+[localize  ]  0,0,Text Moniker
+[translated] {Staccato (I)}
+[mnemonic  ] t	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExAccent
+[original  ] {Accent (Y)}
+[localize  ]  0,0,Text Moniker
+[translated] {Akzent (Y)}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExFerm
+[original  ] {Fermata}
+[localize  ]  0,0,Text Moniker
+[translated] {Fermate}
+[mnemonic  ] F	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExSlur
+[original  ] {Slur starts here}
+[localize  ]  0,0,Text Moniker
+[translated] {Bindebogen beginnt hier}
+[mnemonic  ] b	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExSlurEnd
+[original  ] {Slur ends here}
+[localize  ]  0,0,Text Moniker
+[translated] {Bindebogen endet hier}
+[mnemonic  ] e	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExDyn
+[original  ] {Volume:}
+[localize  ]  0,0,Text Moniker
+[translated] {LautstÑrke:}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD0
+[original  ] {none}
+[localize  ]  0,0,Text Moniker
+[translated] {keine}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD1
+[original  ] {pp  very soft}
+[localize  ]  0,0,Text Moniker
+[translated] {pp  sehr leise}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD2
+[original  ] {p  soft}
+[localize  ]  0,0,Text Moniker
+[translated] {p  leise}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD3
+[original  ] {mp  medium soft}
+[localize  ]  0,0,Text Moniker
+[translated] {mp  halbleise}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD4
+[original  ] {mf  medium loud}
+[localize  ]  0,0,Text Moniker
+[translated] {mf  halblaut}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD5
+[original  ] {f  loud}
+[localize  ]  0,0,Text Moniker
+[translated] {f  laut}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD6
+[original  ] {ff  very loud}
+[localize  ]  0,0,Text Moniker
+[translated] {ff  sehr laut}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExD7
+[original  ] {sfz  accent}
+[localize  ]  0,0,Text Moniker
+[translated] {sfz  betont}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExHair
+[original  ] {Change:}
+[localize  ]  0,0,Text Moniker
+[translated] {VerÑnderung:}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExH0
+[original  ] {none}
+[localize  ]  0,0,Text Moniker
+[translated] {keine}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExH1
+[original  ] {getting louder from here}
+[localize  ]  0,0,Text Moniker
+[translated] {ab hier lauter werden}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExH2
+[original  ] {getting softer from here}
+[localize  ]  0,0,Text Moniker
+[translated] {ab hier leiser werden}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExH3
+[original  ] {change ends here}
+[localize  ]  0,0,Text Moniker
+[translated] {endet hier}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NExprOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTransDialog
+[original  ] {Transpose}
+[localize  ]  0,0,Text Moniker
+[translated] {Transponieren}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTIvBox
+[original  ] {Interval:}
+[localize  ]  0,0,Text Moniker
+[translated] {Intervall:}
+[mnemonic  ] I	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi0
+[original  ] {Minor second (1 semitone)}
+[localize  ]  0,0,Text Moniker
+[translated] {Kleine Sekunde (1 Halbton)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi1
+[original  ] {Major second (2)}
+[localize  ]  0,0,Text Moniker
+[translated] {Gro·e Sekunde (2)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi2
+[original  ] {Minor third (3)}
+[localize  ]  0,0,Text Moniker
+[translated] {Kleine Terz (3)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi3
+[original  ] {Major third (4)}
+[localize  ]  0,0,Text Moniker
+[translated] {Gro·e Terz (4)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi4
+[original  ] {Perfect fourth (5)}
+[localize  ]  0,0,Text Moniker
+[translated] {Reine Quarte (5)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi5
+[original  ] {Augmented fourth (6)}
+[localize  ]  0,0,Text Moniker
+[translated] {öbermÑ·ige Quarte (6)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi6
+[original  ] {Perfect fifth (7)}
+[localize  ]  0,0,Text Moniker
+[translated] {Reine Quinte (7)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi7
+[original  ] {Minor sixth (8)}
+[localize  ]  0,0,Text Moniker
+[translated] {Kleine Sexte (8)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi8
+[original  ] {Major sixth (9)}
+[localize  ]  0,0,Text Moniker
+[translated] {Gro·e Sexte (9)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi9
+[original  ] {Minor seventh (10)}
+[localize  ]  0,0,Text Moniker
+[translated] {Kleine Septime (10)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi10
+[original  ] {Major seventh (11)}
+[localize  ]  0,0,Text Moniker
+[translated] {Gro·e Septime (11)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTi11
+[original  ] {Octave (12)}
+[localize  ]  0,0,Text Moniker
+[translated] {Oktave (12)}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTDirBox
+[original  ] {Direction:}
+[localize  ]  0,0,Text Moniker
+[translated] {Richtung:}
+[mnemonic  ] R	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTDirUp
+[original  ] {up}
+[localize  ]  0,0,Text Moniker
+[translated] {nach oben}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTDirDown
+[original  ] {down}
+[localize  ]  0,0,Text Moniker
+[translated] {nach unten}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTWhatBox
+[original  ] {Apply to:}
+[localize  ]  0,0,Text Moniker
+[translated] {Umfang:}
+[mnemonic  ] U	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTWhat0
+[original  ] {whole score, including the key}
+[localize  ]  0,0,Text Moniker
+[translated] {ganze Partitur, Tonart wandert mit}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTWhat1
+[original  ] {only the staff with the cursor, key stays}
+[localize  ]  0,0,Text Moniker
+[translated] {nur Notenzeile mit dem Cursor, Tonart bleibt}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTWhat2
+[original  ] {only the selected notes, key stays}
+[localize  ]  0,0,Text Moniker
+[translated] {nur die markierten Noten, Tonart bleibt}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NTransOK
+[original  ] {OK}
+[localize  ]  0,0,Text Moniker
+[translated] {OK}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLevelDialog
+[original  ] {User level}
+[localize  ]  0,0,Text Moniker
+[translated] {Benutzerebene}
+[mnemonic  ] B	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLevelText
+[original  ] {How many tools shall Notensatz show?}
+[localize  ]  0,0,Text Moniker
+[translated] {Wie viele Werkzeuge soll Notensatz zeigen?}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLv0
+[original  ] {Beginner: notes, lyrics, printing, MIDI}
+[localize  ]  0,0,Text Moniker
+[translated] {Einsteiger: Noten, Liedtext, Drucken, MIDI}
+[mnemonic  ] E	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLv1
+[original  ] {Advanced: plus font, size, style}
+[localize  ]  0,0,Text Moniker
+[translated] {Fortgeschritten: dazu Schriftart, Grî·e, Stil}
+[mnemonic  ] F	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLv2
+[original  ] {Professional: everything, also the graphics tools}
+[localize  ]  0,0,Text Moniker
+[translated] {Profi: alles, auch die Grafik-Werkzeuge}
+[mnemonic  ] P	[shortcut  ] ,
+
+[endresrc  ] DialogUI
+
+
+[resource  ] ToolUI
+
+[chunk     ] _GI_visMoniker_NToolCtrlBox
+[original  ] {Set up toolbars}
+[localize  ]  0,0,Text Moniker
+[translated] {Werkzeugleisten einrichten}
+[mnemonic  ] W	[shortcut  ] ,
+
+[chunk     ] NLeftBarName
+[original  ] {Left of the notes}
+[localize  ]  0,0,Text
+[translated] {Links neben den Noten}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NGfxBarName
+[original  ] {Graphics bar}
+[localize  ]  0,0,Text
+[translated] {Grafikleiste}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NTopBarName
+[original  ] {Top toolbar}
+[localize  ]  0,0,Text
+[translated] {Obere Werkzeugleiste}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NNoteBarName
+[original  ] {Note bar}
+[localize  ]  0,0,Text
+[translated] {Notenleiste}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFloatBoxName
+[original  ] {Floating toolbox}
+[localize  ]  0,0,Text
+[translated] {Schwebender Werkzeugkasten}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NNoteCtrlName
+[original  ] {Notensatz: note values}
+[localize  ]  0,0,Text
+[translated] {Notensatz: Notenwerte}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NSignCtrlName
+[original  ] {Notensatz: signs and rest}
+[localize  ]  0,0,Text
+[translated] {Notensatz: Zeichen und Pause}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NPlayCtrlName
+[original  ] {Notensatz: playback}
+[localize  ]  0,0,Text
+[translated] {Notensatz: Abspielen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NLineCtrlName
+[original  ] {Notensatz: line attributes}
+[localize  ]  0,0,Text
+[translated] {Notensatz: Linien}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NShowToolsBox
+[original  ] {Show tools}
+[localize  ]  0,0,Text Moniker
+[translated] {Werkzeuge zeigen}
+[mnemonic  ] z	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NShowTop
+[original  ] {Top toolbar}
+[localize  ]  0,0,Text Moniker
+[translated] {Obere Werkzeugleiste}
+[mnemonic  ] O	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NShowNote
+[original  ] {Note bar}
+[localize  ]  0,0,Text Moniker
+[translated] {Notenleiste}
+[mnemonic  ] N	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NShowGfx
+[original  ] {Graphics bar}
+[localize  ]  0,0,Text Moniker
+[translated] {Grafikleiste}
+[mnemonic  ] G	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NShowLeft
+[original  ] {Left of the notes}
+[localize  ]  0,0,Text Moniker
+[translated] {Links neben den Noten}
+[mnemonic  ] L	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NSaveOptTrigger
+[original  ] {Save options}
+[localize  ]  0,0,Text Moniker
+[translated] {Einstellungen speichern}
+[mnemonic  ] E	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NFloatBox
+[original  ] {Floating toolbox}
+[localize  ]  0,0,Text Moniker
+[translated] {Schwebender Werkzeugkasten}
+[mnemonic  ] S	[shortcut  ] ,
+
+[endresrc  ] ToolUI
+
+
+[resource  ] GfxUI
+
+[chunk     ] _GI_visMoniker_NGfxMenu
+[original  ] {Graphics}
+[localize  ]  0,0,Text Moniker
+[translated] {Grafik}
+[mnemonic  ] r	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGLayerGroup
+[original  ] {Active layer:}
+[localize  ]  0,0,Text Moniker
+[translated] {Aktive Ebene:}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGLayerBack
+[original  ] {Active layer: behind the notes}
+[localize  ]  0,0,Text Moniker
+[translated] {Aktive Ebene: hinter den Noten}
+[mnemonic  ] h	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGLayerFront
+[original  ] {Active layer: in front of the notes}
+[localize  ]  0,0,Text Moniker
+[translated] {Aktive Ebene: vor den Noten}
+[mnemonic  ] v	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlignMenu
+[original  ] {Align}
+[localize  ]  0,0,Text Moniker
+[translated] {Ausrichten}
+[mnemonic  ] A	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGSelall
+[original  ] {Select all graphics}
+[localize  ]  0,0,Text Moniker
+[translated] {Alle Grafiken markieren}
+[mnemonic  ] l	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGDup
+[original  ] {Duplicate}
+[localize  ]  0,0,Text Moniker
+[translated] {Duplizieren}
+[mnemonic  ] D	[shortcut  ] ,
+
+[chunk     ] Chunk24
+[original  ] {(Physical Ctrl d)}
+[localize  ]  0,0,Object
+[translated] {(Physical Ctrl d)}
+[mnemonic  ] null	[shortcut  ] PC,d
+
+[chunk     ] _GI_visMoniker_NGDel
+[original  ] {Delete graphic}
+[localize  ]  0,0,Text Moniker
+[translated] {Grafik lîschen}
+[mnemonic  ] s	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGFront
+[original  ] {Bring forward}
+[localize  ]  0,0,Text Moniker
+[translated] {Nach vorn}
+[mnemonic  ] c	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGBack
+[original  ] {Send backward}
+[localize  ]  0,0,Text Moniker
+[translated] {Nach hinten}
+[mnemonic  ] t	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGTofront
+[original  ] {Bring to front}
+[localize  ]  0,0,Text Moniker
+[translated] {Ganz nach vorn}
+[mnemonic  ] G	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGToback
+[original  ] {Send to back}
+[localize  ]  0,0,Text Moniker
+[translated] {Ganz nach hinten}
+[mnemonic  ] z	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGBehind
+[original  ] {Place behind the notes}
+[localize  ]  0,0,Text Moniker
+[translated] {Hinter die Noten legen}
+[mnemonic  ] i	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGBefore
+[original  ] {Place in front of the notes}
+[localize  ]  0,0,Text Moniker
+[translated] {Vor die Noten holen}
+[mnemonic  ] o	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGGroup
+[original  ] {Group}
+[localize  ]  0,0,Text Moniker
+[translated] {Gruppieren}
+[mnemonic  ] p	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGUngroup
+[original  ] {Ungroup}
+[localize  ]  0,0,Text Moniker
+[translated] {Gruppierung aufheben}
+[mnemonic  ] u	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGRotLeft
+[original  ] {Rotate left by 15 degrees}
+[localize  ]  0,0,Text Moniker
+[translated] {Links drehen (15 Grad)}
+[mnemonic  ] d	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGRotRight
+[original  ] {Rotate right by 15 degrees}
+[localize  ]  0,0,Text Moniker
+[translated] {Rechts drehen (15 Grad)}
+[mnemonic  ] R	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlLeft
+[original  ] {Left}
+[localize  ]  0,0,Text Moniker
+[translated] {Links}
+[mnemonic  ] L	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlHcenter
+[original  ] {Center horizontally}
+[localize  ]  0,0,Text Moniker
+[translated] {Waagrecht mittig}
+[mnemonic  ] W	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlRight
+[original  ] {Right}
+[localize  ]  0,0,Text Moniker
+[translated] {Rechts}
+[mnemonic  ] R	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlTop
+[original  ] {Top}
+[localize  ]  0,0,Text Moniker
+[translated] {Oben}
+[mnemonic  ] O	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlVcenter
+[original  ] {Center vertically}
+[localize  ]  0,0,Text Moniker
+[translated] {Senkrecht mittig}
+[mnemonic  ] S	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAlBottom
+[original  ] {Bottom}
+[localize  ]  0,0,Text Moniker
+[translated] {Unten}
+[mnemonic  ] U	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGAreaColor
+[original  ] {Fill color}
+[localize  ]  0,0,Text Moniker
+[translated] {FlÑchenfarbe}
+[mnemonic  ] F	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NGLineColor
+[original  ] {Line color}
+[localize  ]  0,0,Text Moniker
+[translated] {Linienfarbe}
+[mnemonic  ] n	[shortcut  ] ,
+
+[endresrc  ] GfxUI
+
+
+[resource  ] DocGroupUI
+
+[chunk     ] _GDGI_untitledName_NDocGroup
+[original  ] {Untitled score}
+[localize  ]  0,0,Text
+[translated] {Unbenannte Partitur}
+[mnemonic  ] null	[shortcut  ] ,
+
+[endresrc  ] DocGroupUI
+
+
+[resource  ] NNoteToolUI
+
+[chunk     ] NFeatDurName
+[original  ] {Note values}
+[localize  ]  0,0,Text
+[translated] {Notenwerte}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatDotName
+[original  ] {Dotted}
+[localize  ]  0,0,Text
+[translated] {Punktiert}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatTriName
+[original  ] {Triplet}
+[localize  ]  0,0,Text
+[translated] {Triole}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatSharpName
+[original  ] {Sharp}
+[localize  ]  0,0,Text
+[translated] {Kreuz}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatFlatName
+[original  ] {Flat}
+[localize  ]  0,0,Text
+[translated] {b}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatNatName
+[original  ] {Natural}
+[localize  ]  0,0,Text
+[translated] {Auflîsungszeichen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatTieName
+[original  ] {Tie}
+[localize  ]  0,0,Text
+[translated] {Haltebogen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatRestName
+[original  ] {Rest}
+[localize  ]  0,0,Text
+[translated] {Pause}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatPlayName
+[original  ] {Play}
+[localize  ]  0,0,Text
+[translated] {Abspielen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatStopName
+[original  ] {Stop}
+[localize  ]  0,0,Text
+[translated] {Stopp}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatLineWName
+[original  ] {Line width}
+[localize  ]  0,0,Text
+[translated] {LinienstÑrke}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatDashName
+[original  ] {Line style}
+[localize  ]  0,0,Text
+[translated] {Linienart}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] NFeatArrowName
+[original  ] {Arrowheads}
+[localize  ]  0,0,Text
+[translated] {Pfeilspitzen}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NLw0
+[original  ] {none}
+[localize  ]  0,0,Text Moniker
+[translated] {keine}
+[mnemonic  ] null	[shortcut  ] ,
+
+[endresrc  ] NNoteToolUI
+
+

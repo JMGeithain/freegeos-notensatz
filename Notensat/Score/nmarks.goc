@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.NE_mark), das in allen
@@ -17,6 +17,8 @@
  ***********************************************************************/
 
 @include "notensat.goh"
+
+@extern chunk StrNoteB;
 
 #pragma code_seg("MarkCode")
 
@@ -488,18 +490,14 @@ void ChordTranspose(char *chord, sword steps, sword semis, Boolean german)
 }
 
 /* Alle Akkordsymbole der Partitur transponieren. Deutsche Schreibweise
- * (B = b, H = h) gilt in der deutschen Ausgabe und immer dann, wenn ein
+ * (B = b, H = h) gilt, wenn StrNoteB mit "H" uebersetzt ist, und immer dann, wenn ein
  * H vorkommt. */
 void MarksTranspose(sword steps, sword semis)
 {
     Mark   *mark;
     word    i;
     char    c;
-#ifdef NS_LANG_EN
-    Boolean german = FALSE;
-#else
-    Boolean german = TRUE;
-#endif
+    Boolean german = (STR(@StrNoteB)[0] == 'H');
 
     mark = (Mark *) MemLock(g_marksHandle);
     for (i = 0; i < g_markCount; i++) {

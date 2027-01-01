@@ -28,6 +28,8 @@
 
 @extern object NApp;
 @extern chunk StrFull;
+@extern chunk StrClipText;
+@extern chunk StrClipNotes;
 @extern object NCopyTrigger;
 @extern object NCutTrigger;
 @extern object NDeleteTrigger;
@@ -175,7 +177,7 @@ static void ClipCopyText(const char *text, word len)
 
     if (!object) return;
     @call object::MSG_VIS_TEXT_REPLACE_ALL_PTR(text, len);
-    TextFinishWithClipboardObject(object, TCO_COPY, @NApp, T("Notensatz-Text", "Notensatz text"));
+    TextFinishWithClipboardObject(object, TCO_COPY, @NApp, STR(@StrClipText));
 }
 
 /* Text aus der Zwischenablage; Block (mit 0 am Ende) gibt der Aufrufer
@@ -263,7 +265,7 @@ static Boolean ClipCopyNotes(void)
     header = (ClipboardItemHeader *) VMLock(file, headerBlock, &mem);
     memset(header, 0, sizeof(ClipboardItemHeader));
     header->CIH_owner = @NApp;
-    strcpy(header->CIH_name, T("Notensatz-Noten", "Notensatz notes"));
+    strcpy(header->CIH_name, STR(@StrClipNotes));
     header->CIH_formatCount = 1;
     header->CIH_formats[0].CIFI_format = NOTE_FORMAT;
     header->CIH_formats[0].CIFI_vmChain = VMCHAIN_MAKE_FROM_VM_BLOCK(block);

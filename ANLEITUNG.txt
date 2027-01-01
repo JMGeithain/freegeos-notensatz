@@ -1,4 +1,4 @@
-NOTENSATZ 2.13 FöR FREEGEOS (01.01.2027)
+NOTENSATZ 2.14 FöR FREEGEOS (01.01.2027)
 ============================================================
 Neu in 2.12: Alle Werkzeuge in einer Gruppe wie in
 GeoDraw ("Object Tools"), dazu Drehen, Bogen, Kurve und
@@ -70,26 +70,15 @@ Werkzeugkasten umbrechen, wenn man ihn verkleinert.
 
 INSTALLATION
 ------------------------------------------------------------
-- Nur EINE Sprachfassung nach WORLD kopieren:
-  deutsch fertig/notensat.geo ODER englisch
-  fertig/notensen.geo (gleicher Token, Dokumente sind
-  austauschbar). EC-Dateien nur zum Fehlersuchen.
+- Deutsch: aus fertig/deutsch NOTENSAT.GEO nach WORLD und
+  NSHELP.000 (Hilfe) nach USERDATA\HELP kopieren.
+  Englisch: dasselbe aus fertig/english. Alte NOTENSEN.GEO
+  und NSHILFE.000 lîschen.
 - grobj.geo muss in SYSTEM vorhanden sein.
 - Beispiele aus beispiele/ nach DOCUMENT kopieren.
 - Achtung alter Zustand: StÅrzt Notensatz beim ersten
   Start mit KR-09 ab, die Zustandsdateien in
   PRIVDATA\STATE lîschen und neu starten.
-
-DATEIEN (Byte und SHA-256)
-------------------------------------------------------------
-fertig/notensat.geo    149.114
-  6494785ee8edd8c63556d1b115cdfe6ee8f0328e62d7573271fe63076fa15423
-fertig/notensatec.geo  190.546
-  14b37c4064dd23462c5d41adb922805554976a036f51eed89d2620bdf7f1fc5e
-fertig/notensen.geo    148.634
-  7fb2441dfbdd70b344eff6d7d78cd4ebbdb436655ac1951c28f018ed681a9f5e
-fertig/notensec.geo    190.066
-  8582d7d747305a6d08380c9b2aa148f8deda1af64306976ecfa540315222ad24
 
 WERKZEUG-GRUPPEN
 ------------------------------------------------------------

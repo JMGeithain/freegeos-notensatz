@@ -50,6 +50,7 @@
 @extern chunk StrExists;
 @extern chunk StrMidiLong;
 @extern chunk StrMidiParts;
+@extern chunk StrSong;
 
 
 /***********************************************************************
@@ -2399,7 +2400,7 @@ static void SetName(optr text, const char *ext)
         if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) buf[n++] = ch;
     }
     buf[n] = 0;
-    if (!n) strcpy(buf, T("LIED", "SONG"));
+    if (!n) strcpy(buf, STR(@StrSong));
     strcat(buf, ext);
     @call text::MSG_VIS_TEXT_REPLACE_ALL_PTR(buf, 0);
 }

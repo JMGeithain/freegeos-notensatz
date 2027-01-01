@@ -5,13 +5,17 @@
  *
  *  Eingebunden nur von notensat.goc.
  *
+ *  TEXTE  Alle Texte sind englisch; uebersetzt wird mit ResEdit (siehe
+ *         Trans/LIESMICH.txt). Der Buchstabe vor dem Text ist der
+ *         unterstrichene (Mnemonic). Eintraege, die ein Fenster oeffnen,
+ *         bekommen hier keine drei Punkte: Die haengt GEOS selbst an.
+ *
  *  SPDX-License-Identifier: Apache-2.0
  *  2026 (c) Johannes Moeller, Syhra
  *
  ***********************************************************************/
 
 @include <stdapp.goh>
-@include "UI/nlang.goh"
 
 @start Interface;
 
@@ -44,7 +48,7 @@
  * Partitur steht als ein VM-Block in der Dokumentdatei (siehe nfile.goh). */
 @object GenDocumentControlClass NDocControl = {
     GDCI_documentToken = { "NOTD", 16506 };
-    GDCI_noNameText = @M_NODOC;
+    GDCI_noNameText = "No score";
     /* Namen setzt MSG_NC_SET_TITLE_BAR selbst; sonst haengte die
      * Dokumentsteuerung nach dem ersten Schliessen dauerhaft
      * "Keine Partitur" an den Titel an (23.12.2026). */
@@ -74,26 +78,26 @@
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NImportTrigger = {
-    GI_visMoniker = @K_NIMPORTTRIGGER, @M_NIMPORTTRIGGER;
+    GI_visMoniker = 'I', "Import *.NOT file";
     GTI_destination = @NOpenDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NExportTrigger = {
-    GI_visMoniker = @K_NEXPORTTRIGGER, @M_NEXPORTTRIGGER;
+    GI_visMoniker = 'x', "Export as *.NOT file";
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_AS;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* MIDI-Datei als Partitur einlesen (nmidi.goh, aus PR #5) */
 @object GenTriggerClass NMidiInTrigger = {
-    GI_visMoniker = @K_NMIDIINTRIGGER, @M_NMIDIINTRIGGER;
+    GI_visMoniker = 'D', "Import MIDI file";
     GTI_destination = @NMidiInDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NMidiTrigger = {
-    GI_visMoniker = @K_NMIDITRIGGER, @M_NMIDITRIGGER;
+    GI_visMoniker = 'M', "Save as MIDI file";
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_INIT_SAVE_MIDI;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -114,7 +118,7 @@
     PCI_endUserPage = 1;
 }
 @object GenTriggerClass NInfoTrigger = {
-    GI_visMoniker = @K_NINFOTRIGGER, @M_NINFOTRIGGER;
+    GI_visMoniker = 'A', "About Notensatz";
     GTI_destination = @NAboutDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -122,7 +126,7 @@
 
 /* Info-Fenster wie bei Rechner, Metronom, GeoSynthy und Klavier */
 @object GenInteractionClass NAboutDialog = {
-    GI_visMoniker = @M_NABOUTDIALOG;
+    GI_visMoniker = "About Notensatz";
     GI_comp = @NAboutLine1, @NAboutLine2, @NAboutLogoGlyph,
               @NAboutLine4, @NAboutLine5, @NAboutLine6, @NAboutOK;
     GII_visibility = GIV_DIALOG;
@@ -130,15 +134,15 @@
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
-/* Die Info-Box nennt Version und Sprache (Deutsch/English), damit
- * man sieht, welche der beiden Fassungen gerade laeuft - sie haben
- * denselben Token, in WORLD darf deshalb nur eine liegen. */
-@object GenGlyphClass NAboutLine2 = { GI_visMoniker = @M_NABOUTVERSION; }
+@object GenGlyphClass NAboutLine2 = {
+    GI_visMoniker = "Version 2.14";
+    @localize "Add the language in parentheses, for example: Version 2.14 (Deutsch)";
+}
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
-@object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026 \251 by M\232llerjaner"; }
+@object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026-27 \251 by M\232llerjaner"; }
 @object GenGlyphClass NAboutLine5 = { GI_visMoniker = "Johannes M\232ller, Syhra"; }
 /* Wer programmiert hat, gehoert ins Impressum (Wilfried, 27.12.2026) */
-@object GenGlyphClass NAboutLine6 = { GI_visMoniker = @M_NABOUTPROG; }
+@object GenGlyphClass NAboutLine6 = { GI_visMoniker = "Programmed with the help of AI (Muse, ChatGPT and Claude)"; }
 @object GenTriggerClass NAboutOK = {
     GI_visMoniker = @VMO_CANCEL, "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
@@ -149,7 +153,7 @@
 /* Partitur oeffnen (*.NOT) */
 @object GenInteractionClass NOpenDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = @M_NOPENDIALOG;
+    GI_visMoniker = "Import *.NOT file";
     GI_comp = @NOpenSel, @NOpenOK, @NOpenCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -165,7 +169,7 @@
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
 }
 @object GenTriggerClass NOpenOK = {
-    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_visMoniker = 'I', "Import";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_OPEN;
@@ -182,7 +186,7 @@
  * PC/GEOS-Dateiauswahl wie beim *.NOT-Import) */
 @object GenInteractionClass NMidiInDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = @M_NMIDIINDIALOG;
+    GI_visMoniker = "Import MIDI file";
     GI_comp = @NMidiInSel, @NMidiInOK, @NMidiInCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -198,7 +202,7 @@
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
 }
 @object GenTriggerClass NMidiInOK = {
-    GI_visMoniker = @K_NOPENOK, @M_NOPENOK;
+    GI_visMoniker = 'I', "Import";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_MIDI_OPEN;
@@ -214,7 +218,7 @@
 /* Als *.NOT-Datei exportieren (DOS-Datei, Name 8.3) */
 @object GenInteractionClass NSaveDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = @M_NSAVEDIALOG;
+    GI_visMoniker = "Export as *.NOT file";
     GI_comp = @NSaveSel, @NSaveName, @NSaveOK, @NSaveCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -229,8 +233,8 @@
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
 @object NTextClass NSaveName = {
-    GI_visMoniker = @K_NSAVENAME, @M_NSAVENAME;
-    GTXI_text = @M_SONGNOT;
+    GI_visMoniker = 'N', "Name:";
+    GTXI_text = "SONG.NOT";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 12;
     ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
@@ -240,7 +244,7 @@
     HINT_DEFAULT_FOCUS;
 }
 @object GenTriggerClass NSaveOK = {
-    GI_visMoniker = @K_NSAVEOK, @M_NSAVEOK;
+    GI_visMoniker = 'E', "Export";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_SAVE_AS;
@@ -256,7 +260,7 @@
 /* Als MIDI-Datei speichern */
 @object GenInteractionClass NMidiDialog = {
     ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = @M_NMIDIDIALOG;
+    GI_visMoniker = "Save as MIDI file";
     GI_comp = @NMidiSel, @NMidiName, @NMidiOK, @NMidiCancel;
     GII_type = GIT_COMMAND;
     GII_visibility = GIV_DIALOG;
@@ -271,8 +275,8 @@
     HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
 }
 @object NTextClass NMidiName = {
-    GI_visMoniker = @K_NMIDINAME, @M_NMIDINAME;
-    GTXI_text = @M_SONGMID;
+    GI_visMoniker = 'N', "Name:";
+    GTXI_text = "SONG.MID";
     GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
     GTXI_maxLength = 12;
     ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
@@ -282,7 +286,7 @@
     HINT_DEFAULT_FOCUS;
 }
 @object GenTriggerClass NMidiOK = {
-    GI_visMoniker = @K_NMIDIOK, @M_NMIDIOK;
+    GI_visMoniker = 'S', "Save";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     GTI_destination = process;
     GTI_actionMsg = MSG_NP_SAVE_MIDI;
@@ -324,7 +328,7 @@
     ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = (GECTF_UNDO);
 }
 @object GenTriggerClass NCutTrigger = {
-    GI_visMoniker = @K_NCUTTRIGGER, @M_NCUTTRIGGER;
+    GI_visMoniker = 't', "Cut";
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'x';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
@@ -332,7 +336,7 @@
     GTI_actionMsg = MSG_META_CLIPBOARD_CUT;
 }
 @object GenTriggerClass NCopyTrigger = {
-    GI_visMoniker = @K_NCOPYTRIGGER, @M_NCOPYTRIGGER;
+    GI_visMoniker = 'C', "Copy";
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'c';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
@@ -340,7 +344,7 @@
     GTI_actionMsg = MSG_META_CLIPBOARD_COPY;
 }
 @object GenTriggerClass NPasteTrigger = {
-    GI_visMoniker = @K_NPASTETRIGGER, @M_NPASTETRIGGER;
+    GI_visMoniker = 'P', "Paste";
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'v';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
@@ -348,20 +352,20 @@
     GTI_actionMsg = MSG_META_CLIPBOARD_PASTE;
 }
 @object GenTriggerClass NDeleteTrigger = {
-    GI_visMoniker = @K_NDELETETRIGGER, @M_NDELETETRIGGER;
+    GI_visMoniker = 'D', "Delete";
     GI_states = @default & ~GS_ENABLED;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_DELETE;
 }
 @object GenTriggerClass NSelAllTrigger = {
-    GI_visMoniker = @K_NSELALLTRIGGER, @M_NSELALLTRIGGER;
+    GI_visMoniker = 'A', "Select All";
     GI_kbdAccelerator = control 'a';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_META_SELECT_ALL;
 }
 @object GenTriggerClass NUndoTrigger = {
-    GI_visMoniker = @K_NUNDOTRIGGER, @M_NUNDOTRIGGER;
+    GI_visMoniker = 'U', "Undo";
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'z';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
@@ -369,7 +373,7 @@
     GTI_actionMsg = MSG_NC_UNDO;
 }
 @object GenTriggerClass NRedoTrigger = {
-    GI_visMoniker = @K_NREDOTRIGGER, @M_NREDOTRIGGER;
+    GI_visMoniker = 'R', "Redo";
     GI_states = @default & ~GS_ENABLED;
     GI_kbdAccelerator = control 'y';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
@@ -382,37 +386,37 @@
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NMenuSharp = {
-    GI_visMoniker = @K_NMENUSHARP, @M_NMENUSHARP;
+    GI_visMoniker = 'S', "Sharp (key #)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_SHARP;
 }
 @object GenTriggerClass NMenuFlat = {
-    GI_visMoniker = @K_NMENUFLAT, @M_NMENUFLAT;
+    GI_visMoniker = 'F', "Flat (key -)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_FLAT;
 }
 @object GenTriggerClass NMenuNat = {
-    GI_visMoniker = @K_NMENUNAT, @M_NMENUNAT;
+    GI_visMoniker = 'N', "Natural (key =)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_NATURAL;
 }
 @object GenTriggerClass NMenuTie = {
-    GI_visMoniker = @K_NMENUTIE, @M_NMENUTIE;
+    GI_visMoniker = 'T', "Tie (key T)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_TIE;
 }
 @object GenTriggerClass NMenuTri = {
-    GI_visMoniker = @K_NMENUTRI, @M_NMENUTRI;
+    GI_visMoniker = 'i', "Triplet (key R)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_TRIPLET;
 }
 @object GenTriggerClass NMenuRest = {
-    GI_visMoniker = @K_NMENUREST, @M_NMENUREST;
+    GI_visMoniker = 'r', "Insert rest (space bar)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REST;
 }
 @object GenTriggerClass NMenuDelete = {
-    GI_visMoniker = @K_NMENUDELETE, @M_NMENUDELETE;
+    GI_visMoniker = 'D', "Delete note (Del)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_DELETE;
 }
@@ -423,7 +427,7 @@
  * MSG_VIS_TEXT_SET_FONT_ID, ..._POINT_SIZE, ..._TEXT_STYLE an NContent
  * und zeigen, was SendFontNotify meldet (nclip.goh). */
 @object GenInteractionClass NFontMenu = {
-    GI_visMoniker = @K_NFONTMENU, @M_NFONTMENU;
+    GI_visMoniker = 'o', "Font";
     GI_comp = @NFontControl;
     GII_visibility = GIV_POPUP;
 }
@@ -432,7 +436,7 @@
     GCI_output = process;
 }
 @object GenInteractionClass NSizeMenu = {
-    GI_visMoniker = @K_NSIZEMENU, @M_NSIZEMENU;
+    GI_visMoniker = 'z', "Size";
     GI_comp = @NSizeControl;
     GII_visibility = GIV_POPUP;
 }
@@ -441,7 +445,7 @@
     GCI_output = process;
 }
 @object GenInteractionClass NStyleMenu = {
-    GI_visMoniker = @K_NSTYLEMENU, @M_NSTYLEMENU;
+    GI_visMoniker = 'y', "Style";
     GI_comp = @NStyleControl;
     GII_visibility = GIV_POPUP;
 }
@@ -459,7 +463,7 @@
 /* ---------- Partitur ---------- */
 
 @object GenInteractionClass NScoreMenu = {
-    GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
+    GI_visMoniker = 'S', "Score";
     GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NChordTrigger,
               @NVoiceTrigger, @NSlurTrigger, @NCrescTrigger, @NDimTrigger, @NExprTrigger, @NRepeatTrigger,
               @NMeterTrigger,
@@ -467,82 +471,82 @@
     GII_visibility = GIV_POPUP;
 }
 @object GenTriggerClass NPropsTrigger = {
-    GI_visMoniker = @K_NPROPSTRIGGER, @M_NPROPSTRIGGER;
+    GI_visMoniker = 'e', "Score Setup";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_PROPS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NLyrTrigger = {
-    GI_visMoniker = @K_NLYRTRIGGER, @M_NLYRTRIGGER;
+    GI_visMoniker = 'L', "Lyrics";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_LYR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Weitere Strophen als freie Textrahmen unter die Noten (nverse.goc) */
 @object GenTriggerClass NVerseTrigger = {
-    GI_visMoniker = @K_NVERSETRIGGER, @M_NVERSETRIGGER;
+    GI_visMoniker = 'V', "More Verses";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_VERSE_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Akkordsymbole ueber die Noten (Taste K, nmarks.goc) */
 @object GenTriggerClass NChordTrigger = {
-    GI_visMoniker = @K_NCHORDTRIGGER, @M_NCHORDTRIGGER;
+    GI_visMoniker = 'C', "Chord Symbols";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_CHORD_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Cursor in die andere Stimme der Notenzeile (Taste Z, nvoice.goc) */
 @object GenTriggerClass NVoiceTrigger = {
-    GI_visMoniker = @K_NVOICETRIGGER, @M_NVOICETRIGGER;
+    GI_visMoniker = 'F', "First / Second Voice (Z)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_VOICE;
 }
 /* Bindebogen beginnen, beenden oder entfernen (Taste S, nexpr.goc) */
 @object GenTriggerClass NCrescTrigger = {
-    GI_visMoniker = @M_NCRESCTRIGGER;
+    GI_visMoniker = "Crescendo (<)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_CRESC;
 }
 @object GenTriggerClass NDimTrigger = {
-    GI_visMoniker = @M_NDIMTRIGGER;
+    GI_visMoniker = "Diminuendo (>)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_DIM;
 }
 @object GenTriggerClass NSlurTrigger = {
-    GI_visMoniker = @K_NSLURTRIGGER, @M_NSLURTRIGGER;
+    GI_visMoniker = 'S', "Slur: Start / End (S)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_SLUR;
 }
 /* Dialog "Vortragszeichen" (Taste V) */
 @object GenTriggerClass NExprTrigger = {
-    GI_visMoniker = @K_NEXPRTRIGGER, @M_NEXPRTRIGGER;
+    GI_visMoniker = 'x', "Expression Marks";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_EXPR_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Wiederholungszeichen im Takt mit dem Cursor (Taste W) */
 @object GenTriggerClass NRepeatTrigger = {
-    GI_visMoniker = @K_NREPEATTRIGGER, @M_NREPEATTRIGGER;
+    GI_visMoniker = 'R', "Repeat Signs";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REPEAT_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Andere Taktart oder Tonart ab dem Takt mit dem Cursor (Taste M) */
 @object GenTriggerClass NMeterTrigger = {
-    GI_visMoniker = @K_NMETERTRIGGER, @M_NMETERTRIGGER;
+    GI_visMoniker = 'M', "Meter and Key Change (M)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_METER_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 /* Takt mit dem Cursor als Schleife zum Abspielen (nloop.goc) */
 @object GenTriggerClass NLoopTrigger = {
-    GI_visMoniker = @K_NLOOPTRIGGER, @M_NLOOPTRIGGER;
+    GI_visMoniker = 'M', "Mark Bar as Loop (L)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_LOOP;
 }
 @object GenTriggerClass NTransTrigger = {
-    GI_visMoniker = @K_NTRANSTRIGGER, @M_NTRANSTRIGGER;
+    GI_visMoniker = 'T', "Transpose";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_TRANS_LOAD;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
@@ -552,17 +556,17 @@
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NMenuPlay = {
-    GI_visMoniker = @K_NMENUPLAY, @M_NMENUPLAY;
+    GI_visMoniker = 'P', "Play (F5)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_PLAY;
 }
 @object GenTriggerClass NMenuPlayCur = {
-    GI_visMoniker = @K_NMENUPLAYCUR, @M_NMENUPLAYCUR;
+    GI_visMoniker = 'c', "Play from cursor (F6)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_PLAY_CURSOR;
 }
 @object GenTriggerClass NMenuStop = {
-    GI_visMoniker = @K_NMENUSTOP, @M_NMENUSTOP;
+    GI_visMoniker = 'S', "Stop (Esc)";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_STOP;
 }

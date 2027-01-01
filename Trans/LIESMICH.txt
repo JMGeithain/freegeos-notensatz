@@ -1,0 +1,27 @@
+NOTENSATZ öBERSETZEN (ResEdit)
+==============================
+
+Der Quelltext ist englisch. Jede andere Sprache entsteht mit ResEdit, dem
+öbersetzungsprogramm aus dem FreeGEOS-SDK (Appl/Tools/Localize).
+
+  german/NOTENSAT.000   öbersetzungsdatei fÅr ResEdit
+  german/NOTENSAT.TXT   dieselben Texte zum Lesen (Textexport, Codepage 850)
+
+DEUTSCHES PROGRAMM ERZEUGEN
+  1. NOTENSAT.GEO (englisch) und NOTENSAT.VM aus dem Bauordner in den
+     Quellordner legen, den ResEdit benutzt (Project, Source directory).
+     Den Zielordner ebenso einstellen (Destination directory).
+  2. german/NOTENSAT.000 nach DOCUMENT kopieren und in ResEdit îffnen.
+  3. Nach énderungen am Programm: File, Update, Update Translation File.
+     Neue und geÑnderte Texte Åbersetzen, dann Commit the Update.
+  4. File, Create a New Executable. Das deutsche Programm liegt danach im
+     Zielordner.
+
+NEUE SPRACHE
+  In ResEdit Create New Translation File wÑhlen und Notensatz anklicken.
+  Unten steht zu schwierigen Texten ein Hinweis (@localize im Quelltext).
+  Mehrere kurze Texte in einer Zeile sind durch | getrennt; die Zahl der
+  Striche muss gleich bleiben.
+
+HILFE
+  Die Hilfedatei hei·t in jeder Sprache "Notensatz Help" (NSHELP.000).

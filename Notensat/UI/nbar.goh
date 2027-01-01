@@ -10,7 +10,6 @@
  *
  ***********************************************************************/
 
-@include "UI/nlang.goh"
 
 /* ---------- Werkzeugleisten wie in den GEOS-Programmen ---------- */
 
@@ -31,7 +30,7 @@
 }
 @object GenInteractionClass NToolCtrlBox = {
     ATTR_GEN_HELP_CONTEXT = "WERKZEUGE";         /* Knopf "?": diese Hilfeseite */
-    GI_visMoniker = @K_NTOOLCTRLBOX, @M_NTOOLCTRLBOX;
+    GI_visMoniker = 't', "Set up toolbars";
     GI_comp = @NToolControl;
     GII_visibility = GIV_DIALOG;
 }
@@ -49,11 +48,11 @@
     { @NGfxBar, @NGfxBarName },
     { @NLeftBar, @NLeftBarName }        /* 2.9, am Ende: Nummern stehen in der INI */
 };
-@chunk char NLeftBarName[] = @M_NLEFTBARNAME;
-@chunk char NGfxBarName[] = @M_NGFXBARNAME;
-@chunk char NTopBarName[] = @M_NTOPBARNAME;
-@chunk char NNoteBarName[] = @M_NNOTEBARNAME;
-@chunk char NFloatBoxName[] = @M_NFLOATBOXNAME;
+@chunk char NLeftBarName[] = "Left of the notes";
+@chunk char NGfxBarName[] = "Graphics bar";
+@chunk char NTopBarName[] = "Top toolbar";
+@chunk char NNoteBarName[] = "Note bar";
+@chunk char NFloatBoxName[] = "Floating toolbox";
 /* Die Reihenfolge dieser Liste ist zugleich die Nummer,
  * unter der die Werkzeugsteuerung die Einrichtung in der
  * GEOS.INI speichert (toolLayout, Nummern statt Namen).
@@ -86,21 +85,21 @@
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
-@chunk char NNoteCtrlName[] = @M_NNOTECTRLNAME;
+@chunk char NNoteCtrlName[] = "Notensatz: note values";
 @object NNoteControlClass NSignControl = {
     NNCI_name = @NSignCtrlName;
     NNCI_group = 1;                     /* Kreuz, b, Aufloesung, Bogen, Pause */
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
-@chunk char NSignCtrlName[] = @M_NSIGNCTRLNAME;
+@chunk char NSignCtrlName[] = "Notensatz: signs and rest";
 @object NNoteControlClass NPlayControl = {
     NNCI_name = @NPlayCtrlName;
     NNCI_group = 2;                     /* Abspielen + Stopp */
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
-@chunk char NPlayCtrlName[] = @M_NPLAYCTRLNAME;
+@chunk char NPlayCtrlName[] = "Notensatz: playback";
 /* Linienstaerke, Linienart, Pfeilspitzen: Frueher lagen die drei Listen
  * fest auf der Grafikleiste, liessen sich also nicht wie die anderen
  * Werkzeuge verschieben (Johannes, 26.12.2026). */
@@ -110,13 +109,13 @@
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
-@chunk char NLineCtrlName[] = @M_NLINECTRLNAME;
+@chunk char NLineCtrlName[] = "Notensatz: line attributes";
 /* "Werkzeuge zeigen" wie in GeoWrite: welche Leisten sichtbar
  * sind. Die Auswahl steht in der GEOS.INI (showBars) und wird
  * beim Start wieder angewendet; zusaetzlich schreibt sie
  * WriteSettings beim Beenden wie die uebrigen Einstellungen. */
 @object GenInteractionClass NShowToolsBox = {
-    GI_visMoniker = @K_NSHOWTOOLS, @M_NSHOWTOOLS;
+    GI_visMoniker = 'S', "Show tools";
     GI_comp = @NShowBarList;
     GII_visibility = GIV_DIALOG;
     GII_type = GIT_PROPERTIES;
@@ -131,19 +130,19 @@
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
 @object GenBooleanClass NShowTop = {
-    GI_visMoniker = @K_NSHOWTOP, @M_NSHOWTOP;
+    GI_visMoniker = 'T', "Top toolbar";
     GBI_identifier = 1;
 }
 @object GenBooleanClass NShowNote = {
-    GI_visMoniker = @K_NSHOWNOTE, @M_NSHOWNOTE;
+    GI_visMoniker = 'N', "Note bar";
     GBI_identifier = 2;
 }
 @object GenBooleanClass NShowGfx = {
-    GI_visMoniker = @K_NSHOWGFX, @M_NSHOWGFX;
+    GI_visMoniker = 'G', "Graphics bar";
     GBI_identifier = 4;
 }
 @object GenBooleanClass NShowLeft = {
-    GI_visMoniker = @K_NSHOWLEFT, @M_NSHOWLEFT;
+    GI_visMoniker = 'L', "Left of the notes";
     GBI_identifier = 8;
 }
 /* "Einstellungen speichern" wie in GeoWrite: schreibt die
@@ -151,7 +150,7 @@
  * Leiste liegen) und alle Steuerungs-Einstellungen in die
  * GEOS.INI; beim naechsten Start ist alles wieder so. */
 @object GenTriggerClass NSaveOptTrigger = {
-    GI_visMoniker = @K_NSAVEOPT, @M_NSAVEOPT;
+    GI_visMoniker = 'a', "Save options";
     GTI_destination = @NApp;
     GTI_actionMsg = MSG_META_SAVE_OPTIONS;
 }
@@ -204,7 +203,7 @@
  * Modale Dialoge (WIN_PRIO_MODAL) bleiben trotzdem darueber,
  * wie es sich gehoert. */
 @object GenInteractionClass NFloatBox = {
-    GI_visMoniker = @K_NFLOATBOX, @M_NFLOATBOX;
+    GI_visMoniker = 'F', "Floating toolbox";
     GII_visibility = GIV_DIALOG;
     GII_type = GIT_COMMAND;
     ATTR_GEN_WINDOW_CUSTOM_WINDOW_PRIORITY = WIN_PRIO_ON_TOP;
@@ -226,7 +225,7 @@
 /* Menue Grafik: Bearbeiten, Anordnen, Ausrichten, Gruppieren */
 @object GenInteractionClass NGfxMenu = {
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
-    GI_visMoniker = @K_NGFXMENU, @M_NGFXMENU;
+    GI_visMoniker = 'G', "Graphics";
     /* Eigene deutsche Punkte fuer alle Bibliotheks-Befehle:
      * Die grobj-Steuerungen bringen englische Eintraege mit und
      * bleiben ohne Target ausgraut, darum rufen die Punkte hier
@@ -245,7 +244,7 @@
 /* Aktive Ebene: neue Objekte landen dort, Klicks waehlen aber
  * immer das oberste Objekt beider Ebenen. */
 @object GenItemGroupClass NGLayerGroup = {
-    GI_visMoniker = @M_NLAYER;
+    GI_visMoniker = "Active layer:";
     GI_comp = @NGLayerBack, @NGLayerFront;
     GIGI_selection = 1;
     GIGI_destination = process;
@@ -253,11 +252,11 @@
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
 @object GenItemClass NGLayerBack = {
-    GI_visMoniker = @K_NLAYERBACK, @M_NLAYERBACK;
+    GI_visMoniker = 'b', "Active layer: behind the notes";
     GII_identifier = 0;
 }
 @object GenItemClass NGLayerFront = {
-    GI_visMoniker = @K_NLAYERFRONT, @M_NLAYERFRONT;
+    GI_visMoniker = 'f', "Active layer: in front of the notes";
     GII_identifier = 1;
 }
 @object GenInteractionClass NGEditGroup = {
@@ -270,7 +269,7 @@
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenInteractionClass NGAlignMenu = {
-    GI_visMoniker = @K_NGALIGNMENU, @M_NGALIGNMENU;
+    GI_visMoniker = 'A', "Align";
     GI_comp = @NGAlLeft, @NGAlHcenter, @NGAlRight, @NGAlTop, @NGAlVcenter, @NGAlBottom;
     GII_visibility = GIV_POPUP;
 }
@@ -283,99 +282,99 @@
     GII_visibility = GIV_SUB_GROUP;
 }
 @object GenTriggerClass NGSelall = {
-    GI_visMoniker = @K_NGSELALL, @M_NGSELALL;
+    GI_visMoniker = 'S', "Select all graphics";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_SELALL;
 }
 @object GenTriggerClass NGDup = {
-    GI_visMoniker = @K_NGDUP, @M_NGDUP;
+    GI_visMoniker = 'D', "Duplicate";
     GI_kbdAccelerator = control 'd';
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DUP;
 }
 @object GenTriggerClass NGDel = {
-    GI_visMoniker = @K_NGDEL, @M_NGDEL;
+    GI_visMoniker = 'e', "Delete graphic";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_DEL;
 }
 @object GenTriggerClass NGFront = {
-    GI_visMoniker = @K_NGFRONT, @M_NGFRONT;
+    GI_visMoniker = 'w', "Bring forward";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_FRONT;
 }
 @object GenTriggerClass NGBack = {
-    GI_visMoniker = @K_NGBACK, @M_NGBACK;
+    GI_visMoniker = 'c', "Send backward";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BACK;
 }
 @object GenTriggerClass NGTofront = {
-    GI_visMoniker = @K_NGTOFRONT, @M_NGTOFRONT;
+    GI_visMoniker = 'r', "Bring to front";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_TOFRONT;
 }
 @object GenTriggerClass NGToback = {
-    GI_visMoniker = @K_NGTOBACK, @M_NGTOBACK;
+    GI_visMoniker = 'k', "Send to back";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_TOBACK;
 }
 @object GenTriggerClass NGBehind = {
-    GI_visMoniker = @K_NGBEHIND, @M_NGBEHIND;
+    GI_visMoniker = 'h', "Place behind the notes";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BEHIND;
 }
 @object GenTriggerClass NGBefore = {
-    GI_visMoniker = @K_NGBEFORE, @M_NGBEFORE;
+    GI_visMoniker = 'n', "Place in front of the notes";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_BEFORE;
 }
 @object GenTriggerClass NGGroup = {
-    GI_visMoniker = @K_NGGROUP, @M_NGGROUP;
+    GI_visMoniker = 'G', "Group";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_GROUP;
 }
 @object GenTriggerClass NGUngroup = {
-    GI_visMoniker = @K_NGUNGROUP, @M_NGUNGROUP;
+    GI_visMoniker = 'U', "Ungroup";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_UNGROUP;
 }
 @object GenTriggerClass NGRotLeft = {
-    GI_visMoniker = @K_NGROTLEFT, @M_NGROTLEFT;
+    GI_visMoniker = 't', "Rotate left by 15 degrees";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_ROT_LEFT;
 }
 @object GenTriggerClass NGRotRight = {
-    GI_visMoniker = @K_NGROTRIGHT, @M_NGROTRIGHT;
+    GI_visMoniker = 'i', "Rotate right by 15 degrees";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_ROT_RIGHT;
 }
 @object GenTriggerClass NGAlLeft = {
-    GI_visMoniker = @K_NGALLEFT, @M_NGALLEFT;
+    GI_visMoniker = 'L', "Left";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_LEFT;
 }
 @object GenTriggerClass NGAlHcenter = {
-    GI_visMoniker = @K_NGALHCENTER, @M_NGALHCENTER;
+    GI_visMoniker = 'C', "Center horizontally";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_HCENTER;
 }
 @object GenTriggerClass NGAlRight = {
-    GI_visMoniker = @K_NGALRIGHT, @M_NGALRIGHT;
+    GI_visMoniker = 'R', "Right";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_RIGHT;
 }
 @object GenTriggerClass NGAlTop = {
-    GI_visMoniker = @K_NGALTOP, @M_NGALTOP;
+    GI_visMoniker = 'T', "Top";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_TOP;
 }
 @object GenTriggerClass NGAlVcenter = {
-    GI_visMoniker = @K_NGALVCENTER, @M_NGALVCENTER;
+    GI_visMoniker = 'v', "Center vertically";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_VCENTER;
 }
 @object GenTriggerClass NGAlBottom = {
-    GI_visMoniker = @K_NGALBOTTOM, @M_NGALBOTTOM;
+    GI_visMoniker = 'B', "Bottom";
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_G_AL_BOTTOM;
 }
@@ -419,12 +418,12 @@
     HINT_SAME_ORIENTATION_AS_PARENT;
 }
 @object GrObjAreaColorSelectorClass NGAreaColor = {
-    GI_visMoniker = @K_NGAREACOLMENU, @M_NGAREACOLMENU;
+    GI_visMoniker = 'F', "Fill color";
     GII_visibility = GIV_DIALOG;
     GII_type = GIT_PROPERTIES;
 }
 @object GrObjLineColorSelectorClass NGLineColor = {
-    GI_visMoniker = @K_NGLINECOLMENU, @M_NGLINECOLMENU;
+    GI_visMoniker = 'L', "Line color";
     GII_visibility = GIV_DIALOG;
     GII_type = GIT_PROPERTIES;
 }

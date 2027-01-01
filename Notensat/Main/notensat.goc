@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -82,18 +82,13 @@
  ***********************************************************************/
 
 
-@include "UI/nlang.goh"                /* Texte, deutsch und englisch */
 @include "notensat.goh"
 
 /***********************************************************************
  *              Konstanten
  ***********************************************************************/
 
-#ifdef NS_LANG_EN
-#define HELP_FILE   "Notensatz Help"
-#else
-#define HELP_FILE   "Notensatz Hilfe"
-#endif
+#define HELP_FILE   "Notensatz Help"    /* heisst in jeder Sprache so */
 #define INI_CAT     "Notensatz"
 #define NUM_TOOLBARS    5       /* Eintraege in NToolboxList (nbar.goh) */
 #define TOOL_LAYOUT_MAX 64      /* toolLayout in der GEOS.INI, Byte */
@@ -184,21 +179,27 @@
 
 @start StringsUI, data;
 
-/* Alle Texte, die das Programm selbst zeichnet oder meldet - im ResEdit
- * uebersetzbar. Felder durch | getrennt. GEOS-Zeichensatz: \212 = ae,
- * \232 = oe, \237 = ue, \247 = ss, \200 = Ae, \205 = Oe, \206 = Ue. */
-@ifdef NS_LANG_EN
+/* Alle Texte, die das Programm selbst zeichnet oder meldet. Der Quelltext
+ * ist englisch; uebersetzt wird mit ResEdit (siehe Trans/LIESMICH.txt).
+ * @localize steht dort als Hinweis fuer den Uebersetzer. Mehrere kurze
+ * Texte in einem Chunk sind durch | getrennt (AppendStringField). */
 @chunk char StrBrand[]    = "Notensatz";
+@localize "Name of the program.";
 @chunk char StrUntitled[] = "Untitled";
+@localize "Title of a score that has no name yet.";
 @chunk char StrDur[]      = "Whole|Half|Quarter|Eighth|Sixteenth|"
                             "Thirty-second";
+@localize "Keep the number of | signs: they separate the texts. Note values, longest first.";
 @chunk char StrClef[]     = "Treble clef|Bass clef|"
                             "Alto clef|Tenor clef";
+@localize "Keep the number of | signs: they separate the texts. Clefs: treble, bass, alto, tenor.";
 @chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet|"
                             "slur: press S again at its last note|"
                             "notes and rests selected|voice 1|voice 2";
-/* Status line while bars are marked as a loop */
+@localize "Keep the number of | signs: they separate the texts. Parts of the status line.";
+/* Statuszeile, solange Takte als Schleife markiert sind */
 @chunk char StrLoop[]     = "Loop: bar|to|F5 = play again and again, Esc = remove";
+@localize "Keep the number of | signs: they separate the texts. Status line while bars are marked as a loop.";
 @chunk char StrErrOpen[]  = "The file could not be opened.";
 @chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
                             "damaged.";
@@ -211,6 +212,7 @@
                             "The end was left out.";
 @chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
                             "be overwritten?";
+@localize "@1 is the name of the file.";
 @chunk char StrFull[]     = "This staff is full (1500 notes and "
                             "rests).";
 @chunk char StrTri[]      = "These notes do not add up to a triplet. Select "
@@ -220,6 +222,7 @@
                             "The verses now overlap the notes; please drag them "
                             "to a free spot.";
 @chunk char StrMeterFrom[] = "From bar ";
+@localize "The number of a bar follows; keep the space at the end.";
 @chunk char StrNoNote[]   = "There is no note here yet. Please enter notes first.";
 @chunk char StrNoSelection[] = "Please select notes first (Shift and arrow keys, "
                             "or click with Shift).";
@@ -229,8 +232,8 @@
                             "Nothing was changed.";
 @chunk char StrTooLong[]  = "only the first 200 pages are shown|"
                             "pages in | columns side by side";
-/* Status line for the text tool; fields 5..9 = header lines TE_TITLE.. */
-/* Status line for graphics; fields 1..7 = tools MM_G_LINE.. */
+@localize "Keep the number of | signs: they separate the texts. The number of pages comes between the second and the third text.";
+/* Statuszeile bei der Grafik; Felder 1..7 = Werkzeuge MM_G_LINE.. */
 @chunk char StrGfx[]      = "Graphics|Line|Arrow|Rectangle|Rounded rectangle|"
                             "Ellipse|Polygon|Text frame|"
                             "drag with the mouse|"
@@ -238,71 +241,26 @@
                             "drag a frame, then type (Esc = done)|"
                             "selected  |  drag = move, handles = size, "
                             "Del = delete, arrows = nudge";
+@localize "Keep the number of | signs: they separate the texts. Status line for graphics: heading, 7 tools, then what to do.";
+/* Statuszeile beim Text-Werkzeug; Felder 5..9 = Kopfzeilen TE_TITLE.. */
 @chunk char StrText[]     = "Text|Lyrics|Staff|Verse|Syllable|"
                             "Title|Subtitle|Lyricist|Composer|Rights|"
                             "Space or - = next note, _ = note without syllable, "
                             "Esc = done|"
                             "Click below a note or on a header line|"
                             "Up/down arrow = other line, Esc = done";
-@else
-@chunk char StrBrand[]    = "Notensatz";
-@chunk char StrUntitled[] = "Unbenannt";
-@chunk char StrDur[]      = "Ganze|Halbe|Viertel|Achtel|Sechzehntel|"
-                            "Zweiunddrei\247igstel";
-@chunk char StrClef[]     = "Violinschl\237ssel|Bassschl\237ssel|"
-                            "Altschl\237ssel|Tenorschl\237ssel";
-@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole|"
-                            "Bogen: an der letzten Note noch einmal S|"
-                            "Noten und Pausen markiert|1. Stimme|2. Stimme";
-/* Statuszeile, solange Takte als Schleife markiert sind */
-@chunk char StrLoop[]     = "Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben";
-@chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
-@chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
-                            "besch\212digt.";
-@chunk char StrErrSave[]  = "Die Datei konnte nicht gespeichert werden.";
-@chunk char StrErrMidi[]  = "Das ist keine MIDI-Datei, die Notensatz lesen "
-                            "kann, oder sie enth\212lt keine Noten.";
-@chunk char StrMidiParts[] = "Die MIDI-Datei hat mehr als 4 Stimmen. "
-                            "\232bernommen wurden die 4 mit den meisten Noten.";
-@chunk char StrMidiLong[] = "Die MIDI-Datei ist zu lang f\237r eine Partitur. "
-                            "Das Ende wurde weggelassen.";
-@chunk char StrExists[]   = "Die Datei \"\001\" gibt es schon. Soll sie "
-                            "\237berschrieben werden?";
-@chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
-                            "Pausen).";
-@chunk char StrTri[]      = "Aus diesen Noten wird keine volle Triole. Markieren "
-                            "Sie die erste von drei gleich langen Noten (oder "
-                            "zum Beispiel Viertel und Achtel).";
-@chunk char StrVerse[]    = "Unter den Noten ist auf der letzten Seite kein Platz "
-                            "mehr. Die Strophen liegen jetzt \237ber den Noten; "
-                            "bitte an eine freie Stelle ziehen.";
-@chunk char StrMeterFrom[] = "Ab Takt ";
-@chunk char StrNoNote[]   = "Hier steht noch keine Note. Bitte zuerst Noten "
-                            "eingeben.";
-@chunk char StrNoSelection[] = "Bitte zuerst Noten markieren (Umschalt und "
-                            "Pfeiltasten oder Klick mit Umschalt).";
-@chunk char StrPickup[]   = "Der Auftakt muss k\237rzer sein als ein ganzer "
-                            "Takt. Jetzt ist kein Auftakt eingestellt.";
-@chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
-                            "Es wurde nichts ge\212ndert.";
-@chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
-                            "Seiten in | Spalten nebeneinander";
-/* Statuszeile beim Text-Werkzeug; Felder 5..9 = Kopfzeilen TE_TITLE.. */
-/* Statuszeile bei der Grafik; Felder 1..7 = Werkzeuge MM_G_LINE.. */
-@chunk char StrGfx[]      = "Grafik|Linie|Pfeil|Rechteck|abgerundetes Rechteck|"
-                            "Ellipse|Vieleck|Textrahmen|"
-                            "mit der Maus aufziehen|"
-                            "Punkte anklicken, Doppelklick oder Eingabe = fertig|"
-                            "Rahmen aufziehen, dann schreiben (Esc = fertig)|"
-                            "markiert  |  ziehen = verschieben, Griffe = Gr\232\247e, "
-                            "Entf = l\232schen, Pfeile = schieben";
-@chunk char StrText[]     = "Text|Liedtext|Notenzeile|Strophe|Silbe|"
-                            "Titel|Untertitel|Texter|Komponist|Rechte|"
-                            "Leertaste oder - = n\212chste Note, _ = Note ohne Silbe, "
-                            "Esc = fertig|"
-                            "Unter eine Note oder auf eine Kopfzeile klicken|"
-                            "Pfeil hoch/runter = andere Zeile, Esc = fertig";
-@endif
+@localize "Keep the number of | signs: they separate the texts. Status line for the text tool. Texts 6 to 10 are also the gray placeholders on the page, at most 30 characters each.";
+/* So heisst der Ton h in Akkordsymbolen (MarksTranspose) */
+@chunk char StrNoteB[] = "B";
+@localize "Note name of B natural in chord symbols: B or H.";
+/* Dateiname, wenn die Partitur noch keinen hat (SetName) */
+@chunk char StrSong[] = "SONG";
+@localize "File name if the score has none: capital letters, no umlauts, at most 8 characters.";
+/* Namen in der Zwischenablage (nclip.goc) */
+@chunk char StrClipText[] = "Notensatz text";
+@localize "Name of lyrics in the clipboard, at most 30 characters.";
+@chunk char StrClipNotes[] = "Notensatz notes";
+@localize "Name of notes in the clipboard, at most 30 characters.";
 
 @end StringsUI;
 
@@ -331,7 +289,7 @@
                   GDGA_CONTENT_DOES_NOT_MANAGE_CHILDREN |
                   GDGA_VM_FILE_CONTAINS_OBJECTS |
                   GDGA_LARGE_CONTENT);
-    GDGI_untitledName = @M_UNTITLEDDOC;
+    GDGI_untitledName = "Untitled score";
     GDGI_documentClass = (ClassStruct*)&NContentClass;
     GDGI_genDisplayGroup = @NDisplayGroup;
     GDGI_genDisplay = @NDisplay;
@@ -348,12 +306,12 @@
 /* ---------- Klang (wie im Klavier) ---------- */
 
 @object GenInteractionClass NSoundMenu = {
-    GI_visMoniker = @K_NSOUNDMENU, @M_NSOUNDMENU;
+    GI_visMoniker = 'u', "Sound";
     GI_comp = @NHallMenu, @NVolMenu, @NOutGroup, @NOptGroup;
     GII_visibility = GIV_POPUP;
 }
 @object GenInteractionClass NHallMenu = {
-    GI_visMoniker = @K_NHALLMENU, @M_NHALLMENU;
+    GI_visMoniker = 'R', "Reverb";
     GI_comp = @NHallList;
     GII_visibility = GIV_POPUP;
 }
@@ -363,13 +321,13 @@
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NP_SET_HALL;
 }
-@object GenItemClass NHall0 = { GI_visMoniker = @K_NHALL0, @M_NHALL0;    GII_identifier = 0; }
-@object GenItemClass NHall1 = { GI_visMoniker = @K_NHALL1, @M_NHALL1;  GII_identifier = 1; }
-@object GenItemClass NHall2 = { GI_visMoniker = @K_NHALL2, @M_NHALL2;    GII_identifier = 2; }
-@object GenItemClass NHall3 = { GI_visMoniker = @K_NHALL3, @M_NHALL3;  GII_identifier = 3; }
+@object GenItemClass NHall0 = { GI_visMoniker = 'n', "none";    GII_identifier = 0; }
+@object GenItemClass NHall1 = { GI_visMoniker = 'R', "Room";  GII_identifier = 1; }
+@object GenItemClass NHall2 = { GI_visMoniker = 'H', "Hall";    GII_identifier = 2; }
+@object GenItemClass NHall3 = { GI_visMoniker = 'C', "Church";  GII_identifier = 3; }
 
 @object GenInteractionClass NVolMenu = {
-    GI_visMoniker = @K_NVOLMENU, @M_NVOLMENU;
+    GI_visMoniker = 'V', "Volume";
     GI_comp = @NVolList;
     GII_visibility = GIV_POPUP;
 }
@@ -379,10 +337,10 @@
     GIGI_destination = process;
     GIGI_applyMsg = MSG_NP_SET_VOLUME;
 }
-@object GenItemClass NVol1 = { GI_visMoniker = @K_NVOL1, @M_NVOL1;      GII_identifier = 30; }
-@object GenItemClass NVol2 = { GI_visMoniker = @K_NVOL2, @M_NVOL2;     GII_identifier = 50; }
-@object GenItemClass NVol3 = { GI_visMoniker = @K_NVOL3, @M_NVOL3;       GII_identifier = 75; }
-@object GenItemClass NVol4 = { GI_visMoniker = @K_NVOL4, @M_NVOL4;  GII_identifier = 100; }
+@object GenItemClass NVol1 = { GI_visMoniker = 'q', "quiet";      GII_identifier = 30; }
+@object GenItemClass NVol2 = { GI_visMoniker = 'm', "medium";     GII_identifier = 50; }
+@object GenItemClass NVol3 = { GI_visMoniker = 'l', "loud";       GII_identifier = 75; }
+@object GenItemClass NVol4 = { GI_visMoniker = 'v', "very loud";  GII_identifier = 100; }
 
 @object GenInteractionClass NOutGroup = {
     GI_comp = @NOutList;
@@ -395,11 +353,11 @@
     GIGI_applyMsg = MSG_NP_SET_OUTPUT;
 }
 @object GenItemClass NOutDigital = {
-    GI_visMoniker = @K_NOUTDIGITAL, @M_NOUTDIGITAL;
+    GI_visMoniker = 'S', "Sound card (all sounds)";
     GII_identifier = OUT_DIGITAL;
 }
 @object GenItemClass NOutSynth = {
-    GI_visMoniker = @K_NOUTSYNTH, @M_NOUTSYNTH;
+    GI_visMoniker = 'F', "FM synthesizer / PC speaker";
     GII_identifier = OUT_SYNTH;
 }
 @object GenInteractionClass NOptGroup = {
@@ -413,14 +371,14 @@
     GBGI_applyMsg = MSG_NC_SET_OPTIONS;
 }
 @object GenBooleanClass NOptPreview = {
-    GI_visMoniker = @K_NOPTPREVIEW, @M_NOPTPREVIEW;
+    GI_visMoniker = 'P', "Play notes while entering";
     GBI_identifier = 1;
 }
 
 /* ---------- Ansicht ---------- */
 
 @object GenInteractionClass NViewMenu = {
-    GI_visMoniker = @K_NVIEWMENU, @M_NVIEWMENU;
+    GI_visMoniker = 'V', "View";
     GI_comp = @NZoomList;
     GII_visibility = GIV_POPUP;
 }
@@ -528,16 +486,16 @@
  * gleich mit hier. */
 @start NNoteToolUI, notDetachable;
 
-@chunk char NFeatDurName[]   = @M_NFEATDUR;
-@chunk char NFeatDotName[]   = @M_NFEATDOT;
-@chunk char NFeatTriName[]   = @M_NFEATTRI;
-@chunk char NFeatSharpName[] = @M_NFEATSHARP;
-@chunk char NFeatFlatName[]  = @M_NFEATFLAT;
-@chunk char NFeatNatName[]   = @M_NFEATNAT;
-@chunk char NFeatTieName[]   = @M_NFEATTIE;
-@chunk char NFeatRestName[]  = @M_NFEATREST;
-@chunk char NFeatPlayName[]  = @M_NFEATPLAY;
-@chunk char NFeatStopName[]  = @M_NFEATSTOP;
+@chunk char NFeatDurName[]   = "Note values";
+@chunk char NFeatDotName[]   = "Dotted";
+@chunk char NFeatTriName[]   = "Triplet";
+@chunk char NFeatSharpName[] = "Sharp";
+@chunk char NFeatFlatName[]  = "Flat";
+@chunk char NFeatNatName[]   = "Natural";
+@chunk char NFeatTieName[]   = "Tie";
+@chunk char NFeatRestName[]  = "Rest";
+@chunk char NFeatPlayName[]  = "Play";
+@chunk char NFeatStopName[]  = "Stop";
 
 /* Notenwert: gilt fuer die markierte Note und fuer alle neuen */
 @object GenItemGroupClass NDurList = {
@@ -621,9 +579,9 @@
     GTI_actionMsg = MSG_NC_STOP;
 }
 
-@chunk char NFeatLineWName[] = @M_NFEATLINEW;
-@chunk char NFeatDashName[]  = @M_NFEATDASH;
-@chunk char NFeatArrowName[] = @M_NFEATARROW;
+@chunk char NFeatLineWName[] = "Line width";
+@chunk char NFeatDashName[]  = "Line style";
+@chunk char NFeatArrowName[] = "Arrowheads";
 
 /* Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie) */
 @object GenItemGroupClass NLineWList = {
@@ -638,7 +596,7 @@
     HINT_ITEM_GROUP_MINIMIZE_SIZE;
     HINT_ORIENT_CHILDREN_VERTICALLY;
 }
-@object GenItemClass NLw0 = { GI_visMoniker = @M_NLW0; GII_identifier = 0; }
+@object GenItemClass NLw0 = { GI_visMoniker = "none"; GII_identifier = 0; }
 @object GenItemClass NLw1 = {
     GI_visMoniker = {
         cachedSize = 28, 14;

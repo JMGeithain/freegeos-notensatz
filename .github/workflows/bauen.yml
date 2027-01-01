@@ -46,22 +46,9 @@ jobs:
           pmake depend
           pmake notensatec.geo | tee build-ec.log
           pmake notensat.geo | tee build-nc.log
+          pmake notensat.vm
           grep -h "warnings" build-ec.log build-nc.log
-          ls -la *.geo
-
-      - name: Englische Fassung bauen (notensen.geo)
-        run: |
-          mkdir -p $LOCAL_ROOT/Appl/Notensen
-          cp -r Notensat/. $LOCAL_ROOT/Appl/Notensen/
-          rm $LOCAL_ROOT/Appl/Notensen/notensat.gp $LOCAL_ROOT/Appl/Notensen/notensat.rev
-          cp Notensen/* $LOCAL_ROOT/Appl/Notensen/
-          cd $LOCAL_ROOT/Appl/Notensen
-          mkmf
-          pmake depend
-          pmake notensenec.geo | tee build-en-ec.log
-          pmake notensen.geo | tee build-en-nc.log
-          grep -h "warnings" build-en-ec.log build-en-nc.log
-          ls -la *.geo
+          ls -la *.geo *.vm
 
       - name: Pruefstand (gcc)
         run: |
@@ -71,6 +58,7 @@ jobs:
           python3 make_midi_tests.py
           cp ../beispiele/MENUETT.MID out/MENUALT.MID
           python3 tabellen_pruefen.py
+          python3 uebersetzung_pruefen.py
           python3 mkharness.py
           gcc -Wno-unknown-pragmas -o harness main.c -lm
           ./harness
@@ -83,8 +71,7 @@ jobs:
           path: |
             ${{ env.LOCAL_ROOT }}/Appl/Notensat/notensat.geo
             ${{ env.LOCAL_ROOT }}/Appl/Notensat/notensatec.geo
-            ${{ env.LOCAL_ROOT }}/Appl/Notensen/notensen.geo
-            ${{ env.LOCAL_ROOT }}/Appl/Notensen/notensenec.geo
+            ${{ env.LOCAL_ROOT }}/Appl/Notensat/notensat.vm
 
       - uses: actions/upload-artifact@v4
         with:

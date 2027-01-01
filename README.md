@@ -22,41 +22,31 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.13** (Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.14** (eine Fassung, Übersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
 `grobj.geo`, dazu MIDI-Import und lange Partituren in Seiten-Spalten).
 `grobj.geo` muss in `SYSTEM` vorhanden sein.
-`notensat.geo` (oder die Fehlerprüf-Version `notensatec.geo`) aus dem Ordner
-`fertig` in den Ordner `WORLD` der FreeGEOS-Installation kopieren und im
-GeoManager **Notensatz** öffnen. Nur **eine** Sprachfassung in `WORLD`
-legen (gleicher Token).
+Aus dem Ordner `fertig/deutsch` zwei Dateien kopieren und im GeoManager
+**Notensatz** öffnen:
 
-**Hilfe:** `fertig/NSHILFE.000` (deutsch, „Notensatz Hilfe“) und
-`fertig/NSHELP.000` (englisch, „Notensatz Help“) in den Ordner
-`USERDATA\HELP` kopieren. Beide Hilfedateien dürfen nebeneinander
-dort liegen (verschiedene Langnamen); nur beim Programm selbst
-darf nur eine Sprachfassung in `WORLD` liegen. Geöffnet wird die
+- `NOTENSAT.GEO` in den Ordner `WORLD` der FreeGEOS-Installation
+- `NSHELP.000` (Hilfe) in den Ordner `USERDATA\HELP`
+
+Beide heißen seit 2.14 in jeder Sprache gleich und ersetzen die vorigen; eine
+alte `NOTENSEN.GEO` oder `NSHILFE.000` kann weg. Geöffnet wird die
 Hilfe mit dem Fragezeichen oben im Fenster oder mit F1, in den
 Dialogen mit dem Knopf „?“ (Partitur einrichten, Liedtext,
 Benutzerebene, Werkzeugleisten, Importieren/Exportieren/MIDI).
 Die Themenliste auf der ersten Hilfeseite ist verlinkt.
 ![Hilfe](bilder/hilfe-de-toc.png)
 
-**English version:** `notensen.geo` (error-checking version `notensec.geo`)
-in the `fertig` folder is the same program with an English user interface
-(menus, dialogs, *Score Setup* with page formats DIN A4/A3 portrait and
-landscape and note sizes micro, tiny, small, medium, large). Copy **one**
-of the two versions into `WORLD` – both use the same token and the same
-document format, so scores can be exchanged freely between them. If both
-versions sit in `WORLD`, a double-click on a score opens whichever one
-FreeGEOS finds first, which may be the other language; remove the version
-you do not want. The help files `fertig/NSHELP.000` (English,
-"Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
-`USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.11 (English)" / "Version 2.11 (Deutsch)"). Note
-entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
+**English version:** copy `NOTENSAT.GEO` into `WORLD` and `NSHELP.000` into
+`USERDATA\HELP`, both from `fertig/english` (`notensatec.geo` is the
+error-checking version). It is the same program with an English user interface
+and the same document format, so scores can be exchanged freely. Note entry
+keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
 
@@ -449,25 +439,11 @@ Mit dem FreeGEOS-SDK (bluewaysw/pcgeos, CI-latest) und Open Watcom 2:
 cp -r Notensat $LOCAL_ROOT/Appl/Notensat
 cd $LOCAL_ROOT/Appl/Notensat
 mkmf && pmake depend
-pmake notensat.geo notensatec.geo
+pmake notensat.geo notensatec.geo notensat.vm
 ```
 
-Die englische Fassung entsteht aus demselben Quelltext mit dem
-Sprachschalter `NS_LANG_EN` (Ordner `Notensen` mit eigener `local.mk`
-und `notensen.gp`):
-
-```
-mkdir -p $LOCAL_ROOT/Appl/Notensen
-cp -r Notensat/. $LOCAL_ROOT/Appl/Notensen/
-rm $LOCAL_ROOT/Appl/Notensen/notensat.gp $LOCAL_ROOT/Appl/Notensen/notensat.rev
-cp Notensen/* $LOCAL_ROOT/Appl/Notensen/
-cd $LOCAL_ROOT/Appl/Notensen
-mkmf && pmake depend
-pmake notensen.geo notensenec.geo
-```
-
-Die EC-Fassung heißt im Bauordner `notensenec.geo` und wird als
-`notensec.geo` ausgeliefert (8.3-Dateiname).
+Das ergibt das englische Programm. Das deutsche macht ResEdit daraus:
+[Trans/LIESMICH.txt](Trans/LIESMICH.txt).
 
 GitHub Actions baut bei jedem Push (`.github/workflows/bauen.yml`) und lässt
 den Prüfstand laufen.
@@ -1279,3 +1255,20 @@ Keine neuen Funktionen; Partituren und Bedienung bleiben, wie sie sind.
 - **Gemeinsame Variablen an einer Stelle:** `nstate.goh`, nach Themen geordnet
   und erklärt, mit den Anfangswerten in `Main/nstate.goc`. Was nur ein Modul
   braucht, gehört jetzt diesem Modul allein (`static`, ohne `g_`).
+
+## Version 2.14 (1. Januar 2027, Übersetzung mit ResEdit)
+
+Nach Rainers Hinweis gibt es nur noch **eine** Fassung des Quelltexts, mit
+englischen Texten. Die deutsche entsteht daraus mit ResEdit, wie bei den
+Programmen im FreeGEOS-Repo.
+
+- Der Compilerschalter `NS_LANG_EN`, `nlang.goh` und der Ordner `Notensen`
+  sind weg. Die Texte stehen dort, wo sie gebraucht werden.
+- Auch die letzten Texte aus dem C-Code liegen in einer Resource (`StringsUI`),
+  mit Hinweisen für Übersetzer (`@localize`).
+- Übersetzungsdatei: `Trans/german/NOTENSAT.000`, zum Nachlesen auch als Text.
+
+  ![ResEdit](bilder/resedit.png)
+- Programm und Hilfe heißen in jeder Sprache gleich.
+- Übersetzt: Notengröße „sehr klein“ (hieß auch deutsch „tiny“).
+- Info-Fenster: „2026-27“.

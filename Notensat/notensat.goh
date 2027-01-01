@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
  *  DATEI:     notensat.goh - Haupt-Header: hier anfangen
  *
  *  Jedes Modul (.goc) bindet nur diese Datei ein. Sie holt in der
@@ -26,17 +26,6 @@
 
 #ifndef NOTENSAT_GOH
 #define NOTENSAT_GOH
-
-/* Die Sprache kommt als Schalter an GOC; hier bekommt sie auch der
- * C-Uebersetzer. T(deutsch, english) waehlt einen C-Text. */
-@ifdef NS_LANG_EN
-#define NS_LANG_EN 1
-@endif
-#ifdef NS_LANG_EN
-#define T(de, en) en
-#else
-#define T(de, en) de
-#endif
 
 /* Text in einem gelockten Chunk (@chunk char ...) */
 #define STR(o)  ((char *) LMemDeref(o))

@@ -15,6 +15,8 @@
 
 @include "notensat.goh"
 
+@extern chunk StrText;
+
 @define KDATA_CLEF_ONLY
 @include "Sound/kdata.goh"   /* erzeugte Klang-/Schluesseltabellen */
 @include "Art/nglyph.goh"  /* erzeugte Glyphen-Tabellen */
@@ -1730,10 +1732,10 @@ static void DrawSystem(word sysIndex)
  * PARAMETER:   element      Textart (TE_...)
  *              align        0 = links ab MG_L, 1 = Mitte, 2 = rechts bis MG_R
  *              y            Grundlinie (intern)
- *              placeholder  Platzhalter-Text
  ***********************************************************************/
-static void DrawHeaderLine(byte element, word align, sword y, const char *placeholder)
+static void DrawHeaderLine(byte element, word align, sword y)
 {
+    char        placeholder[40];    /* Name der Zeile aus StrText */
     word        max, len;
     sword       width, x, pointSize = TextElementPointSize(element);
     const char *text = TextElementText(element, &max);
@@ -1743,6 +1745,7 @@ static void DrawHeaderLine(byte element, word align, sword y, const char *placeh
     if (!len) {
         if (!onScreen || !HeaderShowAll()) return;
         SetInk(C_LIGHT_GRAY);
+        AppendStringField(placeholder, @StrText, 5 + element - TE_TITLE);
         text = placeholder;
         len = strlen(placeholder);
     } else {
@@ -1779,11 +1782,11 @@ static void DrawTitle(void)
     sword yTitle, ySub, yNames, yTempo, x;
 
     TitleRows(&yTitle, &ySub, &yNames, &yTempo);
-    if (yTitle) DrawHeaderLine(TE_TITLE, 1, yTitle, T("Titel", "Title"));
-    if (ySub) DrawHeaderLine(TE_SUBTITLE, 1, ySub, T("Untertitel", "Subtitle"));
+    if (yTitle) DrawHeaderLine(TE_TITLE, 1, yTitle);
+    if (ySub) DrawHeaderLine(TE_SUBTITLE, 1, ySub);
     if (yNames) {
-        DrawHeaderLine(TE_LYRICIST, 0, yNames, T("Texter", "Lyricist"));
-        DrawHeaderLine(TE_COMPOSER, 2, yNames, T("Komponist", "Composer"));
+        DrawHeaderLine(TE_LYRICIST, 0, yNames);
+        DrawHeaderLine(TE_COMPOSER, 2, yNames);
     }
     if (yTempo) {
         /* Viertelnote mit Hals, dann " = 100" */
@@ -1801,7 +1804,7 @@ static void DrawTitle(void)
         DrawTextAt(x + g_staffLineSpacing, yTempo, buf, (word) (p - buf));
     }
     /* Rechte: mittig am Fuss der ersten Seite */
-    DrawHeaderLine(TE_RIGHTS, 1, RIGHTS_Y, T("Rechte", "Rights"));
+    DrawHeaderLine(TE_RIGHTS, 1, RIGHTS_Y);
 }
 
 /***********************************************************************

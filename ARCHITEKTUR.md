@@ -1,6 +1,6 @@
-# Notensatz 2.13 – Architektur (1. Januar 2027)
+# Notensatz 2.14 – Architektur (1. Januar 2027)
 
-> **Stand:** Version 2.13 (Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.14 (Übersetzung mit ResEdit; Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -41,7 +41,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
-| `UI/` | Menüs, Dialoge, Leisten, Texte (`nlang.goh`) |
+| `UI/` | Menüs, Dialoge, Leisten mit ihren Texten |
 | `Art/` | Symbole und Notenzeichen (`nicon`, `ntool`, `klogo`, `nglyph`) |
 | `Bridge/` | `bridgeManager.asm`; `Asm` darf der Ordner nicht heißen, `mkmf` überschriebe damit die Variable `ASM` |
 
@@ -93,7 +93,7 @@ Jede Implementierung ist eine eigene `.goc`-Übersetzungseinheit;
 die gleichnamige `.goh` enthält nur Konstanten, Typen und Prototypen
 (Anmerkung von RainerB, Jirka Kunze und Wilfried: Code in `.goc` statt `.goh`, sprechende Variablennamen).
 
-- `nlang.goh` (Texte), `nmenu.goh`, `ndialog.goh`, `nbar.goh` –
+- `nmenu.goh`, `ndialog.goh`, `nbar.goh` –
   Oberfläche, nur von `notensat.goc` eingebunden (2.0.2).
 - `nscore.goc` – Partiturdaten, Rückgängig; `ntext.goc` –
   Text-Werkzeug und Schrift (2.0.2).
@@ -124,8 +124,11 @@ die gleichnamige `.goh` enthält nur Konstanten, Typen und Prototypen
 - Daten-`.goh` bleiben Daten: `kdata.goh` (nur noch in `nsound.goc`
   bzw. `ndraw.goc` eingebunden, nicht doppelt), `nglyph.goh`,
   `ntool.goh`, `nicon.goh`, `klogo.goh`.
-- `Notensen/` – englische Fassung, gleicher Token. **Nur eine
-  Sprachfassung darf in `WORLD` liegen.**
+- **Texte:** englisch, in lokalisierbaren Resourcen; was das Programm selbst
+  zeichnet oder meldet, in `StringsUI`. Übersetzt wird mit ResEdit
+  (`Trans/LIESMICH.txt`). `test/uebersetzung_pruefen.py` meldet Texte, die
+  seit der letzten Übersetzung neu oder geändert sind.
+- **Deutsche Akkordnamen** (H statt B) schaltet der Text `StrNoteB`.
 - `platform geos201` in der `.gp`-Datei (Hinweis von RainerB zu
   BBX 4.13). Token `NOTS`/16506 und Code-Ressourcen unverändert.
 
@@ -137,7 +140,7 @@ die gleichnamige `.goh` enthält nur Konstanten, Typen und Prototypen
    Definitionen **einmal** in einer eigenen `.goc`. Modul-private
    Variablen und Tabellen bleiben `static` im Modul.
 3. Jede Implementierungs-`.goh` wird `.goc`. Sie bindet nur den
-   Haupt-Header ein (`<name>.goh`: Sprachschalter, System-Includes, Typen,
+   Haupt-Header ein (`<name>.goh`: System-Includes, Typen,
    Klassen, Modul-Schnittstellen, Zustand), dazu `@extern object` und
    `@extern chunk` für die benutzten Objekte und Texte. Ihre
    Schnittstellen-`.goh` enthält Guard, Makros, Typen, Prototypen.
