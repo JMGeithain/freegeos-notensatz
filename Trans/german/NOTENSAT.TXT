@@ -253,9 +253,9 @@
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine2
-[original  ] {Version 2.14}
-[localize  ] {the language in parentheses, for example: Version 2.14 (Deutsch)} 0,0,Text Moniker
-[translated] {Version 2.14 (Deutsch)}
+[original  ] {Version 2.14.1}
+[localize  ] {the language in parentheses, for example: Version 2.14.1 (Deutsch)} 0,0,Text Moniker
+[translated] {Version 2.14.1 (Deutsch)}
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine4

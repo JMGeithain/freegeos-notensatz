@@ -1,4 +1,4 @@
-NOTENSATZ 2.14 FšR FREEGEOS (01.01.2027)
+NOTENSATZ 2.14.1 FšR FREEGEOS (01.01.2027)
 ============================================================
 Neu in 2.12: Alle Werkzeuge in einer Gruppe wie in
 GeoDraw ("Object Tools"), dazu Drehen, Bogen, Kurve und

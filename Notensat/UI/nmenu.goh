@@ -135,8 +135,8 @@
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
 @object GenGlyphClass NAboutLine2 = {
-    GI_visMoniker = "Version 2.14";
-    @localize "Add the language in parentheses, for example: Version 2.14 (Deutsch)";
+    GI_visMoniker = "Version 2.14.1";
+    @localize "Add the language in parentheses, for example: Version 2.14.1 (Deutsch)";
 }
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026-27 \251 by M\232llerjaner"; }

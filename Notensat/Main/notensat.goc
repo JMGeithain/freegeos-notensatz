@@ -2670,7 +2670,9 @@ static Boolean HandleKey(word character, word flags)
             CursorChanged(&old);
             return TRUE;
         case VC_F1:
-            HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
+            /* wie das "?" im Fenster; HelpSendHelpNotification oeffnet
+             * kein geschlossenes Hilfefenster */
+            @send NPrimary::MSG_META_BRING_UP_HELP();
             return TRUE;
         case VC_F5:
             StartPlay(FALSE);
