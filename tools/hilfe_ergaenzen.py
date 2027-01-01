@@ -10,7 +10,8 @@ danach vier Laeufe-Tabellen (Zeichen, Absatz, Typ, Grafik):
 Eingefuegt wird nur am Absatzanfang; Laeufe dahinter ruecken mit.
 
   hilfe_ergaenzen.py EIN AUS AENDERUNGEN.json
-JSON: Liste von [Seitentitel, Zeile davor (oder "" = Seitenende), neuer Text]
+JSON: Liste von [Seitentitel, Zeile davor (oder "" = Seitenende), neuer Text];
+mit "ersetzen" als viertem Wert ist das zweite die Stelle, die wegfaellt.
 Zeilenende im neuen Text: \\n, Aufzaehlung: "- " am Zeilenanfang.
 2026 (c) Johannes Moeller, Syhra - SPDX-License-Identifier: Apache-2.0
 """
@@ -23,17 +24,22 @@ def geos(s):
         out.append('\u2022\t' + z[2:] if z.startswith('- ') else z)
     return '\r'.join(out).encode('mac_roman')
 
-def seite_aendern(it, davor, neu):
+def seite_aendern(it, davor, neu, ersetzen=False):
     fl, n = struct.unpack_from('<HH', it)
     text, rest = it[4:4 + n], bytearray(it[4 + n:])
-    if davor:
+    weg = 0
+    if ersetzen:
+        d = geos(davor)
+        assert text.count(d) == 1, (davor, text.count(d))
+        pos, weg = text.index(d), len(d)
+    elif davor:
         d = geos(davor) + b'\r'
         assert text.count(d) == 1, (davor, text.count(d))
         pos = text.index(d) + len(d)
     else:
         assert text.endswith(b'\r\0')
         pos = n - 1
-    text = text[:pos] + neu + text[pos:]
+    text = text[:pos] + neu + text[pos + weg:]
     o = 0
     while o < len(rest):                        # alle Laeufe-Tabellen
         size, = struct.unpack_from('<H', rest, o); o += 2
@@ -42,8 +48,8 @@ def seite_aendern(it, davor, neu):
         for i in range(cnt):
             q = o + off + 5 * i
             p = int.from_bytes(rest[q:q + 3], 'little')
-            if p != 0xffffff and p >= pos:
-                rest[q:q + 3] = (p + len(neu)).to_bytes(3, 'little')
+            if p != 0xffffff and p >= pos + weg:
+                rest[q:q + 3] = (p + len(neu) - weg).to_bytes(3, 'little')
         o += size
     return struct.pack('<HH', fl, len(text)) + text + bytes(rest)
 
@@ -63,11 +69,11 @@ def main(ein, aus, liste):
     for k in range(anz):
         p, = struct.unpack_from('<H', B, tab + 2 * k)
         ch.append(None if p in (0, 0xffff) else B[p:p + struct.unpack_from('<H', B, p - 2)[0] - 2])
-    for titel, davor, neu in json.load(open(liste, encoding='utf8')):
+    for titel, davor, neu, *art in json.load(open(liste, encoding='utf8')):
         t = geos(titel) + b'\r'
         k = [i for i, c in enumerate(ch) if c and c[4:4 + len(t)] == t]
         assert len(k) == 1, (titel, k)
-        ch[k[0]] = seite_aendern(ch[k[0]], davor, geos(neu))
+        ch[k[0]] = seite_aendern(ch[k[0]], davor, geos(neu), art == ['ersetzen'])
     # Block neu packen: Kopf und Tabelle wie gehabt, Stuecke auf 4 Byte
     erste = min(struct.unpack_from('<H', B, tab + 2 * k)[0] for k in range(anz) if ch[k] is not None)
     N = bytearray(B[:erste - 2])

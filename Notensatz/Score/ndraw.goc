@@ -736,7 +736,7 @@ static void DrawTriplets(word s, sword top, sword bot)
             sum += it[j].dir;
             if (it[j].grp != it[i].grp) beam = FALSE;
         }
-        up = it[i].stem ? it[i].stem > 0 : (g_verseCountPerStaff[PART_STAFF(s)] || sum >= 0);
+        up = it[i].stem ? it[i].stem > 0 : (STAFF_LYRICS(PART_STAFF(s)) || sum >= 0);
         if (beam && (it[i].dir > 0) != up) beam = FALSE;
         /* aeusserste Hoehe der Gruppe, mindestens der Rand der Zeile */
         y = up ? top : top + g_staffLineSpacing * 4;
@@ -1391,8 +1391,8 @@ sword SyllableTextWidth(const char *p, word len)
 /***********************************************************************
  *              DrawLyrics
  ***********************************************************************
- * ZWECK:       Liedtext unter Notenzeile s in System si, je Strophe
- *              eine Zeile.
+ * ZWECK:       Liedtext von Part s in System si, je Strophe eine
+ *              Zeile.
  * VORGEHEN:    Die Strophe von vorn lesen und die Silben wie beim Satz
  *              auf die Noten verteilen (k zaehlt die Noten mit Silbe);
  *              gezeichnet werden nur die Silben dieses Systems, mittig
@@ -1419,10 +1419,10 @@ void DrawLyrics(word si, word s)
     ElFont(TE_LYRICS);
     hyW = TextW("-", 1);
     LineW(g_staffLineSpacing / 12);
-    for (v = 0; v < g_verseCountPerStaff[s]; v++) {
+    for (v = 0; v < g_verseCount[s]; v++) {
         lp = VerseStart(s, v);
         y = q->ly[s] + v * LyrLineH() + pt * UNITS_PER_POINT;
-        caret = onScreen && g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricStaff && v == g_lyricVerse;
+        caret = onScreen && g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricPart && v == g_lyricVerse;
         have = FALSE;
         pf = 0;
         pxR = 0;
@@ -1468,7 +1468,7 @@ void DrawLyrics(word si, word s)
             } else if (have && extEnd > pxR + g_staffLineSpacing / 2) {
                 Line(pxR + g_staffLineSpacing / 6, y + UNITS_PER_POINT, extEnd, y + UNITS_PER_POINT);
             }
-            if (!nSyl && g_verseCountPerStaff[s] > 1) {
+            if (!nSyl && g_verseCount[s] > 1) {
                 /* Strophennummer "2." links vor der ersten Silbe */
                 np = AppendNumber(num, v + 1, 1);
                 *np++ = '.';
@@ -1718,7 +1718,10 @@ static void DrawSystem(word si)
         }
         DrawStaffEvents(si, s);
         if (g_staffEventCount[VOICE2(s)]) DrawStaffEvents(si, VOICE2(s));
-        if (g_verseCountPerStaff[s] && !g_playClipActive) DrawLyrics(si, s);
+        if (STAFF_LYRICS(s) && !g_playClipActive) {
+            DrawLyrics(si, s);
+            DrawLyrics(si, VOICE2(s));
+        }
     }
 }
 

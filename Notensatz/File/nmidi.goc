@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  HERKUNFT:  MIDI-Import aus Pull Request #5 (Branch
  *             midi-import-1.5, Stand 269542c, auf 1.4-Basis),
  *             fuer 2.0 (grobj.geo) portiert. Die Datei bleibt
@@ -1493,6 +1493,13 @@ static word ImportMidi(void)
         } else if (!g_lyricsLength[s]) {
             MiLyrics(s, g_midiWork->g[i].trk, grid, shift);
         }
+    }
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {        /* zweite Stimmen */
+        i = voiceTrack[s];
+        if (!i || i >= MI_MAXGRP || !g_midiLyricsHandle[i]) continue;
+        lp = (char *) MemLock(g_midiLyricsHandle[i]);
+        LyricsSet(VOICE2(s), lp, strlen(lp));
+        MemUnlock(g_midiLyricsHandle[i]);
     }
     if (!g_lyricsLength[0] && g_midiSyllableCount && !g_midiWork->haveNS) {
         /* Silben in einer Spur ohne Toene (Karaoke): zur ersten Notenzeile */

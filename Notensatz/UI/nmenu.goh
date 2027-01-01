@@ -462,7 +462,7 @@
 @object GenInteractionClass NScoreMenu = {
     GI_visMoniker = @K_NSCOREMENU, @M_NSCOREMENU;
     GI_comp = @NPropsTrigger, @NLyrTrigger, @NVerseTrigger, @NChordTrigger,
-              @NVoiceTrigger, @NSlurTrigger, @NExprTrigger, @NRepeatTrigger,
+              @NVoiceTrigger, @NSlurTrigger, @NCrescTrigger, @NDimTrigger, @NExprTrigger, @NRepeatTrigger,
               @NMeterTrigger,
               @NTransTrigger, @NPlayGroup;
     GII_visibility = GIV_POPUP;
@@ -500,6 +500,16 @@
     GTI_actionMsg = MSG_NC_VOICE;
 }
 /* Bindebogen beginnen, beenden oder entfernen (Taste S, nexpr.goc) */
+@object GenTriggerClass NCrescTrigger = {
+    GI_visMoniker = @M_NCRESCTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_CRESC;
+}
+@object GenTriggerClass NDimTrigger = {
+    GI_visMoniker = @M_NDIMTRIGGER;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_DIM;
+}
 @object GenTriggerClass NSlurTrigger = {
     GI_visMoniker = @K_NSLURTRIGGER, @M_NSLURTRIGGER;
     GTI_destination = process;

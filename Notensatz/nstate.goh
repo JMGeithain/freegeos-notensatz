@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nstate.goh - gemeinsamer Zustand und Hauptmodul-Dienste
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -47,8 +47,8 @@ extern byte    g_settingPreview;
 extern byte    g_mouseMode;
 extern ScoreHdr g_scoreHeader;
 extern ScoreText g_scoreText;
-extern MemHandle g_lyricsHandle[MAX_STAVES];
-extern word    g_lyricsLength[MAX_STAVES];
+extern MemHandle g_lyricsHandle[MAX_PARTS];
+extern word    g_lyricsLength[MAX_PARTS];
 extern MemHandle g_staffEventsHandle[MAX_PARTS];
 extern word    g_staffEventCount[MAX_PARTS];
 extern word    g_staffEventCapacity[MAX_PARTS];
@@ -71,7 +71,7 @@ extern byte    g_inputDotted;
 extern byte    g_inputTriplet;               /* neue Noten als Triole */
 extern byte    g_activeTextElement;
 extern Boolean g_textEditingActive;
-extern byte    g_lyricStaff;
+extern byte    g_lyricPart;
 extern byte    g_lyricVerse;
 extern word    g_lyricSyllableIndex;
 extern word    g_headerCaret;

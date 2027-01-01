@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -44,8 +44,8 @@ typedef struct {
  * sind eine eigene Folge von Ereignissen; gezaehlt wird ueber "Parts":
  * 0 .. 3 die erste Stimme der Zeilen 0 .. 3, 4 .. 7 die zweite. Was mit
  * Noten zu tun hat (g_staffEventsHandle, g_curPart, ON), rechnet in
- * Parts, was mit der Lage auf dem Blatt oder dem Liedtext zu tun hat
- * (Sys.sy, clef, g_lyricsHandle), in Notenzeilen. */
+ * Parts, was mit der Lage auf dem Blatt zu tun hat (Sys.sy, clef), in
+ * Notenzeilen. Liedtext hat seit 2.11 jede Stimme (g_lyricsHandle). */
 #define MAX_PARTS     (2 * MAX_STAVES)
 #define PART_STAFF(p) ((p) % MAX_STAVES)        /* Notenzeile */
 #define PART_VOICE(p) ((p) / MAX_STAVES)        /* 0 = erste, 1 = zweite Stimme */
@@ -370,7 +370,7 @@ typedef struct {
     sword yTop, yBot;           /* belegter Bereich (fuer die Maus) */
     sword xL;                   /* linker Rand der Notenlinien */
     word  e0[MAX_PARTS];         /* erstes Ereignis je Part */
-    sword ly[MAX_STAVES];         /* Oberkante des Liedtexts je Notenzeile */
+    sword ly[MAX_PARTS];          /* Oberkante des Liedtexts je Part */
     dword t0, t1;               /* Zeitspanne [t0, t1) */
     sword cy[MAX_STAVES];         /* Akkorde: Grundlinie ueber der obersten
                                  * Notenlinie, 0 = keine */

@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -1017,10 +1017,10 @@ byte    g_mouseMode = MM_POINTER;
 /* Die Partitur (nur der UI-Thread fasst sie an) */
 ScoreHdr g_scoreHeader;
 ScoreText g_scoreText;               /* Untertitel, Texter, Rechte */
-MemHandle g_lyricsHandle[MAX_STAVES];    /* Liedtext je Notenzeile: alle Strophen,
+MemHandle g_lyricsHandle[MAX_PARTS];     /* Liedtext je Stimme (Part): alle Strophen,
                                      * je Strophe eine Zeile (C_CR), mit 0 am
                                      * Ende */
-word    g_lyricsLength[MAX_STAVES];    /* ... Laenge ohne die 0 */
+word    g_lyricsLength[MAX_PARTS];    /* ... Laenge ohne die 0 */
 MemHandle g_staffEventsHandle[MAX_PARTS];     /* Ereignisse je Part */
 word    g_staffEventCount[MAX_PARTS];       /* ... Anzahl */
 word    g_staffEventCapacity[MAX_PARTS];     /* ... Platz im Block */
@@ -1047,7 +1047,7 @@ byte    g_inputTriplet;               /* ... als Triole */
 /* Text-Werkzeug: aktive Textart und Schreibmarke */
 byte    g_activeTextElement = TE_LYRICS;    /* fuer die Menues Schriftart/Groesse/Stil */
 Boolean g_textEditingActive;              /* Schreibmarke aktiv: Tasten gehen in den Text */
-byte    g_lyricStaff, g_lyricVerse;            /* Liedtext: Notenzeile, Strophe */
+byte    g_lyricPart, g_lyricVerse;            /* Liedtext: Part, Strophe */
 word    g_lyricSyllableIndex;                 /* ... Silbe (k-te Note mit Silbe) */
 word    g_headerCaret;             /* Kopfzeile: Schreibmarke (Zeichen davor) */
 Boolean g_textUndoSaved;         /* Stand vor dieser Eingabe schon gesichert */
@@ -1167,8 +1167,8 @@ Col    *g_layoutColumns;
 Sys    *g_layoutSystems;
 dword  *g_onsetTimes;
 NEvent *g_lockedStaffEvents[MAX_PARTS];
-char   *g_lockedLyrics[MAX_STAVES];
-byte    g_verseCountPerStaff[MAX_STAVES];
+char   *g_lockedLyrics[MAX_PARTS];
+byte    g_verseCount[MAX_PARTS];
 sword   g_staffLineSpacing = 7 * UNITS_PER_POINT;
 word    g_onsetOffsets[MAX_PARTS];
 MemHandle g_ioBlockHandle;
@@ -1375,6 +1375,7 @@ void DocTokenInstall(void)
         g_staffEventsHandle[s] = MemAlloc(STAFF_GROW_EVENTS * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
         g_staffEventCapacity[s] = STAFF_GROW_EVENTS;
         g_lyricsHandle[s] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
+        g_lyricsHandle[VOICE2(s)] = MemAlloc(1, HF_SWAPABLE, HAF_ZERO_INIT);
         /* Die zweite Stimme gibt es selten: erst Platz fuer eine Note,
          * StaffEnsure vergroessert den Block, wenn sie gebraucht wird. */
         g_staffEventsHandle[VOICE2(s)] = MemAlloc(sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
@@ -2023,6 +2024,7 @@ static void InsertEvent(Boolean rest, sword st, sword al)
 {
     NEvent *localEvent, ne;
     word    s = g_curPart, first;
+    dword   t;
 
     if (!VoiceReach(1)) {
         @send process::MSG_NP_NOTIFY(@StrFull);
@@ -2043,6 +2045,8 @@ static void InsertEvent(Boolean rest, sword st, sword al)
         ne.al[0] = (sbyte) al;
         g_activeChordStep = (sbyte) st;
     }
+    t = ChangesFollowStart(s, g_curPos);
+    if (t != NO_FOLLOW) ChangesFollow(t, 0, EventTicks(&ne));
     localEvent = (NEvent *) MemLock(g_staffEventsHandle[s]);
     memmove(localEvent + g_curPos + 1, localEvent + g_curPos, (g_staffEventCount[s] - g_curPos) * sizeof(NEvent));
     localEvent[g_curPos] = ne;
@@ -3001,7 +3005,16 @@ static Boolean HandleKey(word character, word flags)
     case 'i': case 'I':                 /* Staccato, wie der i-Punkt */
         ToggleArtic(EF_STACC);
         return TRUE;
-    case 'y': case 'Y': case '>':       /* Akzent */
+    case '<':                           /* Gabel: lauter werden */
+        @send process::MSG_NC_CRESC();
+        return TRUE;
+    case '>':                           /* leiser; an einer Note: Akzent */
+        if (count > 1) {
+            @send process::MSG_NC_DIM();
+            return TRUE;
+        }
+        /* durch */
+    case 'y': case 'Y':                 /* Akzent */
         ToggleArtic(EF_ACCENT);
         return TRUE;
     case 'u': case 'U':
@@ -3204,14 +3217,18 @@ static void SelectAll(void)
     p = AppendStringField(buf, @StrStatus, 1);
     *p++ = ' ';
     p = AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
+    if (PART_VOICE(g_curPart)) {
+        strcpy(p, ", ");
+        p = AppendStringField(p + 2, @StrStatus, 10);   /* "2. Stimme" */
+    }
     strcpy(p, " (");
     p += 2;
     p = AppendStringField(p, @StrClef, g_scoreHeader.clef[PART_STAFF(g_curPart)]);
     strcpy(p, ")");
     @call NLyrStaff::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
-    p = (char *) MemLock(g_lyricsHandle[PART_STAFF(g_curPart)]);
+    p = (char *) MemLock(g_lyricsHandle[g_curPart]);
     @call NLyrText::MSG_VIS_TEXT_REPLACE_ALL_PTR(p, 0);
-    MemUnlock(g_lyricsHandle[PART_STAFF(g_curPart)]);
+    MemUnlock(g_lyricsHandle[g_curPart]);
     @call NLyrDialog::MSG_GEN_INTERACTION_INITIATE();
 }
 
@@ -3232,7 +3249,7 @@ static void SelectAll(void)
     if (!h) return;
     UndoPush();
     if (n > LYR_MAX) n = LYR_MAX;
-    LyricsSet(PART_STAFF(g_curPart), (char *) MemLock(h), (word) n);
+    LyricsSet(g_curPart, (char *) MemLock(h), (word) n);
     MemUnlock(h);
     MemFree(h);
     Changed(TRUE);
@@ -3412,6 +3429,35 @@ static void ChordStore(void)
     n = SelectionGet(&first);
     if ((n > 1 ? SlurRange(g_curPart, first, first + n - 1) : SlurToggle(g_curPart, e)) == SLT_FULL) @send process::MSG_NP_NOTIFY(@StrFull);
     Changed(TRUE);
+}
+
+/* Gabel von der ersten bis zur letzten markierten Note; bei einer Note
+ * beginnt sie dort und reicht bis zum naechsten Zeichen */
+static void HairToggle(byte hair)
+{
+    word e = MarkTarget(), first, n;
+
+    StopPlay();
+    if (e == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    n = SelectionGet(&first);
+    UndoPush();
+    if (!HairRange(g_curPart, (n > 1) ? first : e, (n > 1) ? first + n - 1 : e, hair))
+        @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Crescendo (Taste <) und Decrescendo (Taste >) */
+@method NProcessClass, MSG_NC_CRESC
+{
+    HairToggle(MX_CRESC);
+}
+
+@method NProcessClass, MSG_NC_DIM
+{
+    HairToggle(MX_DIM);
 }
 
 /* EF_STACC und EF_ACCENT von Ereignis e der Stimme mit dem Cursor */
@@ -3701,10 +3747,12 @@ static word MeterMeasure(void)
     GfxSetTool(g_mouseMode);
     GfxActivateForMode();
     if (g_mouseMode == MM_NOTE || g_mouseMode == MM_TEXT) ViewFocus();
-    @send self::MSG_NC_REDRAW();
     if (wasText != (g_mouseMode == MM_TEXT)) {
+        /* leere Kopfzeilen erscheinen oder verschwinden. Bis 2.10 ging die
+         * Meldung an den Prozess, der sie nicht kennt: Das alte Bild blieb
+         * stehen. */
         Relayout();
-        @send self::MSG_NC_REDRAW();
+        @send g_curDoc::MSG_NC_REDRAW();
     }
     UpdateStatus();
 }

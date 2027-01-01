@@ -249,14 +249,14 @@ void ShowTextCaret(void)
 
     LockAll();
     if (g_activeTextElement == TE_LYRICS) {
-        e = SlotEvent(g_lyricStaff, g_lyricSyllableIndex);
+        e = SlotEvent(g_lyricPart, g_lyricSyllableIndex);
         if (e == 0xffff || !g_layoutSystemCount) {
             UnlockAll();
             return;
         }
-        for (i = 0; i + 1 < g_layoutSystemCount && ON(g_lyricStaff, e) >= g_layoutSystems[i].t1; i++) ;
-        x = ColumnX(i, ON(g_lyricStaff, e));
-        y = g_layoutSystems[i].ly[g_lyricStaff] + g_lyricVerse * LyrLineH();
+        for (i = 0; i + 1 < g_layoutSystemCount && ON(g_lyricPart, e) >= g_layoutSystems[i].t1; i++) ;
+        x = ColumnX(i, ON(g_lyricPart, e));
+        y = g_layoutSystems[i].ly[g_lyricPart] + g_lyricVerse * LyrLineH();
         top = PageTop(g_layoutSystems[i].page);
         left = PageLeft(g_layoutSystems[i].page);
     } else {
@@ -305,6 +305,40 @@ void TxSetEl(byte el)
 }
 
 /***********************************************************************
+ *              LyricVoice
+ ***********************************************************************
+ * ZWECK:       Bild auf/ab beim Schreiben: Liedtext der Stimme darueber
+ *              (d < 0) oder darunter, bei derselben Note.
+ ***********************************************************************/
+static void LyricVoice(sword d)
+{
+    word  part = g_lyricPart, next, e, n = 0;
+    dword t = 0;
+
+    LockAll();
+    e = SlotEvent(part, g_lyricSyllableIndex);
+    if (e != 0xffff) t = ON(part, e);
+    for (;;) {                          /* Stimmen ohne Noten auslassen */
+        next = VoiceNext(part, d);
+        if (next == part) break;
+        part = next;
+        n = SlotCount(part);
+        if (n) break;
+    }
+    if (n) {
+        for (e = 0; e < g_staffEventCount[part] && ON(part, e) < t; e++) ;
+        g_lyricSyllableIndex = SlotIndex(part, e);
+        if (g_lyricSyllableIndex >= n) g_lyricSyllableIndex = n - 1;
+        g_lyricPart = g_curPart = (byte) part;
+        g_curPos = SlotEvent(part, g_lyricSyllableIndex);
+        g_lyricVerse = 0;
+    }
+    UnlockAll();
+    if (n) SelectNone();
+    g_textUndoSaved = FALSE;
+}
+
+/***********************************************************************
  *              TextKey
  ***********************************************************************
  * ZWECK:       Taste bei aktiver Text-Schreibmarke.
@@ -313,7 +347,8 @@ void TxSetEl(byte el)
  * VORGEHEN:    Liedtext: Buchstaben haengen an die Silbe; Leertaste
  *              (Wortende) und "-" (Silbe getrennt) gehen zur naechsten
  *              Note, "_" laesst eine Note ohne Silbe; Pfeile links/
- *              rechts, Tab: Note; hoch/runter: Strophe; Rueckschritt:
+ *              rechts, Tab: Note; hoch/runter: Strophe; Bild
+ *              auf/ab: andere Stimme; Rueckschritt:
  *              Zeichen weg, am Silbenanfang zurueck zur vorigen Note;
  *              Entf: Silbe raus (die folgenden ruecken vor); Einfg:
  *              leere Silbe davor. Kopfzeilen: wie ein Textfeld;
@@ -337,8 +372,8 @@ Boolean TextKey(word character, word flags)
     }
     if (g_activeTextElement == TE_LYRICS) {
         LockAll();
-        n = SlotCount(g_lyricStaff);
-        SylAt(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, &len, &fl);
+        n = SlotCount(g_lyricPart);
+        SylAt(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, &len, &fl);
         UnlockAll();
         if (!n) return FALSE;
         if (ctrl) {
@@ -369,24 +404,30 @@ Boolean TextKey(word character, word flags)
                 if (g_lyricVerse + 1 < MAXVERSE) g_lyricVerse++;
                 g_textUndoSaved = FALSE;
                 break;
+            case VC_PREVIOUS:
+                LyricVoice(-1);
+                break;
+            case VC_NEXT:
+                LyricVoice(1);
+                break;
             case VC_BACKSPACE:
                 TextUndoSave();
                 if (len || (fl & SY_HYPH)) {
-                    LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_BACK, 0);
+                    LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_BACK, 0);
                 } else if (g_lyricSyllableIndex) {
                     g_lyricSyllableIndex--;
-                    LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
+                    LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
                 }
                 TxChanged(TRUE);
                 return TRUE;
             case VC_DEL:
                 TextUndoSave();
-                LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_DEL, 0);
+                LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_DEL, 0);
                 TxChanged(TRUE);
                 return TRUE;
             case VC_INS:
                 TextUndoSave();
-                LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_INS, 0);
+                LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_INS, 0);
                 TxChanged(TRUE);
                 return TRUE;
             default:
@@ -401,22 +442,22 @@ Boolean TextKey(word character, word flags)
             /* Wortende; auf einer Note ohne Silbe bleibt die Marke stehen
              * (so darf nach "_" ein Leerzeichen folgen) */
             if (!len) return TRUE;
-            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
+            LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 0);
             if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
             break;
         case '-':
             if (!len) return TRUE;
-            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 1);
+            LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_HYPH, 1);
             if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
             break;
         case '_':
             if (len && g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
-            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_SKIP, 0);
+            LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_SKIP, 0);
             if (g_lyricSyllableIndex + 1 < n) g_lyricSyllableIndex++;
             break;
         default:
             if (lo8 < ' ' || lo8 == '\r') return TRUE;
-            LyricsEdit(g_lyricStaff, g_lyricVerse, g_lyricSyllableIndex, LE_CHAR, (char) lo8);   /* zu lang: bleibt */
+            LyricsEdit(g_lyricPart, g_lyricVerse, g_lyricSyllableIndex, LE_CHAR, (char) lo8);   /* zu lang: bleibt */
             break;
         }
         TxChanged(TRUE);
@@ -527,7 +568,7 @@ static word HdCaretAt(byte el, sword px, word align)
  ***********************************************************************/
 Boolean TextClick(sword x, sword y)
 {
-    word   p, i, s, e, best = 0xffff, v;
+    word   p, i, s, part, e, best = 0xffff, v;
     sword  px, py, yT, yS, yN, yM, d, bd, h;
     byte   el = TE_NONE;
     word   align = 1;
@@ -563,15 +604,24 @@ Boolean TextClick(sword x, sword y)
         return FALSE;
     }
     q = &g_layoutSystems[i];
-    s = 0;
+    s = 0;                              /* erst die Notenzeile, dann die Stimme */
     while (s + 1 < g_scoreHeader.nStaff && py >= q->sy[s + 1] - g_staffLineSpacing * 2) s++;
     v = 0;
     h = LyrLineH();
+    part = (PART_STAFF(g_curPart) == s) ? g_curPart : s;
+    if (!g_staffEventCount[part]) part = s;
     if (py >= q->ly[s] - h / 4) {
+        /* Zeilen der ersten Stimme, darunter die der zweiten. Darunter
+         * beginnt eine neue Strophe der Stimme, in der der Cursor steht. */
         v = (word) ((py - q->ly[s] + h / 4) / h);
-        if (v > g_verseCountPerStaff[s]) v = g_verseCountPerStaff[s];       /* eine neue Strophe darunter */
+        if (v < g_verseCount[s]) part = s;
+        else if (v < STAFF_LYRICS(s)) {
+            part = VOICE2(s);
+            v -= g_verseCount[s];
+        } else v = g_verseCount[part];
         if (v >= MAXVERSE) v = MAXVERSE - 1;
     }
+    s = part;
     bd = 0x7fff;
     for (e = q->e0[s]; e < g_staffEventCount[s] && ON(s, e) < q->t1; e++) {
         if (!LyricSlot(s, e)) continue;
@@ -588,9 +638,11 @@ Boolean TextClick(sword x, sword y)
     UnlockAll();
     if (best == 0xffff) return FALSE;
     TxSetEl(TE_LYRICS);
-    g_lyricStaff = (byte) s;
+    g_lyricPart = (byte) s;
     g_lyricVerse = (byte) v;
     g_curPart = (byte) s;
+    g_curPos = best;
+    SelectNone();
     g_textEditingActive = TRUE;
     return TRUE;
 }

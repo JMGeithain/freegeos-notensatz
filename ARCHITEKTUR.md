@@ -1,6 +1,6 @@
-# Notensatz 2.10 – Architektur (31. Dezember 2026)
+# Notensatz 2.11 – Architektur (1. Januar 2027)
 
-> **Stand:** Version 2.10 (Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.11 (Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -850,3 +850,17 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 - **MIDI:** `WrTimeline` ordnet Tempo (Fermaten), Taktart und Tonart in Spur 0
   nach der Zeit im Ablauf. Block 7D `NC` enthält die Tabelle für den eigenen
   Import; `MiChanges` wertet sonst FF 58 und FF 59 aus.
+
+## Mitwandernde Wechsel, Liedtext je Stimme, Gabeltasten (2.11)
+
+- **Wechsel:** Wer in einer Stimme einfügt, löscht oder Notenwerte ändert,
+  ruft vorher `ChangesFollowStart` und `ChangesFollow` auf (`InsertEvent`,
+  `EventsInsert`, `EventsRemove`, `EventsSetFlags`). Gemerkt wird je Wechsel,
+  wie weit seine Note vom Taktanfang entfernt ist (`FO_offset`) und was davor
+  noch fehlt (`FO_removed`). Beides steht nicht in der Datei.
+- **Liedtext:** `g_lyricsHandle`, `g_lyricsLength`, `g_lockedLyrics`,
+  `g_verseCount` und `Sys.ly` zählen jetzt in Parts. Ob unter einer Zeile Text
+  steht, sagt `STAFF_LYRICS(s)`. Datei: Abschnitt `L2` (`LYRICS_TAG`) am Ende,
+  in `*.NOT` zwei Felder am Ende von `NotMap`, in MIDI der Block `NL` in der
+  Spur der zweiten Stimme.
+- **Gabeln:** `HairRange` in `nexpr.goc`.

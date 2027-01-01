@@ -476,7 +476,8 @@ static Boolean WriteMidi(void)
             /* Notensatz-Block 7D "NV": zweite Stimme dieser Notenzeile */
             WrVlq(0); WrByte(0xff); WrByte(0x7f); WrVlq(4);
             WrByte(0x7d); WrByte('N'); WrByte('V'); WrByte((byte) PART_STAFF(s));
-        } else if (g_lyricsLength[s]) {
+        }
+        if (g_lyricsLength[s]) {
             /* alle Strophen als Notensatz-Block (7D "NL"); g_lockedLyrics[]
              * ist durch LockAll gelockt, g_lyricsLength die Laenge */
             WrVlq(0); WrByte(0xff); WrByte(0x7f);
@@ -491,8 +492,8 @@ static Boolean WriteMidi(void)
             word skip;
             /* Liedtext: beim zweiten Mal die 2. Strophe, wenn es sie gibt.
              * Silben vor diesem Stueck ueberlesen. */
-            lp = (g->PS_pass && !PART_VOICE(s)) ? VerseStart(s, 1) : NULL;
-            if (!lp && !PART_VOICE(s)) lp = VerseStart(s, 0);
+            lp = g->PS_pass ? VerseStart(s, 1) : NULL;
+            if (!lp) lp = VerseStart(s, 0);
             skip = 0;
             while (skip < g_staffEventCount[s] && ON(s, skip) < g->PS_from) skip++;
             for (k = SlotIndex(s, skip); k && lp; k--)
@@ -712,6 +713,15 @@ static Boolean SecondVoiceUsed(void)
     return FALSE;
 }
 
+/* Hat irgendeine zweite Stimme Liedtext? */
+static Boolean SecondLyricsUsed(void)
+{
+    word s;
+
+    for (s = 0; s < g_scoreHeader.nStaff; s++) if (g_lyricsLength[VOICE2(s)]) return TRUE;
+    return FALSE;
+}
+
 /* Groesse eines Schnappschusses der jetzigen Partitur in Byte,
  * ohne etwas zu belegen. Damit kann CleanSnapshotRefresh alte
  * Rueckgaengig-Schritte schon vor dem Belegen hergeben, statt
@@ -731,6 +741,8 @@ dword SnapshotNeed(void)
         for (s = 0; s < g_scoreHeader.nStaff; s++)
             need += 2 + (dword) g_staffEventCount[VOICE2(s)] * sizeof(NEvent);
     }
+    need += 2;
+    for (s = 0; s < g_scoreHeader.nStaff; s++) need += 2 + g_lyricsLength[VOICE2(s)];
     return need;
 }
 
@@ -771,7 +783,7 @@ MemHandle SnapshotTake(void)
     sh.curPos = g_curPos;
     sh.lyricSyllableIndex = g_lyricSyllableIndex;
     sh.curPart = g_curPart;
-    sh.lyricStaff = g_lyricStaff;
+    sh.lyricStaff = g_lyricPart;
     sh.lyricVerse = g_lyricVerse;
     sh.activeTextElement = g_activeTextElement;
     sh.chain[0] = sh.chain[1] = 0;
@@ -907,7 +919,7 @@ Boolean SnapshotRestore(MemHandle h)
     if (err) return FALSE;
     g_curPart = (byte) ((sh.curPart < MAX_PARTS && PART_STAFF(sh.curPart) < g_scoreHeader.nStaff) ? sh.curPart : 0);
     g_curPos = (sh.curPos <= g_staffEventCount[g_curPart]) ? sh.curPos : g_staffEventCount[g_curPart];
-    g_lyricStaff = (sh.lyricStaff < g_scoreHeader.nStaff) ? sh.lyricStaff : 0;
+    g_lyricPart = (sh.lyricStaff < MAX_PARTS && PART_STAFF(sh.lyricStaff) < g_scoreHeader.nStaff) ? sh.lyricStaff : 0;
     g_lyricVerse = (sh.lyricVerse < MAXVERSE) ? sh.lyricVerse : 0;
     g_lyricSyllableIndex = sh.lyricSyllableIndex;
     g_activeTextElement = (sh.activeTextElement < NUM_TEXT_ELEMENTS) ? sh.activeTextElement : TE_LYRICS;
@@ -929,6 +941,7 @@ Boolean SnapshotRestore(MemHandle h)
 #define MARKS_TAG   0x4b4d      /* "MK": Tabelle der Zeichen folgt */
 #define VOICES_TAG  0x3256      /* "V2": zweite Stimmen folgen */
 #define CHANGES_TAG 0x4843      /* "CH": Takt- und Tonartwechsel folgen */
+#define LYRICS_TAG  0x324c      /* "L2": Liedtext der zweiten Stimmen folgt */
 
 /* Zahl der Ereignisse und die Ereignisse eines Parts schreiben */
 static Boolean WriteEvents(word part)
@@ -940,6 +953,38 @@ static Boolean WriteEvents(word part)
     n *= sizeof(NEvent);
     done = IoWrite(MemLock(g_staffEventsHandle[part]), n);
     MemUnlock(g_staffEventsHandle[part]);
+    return (Boolean) (done == n);
+}
+
+/* Liedtext eines Parts: Laenge, dann die Zeichen (ohne 0) */
+static Boolean WriteLyrics(word part)
+{
+    word n = g_lyricsLength[part], done;
+
+    if (IoWrite(&n, 2) != 2) return FALSE;
+    if (!n) return TRUE;
+    done = IoWrite(MemLock(g_lyricsHandle[part]), n);
+    MemUnlock(g_lyricsHandle[part]);
+    return (Boolean) (done == n);
+}
+
+/* Gegenstueck; liest ueber einen eigenen Block */
+static Boolean ReadLyrics(word part)
+{
+    MemHandle block;
+    char     *text;
+    word      n, i, done;
+
+    if (IoRead(&n, 2) != 2 || n > LYR_MAX) return FALSE;
+    if (!n) return TRUE;
+    block = MemAlloc(n, HF_SWAPABLE, 0);
+    if (!block) return FALSE;
+    text = (char *) MemLock(block);
+    done = IoRead(text, n);
+    for (i = 0; i < done; i++) if (!text[i]) text[i] = ' ';
+    if (done == n) LyricsSet(part, text, n);
+    MemUnlock(block);
+    MemFree(block);
     return (Boolean) (done == n);
 }
 
@@ -1000,14 +1045,7 @@ static Boolean WriteScore(void)
     if (IoWrite(&g_scoreHeader, sizeof(g_scoreHeader)) != sizeof(g_scoreHeader)) return FALSE;
     if (IoWrite(&g_scoreText, sizeof(g_scoreText)) != sizeof(g_scoreText)) return FALSE;
     for (s = 0; s < g_scoreHeader.nStaff && ok; s++) {
-        ok = WriteEvents(s);
-        /* Liedtext: Laenge, dann die Zeichen (ohne 0) */
-        n = g_lyricsLength[s];
-        if (ok && IoWrite(&n, 2) != 2) ok = FALSE;
-        if (ok && n) {
-            if (IoWrite(MemLock(g_lyricsHandle[s]), n) != n) ok = FALSE;
-            MemUnlock(g_lyricsHandle[s]);
-        }
+        ok = (Boolean) (WriteEvents(s) && WriteLyrics(s));
     }
     /* Akkorde und Taktzeichen (2.3) hinten an: Aeltere Fassungen hoeren
      * vorher auf zu lesen. In der *.NOT-Datei folgt hier die Grafik,
@@ -1027,12 +1065,18 @@ static Boolean WriteScore(void)
         if (IoWrite(&n, 2) != 2) ok = FALSE;
         for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteEvents(VOICE2(s));
     }
-    /* Wechsel (2.10) zuletzt: 2.7 bis 2.9 hoeren an der fremden Kennung auf */
+    /* Wechsel (2.10) dahinter: 2.7 bis 2.9 hoeren an der fremden Kennung auf */
     if (ok && g_ioBlockHandle && g_changeCount) {
         n = CHANGES_TAG;
         if (IoWrite(&n, 2) != 2 || IoWrite(&g_changeCount, 2) != 2) ok = FALSE;
         n = g_changeCount * sizeof(Change);
         if (ok && IoWrite(g_changes, n) != n) ok = FALSE;
+    }
+    /* Liedtext der zweiten Stimmen (2.11) */
+    if (ok && g_ioBlockHandle && SecondLyricsUsed()) {
+        n = LYRICS_TAG;
+        if (IoWrite(&n, 2) != 2) ok = FALSE;
+        for (s = 0; s < g_scoreHeader.nStaff && ok; s++) ok = WriteLyrics(VOICE2(s));
     }
     /* Keine Grafik hier: Sie lebt in den grobj-Bodies des
      * Dokuments bzw. als Transferketten im Schnappschuss und in
@@ -1077,24 +1121,11 @@ static word ReadScore(void)
     for (s = 0; s < MAX_STAVES; s++) {
         g_staffEventCount[s] = g_staffEventCount[VOICE2(s)] = 0;
         LyricsSet(s, "", 0);
+        LyricsSet(VOICE2(s), "", 0);
     }
     for (s = 0; s < h.nStaff; s++) {
         if (!ReadEvents(s)) return FERR_FORMAT;
-        if (v2) {
-            /* Liedtext: ueber einen eigenen Block einlesen */
-            if (IoRead(&n, 2) != 2 || n > LYR_MAX) return FERR_FORMAT;
-            if (n) {
-                tb = MemAlloc(n, HF_SWAPABLE, 0);
-                if (!tb) return FERR_FORMAT;
-                tp = (char *) MemLock(tb);
-                k = IoRead(tp, n);
-                for (i = 0; i < n; i++) if (!tp[i]) tp[i] = ' ';
-                if (k == n) LyricsSet(s, tp, n);
-                MemUnlock(tb);
-                MemFree(tb);
-                if (k != n) return FERR_FORMAT;
-            }
-        }
+        if (v2 && !ReadLyrics(s)) return FERR_FORMAT;
     }
     /* Grafik: NOTSATZ4 traegt sie als Transferketten ausserhalb
      * dieses Blocks; NOTSATZ3 als alte GObj-Saetze, die der
@@ -1153,6 +1184,11 @@ static word ReadScore(void)
                     if (!ReadEvents(VOICE2(s))) return FERR_FORMAT;
                 continue;
             }
+            if (k == LYRICS_TAG) {
+                for (s = 0; s < h.nStaff; s++)
+                    if (!ReadLyrics(VOICE2(s))) return FERR_FORMAT;
+                continue;
+            }
             if (k == CHANGES_TAG) {
                 if (IoRead(&n, 2) != 2 || n > MAX_CHANGES ||
                     IoRead(g_changes, n * sizeof(Change)) != n * sizeof(Change)) return FERR_FORMAT;
@@ -1197,6 +1233,8 @@ typedef struct {
     word voiceN[MAX_STAVES];    /* Zahl ihrer Ereignisse */
     word changeN;               /* Takt- und Tonartwechsel (2.10) */
     Change changes[MAX_CHANGES];
+    word lyrics[MAX_STAVES];    /* Bloecke: Liedtext der zweiten Stimmen (2.11) */
+    word lyricN[MAX_STAVES];    /* ... Laenge */
 } NotMap;
 
 static Boolean WriteNotFile(void)
@@ -1260,6 +1298,23 @@ static Boolean WriteNotFile(void)
         nm = (NotMap *) VMLock(vf, mb, &mh);
         nm->voices[s] = block;
         nm->voiceN[s] = n;
+        VMDirty(mh);
+        VMUnlock(mh);
+    }
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        VMBlockHandle block;
+        MemHandle mem;
+
+        n = g_lyricsLength[VOICE2(s)];
+        if (!n) continue;
+        block = VMAlloc(vf, n, 0);
+        memcpy(VMLock(vf, block, &mem), MemLock(g_lyricsHandle[VOICE2(s)]), n);
+        MemUnlock(g_lyricsHandle[VOICE2(s)]);
+        VMDirty(mem);
+        VMUnlock(mem);
+        nm = (NotMap *) VMLock(vf, mb, &mh);
+        nm->lyrics[s] = block;
+        nm->lyricN[s] = n;
         VMDirty(mh);
         VMUnlock(mh);
     }
@@ -1357,6 +1412,15 @@ static word ReadNotTail(void)
             MemUnlock(g_staffEventsHandle[VOICE2(s)]);
             g_staffEventCount[VOICE2(s)] = n;
         }
+        VMUnlock(mh);
+    }
+    for (s = 0; s < g_scoreHeader.nStaff; s++) {
+        const char *text;
+
+        n = nm.lyricN[s];
+        if (!nm.lyrics[s] || !n || n > LYR_MAX) continue;
+        text = (const char *) VMLock(vf, nm.lyrics[s], &mh);
+        if ((word) MemGetInfo(mh, MGIT_SIZE) >= n) (void) LyricsSet(VOICE2(s), text, n);
         VMUnlock(mh);
     }
     MarksCheck();

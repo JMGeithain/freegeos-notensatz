@@ -20,7 +20,7 @@
  *       Hilfslinien und Haelse brauchen; Seitenumbruch, wenn die Zeile
  *       nicht mehr auf die Seite passt.
  *
- *  Liedtext: je Notenzeile ein Text, jede Zeile eine Strophe. Die
+ *  Liedtext: je Stimme ein Text, jede Zeile eine Strophe. Die
  *  Silben werden beim Satz der Reihe nach auf die Noten verteilt
  *  (Pausen und angebundene Noten bekommen keine). Darum muss beim
  *  Einfuegen oder Loeschen von Noten nichts umgerechnet werden.
@@ -128,7 +128,7 @@ static MemHandle layoutColumnsHandle, layoutSystemsHandle, onsetTimesHandle;
 static MemHandle lyricWidthsHandle;
 static byte   *lyricHalfWidths;                 /* je Spalte: halbe Silbenbreite (Punkte),
                                      * Bit 7 = Bindestrich folgt */
-/* g_verseCountPerStaff: Definition im Hauptmodul (nstate) Strophen je Notenzeile (beim Satz) */
+/* g_verseCount: Definition im Hauptmodul (nstate) Strophen je Notenzeile (beim Satz) */
 static word    layoutLockDepth;
 /* g_staffLineSpacing: Definition im Hauptmodul (nstate) Linienabstand (intern) */
 static Boolean scoreTooLong;             /* mehr als MAXPAGES Seiten */
@@ -328,7 +328,7 @@ void LockAll(void)
     if (layoutLockDepth++) return;
     for (s = 0; s < MAX_PARTS; s++)
         g_lockedStaffEvents[s] = (NEvent *) MemLock(g_staffEventsHandle[s]);
-    for (s = 0; s < MAX_STAVES; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         g_lockedLyrics[s] = g_lyricsHandle[s] ? (char *) MemLock(g_lyricsHandle[s]) : NULL;
     }
     g_lockedMarks = (Mark *) MemLock(g_marksHandle);
@@ -346,7 +346,7 @@ void UnlockAll(void)
 
     if (!layoutLockDepth || --layoutLockDepth) return;
     for (s = 0; s < MAX_PARTS; s++) MemUnlock(g_staffEventsHandle[s]);
-    for (s = 0; s < MAX_STAVES; s++) {
+    for (s = 0; s < MAX_PARTS; s++) {
         if (g_lyricsHandle[s]) MemUnlock(g_lyricsHandle[s]);
         g_lockedLyrics[s] = NULL;
     }
@@ -935,7 +935,7 @@ static void StaffExtent(word s, const Sys *y, sword *above, sword *below)
             else low = (hi - 7 < lo) ? hi - 7 : lo;                 /* Hals runter */
         }
         if (stem >= 0) top += tri;
-        if (stem ? stem < 0 : !g_verseCountPerStaff[s]) low -= tri;
+        if (stem ? stem < 0 : !STAFF_LYRICS(s)) low -= tri;
         if (p->fl & EF_ARTIC) {
             /* Staccatopunkt und Akzent (DrawArtic). Unter einem Balken kann
              * der Hals anders stehen als hier gedacht: beide Seiten. */
@@ -1061,13 +1061,15 @@ void Layout(void)
      *     GState ohne Fenster */
     memset(lyricHalfWidths, 0, g_layoutColumnCount);
     mg = GrCreateState(NullHandle);
-    for (s = 0; s < g_scoreHeader.nStaff; s++) {
-        g_verseCountPerStaff[s] = (byte) VerseCount(s);
+    memset(g_verseCount, 0, MAX_PARTS);
+    FOR_EACH_PART(s) {
+        if (PART_VOICE(s) && !g_staffEventCount[s]) continue;
+        g_verseCount[s] = (byte) VerseCount(s);
         /* beim Schreiben: Zeile der Schreibmarke gibt es schon */
-        if (g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricStaff && !g_printing && g_verseCountPerStaff[s] < g_lyricVerse + 1) {
-            g_verseCountPerStaff[s] = g_lyricVerse + 1;
+        if (g_textEditingActive && g_activeTextElement == TE_LYRICS && s == g_lyricPart && !g_printing && g_verseCount[s] < g_lyricVerse + 1) {
+            g_verseCount[s] = g_lyricVerse + 1;
         }
-        for (v = 0; v < g_verseCountPerStaff[s]; v++) {
+        for (v = 0; v < g_verseCount[s]; v++) {
             lp = VerseStart(s, v);
             c = 0;
             for (e = 0; e < g_staffEventCount[s] && lp; e++) {
@@ -1204,9 +1206,10 @@ void Layout(void)
         MarksRoom(y, ab);
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             /* Liedtext unter der Notenzeile: Abstand nach den tiefsten
-             * Noten, dann je Strophe eine Zeile */
+             * Noten, dann je Strophe eine Zeile; zuerst die der
+             * ersten Stimme, darunter die der zweiten */
             lo[s] = g_staffLineSpacing * 4 + ((be[s] > g_staffLineSpacing * 3 / 2) ? be[s] : g_staffLineSpacing * 3 / 2) + g_staffLineSpacing / 2;
-            if (g_verseCountPerStaff[s]) be[s] = lo[s] - g_staffLineSpacing * 4 + g_verseCountPerStaff[s] * LyrLineH();
+            if (STAFF_LYRICS(s)) be[s] = lo[s] - g_staffLineSpacing * 4 + STAFF_LYRICS(s) * LyrLineH();
         }
         gTop = ab[0] + g_staffLineSpacing;
         if (gTop < g_staffLineSpacing * 2) gTop = g_staffLineSpacing * 2;
@@ -1237,6 +1240,7 @@ void Layout(void)
         for (s = 0; s < g_scoreHeader.nStaff; s++) {
             y->sy[s] = yPos + off[s];
             y->ly[s] = y->sy[s] + lo[s];
+            y->ly[VOICE2(s)] = y->ly[s] + g_verseCount[s] * LyrLineH();
         }
         y->yTop = yPos;
         y->yBot = yPos + h;
@@ -1606,7 +1610,7 @@ dword LayoutChecksum(void)
             sum = sum * 31 + (word) y->sy[s];
             sum = sum * 31 + (word) y->dy[s];
             sum = sum * 31 + (word) y->cy[s];
-            if (g_verseCountPerStaff[s]) sum = sum * 31 + (word) y->ly[s];
+            if (STAFF_LYRICS(s)) sum = sum * 31 + (word) y->ly[s] + g_verseCount[s];
         }
     }
     UnlockAll();
@@ -1846,11 +1850,21 @@ void UpdateStatus(void)
         if (!g_textEditingActive) {
             p = AppendStringField(p, @StrText, 11);
         } else if (g_activeTextElement == TE_LYRICS) {
-            p = AppendStringField(p, @StrText, 1);
-            *p++ = ' ';
+            /* bei zwei Stimmen ohne "Text: Liedtext", sonst wird die Zeile
+             * zu lang */
+            if (g_staffEventCount[VOICE2(PART_STAFF(g_lyricPart))]) {
+                p = buf + 1;
+            } else {
+                p = AppendStringField(p, @StrText, 1);
+                *p++ = ' ';
+            }
             p = AppendStringField(p, @StrText, 2);
             *p++ = ' ';
-            p = AppendNumber(p, g_lyricStaff + 1, 1);
+            p = AppendNumber(p, PART_STAFF(g_lyricPart) + 1, 1);
+            if (g_staffEventCount[VOICE2(PART_STAFF(g_lyricPart))]) {
+                strcpy(p, ", ");        /* "2. Stimme" */
+                p = AppendStringField(p + 2, @StrStatus, 9 + PART_VOICE(g_lyricPart));
+            }
             strcpy(p, ", ");
             p += 2;
             p = AppendStringField(p, @StrText, 3);

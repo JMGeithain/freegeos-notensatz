@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nloop.goh - Schnittstelle des Moduls nloop.goc
  *
  *  Schleife: markierte Takte, die F5 wiederholt abspielt.

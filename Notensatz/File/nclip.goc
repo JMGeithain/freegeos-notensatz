@@ -377,13 +377,13 @@ void ClipCopy(Boolean cut)
         }
         break;
     case CT_LYR:
-        n = VerseText(g_lyricStaff, g_lyricVerse, buf, sizeof(buf));
+        n = VerseText(g_lyricPart, g_lyricVerse, buf, sizeof(buf));
         ClipCopyText(buf, n);
         if (cut && n) {
             /* Strophe leeren: Silbe fuer Silbe heraus */
             TextUndoSave();
-            for (i = 0; i < 2000 && VerseText(g_lyricStaff, g_lyricVerse, buf, 4); i++) {
-                LyricsEdit(g_lyricStaff, g_lyricVerse, 0, LE_DEL, 0);
+            for (i = 0; i < 2000 && VerseText(g_lyricPart, g_lyricVerse, buf, 4); i++) {
+                LyricsEdit(g_lyricPart, g_lyricVerse, 0, LE_DEL, 0);
             }
             g_lyricSyllableIndex = 0;
             Changed(TRUE);

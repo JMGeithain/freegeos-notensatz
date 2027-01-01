@@ -1,0 +1,36 @@
+[
+ [
+  "Score Setup",
+  "The change belongs to the bar number: if you insert bars before it, set it again afterwards.",
+  "If you insert or delete bars before it, the change moves along; the top staff decides. What you insert exactly at the start of its bar belongs to the new section.",
+  "ersetzen"
+ ],
+ [
+  "Score Setup",
+  "The hairpin reaches to the next volume mark, otherwise to the end of the bar.",
+  "The hairpin reaches to the next volume mark, otherwise to the end of the bar. Faster: select several notes and press < (louder) or > (softer); press again to remove the hairpin.",
+  "ersetzen"
+ ],
+ [
+  "Entering notes",
+  "Lyrics always belong to the first voice.",
+  "Each voice can have its own lyrics, see \"Lyrics\".",
+  "ersetzen"
+ ],
+ [
+  "Lyrics",
+  "Score menu, \"Lyrics\": the text for the staff in which the cursor stands.",
+  "Score menu, \"Lyrics\": the text for the staff and voice in which the cursor stands. The lyrics of the second voice stand below those of the first.",
+  "ersetzen"
+ ],
+ [
+  "Lyrics",
+  "- Up/Down arrow: another verse",
+  "- Page Up/Down: lyrics of the other voice or staff\n"
+ ],
+ [
+  "All keys at a glance",
+  "- s: start, end or remove a slur",
+  "- < / >: selected notes get louder / softer (hairpin)\n"
+ ]
+]

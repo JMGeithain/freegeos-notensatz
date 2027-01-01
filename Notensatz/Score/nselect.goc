@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nselect.goc - Mehrere markierte Noten bearbeiten
  *
  *  Markiert sind immer aufeinander folgende Noten und Pausen einer
@@ -87,8 +87,14 @@ word SelectionGet(word *first)
 /* Ereignisse first .. end - 1 herausnehmen, ohne auf Zeichen zu achten */
 static void EventsRemove(word staff, word first, word end)
 {
+    dword t = ChangesFollowStart(staff, first), ticks = 0;
+    word  i;
     NEvent *events = (NEvent *) MemLock(g_staffEventsHandle[staff]);
 
+    if (t != NO_FOLLOW) {               /* Wechsel dahinter wandern mit */
+        for (i = first; i < end; i++) ticks += EventTicks(&events[i]);
+        ChangesFollow(t, ticks, 0);
+    }
     memmove(events + first, events + end, (g_staffEventCount[staff] - end) * sizeof(NEvent));
     MemUnlock(g_staffEventsHandle[staff]);
     g_staffEventCount[staff] -= end - first;
@@ -168,6 +174,7 @@ Boolean EventsInsert(word staff, word pos, const NEvent *source, word count,
     NEvent *events;
     word    i, a, b = NO_EVENT;
     byte    r;
+    dword   t;
     Mark    m;
     Boolean insideSlur = FALSE, ok = TRUE;
 
@@ -179,6 +186,13 @@ Boolean EventsInsert(word staff, word pos, const NEvent *source, word count,
             insideSlur = (Boolean) (b == NO_EVENT || b >= pos);
         }
         UnlockAll();
+    }
+    t = ChangesFollowStart(staff, pos);
+    if (t != NO_FOLLOW) {
+        dword ticks = 0;
+
+        for (i = 0; i < count; i++) ticks += EventTicks(&source[i]);
+        ChangesFollow(t, 0, ticks);
     }
     events = (NEvent *) MemLock(g_staffEventsHandle[staff]) + pos;
     memmove(events + count, events, (g_staffEventCount[staff] - pos) * sizeof(NEvent));
@@ -271,6 +285,7 @@ void EventsSetFlags(word staff, word first, word count, byte duration,
     NEvent *e = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
     word    i, pass;
     Boolean all = TRUE, fits;
+    dword   t = ChangesFollowStart(staff, first), ticks;
 
     for (pass = 0; pass < 2; pass++) {
         for (i = 0; i < count; i++) {
@@ -287,11 +302,15 @@ void EventsSetFlags(word staff, word first, word count, byte duration,
                 if (fits && !(e[i].fl & toggle)) all = FALSE;
                 continue;
             }
+            ticks = EventTicks(&e[i]);
             if (duration != 0xff) e[i].dur = duration;
             e[i].fl = (byte) ((e[i].fl | set) & ~clear);
             if (all) e[i].fl &= ~toggle;
             else if (fits) e[i].fl |= toggle;
             if (e[i].fl & EF_REST) e[i].fl &= ~(EF_TIE | EF_ARTIC);
+            if (t == NO_FOLLOW) continue;
+            ChangesFollow(t, ticks, EventTicks(&e[i]));
+            t += EventTicks(&e[i]);
         }
     }
     MemUnlock(g_staffEventsHandle[staff]);

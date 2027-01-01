@@ -81,7 +81,7 @@ Boolean StaffEnsure(word s, word need)
 /***********************************************************************
  *              LyricsSet
  ***********************************************************************
- * ZWECK:       Liedtext von Notenzeile s ersetzen.
+ * ZWECK:       Liedtext von Part s ersetzen.
  * AUFGERUFEN:  Dialog "Liedtext", Datei lesen, neue Partitur
  * PARAMETER:   text, len  neuer Text (len Zeichen, ohne 0)
  * RUECKGABE:   FALSE, wenn kein Speicher da war (Text bleibt leer)
@@ -92,7 +92,7 @@ Boolean LyricsSet(word s, const char *text, word len)
 {
     char *p;
 
-    if (s >= MAX_STAVES || !g_lyricsHandle[s]) return FALSE;
+    if (s >= MAX_PARTS || !g_lyricsHandle[s]) return FALSE;
     if (len > LYR_MAX) len = LYR_MAX;
     if (!MemReAlloc(g_lyricsHandle[s], len + 1, 0)) {
         len = 0;
@@ -124,7 +124,7 @@ void ScoreInit(void)
     memset(&g_scoreHeader, 0, sizeof(g_scoreHeader));
     memset(&g_scoreText, 0, sizeof(g_scoreText));
     GfxClearAll();
-    for (s = 0; s < MAX_STAVES; s++) LyricsSet(s, "", 0);
+    for (s = 0; s < MAX_PARTS; s++) LyricsSet(s, "", 0);
     MarksClear();
     g_scoreHeader.tempo = 100;
     g_scoreHeader.tsNum = 4;
@@ -146,7 +146,7 @@ void ScoreInit(void)
     g_textEditingActive = FALSE;
     g_textUndoSaved = FALSE;
     g_activeTextElement = TE_LYRICS;
-    g_lyricStaff = g_lyricVerse = 0;
+    g_lyricPart = g_lyricVerse = 0;
     g_lyricSyllableIndex = 0;
     g_scoreDirty = FALSE;
 }

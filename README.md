@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.10** (Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.11** (Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -55,7 +55,7 @@ FreeGEOS finds first, which may be the other language; remove the version
 you do not want. The help files `fertig/NSHELP.000` (English,
 "Notensatz Help") and `fertig/NSHILFE.000` (German) go into the
 `USERDATA\HELP` folder; both may sit there side by side. The About box shows the running language
-("Version 2.10 (English)" / "Version 2.10 (Deutsch)"). Note
+("Version 2.11 (English)" / "Version 2.11 (Deutsch)"). Note
 entry keeps the German note names (`c d e f g a h`, `b` = B flat). Beispiele zum Öffnen liegen in `beispiele`
 (`MENUETT.NOT`, `ENTCHEN.NOT`) – am besten in den Ordner `DOCUMENT`
 kopieren.
@@ -91,7 +91,8 @@ für alle folgenden Noten, bis Sie einen anderen wählen.
 | F5 / F6 | Abspielen / ab dem Takt des Cursors abspielen; Esc hält an |
 | s | Bindebogen: an der ersten Note beginnen, an der letzten beenden; unter einem Bogen: entfernen |
 | i | Staccato an / aus |
-| y (oder >) | Akzent an / aus |
+| y | Akzent an / aus (> nur bei einer einzelnen Note) |
+| < und > | markierte Noten lauter / leiser werden (Gabel) |
 | v | Vortragszeichen: Staccato, Akzent, Fermate, Lautstärke, lauter/leiser werden |
 | l | Takt als Schleife markieren; F5 spielt sie immer wieder, Esc hebt sie auf |
 
@@ -152,8 +153,8 @@ immer.
 Die zweite Stimme darf mitten im Stück beginnen: Cursor in ihr mit Pfeil
 links/rechts oder Klick an die Stelle setzen. Die Lücke davor füllen
 unsichtbare Pausen (am Bildschirm hellgrau, nicht gedruckt). **U** macht eine
-Pause der zweiten Stimme unsichtbar oder wieder sichtbar. Liedtext gehört immer
-zur ersten Stimme. Zum Ansehen: `beispiele/NUNDANK.MID` importieren.
+Pause der zweiten Stimme unsichtbar oder wieder sichtbar. Jede
+Stimme kann eigenen Liedtext haben (ab 2.11). Zum Ansehen: `beispiele/NUNDANK.MID` importieren.
 
 ## Partitur einrichten
 
@@ -475,8 +476,7 @@ den Prüfstand laufen.
 
 ## Noch nicht drin
 
-Mehr als zwei Stimmen je Notenzeile,
-Liedtext unter der zweiten Stimme.
+Mehr als zwei Stimmen je Notenzeile.
 
 ---
 
@@ -1226,5 +1226,24 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 - MIDI: Wechsel werden geschrieben und gelesen, auch aus Dateien anderer
   Programme. Ein kurzer erster Takt (z. B. 1/4 vor 4/4) wird zum Auftakt.
 - Ein Wechsel gehört zur **Taktnummer**. Fügt man davor Takte ein, wandert er
-  nicht mit.
+  nicht mit (ab 2.11 schon).
 - Ältere Fassungen zeigen die Wechsel nicht und verlieren sie beim Speichern.
+
+## Version 2.11 (1. Januar 2027)
+
+- **Takt- und Tonartwechsel wandern mit**, wenn man davor Takte einfügt oder
+  löscht, auch Note für Note. Maßgeblich ist die oberste Notenzeile; was man in
+  den anderen nachträgt, verschiebt nichts. Genau am Taktanfang des Wechsels
+  Eingefügtes gehört zum neuen Abschnitt. Auf Takt 1 rückt ein Wechsel nie.
+- **Liedtext für beide Stimmen** einer Notenzeile: Cursor in die Stimme stellen,
+  Werkzeug „A“ und unter eine Note klicken, oder *Partitur → Liedtext*. Beim
+  Schreiben wechselt **Bild auf/ab** die Stimme. Der Text der zweiten Stimme
+  steht unter dem der ersten.
+
+  ![Zwei Texte](bilder/zwei-texte.png)
+- **Gabeln** (gibt es seit 2.5 im Fenster Vortragszeichen) jetzt auch direkt:
+  Noten markieren, **<** lauter, **>** leiser, noch einmal entfernt sie. Bei
+  einer einzelnen Note setzt > wie bisher einen Akzent.
+- Behoben: Beim Wechsel zum Text-Werkzeug und zurück blieb das alte Bild stehen.
+- Ältere Fassungen zeigen den Text der zweiten Stimme nicht und verlieren ihn
+  beim Speichern.

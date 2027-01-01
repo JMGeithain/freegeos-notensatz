@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -69,6 +69,8 @@
     @message void MSG_NC_REPEAT_LOAD();
     @message void MSG_NC_METER_LOAD();  /* Takt- und Tonartwechsel (Taste M) */
     @message void MSG_NC_METER_APPLY();
+    @message void MSG_NC_CRESC();       /* Gabel lauter (Taste <) */
+    @message void MSG_NC_DIM();         /* Gabel leiser (Taste >) */
     @message void MSG_NC_EXPR_LOAD();
     @message void MSG_NC_EXPR_APPLY();
     @message void MSG_NC_SLUR();

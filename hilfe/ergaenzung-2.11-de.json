@@ -1,0 +1,36 @@
+[
+ [
+  "Partitur einrichten",
+  "Der Wechsel gehört zur Taktnummer: Fügen Sie davor Takte ein, setzen Sie ihn danach neu.",
+  "Fügen Sie davor Takte ein oder löschen welche, wandert der Wechsel mit; maßgeblich ist die oberste Notenzeile. Was Sie genau an seinem Taktanfang einfügen, gehört schon zum neuen Abschnitt.",
+  "ersetzen"
+ ],
+ [
+  "Partitur einrichten",
+  "Die Gabel reicht bis zum nächsten Lautstärkezeichen, sonst bis zum Taktende.",
+  "Die Gabel reicht bis zum nächsten Lautstärkezeichen, sonst bis zum Taktende. Schneller: mehrere Noten markieren und < (lauter) oder > (leiser) drücken; noch einmal entfernt die Gabel.",
+  "ersetzen"
+ ],
+ [
+  "Noten eingeben",
+  "Liedtext gehört immer zur ersten Stimme.",
+  "Jede Stimme kann eigenen Liedtext haben, siehe \"Liedtext\".",
+  "ersetzen"
+ ],
+ [
+  "Liedtext",
+  "Menü Partitur, \"Liedtext\": der Text für die Notenzeile, in der der Cursor steht.",
+  "Menü Partitur, \"Liedtext\": der Text für die Notenzeile und Stimme, in der der Cursor steht. Der Text der zweiten Stimme steht unter dem der ersten.",
+  "ersetzen"
+ ],
+ [
+  "Liedtext",
+  "- Pfeil hoch/runter: andere Strophe",
+  "- Bild hoch/runter: Text der anderen Stimme oder Notenzeile\n"
+ ],
+ [
+  "Alle Tasten auf einen Blick",
+  "- s: Bindebogen beginnen, beenden, entfernen",
+  "- < / >: markierte Noten lauter / leiser werden (Gabel)\n"
+ ]
+]

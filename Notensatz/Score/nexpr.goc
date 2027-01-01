@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nexpr.goc - Vortragszeichen: Boegen, Fermaten, Lautstaerke
  *
  *  Hier steht, was die Zeichen bedeuten: Wo endet ein Bogen, wie weit
@@ -271,6 +271,64 @@ word HairStop(word s, word e, dword *t)
     return NO_EVENT;
 }
 
+/***********************************************************************
+ *              HairRange
+ ***********************************************************************
+ * ZWECK:       Tasten < und >: Gabel von Ereignis a bis b. Gibt es genau
+ *              die schon, wird sie entfernt.
+ * PARAMETER:   a, b   a == b: nur der Anfang, sie reicht bis zum naechsten
+ *                     Zeichen oder Taktende
+ *              hair   MX_CRESC oder MX_DIM
+ * RUECKGABE:   FALSE: Tabelle der Zeichen voll
+ * VORGEHEN:    Gabeln, die mittendrin beginnen oder enden, fallen weg;
+ *              Lautstaerkezeichen bleiben, dort endet die Gabel. Beginnt
+ *              bei b die naechste, endet unsere von selbst.
+ ***********************************************************************/
+Boolean HairRange(word s, word a, word b, byte hair)
+{
+    word    k, end;
+    dword   t;
+    byte    f, old;
+    Boolean same, orphan = FALSE;
+
+    LockAll();
+    old = (byte) (ExprOf(s, a) & MX_HAIR);
+    end = HairStop(s, a, &t);
+    same = (Boolean) (old == hair && (a == b || end == b));
+    /* Das Ende einer frueheren Gabel hinter b gehoert dann zu nichts */
+    k = HairFrom(s, b + 1);
+    if (k != NO_EVENT && k < b) {
+        k = HairStop(s, k, &t);
+        if (k != NO_EVENT && k > b && (ExprOf(s, k) & MX_HAIR) == MX_HAIREND) {
+            end = k;
+            orphan = TRUE;
+        }
+    }
+    UnlockAll();
+    if (same) {
+        (void) ExprChange(s, a, MX_HAIR, 0);
+        if (end != NO_EVENT) {
+            LockAll();
+            f = (byte) (ExprOf(s, end) & MX_HAIR);
+            UnlockAll();
+            if (f == MX_HAIREND) (void) ExprChange(s, end, MX_HAIR, 0);
+        }
+        return TRUE;
+    }
+    if (a == b) return ExprChange(s, a, MX_HAIR, hair);
+    if (orphan) (void) ExprChange(s, end, MX_HAIR, 0);
+    for (k = a + 1; k <= b; k++) {
+        LockAll();
+        f = ExprOf(s, k);
+        UnlockAll();
+        if (k == b && ((f & MX_HAIR) == MX_CRESC || (f & MX_HAIR) == MX_DIM)) break;
+        if (f & MX_HAIR) (void) ExprChange(s, k, MX_HAIR, 0);
+        if (f & MX_DYN) break;
+    }
+    if (k > b && !ExprChange(s, b, 0, MX_HAIREND)) return FALSE;
+    return ExprChange(s, a, MX_HAIR, hair);
+}
+
 /* Reicht ein Bogen oder eine Gabel ueber Ereignis e? Dann genuegt es
  * nicht, nach einer Aenderung nur den Takt neu zu zeichnen. */
 Boolean ExprSpans(word s, word e)
@@ -391,7 +449,7 @@ byte DynAt(DynState *d, dword t)
 Boolean ArticAbove(word part, const NEvent *p, sbyte stem, sbyte dir)
 {
     if (stem) return (Boolean) ((stem > 0) == !(p->fl & EF_TRI));
-    if ((p->fl & EF_TRI) && g_verseCountPerStaff[PART_STAFF(part)]) return FALSE;
+    if ((p->fl & EF_TRI) && STAFF_LYRICS(PART_STAFF(part))) return FALSE;
     return (Boolean) (dir < 0);
 }
 
@@ -544,7 +602,7 @@ void ExprRoom(Sys *y, sword *above, sword *below)
         if (fermata[0]) above[s] += d * 2;
         if (fermata[1]) below[s] += d * 2;
         if (!(all & MX_DYN)) continue;
-        if (g_verseCountPerStaff[s]) {
+        if (STAFF_LYRICS(s)) {
             y->dy[s] = -(above[s] + d / 2);
             above[s] += d * 5 / 2;
         } else {

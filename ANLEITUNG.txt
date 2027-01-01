@@ -1,6 +1,12 @@
-NOTENSATZ 2.10 FšR FREEGEOS (31.12.2026)
+NOTENSATZ 2.11 FšR FREEGEOS (01.01.2027)
 ============================================================
-Neu in 2.10: Takt- und Tonartwechsel mitten im Stck.
+Neu in 2.11: Liedtext auch fr die zweite Stimme
+(Cursor in die Stimme, dann Werkzeug "A"; beim Schreiben
+Bild auf/ab). Gabeln: Noten markieren, Taste < oder >.
+Takt- und Tonartwechsel wandern mit, wenn man davor
+Takte einfgt oder l”scht. ltere Fassungen verlieren
+den Text der zweiten Stimme beim Speichern.
+Seit 2.10: Takt- und Tonartwechsel mitten im Stck.
 Cursor in den Takt, Taste M. Gilt bis zum n„chsten
 Wechsel. ltere Fassungen zeigen die Wechsel nicht und
 verlieren sie beim Speichern.

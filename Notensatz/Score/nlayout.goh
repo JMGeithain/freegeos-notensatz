@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -38,8 +38,10 @@ extern Col    *g_layoutColumns;
 extern Sys    *g_layoutSystems;
 extern dword  *g_onsetTimes;
 extern NEvent *g_lockedStaffEvents[MAX_PARTS];
-extern char   *g_lockedLyrics[MAX_STAVES];
-extern byte    g_verseCountPerStaff[MAX_STAVES];
+extern char   *g_lockedLyrics[MAX_PARTS];
+extern byte    g_verseCount[MAX_PARTS];
+/* Liedtext unter Notenzeile s, gleich von welcher Stimme? */
+#define STAFF_LYRICS(s) (g_verseCount[s] + g_verseCount[VOICE2(s)])
 extern sword   g_staffLineSpacing;
 extern word    g_onsetOffsets[MAX_PARTS];
 

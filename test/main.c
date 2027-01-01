@@ -558,7 +558,7 @@ int main(void)
         CHECK(LyricsSet(0, t, strlen(t)), "Liedtext: LyricsSet fehlgeschlagen");
         Changed(TRUE);
         LockAll();
-        CHECK(g_verseCountPerStaff[0] == 2, "Liedtext: %d Strophen statt 2", g_verseCountPerStaff[0]);
+        CHECK(g_verseCount[0] == 2, "Liedtext: %d Strophen statt 2", g_verseCount[0]);
         CHECK(g_layoutSystems[0].yBot - g_layoutSystems[0].yTop > h0 + 2 * LyrLineH(),
               "Liedtext: kein Platz unter den Noten (%d -> %d)", h0, g_layoutSystems[0].yBot - g_layoutSystems[0].yTop);
         CHECK(g_layoutSystems[0].ly[0] > g_layoutSystems[0].sy[0] + g_staffLineSpacing * 4, "Liedtext: Lage falsch");
@@ -637,8 +637,8 @@ int main(void)
         LyricsSet(3, s4, strlen(s4));
         Changed(TRUE);
         LockAll();
-        CHECK(g_verseCountPerStaff[0] == 3 && g_verseCountPerStaff[3] == 1 && g_verseCountPerStaff[1] == 0, "Choral: Strophen %d %d %d",
-              g_verseCountPerStaff[0], g_verseCountPerStaff[1], g_verseCountPerStaff[3]);
+        CHECK(g_verseCount[0] == 3 && g_verseCount[3] == 1 && g_verseCount[1] == 0, "Choral: Strophen %d %d %d",
+              g_verseCount[0], g_verseCount[1], g_verseCount[3]);
         CHECK(g_layoutSystems[0].sy[1] - g_layoutSystems[0].sy[0] > g_staffLineSpacing * 4 + 3 * LyrLineH(),
               "Choral: Alt-Zeile ueberdeckt den Text");
         UnlockAll();
@@ -663,7 +663,7 @@ int main(void)
         y = PageTop(0) + (g_layoutSystems[0].ly[0] + LyrLineH() / 2) / UNITS_PER_POINT;
         UnlockAll();
         NScoreClass_MSG_META_START_SELECT(x, y, 0, &r);
-        CHECK(g_textEditingActive && g_activeTextElement == TE_LYRICS && g_lyricStaff == 0 && g_lyricVerse == 0 && g_lyricSyllableIndex == 0,
+        CHECK(g_textEditingActive && g_activeTextElement == TE_LYRICS && g_lyricPart == 0 && g_lyricVerse == 0 && g_lyricSyllableIndex == 0,
               "Text-Werkzeug: Klick unter die Note setzt keine Schreibmarke (%d %d %d)", g_textEditingActive, g_lyricVerse, g_lyricSyllableIndex);
         keys("Al-le mei-ne Ent-chen schwim-mxn");
         ctl(VC_BACKSPACE, 0); ctl(VC_BACKSPACE, 0);
@@ -678,7 +678,7 @@ int main(void)
         LockAll();
         CHECK(!strcmp(g_lockedLyrics[0], "Al-le mei-ne Ent-chen schwim-men\rAl-le mei-ne _ chen"),
               "Text-Werkzeug: Strophe 2 = \"%s\"", g_lockedLyrics[0]);
-        CHECK(g_verseCountPerStaff[0] == 2, "Text-Werkzeug: %d Strophen", g_verseCountPerStaff[0]);
+        CHECK(g_verseCount[0] == 2, "Text-Werkzeug: %d Strophen", g_verseCount[0]);
         UnlockAll();
         /* Entf nimmt Silbe 5 heraus, Einfg setzt eine leere davor */
         ctl(VC_LEFT, 0);                        /* auf "_" (Silbe 5) */
@@ -3122,6 +3122,139 @@ AccidentalReset(0);
           rewind(f); fwrite(raw, 1, len, f); fclose(f); }
         CHECK(!ImportMid("WECHSEL.MID") && g_scoreHeader.pickup == 2 && g_scoreHeader.tsNum == 4 && !g_changeCount, "Auftakt als kurzer Takt: %d, %d/%d, %d", g_scoreHeader.pickup, g_scoreHeader.tsNum, g_scoreHeader.tsDen, g_changeCount);
         printf("   Takt- und Tonartwechsel: geprueft\n");
+    }
+
+    /* ---- 32. Wechsel wandern mit, Gabeln, Liedtext der 2. Stimme (2.11) ---- */
+    {
+        static char a[30000], b[30000];
+        char *tp;
+        word i, k, r, m0;
+        FileHandle fh;
+#define TXT(p) (tp = (char *) MemLock(g_lyricsHandle[p]), MemUnlock(g_lyricsHandle[p]), tp)
+#define CM(i) g_changes[i].CH_measure
+#define CHK(x, y) CHECK(CM(0) == x && CM(1) == y, "Zeile %d: Wechsel in %d, %d statt %d, %d", __LINE__, CM(0), CM(1), x, y)
+#define PIECE() do { newScore(PR_TREBLE, 0, 4, 4, 0, "", ""); type("4cdefgagfcdefgagfcdefgagfcdefgagf"); \
+            ChangePut(4, 2, 4, 4); ChangePut(6, 2, 3, 4); Changed(TRUE); } while (0)
+        PIECE(); g_curPos = 4; SelectNone(); type("4cccc"); CHK(5, 7);           /* Takt eingefuegt */
+        NProcessClass_MSG_NC_UNDO(); type("4c"); CHK(5, 7);
+        PIECE(); g_curPos = 4; SelectNone(); type("1c"); CHK(5, 7);
+        for (i = 0; i < 4; i++) ctl(VC_BACKSPACE, 0);
+        CHECK(CM(0) < 5, "zurueck");
+        PIECE(); g_curPos = 8; SelectNone(); for (i = 0; i < 4; i++) ctl(VC_BACKSPACE, 0); CHK(3, 5);
+        type("4cdef"); CHK(4, 6);                                                 /* Takt neu geschrieben */
+        PIECE(); g_curPos = 12; SelectNone(); ctl(VC_BACKSPACE, 0); CHK(4, 6); type("4c"); CHK(4, 6);
+        PIECE(); g_curPos = 12; SelectNone(); type("4cccc"); CHK(4, 7);           /* gehoert zum neuen Abschnitt */
+        PIECE(); g_curPos = 12; SelectNone(); for (i = 0; i < 4; i++) ctl(VC_BACKSPACE, 0); CHK(3, 5);
+        type("4cdef"); CHK(4, 6); type("4cdef"); CHK(4, 7);                       /* Takt vor dem Wechsel */
+        PIECE(); g_curPos = 32; SelectNone(); type("4cdefcdef"); CHK(4, 6);       /* anhaengen */
+        PIECE(); g_curPos = 16; SelectNone(); type("4ccc"); CHK(4, 7); type("4c"); CHK(4, 7);
+        PIECE(); g_curPos = 0; SelectNone(); for (i = 0; i < 4; i++) ctl(VC_DEL, 0); CHK(3, 5);
+        for (i = 0; i < 8; i++) ctl(VC_DEL, 0);
+        CHECK(CM(0) == 2 && CM(1) > 2, "nie auf Takt 1: %d %d", CM(0), CM(1));
+        g_curPos = 0; type("4cdefcdefcdef"); CHK(4, 6);
+        /* Notenwert aendern: zwei Viertel werden Halbe, dann noch zwei */
+        PIECE(); g_selectionAnchor = 0; g_selectedEvent = 1; g_curPos = 2; key('2'); CHK(4, 6);
+        g_selectionAnchor = 2; g_selectedEvent = 3; g_curPos = 4; key('2'); CHK(5, 7);
+        /* andere Notenzeile ohne Einfluss; am Ende stehender Wechsel */
+        newScore(PR_PIANO, 0, 4, 4, 0, "", ""); type("1ccc"); ChangePut(4, 1, 4, 4); Changed(TRUE);
+        type(">"); g_curPos = 0; SelectNone(); type("1ccccc"); CHECK(CM(0) == 4, "linke Hand: %d", CM(0));
+        g_curPart = 0; g_curPos = 3; SelectNone(); ctl(VC_BACKSPACE, 0); CHECK(CM(0) == 3, "Ende weg: %d", CM(0));
+        type("1cc"); CHECK(CM(0) == 4, "Ende wieder da: %d", CM(0));
+        /* Zufall: einfuegen und loeschen; die Note am Wechsel bleibt nah */
+        for (r = 0; r < 60; r++) {
+            NEvent *ev; word at, half;
+            dword t;
+            PIECE();
+            ev = (NEvent *) MemLock(g_staffEventsHandle[0]); ev[12].st[0] = 30; MemUnlock(g_staffEventsHandle[0]);
+            for (i = 0; i < 60; i++) {
+                ev = (NEvent *) MemLock(g_staffEventsHandle[0]);
+                for (at = 0; at < g_staffEventCount[0] && ev[at].st[0] != 30; at++) ;
+                MemUnlock(g_staffEventsHandle[0]);
+                if (at >= g_staffEventCount[0]) break;
+                g_curPos = rand() % (at + 1); SelectNone();
+                if (rand() % 2 && g_curPos < at) { if (at > 8) ctl(VC_DEL, 0); }
+                else if (g_curPos < at || EventOnset(0, at) < MeasureTime(CM(0))) { key("1248"[rand() % 4]); key('c'); at++; if (g_staffEventCount[0] > 200) break; }
+                ev = (NEvent *) MemLock(g_staffEventsHandle[0]);
+                for (at = 0; at < g_staffEventCount[0] && ev[at].st[0] != 30; at++) ;
+                MemUnlock(g_staffEventsHandle[0]);
+                t = EventOnset(0, at); half = 96;
+                m0 = CM(0);
+                CHECK(CM(1) > m0 && m0 >= 2, "Ordnung %d %d", m0, CM(1));
+                if (m0 > 2) CHECK(labs((long) t - (long) MeasureTime(m0)) <= half, "Runde %d/%d: Note bei %ld, Wechsel %ld", r, i, (long) t, (long) MeasureTime(m0));
+                if (fails) break;
+            }
+            if (fails) break;
+        }
+
+        /* Gabeln */
+#define EXPR(e) (LockAll(), m0 = ExprOf(0, e), UnlockAll(), m0)
+#define MARK(x, y) do { g_selectionAnchor = x; g_selectedEvent = y; g_curPos = (y) + 1; } while (0)
+        newScore(PR_TREBLE, 0, 4, 4, 0, "Gabeln", ""); type("4cdefgagfcdefgagf");
+        MARK(0, 3); key('<');
+        CHECK(EXPR(0) == MX_CRESC && EXPR(3) == MX_HAIREND, "cresc %x %x", EXPR(0), EXPR(3));
+        MARK(3, 7); key('>');
+        CHECK(EXPR(0) == MX_CRESC && EXPR(3) == MX_DIM && EXPR(7) == MX_HAIREND, "dim %x", EXPR(3));
+        snap("32-gabeln", 0, 2.0, FALSE);
+        MARK(0, 3); key('<');
+        CHECK(EXPR(0) == 0 && EXPR(3) == MX_DIM && EXPR(7) == MX_HAIREND, "weg %x %x %x", EXPR(0), EXPR(3), EXPR(7));
+        MARK(5, 9); key('<');
+        CHECK(EXPR(3) == MX_DIM && EXPR(5) == MX_CRESC && EXPR(7) == 0 && EXPR(9) == MX_HAIREND, "ueberlappt %x %x %x", EXPR(5), EXPR(7), EXPR(9));
+        MARK(1, 4); key('<');
+        CHECK(EXPR(1) == MX_CRESC && EXPR(3) == 0 && EXPR(4) == MX_HAIREND && EXPR(5) == MX_CRESC, "ueber den Anfang %x %x", EXPR(3), EXPR(4));
+        MARK(1, 4); key('<');
+        CHECK(!EXPR(1) && !EXPR(4), "ganz weg");
+        MARK(12, 12); key('>');
+        CHECK(((NEvent *) MemLock(g_staffEventsHandle[0]))[12].fl & EF_ACCENT, "einzeln: Akzent"); MemUnlock(g_staffEventsHandle[0]);
+        NProcessClass_MSG_NC_DIM(); CHECK(EXPR(12) == MX_DIM, "Menue");
+        NProcessClass_MSG_NC_DIM(); CHECK(EXPR(12) == 0, "Menue aus");
+        for (i = 0; i < 400; i++) {
+            word x = rand() % 16, y = rand() % 16, open = 0;
+            if (x > y) { k = x; x = y; y = k; }
+            if (x == y) continue;
+            MARK(x, y); key("<>"[rand() & 1]);
+            for (k = 0; k < 16; k++) {
+                byte h = EXPR(k) & MX_HAIR;
+                if (h == MX_HAIREND) { CHECK(open, "Ende ohne Anfang bei %d (%d-%d)", k, x, y); open = 0; }
+                else if (h) open = 1;
+            }
+            if (fails) break;
+        }
+
+        /* Liedtext beider Stimmen */
+        newScore(PR_TREBLE, 1, 4, 4, 0, "Zwei Texte", ""); type("4gahgahag"); g_curPos = 0; SelectNone(); key('z'); type("4dddgddcd");
+        g_mouseMode = MM_TEXT;
+        { Sys *q; sword x, y; LockAll(); q = &g_layoutSystems[0]; x = ColumnX(0, 0); y = q->ly[0]; UnlockAll();
+          CHECK(TextClick(PageLeft(0) + x / UNITS_PER_POINT, PageTop(0) + y / UNITS_PER_POINT + 3), "Klick"); }
+        CHECK(g_lyricPart == 4, "Klick: Stimme des Cursors, %d", g_lyricPart);
+        keys("un-ten singt der Bass");
+        ctl(VC_PREVIOUS, 0);
+        CHECK(g_lyricPart == 0 && g_lyricSyllableIndex == 4, "Bild auf: %d/%d", g_lyricPart, g_lyricSyllableIndex);
+        ctl(VC_HOME, 0); keys("o-ben die an-dern "); ctl(VC_DOWN, 0); ctl(VC_HOME, 0); keys("zwei-te Stro-phe");
+        ctl(VC_NEXT, 0); CHECK(g_lyricPart == 4, "Bild ab");
+        CHECK(!strcmp(TXT(4), "un-ten singt der Bass"), "Text 2: %s", TXT(4));
+        g_textEditingActive = FALSE; g_mouseMode = MM_POINTER; Changed(TRUE);
+        CHECK(g_verseCount[0] == 2 && g_verseCount[4] == 1, "Zeilen %d %d", g_verseCount[0], g_verseCount[4]);
+        snap("32-texte", 0, 2.0, FALSE);
+        /* Klick auf die Zeilen */
+        for (i = 0; i < 4; i++) {
+            Sys *q; sword x, y; LockAll(); q = &g_layoutSystems[0]; x = ColumnX(0, 96); y = q->ly[0] + i * LyrLineH() + LyrLineH() / 2; UnlockAll();
+            g_curPart = 0; g_curPos = 0;
+            TextClick(PageLeft(0) + x / UNITS_PER_POINT, PageTop(0) + y / UNITS_PER_POINT);
+            CHECK(g_lyricPart == (i == 2 ? 4 : 0) && g_lyricVerse == (i == 1 ? 1 : i == 3 ? 2 : 0) && g_lyricSyllableIndex == 2, "Klick Zeile %d: %d/%d/%d", i, g_lyricPart, g_lyricVerse, g_lyricSyllableIndex);
+        }
+        g_textEditingActive = FALSE;
+        strcpy(a, TXT(0)); strcpy(b, TXT(4));
+        UndoPush(); LyricsSet(4, "weg", 3); Changed(TRUE); NProcessClass_MSG_NC_UNDO();
+        CHECK(!strcmp(a, TXT(0)) && !strcmp(b, TXT(4)), "Undo: %s", TXT(4));
+        NProcessClass_MSG_NC_REDO(); CHECK(!strcmp(TXT(4), "weg"), "Redo"); NProcessClass_MSG_NC_UNDO();
+        fh = FileCreate("TEXTE.NOT", 0, 0); NContentClass_MSG_NC_WRITE_FILE(fh); FileClose(fh, 0);
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", ""); CHECK(!g_lyricsLength[4], "neu");
+        fh = FileOpen("TEXTE.NOT", 0); NContentClass_MSG_NC_READ_FILE(fh); FileClose(fh, 0);
+        CHECK(!strcmp(a, TXT(0)) && !strcmp(b, TXT(4)), "NOT: %s", TXT(4));
+        fh = FileCreate("TEXTE.MID", 0, 0); NContentClass_MSG_NC_WRITE_MIDI(fh); FileClose(fh, 0);
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        CHECK(!ImportMid("TEXTE.MID"), "MIDI"); CHECK(!strcmp(a, TXT(0)) && !strcmp(b, TXT(4)), "MIDI: %s | %s", TXT(0), TXT(4));
+        printf("   Mitwandern, Gabeln, zweiter Liedtext: geprueft\n");
     }
 
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */

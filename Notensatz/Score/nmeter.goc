@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nmeter.goc - Takte, Taktart und Tonart
  *
  *  Bis 2.9 galten Taktart und Tonart fuer das ganze Stueck. Jetzt koennen
@@ -29,6 +29,15 @@ Change g_changes[MAX_CHANGES];
 word   g_changeCount;
 MeterRegion g_regions[MAX_CHANGES + 1];
 word   g_regionCount;
+
+/* Zu jedem Wechsel, siehe ChangesFollow. Steht nicht in der Datei. */
+typedef struct {
+    sdword  FO_offset;          /* so weit ist die Note, die an seinem
+                                 * Taktanfang stand, weggerueckt (Ticks) */
+    dword   FO_removed;         /* davor geloescht, noch nicht ersetzt */
+} FollowInfo;
+static FollowInfo followInfo[MAX_CHANGES];
+static dword  followTotal;              /* Laenge der Stimme */
 
 /* Laenge eines Takts in Ticks */
 static word MeterTicks(byte num, byte den)
@@ -104,6 +113,7 @@ void ChangesSet(const Change *c, word n)
     word last = 1;
 
     g_changeCount = 0;
+    memset(followInfo, 0, sizeof(followInfo));
     for (; n && g_changeCount < MAX_CHANGES; n--, c++) {
         if (c->CH_measure <= last || !(c->CH_flags & (CHF_KEY | CHF_METER))) continue;
         if ((c->CH_flags & CHF_KEY) && (c->CH_key < -7 || c->CH_key > 7)) continue;
@@ -142,7 +152,10 @@ Boolean ChangePut(word measure, sbyte key, byte num, byte den)
     for (i = 0; i < g_changeCount && g_changes[i].CH_measure < measure; i++) ;
     if (i < g_changeCount && g_changes[i].CH_measure == measure) {
         g_changeCount--;
-        for (k = i; k < g_changeCount; k++) g_changes[k] = g_changes[k + 1];
+        for (k = i; k < g_changeCount; k++) {
+            g_changes[k] = g_changes[k + 1];
+            followInfo[k] = followInfo[k + 1];
+        }
     }
     ChangesResolve();
     r = &g_regions[i];                  /* Abschnitt vor diesem Takt */
@@ -150,7 +163,12 @@ Boolean ChangePut(word measure, sbyte key, byte num, byte den)
     if (num != r->RG_num || den != r->RG_den) flags |= CHF_METER;
     if (!flags) return TRUE;
     if (g_changeCount >= MAX_CHANGES) return FALSE;
-    for (k = g_changeCount++; k > i; k--) g_changes[k] = g_changes[k - 1];
+    for (k = g_changeCount++; k > i; k--) {
+        g_changes[k] = g_changes[k - 1];
+        followInfo[k] = followInfo[k - 1];
+    }
+    followInfo[i].FO_offset = 0;
+    followInfo[i].FO_removed = 0;
     g_changes[i].CH_measure = measure;
     g_changes[i].CH_flags = flags;
     g_changes[i].CH_key = key;
@@ -175,6 +193,90 @@ void ChangesTranspose(sword steps, sword semis)
         g_changes[i].CH_key = (sbyte) k;
     }
     ChangesResolve();
+}
+
+/***********************************************************************
+ *              ChangesFollowStart
+ ***********************************************************************
+ * ZWECK:       Vor dem Einfuegen, Loeschen oder Aendern von Notenwerten
+ *              in part ab Ereignis e.
+ * RUECKGABE:   Zeit von e fuer ChangesFollow, NO_FOLLOW: nichts zu tun
+ * VORGEHEN:    Massgeblich ist die oberste Notenzeile mit Noten, ihre
+ *              erste Stimme. Sonst schoebe ein neuer Takt im Klavier den
+ *              Wechsel zweimal: einmal je Hand.
+ ***********************************************************************/
+dword ChangesFollowStart(word part, word e)
+{
+    const NEvent *events;
+    word  i;
+    dword t = 0, start = 0;
+
+    if (!g_changeCount || !g_staffEventCount[part]) return NO_FOLLOW;
+    for (i = 0; i < part; i++) if (i >= MAX_STAVES || g_staffEventCount[i]) return NO_FOLLOW;
+    events = (const NEvent *) MemLock(g_staffEventsHandle[part]);
+    for (i = 0; i < g_staffEventCount[part]; i++) {
+        if (i == e) start = t;
+        t += EventTicks(&events[i]);
+    }
+    MemUnlock(g_staffEventsHandle[part]);
+    followTotal = t;
+    return (e < g_staffEventCount[part]) ? start : t;
+}
+
+/***********************************************************************
+ *              ChangesFollow
+ ***********************************************************************
+ * ZWECK:       Bei t werden oldTicks durch newTicks ersetzt (Einfuegen:
+ *              oldTicks = 0, Loeschen: newTicks = 0).
+ * VORGEHEN:    Zu jedem Wechsel gehoert die Note, die an seinem Taktanfang
+ *              steht. Wird sie verschoben, springt der Wechsel auf den
+ *              Taktstrich, der ihr am naechsten liegt; den Rest merkt sich
+ *              FO_offset. So darf man einen Takt Note fuer Note einfuegen.
+ *              Genau am Taktanfang Eingefuegtes gehoert zum neuen
+ *              Abschnitt. Ausnahme: Davor fehlt noch etwas
+ *              Geloeschtes (FO_removed) - dann ersetzt es das. Zwei Wechsel fallen nie
+ *              auf denselben Takt und keiner auf Takt 1, damit keine
+ *              Angabe verloren geht.
+ ***********************************************************************/
+void ChangesFollow(dword t, dword oldTicks, dword newTicks)
+{
+    word   i, last, measure, before;
+    sword  moved = 0;
+    sdword start, offset, half;
+    dword  note, end = t + oldTicks;
+    dword  notes[MAX_CHANGES];
+    const MeterRegion *r;
+    FollowInfo *follow = followInfo;
+
+    if (oldTicks == newTicks) return;
+    for (i = 0; i < g_changeCount; i++, follow++) {
+        start = g_regions[i + 1].RG_start;
+        note = (dword) (start + follow->FO_offset);
+        notes[i] = note;
+        if (note > followTotal || note < t) continue;
+        if (!oldTicks && note == t && (sdword) note >= start && !follow->FO_removed) continue;
+        if (note >= end) notes[i] = note + newTicks - oldTicks;
+        else if (note > t + newTicks) notes[i] = t + newTicks;  /* seine Note ist weg */
+        if (notes[i] < note) follow->FO_removed += note - notes[i];
+        else if (follow->FO_removed < notes[i] - note) follow->FO_removed = 0;
+        else follow->FO_removed -= notes[i] - note;
+    }
+    followTotal += newTicks - oldTicks;
+    for (i = 0; i < g_changeCount; i++) {
+        r = &g_regions[i];                      /* schon berichtigt */
+        last = r->RG_measure;
+        half = r->RG_ticks / 2;
+        before = g_changes[i].CH_measure;
+        measure = before + moved;
+        if (measure <= last) measure = last + 1;
+        offset = (sdword) notes[i] - (sdword) (r->RG_start + (dword) (measure - last) * r->RG_ticks);
+        for (; offset > half; offset -= r->RG_ticks) measure++;
+        for (; offset < -half && measure > last + 1; offset += r->RG_ticks) measure--;
+        moved = (sword) (measure - before);
+        g_changes[i].CH_measure = measure;
+        followInfo[i].FO_offset = offset;
+        ChangesResolve();                       /* Beginn der folgenden */
+    }
 }
 
 /* ---- Zeit und Takt ---- */

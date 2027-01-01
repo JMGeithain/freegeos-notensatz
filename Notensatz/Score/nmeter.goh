@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.10 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
  *  DATEI:     nmeter.goh - Schnittstelle des Moduls nmeter.goc
  *
  *  Takte, Taktart und Tonart, auch wenn sie im Stueck wechseln.
@@ -41,6 +41,11 @@ void     ChangesSet(const Change *c, word n);   /* fremde Daten: wird geprueft *
 Boolean  ChangePut(word measure, sbyte key, byte num, byte den);
 void     ChangesTranspose(sword steps, sword semis);
 void     ChangesResolve(void);          /* nach jeder Aenderung am Kopf */
+
+/* Noten davor eingefuegt oder geloescht: die Wechsel wandern mit */
+dword    ChangesFollowStart(word part, word e);
+void     ChangesFollow(dword t, dword oldTicks, dword newTicks);
+#define NO_FOLLOW   0xffffffffUL        /* hier ist nichts zu verschieben */
 
 /* Fragen */
 word     RegionAt(dword t);
