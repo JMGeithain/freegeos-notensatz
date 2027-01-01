@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.12 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -56,6 +56,7 @@ resource GfxHeadUI    object
 resource BodyGOAM     object read-only shared
 resource ToolUI       ui-object
 resource NNoteToolUI  ui-object
+resource ExtraToolUI  ui-object
 resource StringsUI    lmem read-only shared
 resource EditCode code read-only shared
 resource NotesCode code read-only shared
@@ -116,6 +117,7 @@ export NTextClass
 export NAttrProxyClass
 export NColorSelClass
 export NNoteControlClass
+export NGToolControlClass
 export NHeadClass
 export NBodyClass
 export NSheetClass

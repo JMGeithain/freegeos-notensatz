@@ -1,6 +1,6 @@
-# Notensatz 2.11 – Architektur (1. Januar 2027)
+# Notensatz 2.12 – Architektur (1. Januar 2027)
 
-> **Stand:** Version 2.11 (Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.12 (Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -886,3 +886,29 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
   in `*.NOT` zwei Felder am Ende von `NotMap`, in MIDI der Block `NL` in der
   Spur der zweiten Stimme.
 - **Gabeln:** `HairRange` in `nexpr.goc`.
+
+## Werkzeuge in der Steuerung der Bibliothek (2.12)
+
+- `NGToolControl` (`NGToolControlClass`, Unterklasse von
+  `GrObjToolControlClass`) ist die einzige Werkzeugwahl. Die Gruppen
+  „Basiswerkzeuge“ und „Zeichenwerkzeuge“ samt `SyncMouseTools` sind entfallen.
+- **Warum sie bis 2.11 nichts tat:** Die Steuerung hing nicht im
+  Oberflächen-Baum und ihre Ausgabe ging an das Ziel der Anwendung; der Head
+  liegt dort nicht. Jetzt hängt sie im Optionen-Menü, und `GCI_output` ist
+  `NHead`.
+- **Eigene Werkzeuge** nach dem Vorbild von GeoWrite (`EditTextTool` in
+  `Appl/GeoWrite/UI/uiMain.ui`): `ATTR_GEN_CONTROL_APP_TOOLBOX_UI` nimmt in GOC
+  nur ein Objekt auf (`NToolNote`), darum hängt
+  `MSG_GEN_CONTROL_ADD_APP_TOOLBOX_UI` `NToolSong` und `NToolArrow` dazu.
+  Herausgenommen werden sie in `MSG_GEN_CONTROL_DESTROY_TOOLBOX_UI` und
+  `MSG_META_DETACH`, bevor die Bibliothek die Liste löscht. Im
+  Einrichten-Dialog erscheinen solche Werkzeuge nicht einzeln.
+- **Ein Werkzeug ist Klasse plus Startdaten.** Note und Gesangstext sind
+  `PointerClass`, der Pfeil `LineClass`, jeweils mit eigener Kennung `TOOL_…`.
+  `ToolClassOf()`/`ToolOfClass()` rechnen zwischen `MM_…` und dieser Form um.
+  Klick auf ein Symbol: Steuerung → `NHead` → `GfxToolChanged` →
+  `MSG_NC_SET_MOUSE`. Wechsel aus dem Programm (Esc): `GfxSetTool` → `NHead`.
+  Das Symbol markiert die Bibliothek selbst.
+- **Nummern in `toolLayout`:** Zwei Gruppen sind weggefallen.
+  `ToolLayoutUpdate` rechnet alte Einrichtungen einmal um
+  (`toolLayoutFassung = 212`).

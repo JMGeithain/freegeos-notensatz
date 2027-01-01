@@ -207,8 +207,10 @@ static inline void *LMemDeref(optr o)
 }
 static inline MemHandle OptrToHandle(optr o) { return MockIsChunk(o) ? MOCK_TABLES : 1023; }
 static inline void HelpSendHelpNotification(word t, const char *c, const char *f) {}
-static inline Boolean InitFileReadInteger(const char *c, const char *k, word *w) { return TRUE; }
-static inline void InitFileWriteInteger(const char *c, const char *k, word v) {}
+static word mockLayoutVersion;      /* toolLayoutFassung, 0: fehlt */
+static inline Boolean InitFileReadInteger(const char *c, const char *k, word *w)
+{ if (strcmp(k, "toolLayoutFassung") || !mockLayoutVersion) return TRUE; *w = mockLayoutVersion; return FALSE; }
+static inline void InitFileWriteInteger(const char *c, const char *k, word v) { if (!strcmp(k, "toolLayoutFassung")) mockLayoutVersion = v; }
 static inline void InitFileCommit(void) {}
 /* Eintrag toolLayout der GEOS.INI */
 static byte mockLayout[80]; static word mockLayoutSize;
@@ -549,6 +551,9 @@ static inline void ClipboardRemoveFromNotificationList(optr o) {}
  * Host-Pruefstand laeuft und die Tabellen geprueft werden. */
 typedef word ChunkHandle;
 #define GCCF_IS_DIRECTLY_A_FEATURE 1
+#define CCF_MARK_DIRTY 0x8000
+#define CCO_LAST 0x7fff
+#define VOF_GEOMETRY_INVALID 0x80
 typedef struct {
     ChunkHandle GCCI_object;
     word GCCI_featureMask;

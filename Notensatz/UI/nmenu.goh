@@ -53,8 +53,8 @@
     GDCI_enableDisableList = NEnableList;
     GDCI_userLevelGroup = NLevelDialog;
 }
-/* nur bedienbar, wenn ein Dokument offen ist. Die fuenf
- * Steuerungen der eigenen Werkzeuge stehen selbst in der
+/* nur bedienbar, wenn ein Dokument offen ist. Die
+ * Steuerungen der Werkzeuge stehen selbst in der
  * Liste: Die Dokumentsteuerung schickt ihnen dann direkt
  * MSG_GEN_SET_ENABLED bzw. MSG_GEN_SET_NOT_ENABLED, und die
  * GenControl-Bibliothek gibt das an ihre Werkzeug-Gruppe
@@ -66,8 +66,7 @@
 @chunk optr NEnableList[] = {
     @NEditMenu, @NScoreMenu, @NFontMenu, @NSizeMenu, @NStyleMenu,
     @NGfxMenu, @NToolbar, @NGfxBar, @NImpExGroup,
-    @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
-    @NPlayControl, @NLineControl
+    @NNoteControl, @NSignControl, @NGToolControl, @NPlayControl, @NLineControl
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {

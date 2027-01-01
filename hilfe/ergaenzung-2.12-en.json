@@ -1,0 +1,44 @@
+[
+ [
+  "Entering notes",
+  "(pointer, note, \"A\" and the graphics tools)",
+  "(pointer, note, note with \"La\" and the graphics tools)",
+  "ersetzen"
+ ],
+ [
+  "Lyrics",
+  "choose the \"A\" tool in the note bar",
+  "choose the \"La\" tool (a note with La below it) in the note bar",
+  "ersetzen"
+ ],
+ [
+  "Lyrics",
+  "With the \"A\" tool, empty headings",
+  "With the \"La\" tool, empty headings",
+  "ersetzen"
+ ],
+ [
+  "Lyrics",
+  "last worked in with the \"A\" tool",
+  "last worked in with the \"La\" tool",
+  "ersetzen"
+ ],
+ [
+  "Graphics as in GeoDraw",
+  "In the note bar, after pointer, note and \"A\", there are seven graphics tools: line, arrow, rectangle, rounded rectangle, ellipse, polygon and text frame.",
+  "In the note bar, after pointer, note and \"La\", there are the graphics tools as in GeoDraw: rotate, text frame (\"A\"), line, arrow, rectangle, rounded rectangle, ellipse, arc, polygon, curve and spline.",
+  "ersetzen"
+ ],
+ [
+  "The bars and their buttons",
+  "(pointer, note, \"A\", line, arrow, rectangle, rounded rectangle, ellipse, polygon, text frame)",
+  "(pointer, note, note with \"La\" for lyrics and headings, then the graphics tools as in GeoDraw)",
+  "ersetzen"
+ ],
+ [
+  "The bars and their buttons",
+  "note values, signs and rest, basic tools, drawing tools, playback and line attributes (line width, line style, arrowheads).",
+  "note values, signs and rest, playback and line attributes (line width, line style, arrowheads). Pointer, note, lyrics and the graphics tools form the group \"Object Tools\".",
+  "ersetzen"
+ ]
+]

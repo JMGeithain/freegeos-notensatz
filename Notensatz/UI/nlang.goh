@@ -57,7 +57,7 @@
 @define M_NINFOTRIGGER           "About Notensatz"
 @define K_NINFOTRIGGER           'A'
 @define M_NABOUTDIALOG           "About Notensatz"
-@define M_NABOUTVERSION          "Version 2.11 (English)"
+@define M_NABOUTVERSION          "Version 2.12 (English)"
 @define M_NABOUTPROG             "Programmed with the help of AI (Muse, ChatGPT and Claude)"
 @define M_NOPENDIALOG            "Import *.NOT file"
 @define M_NOPENOK                "Import"
@@ -325,8 +325,6 @@
 @define K_NSAVEOPT               'a'
 @define M_NNOTECTRLNAME          "Notensatz: note values"
 @define M_NSIGNCTRLNAME          "Notensatz: signs and rest"
-@define M_NMOUSECTRLNAME         "Notensatz: basic tools"
-@define M_NDRAWCTRLNAME          "Notensatz: drawing tools"
 @define M_NPLAYCTRLNAME          "Notensatz: playback"
 @define M_NLINECTRLNAME          "Notensatz: line attributes"
 @define M_NFEATLINEW             "Line width"
@@ -340,8 +338,6 @@
 @define M_NFEATNAT               "Natural"
 @define M_NFEATTIE               "Tie"
 @define M_NFEATREST              "Rest"
-@define M_NFEATMOUSE             "Tools (pointer, notes, text)"
-@define M_NFEATDRAW              "Drawing tools (line to text frame)"
 @define M_NFEATPLAY              "Play"
 @define M_NFEATSTOP              "Stop"
 @define M_NGFXMENU               "Graphics"
@@ -445,7 +441,7 @@
 @define M_NINFOTRIGGER           "Info \237ber Notensatz"
 @define K_NINFOTRIGGER           'I'
 @define M_NABOUTDIALOG           "Info \237ber Notensatz"
-@define M_NABOUTVERSION          "Version 2.11 (Deutsch)"
+@define M_NABOUTVERSION          "Version 2.12 (Deutsch)"
 @define M_NABOUTPROG             "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"
 @define M_NOPENDIALOG            "*.NOT-Datei importieren"
 @define M_NOPENOK                "Importieren"
@@ -713,8 +709,6 @@
 @define K_NSAVEOPT               'E'
 @define M_NNOTECTRLNAME          "Notensatz: Notenwerte"
 @define M_NSIGNCTRLNAME          "Notensatz: Zeichen und Pause"
-@define M_NMOUSECTRLNAME         "Notensatz: Basiswerkzeuge"
-@define M_NDRAWCTRLNAME          "Notensatz: Zeichenwerkzeuge"
 @define M_NPLAYCTRLNAME          "Notensatz: Abspielen"
 @define M_NLINECTRLNAME          "Notensatz: Linien"
 @define M_NFEATLINEW             "Linienst\212rke"
@@ -728,8 +722,6 @@
 @define M_NFEATNAT               "Aufl\232sungszeichen"
 @define M_NFEATTIE               "Haltebogen"
 @define M_NFEATREST              "Pause"
-@define M_NFEATMOUSE             "Werkzeuge (Zeiger, Noten, Text)"
-@define M_NFEATDRAW              "Zeichenwerkzeuge (Linie bis Textrahmen)"
 @define M_NFEATPLAY              "Abspielen"
 @define M_NFEATSTOP              "Stopp"
 @define M_NGFXMENU               "Grafik"

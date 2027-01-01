@@ -1,7 +1,11 @@
-NOTENSATZ 2.11 FöR FREEGEOS (01.01.2027)
+NOTENSATZ 2.12 FöR FREEGEOS (01.01.2027)
 ============================================================
-Neu in 2.11: Liedtext auch fÅr die zweite Stimme
-(Cursor in die Stimme, dann Werkzeug "A"; beim Schreiben
+Neu in 2.12: Alle Werkzeuge in einer Gruppe wie in
+GeoDraw ("Object Tools"), dazu Drehen, Bogen, Kurve und
+Spline. "A" ist wieder der Textrahmen; Liedtext und
+Kopfzeilen schreibt die Note mit "La".
+Seit 2.11: Liedtext auch fÅr die zweite Stimme
+(Cursor in die Stimme, dann Werkzeug "La"; beim Schreiben
 Bild auf/ab). Gabeln: Noten markieren, Taste < oder >.
 Takt- und Tonartwechsel wandern mit, wenn man davor
 Takte einfÅgt oder lîscht. éltere Fassungen verlieren
@@ -61,7 +65,7 @@ vor oder hinter den Noten: MenÅ Grafik.
 Schon lÑnger dabei:
 Grafikschicht auf grobj.geo, MIDI-Datei
 importieren, lange Partituren in Seiten-Spalten und
-fÅnf kleine Werkzeug-Gruppen, die im schwebenden
+kleine Werkzeug-Gruppen, die im schwebenden
 Werkzeugkasten umbrechen, wenn man ihn verkleinert.
 
 INSTALLATION
@@ -87,23 +91,20 @@ fertig/notensen.geo    148.634
 fertig/notensec.geo    190.066
   8582d7d747305a6d08380c9b2aa148f8deda1af64306976ecfa540315222ad24
 
-FöNF WERKZEUG-GRUPPEN
+WERKZEUG-GRUPPEN
 ------------------------------------------------------------
-Statt einer gro·en Gruppe gibt es jetzt fÅnf kleine,
+Mehrere kleine Gruppen,
 in Optionen/Werkzeugleisten einrichten einzeln zu
 verschieben (Move Tool Group) und mit Werkzeugen
 einzeln ein-/auszublenden (Show/Hide Tools in Group):
 - Notensatz: Notenwerte (Notenwerte, Punktiert)
 - Notensatz: Zeichen und Pause (Kreuz, b,
   Auflîsungszeichen, Haltebogen, Pause)
-- Notensatz: Basiswerkzeuge (Zeiger, Noten, Text)
-- Notensatz: Zeichenwerkzeuge (Linie bis Textrahmen)
+- Object Tools (Zeiger, Note, Gesangstext, Grafik)
 - Notensatz: Abspielen (Abspielen, Stopp)
 Alle starten auf der Notenleiste. Im schwebenden
 Werkzeugkasten rutschen die Gruppen beim Verkleinern
-als Ganzes in die nÑchste Zeile; schmaler als die
-Zeichenwerkzeuge (sieben Symbole) wird der Kasten
-nicht. Werkzeuge bleiben aktiv (ohne Dokument grau),
+in die nÑchste Zeile. Werkzeuge bleiben aktiv (ohne Dokument grau),
 der Kasten bleibt vor der Partitur. Eine gespeicherte
 Einrichtung aus dem vorigen Stand bitte einmal
 prÅfen; Optionen/Einstellungen speichern behÑlt die

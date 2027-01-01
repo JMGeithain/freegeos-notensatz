@@ -20,12 +20,12 @@
 @object GenInteractionClass NOptMenu = {
     GI_comp = @NToolCtrlBox, @NShowToolsBox, @NLevelDialog, @NFloatBox,
               @NSaveOptTrigger,
-              /* unsichtbare Steuerungen der eigenen Werkzeuge:
+              /* unsichtbare Steuerungen der Werkzeuge:
                * Sie muessen im Oberflaechen-Baum haengen, sonst
                * werden ihre Werkzeug-Gruppen nie aufgebaut
                * (Vorbild IconEd: Steuerungen im Grafikmenue) */
-              @NNoteControl, @NSignControl, @NMouseControl,
-              @NDrawControl, @NPlayControl, @NLineControl;
+              @NNoteControl, @NSignControl, @NPlayControl, @NLineControl,
+              @NGToolControl;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_OPTIONS_MENU);
 }
@@ -57,19 +57,16 @@
 /* Die Reihenfolge dieser Liste ist zugleich die Nummer,
  * unter der die Werkzeugsteuerung die Einrichtung in der
  * GEOS.INI speichert (toolLayout, Nummern statt Namen).
- * Die vier neuen Notensatz-Gruppen stehen darum am Ende:
- * So behalten alle bisherigen Gruppen ihre Nummer und eine
- * gespeicherte Einrichtung legt nicht ploetzlich eine
- * andere Gruppe auf eine Leiste. Die neuen Gruppen starten
- * auf der Notenleiste (siehe @NToolbar) und lassen sich von
- * dort wie gewohnt verschieben. */
+ * Neue Gruppen gehoeren darum ans Ende. Faellt eine weg wie
+ * in 2.12 (Basis- und Zeichenwerkzeuge stecken jetzt in
+ * @NGToolTools), rechnet ToolLayoutUpdate gespeicherte
+ * Einrichtungen um. */
 @chunk ToolGroupInfo NToolGroupList[] = {
     { @NDocTools }, { @NEditTools }, { @NPrintTools },
     { @NFontTools }, { @NSizeTools }, { @NStyleTools },
     { @NNoteTools },
     { @NGToolTools }, { @NGAreaTools }, { @NGLineTools },
-    { @NSignTools }, { @NMouseTools }, { @NDrawTools },
-    { @NPlayTools }, { @NLineTools }
+    { @NSignTools }, { @NPlayTools }, { @NLineTools }
 };
 /* Steuerungen der eigenen Werkzeuge: kein eigener Dialog,
  * nur je eine kleine Werkzeug-Gruppe (siehe MSG_GEN_CONTROL_
@@ -97,23 +94,9 @@
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
 @chunk char NSignCtrlName[] = @M_NSIGNCTRLNAME;
-@object NNoteControlClass NMouseControl = {
-    NNCI_name = @NMouseCtrlName;
-    NNCI_group = 2;                     /* Zeiger, Noten, Text */
-    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
-    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
-}
-@chunk char NMouseCtrlName[] = @M_NMOUSECTRLNAME;
-@object NNoteControlClass NDrawControl = {
-    NNCI_name = @NDrawCtrlName;
-    NNCI_group = 3;                     /* Linie bis Textrahmen */
-    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
-    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
-}
-@chunk char NDrawCtrlName[] = @M_NDRAWCTRLNAME;
 @object NNoteControlClass NPlayControl = {
     NNCI_name = @NPlayCtrlName;
-    NNCI_group = 4;                     /* Abspielen + Stopp */
+    NNCI_group = 2;                     /* Abspielen + Stopp */
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
@@ -123,7 +106,7 @@
  * Werkzeuge verschieben (Johannes, 26.12.2026). */
 @object NNoteControlClass NLineControl = {
     NNCI_name = @NLineCtrlName;
-    NNCI_group = 5;                     /* Staerke, Art, Pfeilspitzen */
+    NNCI_group = 3;                     /* Staerke, Art, Pfeilspitzen */
     ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;
     GI_states = (@default | GS_USABLE) & ~GS_ENABLED;
 }
@@ -235,6 +218,8 @@
 @end ToolUI;
 
 /* ---------- Grafik wie in GeoDraw: Menue und Bedienleiste ---------- */
+
+@extern object NHead;               /* ngrobj.goc */
 
 @start GfxUI;
 
@@ -401,15 +386,22 @@
     HINT_MINIMIZE_CHILD_SPACING;
     HINT_SAME_ORIENTATION_AS_PARENT;
 }
-@object GrObjToolControlClass NGToolControl = {
-    ATTR_GEN_CONTROL_REQUIRE_TOOLBOX_UI =
-        GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
-        GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
-        GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE;
-    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI =
-        ~(GOTCF_PTR | GOTCF_ROTATE_PTR | GOTCF_TEXT |
-          GOTCF_LINE | GOTCF_RECT | GOTCF_ROUNDED_RECT | GOTCF_ELLIPSE |
-          GOTCF_ARC | GOTCF_POLYLINE | GOTCF_POLYCURVE | GOTCF_SPLINE);
+/* Werkzeuge: die Steuerung, die auch GeoDraw und GeoWrite benutzen, mit
+ * ihren Symbolen und einzeln waehlbar. Notensatz haengt seine eigenen
+ * (Noten, Gesangstext, Pfeil) dazu, so wie GeoWrite sein Textwerkzeug:
+ * NToolNote steht hier, die beiden anderen fuegt NGToolControlClass ein,
+ * weil das Attribut in GOC nur ein Objekt aufnimmt. Die Lupe entfaellt,
+ * dafuer gibt es das Menue Ansicht.
+ * Bis 2.11 hing die Steuerung nicht im Optionen-Menue und kannte NHead
+ * nicht: Die Gruppe stand im Einrichten-Dialog, tat aber nichts
+ * (Wilfried, 1.1.2027). */
+@object NGToolControlClass NGToolControl = {
+    GCI_output = @NHead;                /* wer das Werkzeug wechselt */
+    GI_states = (@default | GS_USABLE) & ~GS_ENABLED;   /* siehe NEnableList */
+    ATTR_GEN_CONTROL_APP_TOOLBOX_UI = @NToolNote;
+    ATTR_GROBJ_TOOL_CONTROL_POSITION_FOR_ADDED_TOOLS = 1;   /* hinter dem Zeiger */
+    ATTR_GEN_CONTROL_PROHIBIT_UI = 0xFFFF;              /* kein Menuepunkt */
+    ATTR_GEN_CONTROL_PROHIBIT_TOOLBOX_UI = GOTCF_ZOOM;
 }
 @object GenToolGroupClass NGAreaTools = {
     GTGI_controller = @NGAreaColor;
@@ -446,7 +438,7 @@
  * dazu die GEOS-Farbsteuerungen fuer Linie und Flaeche (Farbe, Raster,
  * keine Flaeche). Gilt fuer die markierten Objekte und alle neuen. */
 @object GenInteractionClass NGfxBar = {
-    GI_comp = @NLineTools, @NGToolTools, @NGAreaTools, @NGLineTools;
+    GI_comp = @NLineTools, @NGAreaTools, @NGLineTools;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -454,3 +446,32 @@
     HINT_ALLOW_CHILDREN_TO_WRAP;
 }
 @end GfxUI;
+
+/* Eigene Werkzeuge in der Steuerung NGToolControl. Ein Werkzeug ist fuer
+ * die Grafikbibliothek eine Klasse und ein Wort Startdaten (GOTII_...).
+ * Zeiger und Linie brauchen keine Startdaten, darum steht dort eine
+ * eigene Kennung TOOL_...: NHead erkennt daran, was gemeint ist, und die
+ * Steuerung, welches Symbol sie markieren muss. */
+@start ExtraToolUI, notDetachable;
+@object GrObjToolItemClass NToolNote = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolNoteMoniker };
+    GII_identifier = 20;                /* 0..11 gehoeren der Bibliothek */
+    GOTII_toolClass = (ClassStruct *) &PointerClass;
+    GOTII_specInitData = TOOL_NOTE;
+}
+@object GrObjToolItemClass NToolSong = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolSongMoniker };
+    GII_identifier = 21;
+    GOTII_toolClass = (ClassStruct *) &PointerClass;
+    GOTII_specInitData = TOOL_SONG;
+}
+@object GrObjToolItemClass NToolArrow = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolArrowMoniker };
+    GII_identifier = 22;
+    GOTII_toolClass = (ClassStruct *) &LineClass;
+    GOTII_specInitData = TOOL_ARROW;
+}
+@end ExtraToolUI;

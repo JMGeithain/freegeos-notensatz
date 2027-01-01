@@ -2193,15 +2193,13 @@ int main(void)
         } grp[6] = {
             { 3, 0x07, "NoteTools"  },  /* Notenwerte */
             { 5, 0x1f, "SignTools"  },  /* Zeichen und Pause */
-            { 1, 0x01, "MouseTools" },  /* Basiswerkzeuge */
-            { 1, 0x01, "DrawTools"  },  /* Zeichenwerkzeuge */
             { 2, 0x03, "PlayTools"  },  /* Abspielen */
             { 3, 0x07, "LineTools"  }   /* Linien */
         };
         GenControlBuildInfo info;
         word g, i, total = 0;
 
-        for (g = 0; g < 6; g++) {
+        for (g = 0; g < 4; g++) {
             word mask = 0;
 
             mockSelf.NNCI_group = g;
@@ -2233,9 +2231,8 @@ int main(void)
                   g, mask, grp[g].all);
             total += info.GCBI_toolCount;
         }
-        CHECK(total == 15,
-              "Werkzeuge: %d statt 15 (10 alte, geteilte "
-              "Werkzeugwahl, Triole)", total);
+        CHECK(total == 13,
+              "Werkzeuge: %d statt 13", total);
         /* Ausgeblendetes Werkzeug ansprechen darf nichts tun
          * (im Host gibt es keinen duplizierten Block) */
         CHECK(NoteToolObj(0, 0, NFEAT_DUR) == 0,
@@ -2269,14 +2266,18 @@ int main(void)
               settingShowBars);
         settingShowBars = 7; settingUserLevel = 2;
         ApplyBars();
-        /* gespeicherte Leisten aus 2.8 bekommen die fuenfte dazu, einmal */
+        /* gespeicherte Leisten: aus 2.8 fehlt die fuenfte; bis 2.11 waren
+         * 11/12 Basis- und Zeichenwerkzeuge, 7 die der Bibliothek */
         {
-            static const byte old[] = { 0x80, 0x81, 0xff, 0x86, 0xff, 0xff, 0x8e, 0xff };
+            static const byte old[] = { 0x80, 0x81, 0xff, 0x8b, 0x8c, 0x8d, 0xff, 0xff, 0x8e, 0x87, 0xff };
+            static const byte neu[] = { 0x80, 0x81, 0xff, 0x87, 0x8b, 0xff, 0xff, 0x8c, 0xff, 0xff };
+            mockLayoutVersion = 0;
             ToolLayoutUpdate();
-            CHECK(!mockLayoutSize, "Leisten: Eintrag erfunden");
+            CHECK(!mockLayoutSize && mockLayoutVersion == 212, "Leisten: Eintrag erfunden");
+            mockLayoutVersion = 0;
             InitFileWriteData("", "", old, sizeof old);
             ToolLayoutUpdate(); ToolLayoutUpdate();
-            CHECK(mockLayoutSize == 9 && mockLayout[8] == 0xff && !memcmp(mockLayout, old, 8), "Leisten: Eintrag %d Byte", mockLayoutSize);
+            CHECK(mockLayoutSize == sizeof neu && !memcmp(mockLayout, neu, sizeof neu), "Leisten: Eintrag %d Byte", mockLayoutSize);
             mockLayoutSize = 0;
         }
     }
@@ -2321,20 +2322,6 @@ int main(void)
               "Werkzeuge: Aufbau Zeichen alle = %d statt 5",
               mockNoopCount);
         mockSelf.NNCI_group = 2;
-        mockNoopCount = 0;
-        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
-            1, NFEAT_MOUSE);
-        CHECK(mockNoopCount == 2,
-              "Werkzeuge: Aufbau Basiswerkzeuge = %d statt 2",
-              mockNoopCount);
-        mockSelf.NNCI_group = 3;
-        mockNoopCount = 0;
-        NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
-            1, NFEAT_DRAW);
-        CHECK(mockNoopCount == 2,
-              "Werkzeuge: Aufbau Zeichenwerkzeuge = %d statt 2",
-              mockNoopCount);
-        mockSelf.NNCI_group = 4;
         mockNoopCount = 0;
         NNoteControlClass_MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI(
             1, NFEAT_PLAY);

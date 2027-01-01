@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.12 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -136,6 +136,11 @@
  *              Klassen
  ***********************************************************************/
 
+/* Werkzeug-Steuerung der Grafikbibliothek samt den eigenen Werkzeugen
+ * NToolSong und NToolArrow (siehe NGToolControl in nbar.goh) */
+@class NGToolControlClass, GrObjToolControlClass;
+@endc;
+
 @classdecl NProcessClass, neverSaved;
 @classdecl NContentClass;
 @classdecl NScoreClass;
@@ -143,6 +148,7 @@
 @classdecl NAttrProxyClass;
 @classdecl NColorSelClass;
 @classdecl NNoteControlClass;
+@classdecl NGToolControlClass;
 
 /***********************************************************************
  *              Programmsymbol, Texte
@@ -174,8 +180,7 @@
             @NShowBarList;
     gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
             @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl,
-            @NNoteControl, @NSignControl, @NMouseControl, @NDrawControl,
-            @NPlayControl, @NLineControl,
+            @NNoteControl, @NSignControl, @NPlayControl, @NLineControl,
             @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
             @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
             @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
@@ -483,8 +488,7 @@
  * die breiteste Gruppe (sieben Symbole) sollte der Kasten
  * darum nicht werden. */
 @object GenInteractionClass NToolbar = {
-    GI_comp = @NNoteTools, @NSignTools, @NMouseTools,
-              @NDrawTools, @NPlayTools;
+    GI_comp = @NNoteTools, @NSignTools, @NGToolTools, @NPlayTools;
     HINT_TOOLBOX;
     HINT_ORIENT_CHILDREN_HORIZONTALLY;
     HINT_CENTER_CHILDREN_VERTICALLY;
@@ -498,16 +502,6 @@
 }
 @object GenToolGroupClass NSignTools = {
     GTGI_controller = @NSignControl;
-    HINT_MINIMIZE_CHILD_SPACING;
-    HINT_SAME_ORIENTATION_AS_PARENT;
-}
-@object GenToolGroupClass NMouseTools = {
-    GTGI_controller = @NMouseControl;
-    HINT_MINIMIZE_CHILD_SPACING;
-    HINT_SAME_ORIENTATION_AS_PARENT;
-}
-@object GenToolGroupClass NDrawTools = {
-    GTGI_controller = @NDrawControl;
     HINT_MINIMIZE_CHILD_SPACING;
     HINT_SAME_ORIENTATION_AS_PARENT;
 }
@@ -576,8 +570,6 @@
 @chunk char NFeatNatName[]   = @M_NFEATNAT;
 @chunk char NFeatTieName[]   = @M_NFEATTIE;
 @chunk char NFeatRestName[]  = @M_NFEATREST;
-@chunk char NFeatMouseName[] = @M_NFEATMOUSE;
-@chunk char NFeatDrawName[]  = @M_NFEATDRAW;
 @chunk char NFeatPlayName[]  = @M_NFEATPLAY;
 @chunk char NFeatStopName[]  = @M_NFEATSTOP;
 
@@ -650,59 +642,6 @@
     GTI_destination = process;
     GTI_actionMsg = MSG_NC_REST;
 }
-/* Werkzeuge wie in GeoDraw, in zwei Listen geteilt, damit
- * jede Gruppe klein bleibt und im schwebenden Kasten
- * umbricht: Basiswerkzeuge (Zeiger, Noten setzen, Text) und
- * Zeichenwerkzeuge (Linie bis Textrahmen), Bild-Knoepfe aus
- * ntool.goh. Beide Listen melden dieselbe Nachricht
- * MSG_NC_SET_MOUSE; der Handler haelt die Auswahl beider
- * Listen gleich (SyncMouseTools), sodass immer nur ein
- * Symbol von allen zehn markiert ist. Darum
- * GIGBT_EXCLUSIVE_NONE: In der Liste ohne das gewaehlte
- * Werkzeug ist nichts markiert. Ein Klick auf das schon
- * markierte Symbol wuerde es abwaehlen (Auswahl -1); der
- * Handler erkennt das und markiert es wieder, statt ein
- * ungueltiges Werkzeug zu uebernehmen. */
-@object GenItemGroupClass NMouseList = {
-    GI_states = @default & ~GS_USABLE;
-    GI_comp = @NMousePtr, @NMouseNote, @NMouseText;
-    GIGI_selection = MM_POINTER;
-    GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
-    GIGI_destination = process;
-    GIGI_applyMsg = MSG_NC_SET_MOUSE;
-    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
-    HINT_MINIMIZE_CHILD_SPACING;
-}
-@object GenItemGroupClass NDrawList = {
-    GI_states = @default & ~GS_USABLE;
-    GI_comp = @NMouseLine, @NMouseArrow, @NMouseRect, @NMouseRRect,
-              @NMouseEllipse, @NMousePoly, @NMouseFrame;
-    GIGI_selection = GIGS_NONE;
-    GIGI_behaviorType = GIGBT_EXCLUSIVE_NONE;
-    GIGI_destination = process;
-    GIGI_applyMsg = MSG_NC_SET_MOUSE;
-    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
-    HINT_MINIMIZE_CHILD_SPACING;
-}
-@object GenItemClass NMousePtr = {
-    GI_visMoniker = list { @NToolPtrMoniker };
-    GII_identifier = MM_POINTER;
-}
-@object GenItemClass NMouseNote = {
-    GI_visMoniker = list { @NToolNoteMoniker };
-    GII_identifier = MM_NOTE;
-}
-@object GenItemClass NMouseText = {
-    GI_visMoniker = list { @NToolTextMoniker };
-    GII_identifier = MM_TEXT;
-}
-@object GenItemClass NMouseLine = { GI_visMoniker = list { @NToolLineMoniker }; GII_identifier = MM_G_LINE; }
-@object GenItemClass NMouseArrow = { GI_visMoniker = list { @NToolArrowMoniker }; GII_identifier = MM_G_ARROW; }
-@object GenItemClass NMouseRect = { GI_visMoniker = list { @NToolRectMoniker }; GII_identifier = MM_G_RECT; }
-@object GenItemClass NMouseRRect = { GI_visMoniker = list { @NToolRRectMoniker }; GII_identifier = MM_G_RRECT; }
-@object GenItemClass NMouseEllipse = { GI_visMoniker = list { @NToolEllipseMoniker }; GII_identifier = MM_G_ELLIPSE; }
-@object GenItemClass NMousePoly = { GI_visMoniker = list { @NToolPolyMoniker }; GII_identifier = MM_G_POLY; }
-@object GenItemClass NMouseFrame = { GI_visMoniker = list { @NToolFrameMoniker }; GII_identifier = MM_G_FRAME; }
 @object GenTriggerClass NPlayTrigger = {
     GI_states = @default & ~GS_USABLE;
     GI_visMoniker = list { @NToolPlayMoniker };   /* Abspielen (F5) */
@@ -1265,26 +1204,55 @@ static word ReadInt(const char *key, word def, word max)
 /***********************************************************************
  *              ToolLayoutUpdate
  ***********************************************************************
- * ZWECK:       Eine Leisten-Einrichtung aus frueheren Fassungen um die
- *              Leiste links neben den Noten (2.9) ergaenzen.
+ * ZWECK:       Eine Leisten-Einrichtung aus frueheren Fassungen an die
+ *              heutigen Leisten und Gruppen anpassen: Leiste links neben
+ *              den Noten (2.9), Werkzeuge in einer Gruppe (2.12).
  * AUFGERUFEN:  ReadSettings, bevor die Werkzeugsteuerung den Eintrag liest
  * VORGEHEN:    toolLayout enthaelt je Leiste die Nummern ihrer Gruppen und
  *              ein Byte 0xff als Ende. GenToolControl liest so viele
  *              Leisten, wie NToolboxList hat, ohne auf die Laenge zu
  *              achten: Fehlt das Ende der letzten, liest sie dahinter
  *              Zufallswerte und wirft die Gruppen durcheinander.
+ *              Die Nummern zaehlen in NToolGroupList. Bis 2.11 waren 11
+ *              und 12 die Basis- und die Zeichenwerkzeuge, danach kamen
+ *              Abspielen und Linien; 7, die Werkzeuge der Bibliothek, war
+ *              ohne Wirkung. Jetzt uebernimmt 7 den Platz von 11. Der
+ *              Eintrag LAYOUT_KEY sagt, dass das schon geschehen ist.
  ***********************************************************************/
+#define LAYOUT_KEY      "toolLayoutFassung"
+#define LAYOUT_VERSION  212
+#define LAYOUT_NUMBER   0x7f            /* Bit 7: Gruppe ist zu sehen */
+#define OLD_GRP_MOUSE   11              /* Nummern bis 2.11 */
+#define OLD_GRP_DRAW    12
+#define GRP_TOOLS       7               /* NGToolTools in NToolGroupList */
+
 static void ToolLayoutUpdate(void)
 {
-    byte data[TOOL_LAYOUT_MAX + NUM_TOOLBARS];
-    word size, i, bars = 0;
+    byte    data[TOOL_LAYOUT_MAX + NUM_TOOLBARS], group;
+    word    size, i, used = 0, bars = 0, version;
+    Boolean renumber;
 
+    if (InitFileReadInteger(INI_CAT, LAYOUT_KEY, &version)) version = 0;
+    renumber = version < LAYOUT_VERSION;
+    if (renumber) InitFileWriteInteger(INI_CAT, LAYOUT_KEY, LAYOUT_VERSION);
     if (InitFileReadDataBuffer(INI_CAT, "toolLayout", data, TOOL_LAYOUT_MAX, &size)) return;
     if (!size || size > TOOL_LAYOUT_MAX) return;
-    for (i = 0; i < size; i++) if (data[i] == 0xff) bars++;
-    if (bars >= NUM_TOOLBARS) return;
-    for (; bars < NUM_TOOLBARS; bars++) data[size++] = 0xff;    /* leere Leiste */
-    InitFileWriteData(INI_CAT, "toolLayout", data, size);
+    for (i = 0; i < size; i++) {
+        group = data[i];
+        if (group == 0xff) bars++;
+        else if (renumber) {
+            word number = group & LAYOUT_NUMBER;
+
+            if (number == GRP_TOOLS || number == OLD_GRP_DRAW) continue;
+            if (number == OLD_GRP_MOUSE) number = GRP_TOOLS;
+            else if (number > OLD_GRP_DRAW) number -= 2;
+            group = (byte) ((group & ~LAYOUT_NUMBER) | number);
+        }
+        data[used++] = group;
+    }
+    if (bars >= NUM_TOOLBARS && !renumber) return;
+    for (; bars < NUM_TOOLBARS; bars++) data[used++] = 0xff;    /* leere Leiste */
+    InitFileWriteData(INI_CAT, "toolLayout", data, used);
 }
 
 /***********************************************************************
@@ -1650,9 +1618,12 @@ optr SheetOptr(void)   { return GfxSheetOptr(); }
 
 /* Werkzeug der Grafik gewechselt (Zeiger oder Zeichenwerkzeug):
  * Maus entsprechend verteilen, Status zeigen. */
-void GfxToolChanged(Boolean pointerTool)
+void GfxToolChanged(word mouse)
 {
-    (void)pointerTool;
+    if (mouse != g_mouseMode) {         /* Klick auf ein Symbol */
+        @send process::MSG_NC_SET_MOUSE(mouse, 1, 0);
+        return;
+    }
     if (g_mouseMode == MM_POINTER) {
         GfxActivateForMode();
         UpdateStatus();
@@ -2268,15 +2239,15 @@ Boolean DeleteSelection(void)
 /***********************************************************************
  *              Eigene Werkzeug-Gruppen (NNoteControlClass)
  ***********************************************************************
- * ZWECK:       Die eigenen Werkzeuge als fuenf kleine Gruppen
+ * ZWECK:       Die eigenen Werkzeuge als kleine Gruppen
  *              fuer "Werkzeugleisten einrichten" anmelden:
  *              0 Notenwerte (Notenwert, Punktiert, Triole)
  *              1 Zeichen und Pause (Kreuz, b,
  *                Aufloesungszeichen, Haltebogen, Pause)
- *              2 Basiswerkzeuge (Zeiger, Noten, Text)
- *              3 Zeichenwerkzeuge (Linie bis Textrahmen)
- *              4 Abspielen (Abspielen, Stopp)
- *              5 Linien (Staerke, Art, Pfeilspitzen)
+ *              2 Abspielen (Abspielen, Stopp)
+ *              3 Linien (Staerke, Art, Pfeilspitzen)
+ *              Zeiger, Noten, Text und Grafik-Werkzeuge stehen seit
+ *              2.12 in der Steuerung der Bibliothek (NGToolControl).
  *              Klein muessen sie sein, damit sie im
  *              schwebenden Werkzeugkasten umbrechen, wenn man
  *              ihn schmaler zieht - der Kasten bricht nur
@@ -2289,7 +2260,7 @@ Boolean DeleteSelection(void)
  *              einer Gruppe muss gleich sein. Die Einrichtung
  *              steht in der GEOS.INI unter [Notensatz] mit je
  *              einem Schluessel je Gruppe (NoteTools,
- *              SignTools, MouseTools, DrawTools, PlayTools)
+ *              SignTools, PlayTools, LineTools)
  *              und wird mit "Einstellungen speichern"
  *              geschrieben, beim Start wieder gelesen. Der
  *              alte Schluessel NoteTools gehoert jetzt zur
@@ -2308,13 +2279,10 @@ Boolean DeleteSelection(void)
 #define NFEAT_NAT    0x004
 #define NFEAT_TIE    0x008
 #define NFEAT_REST   0x010
-/* Gruppe 2: Basiswerkzeuge, Gruppe 3: Zeichenwerkzeuge */
-#define NFEAT_MOUSE  0x001
-#define NFEAT_DRAW   0x001
-/* Gruppe 4: Abspielen */
+/* Gruppe 2: Abspielen */
 #define NFEAT_PLAY   0x001
 #define NFEAT_STOP   0x002
-/* Gruppe 5: Linien */
+/* Gruppe 3: Linien */
 #define NFEAT_LINEW  0x001
 #define NFEAT_DASH   0x002
 #define NFEAT_ARROW  0x004
@@ -2342,18 +2310,6 @@ static const GenControlFeaturesInfo signToolFeatures[] = {
     { (ChunkHandle) @NNatTrigger,   @NFeatNatName,   0 },
     { (ChunkHandle) @NTieTrigger,   @NFeatTieName,   0 },
     { (ChunkHandle) @NRestTrigger,  @NFeatRestName,  0 }
-};
-static const GenControlChildInfo mouseToolList[] = {
-    { OptrToChunk(@NMouseList), NFEAT_MOUSE, GCCF_IS_DIRECTLY_A_FEATURE }
-};
-static const GenControlFeaturesInfo mouseToolFeatures[] = {
-    { (ChunkHandle) @NMouseList, @NFeatMouseName, 0 }
-};
-static const GenControlChildInfo drawToolList[] = {
-    { OptrToChunk(@NDrawList), NFEAT_DRAW, GCCF_IS_DIRECTLY_A_FEATURE }
-};
-static const GenControlFeaturesInfo drawToolFeatures[] = {
-    { (ChunkHandle) @NDrawList, @NFeatDrawName, 0 }
 };
 static const GenControlChildInfo playToolList[] = {
     { OptrToChunk(@NPlayTrigger), NFEAT_PLAY, GCCF_IS_DIRECTLY_A_FEATURE },
@@ -2383,7 +2339,7 @@ static const GenControlFeaturesInfo lineToolFeatures[] = {
  *              kuerzer, aber Zeiger in einer gemeinsam
  *              benutzten Code-Resource brauchen Relokationen;
  *              die Fallunterscheidung ist ehrlich und sicher.
- * PARAMETER:   group   Gruppennummer 0 bis 5
+ * PARAMETER:   group   Gruppennummer 0 bis 3
  *              tools   Rueckgabe: Werkzeug-Tabelle
  *              feats   Rueckgabe: Namens-Tabelle
  *              key     Rueckgabe: INI-Schluessel (0 = keiner)
@@ -2399,21 +2355,11 @@ static word NoteToolTables(word group, const GenControlChildInfo **tools,
         *key = "SignTools";
         return sizeof(signToolList) / sizeof(signToolList[0]);
     case 2:
-        *tools = mouseToolList;
-        *feats = mouseToolFeatures;
-        *key = "MouseTools";
-        return sizeof(mouseToolList) / sizeof(mouseToolList[0]);
-    case 3:
-        *tools = drawToolList;
-        *feats = drawToolFeatures;
-        *key = "DrawTools";
-        return sizeof(drawToolList) / sizeof(drawToolList[0]);
-    case 4:
         *tools = playToolList;
         *feats = playToolFeatures;
         *key = "PlayTools";
         return sizeof(playToolList) / sizeof(playToolList[0]);
-    case 5:
+    case 3:
         *tools = lineToolList;
         *feats = lineToolFeatures;
         *key = "LineTools";
@@ -2472,14 +2418,10 @@ static word NoteToolTables(word group, const GenControlChildInfo **tools,
  *                 dafuer, dass keine einzelne Kopie mit geloeschtem
  *                 GS_ENABLED zurueckbleibt und grau haengt.
  *              2. Die Auswahl der frischen Kopien auf den
- *                 wirklichen Stand bringen: Notenwert, Punkt und
- *                 gewaehltes Werkzeug stehen sonst wieder auf den
- *                 Vorlagen-Werten (Viertel, kein Punkt, Zeiger),
- *                 obwohl intern z. B. Achtel und Noten-Werkzeug
- *                 gelten. Bei den beiden Werkzeug-Listen bekommt
- *                 jede die wirkliche Auswahl; die Liste, in der
- *                 das Werkzeug nicht steht, zeigt dann nichts
- *                 markiert (Kennung nicht vorhanden).
+ *                 wirklichen Stand bringen: Notenwert und Punkt
+ *                 stehen sonst wieder auf den Vorlagen-Werten
+ *                 (Viertel, kein Punkt), obwohl intern z. B.
+ *                 Achtel gelten.
  *              Ausgeblendete Werkzeuge werden nicht angesprochen:
  *              Die Bibliothek loescht sie gleich nach dieser
  *              Methode aus dem kopierten Block, eine Nachricht an
@@ -2517,14 +2459,6 @@ static word NoteToolTables(word group, const GenControlChildInfo **tools,
     if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_TRI)) {
         optr object = ConstructOptr(toolBlock, OptrToChunk(@NTriGroup));
         @send object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet ? 1 : 0, 0);
-    }
-    if (pself->NNCI_group == 2 && (toolboxFeatures & NFEAT_MOUSE)) {
-        optr object = ConstructOptr(toolBlock, OptrToChunk(@NMouseList));
-        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
-    }
-    if (pself->NNCI_group == 3 && (toolboxFeatures & NFEAT_DRAW)) {
-        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDrawList));
-        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
     }
 }
 
@@ -2569,26 +2503,66 @@ static optr NoteToolObj(optr ctrl, optr tmpl, word feat)
 }
 
 /***********************************************************************
- *              SyncMouseTools
+ *              NGToolControlClass: eigene Werkzeuge einhaengen
  ***********************************************************************
- * ZWECK:       Die Auswahl der beiden Werkzeug-Listen
- *              (Basiswerkzeuge und Zeichenwerkzeuge) auf das
- *              wirkliche Werkzeug g_mouseMode bringen, sodass von
- *              allen zehn Symbolen genau eines markiert ist.
- *              Jede Liste bekommt dieselbe Kennung geschickt;
- *              in der Liste, die sie nicht enthaelt, ist dann
- *              nichts markiert (GenItemGroup-Verhalten).
- *              Ausgeblendete Listen werden nicht angesprochen
- *              (NoteToolObj gibt dann 0 zurueck).
+ * Die Bibliothek haengt NToolNote selbst in ihre Werkzeugliste und nimmt
+ * es dort auch wieder heraus, bevor sie die Liste loescht. Gesangstext
+ * und Pfeil gehen denselben Weg, nur von Hand.
  ***********************************************************************/
-static void SyncMouseTools(void)
-{
-    optr object;
+#define TOOL_ID_LINE 4                  /* Linie in uiToolControl.ui */
 
-    object = NoteToolObj(@NMouseControl, @NMouseList, NFEAT_MOUSE);
-    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
-    object = NoteToolObj(@NDrawControl, @NDrawList, NFEAT_DRAW);
-    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_mouseMode, FALSE);
+/* ein Werkzeug an Stelle position in die Liste haengen */
+static void ToolInsert(optr list, optr tool, word position)
+{
+    @call list::MSG_GEN_ADD_CHILD(tool, position);
+    @call tool::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* ... und wieder heraus; es kann auch gar nicht dort sein */
+static void ToolRemove(optr tool)
+{
+    optr parent = @call tool::MSG_GEN_FIND_PARENT();
+
+    if (OptrToHandle(parent)) @call tool::MSG_GEN_REMOVE(VUM_NOW, 0);
+}
+
+@method NGToolControlClass, MSG_GEN_CONTROL_ADD_APP_TOOLBOX_UI
+{
+    optr list, line;
+    word position;
+
+    @callsuper();                       /* NToolNote hinter den Zeiger */
+    list = @call appUI::MSG_GEN_FIND_PARENT();
+    if (!OptrToHandle(list)) return;    /* gar kein Werkzeug sichtbar */
+    position = @call list::MSG_GEN_FIND_CHILD(appUI) & ~CCF_MARK_DIRTY;
+    ToolInsert(list, @NToolSong, position + 1);
+    /* Pfeil neben die Linie; ist sie abgewaehlt, ans Ende */
+    line = @call list::MSG_GEN_ITEM_GROUP_GET_ITEM_OPTR(TOOL_ID_LINE);
+    position = OptrToHandle(line) ? (@call list::MSG_GEN_FIND_CHILD(line) & ~CCF_MARK_DIRTY) + 1 : CCO_LAST;
+    ToolInsert(list, @NToolArrow, position);
+    /* Waehrend des Aufbaus brach die halbfertige Liste um und liess die
+     * ganze Leiste zwei Zeilen hoch stehen. Wenn alles haengt, die Masse
+     * noch einmal neu bestimmen. */
+    @send, forceQueue list::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_MANUAL);
+    @send, forceQueue NNoteTools::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_MANUAL);
+    @send, forceQueue NToolbar::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* Die Gruppe wird neu aufgebaut, verschoben oder abgewaehlt */
+@method NGToolControlClass, MSG_GEN_CONTROL_DESTROY_TOOLBOX_UI
+{
+    ToolRemove(@NToolSong);
+    ToolRemove(@NToolArrow);
+    @callsuper();
+}
+
+/* Programmende: Hier loescht die Bibliothek die Liste ohne die Nachricht
+ * von eben. */
+@method NGToolControlClass, MSG_META_DETACH
+{
+    ToolRemove(@NToolSong);
+    ToolRemove(@NToolArrow);
+    @callsuper();
 }
 
 /***********************************************************************
@@ -3753,17 +3727,13 @@ static word MeterMeasure(void)
 {
     Boolean wasText = (g_mouseMode == MM_TEXT);
 
-    if (selection > MM_G_FRAME) {
-        SyncMouseTools();
-        return;
-    }
+    if (selection > MM_LAST) return;
     GfxPolyEnd();                       /* angefangenes Vieleck fertig */
     if (GfxEditing()) {                 /* Textrahmen erst abschliessen */
         GfxEndEdit();
         GfxGestureEnd();
     }
     g_mouseMode = (byte) selection;
-    SyncMouseTools();                   /* andere Liste abwaehlen */
     if (g_mouseMode != MM_TEXT) g_textEditingActive = FALSE;
     /* Zeiger und Zeichenwerkzeuge: Grafik-Ebenen nehmen die
      * Maus, grobj bekommt das passende Werkzeug. Note/Text:

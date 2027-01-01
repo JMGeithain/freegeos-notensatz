@@ -203,6 +203,7 @@ s = s.replace('return @callsuper();', 'return 0;').replace('@callsuper()', '0').
 s = re.sub(r'@(\w+(?:Table|Harmonics|Outline))\b', r'((optr) &\1_chunk)', s)
 s = re.sub(r'@(Str\w+)', r'S_\1', s)
 s = re.sub(r'@(N\w+)', r'0', s)          # Objektverweise (@NSaveName ...)
+s = re.sub(r'@extern object \w+;', '', s)
 left = [l for l in re.sub(r'/\*.*?\*/', '', s, flags=re.S).split('\n') if '@' in l]
 assert not left, left[:5]
 

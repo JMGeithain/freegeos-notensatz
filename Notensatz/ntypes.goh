@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.12 fuer FreeGEOS
  *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
  *
  *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
@@ -174,7 +174,12 @@ typedef struct {
 #define MM_G_RRECT  6           /* Rechteck mit runden Ecken */
 #define MM_G_ELLIPSE 7          /* Ellipse */
 #define MM_G_POLY   8           /* Vieleck */
-#define MM_G_FRAME  9           /* ... Textrahmen */
+#define MM_G_FRAME  9           /* ... Textrahmen, */
+#define MM_G_ROTATE 10          /* ... Drehen, */
+#define MM_G_ARC    11          /* ... Bogen, */
+#define MM_G_CURVE  12          /* ... Kurve, */
+#define MM_G_SPLINE 13          /* ... Spline */
+#define MM_LAST     MM_G_SPLINE
 #define IS_GFX_TOOL(m)  ((m) >= MM_G_LINE)
 
 /* Tasten bei markierter Grafik (GfxKey in ngrobj.goc): Nur diese

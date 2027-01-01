@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.12 fuer FreeGEOS
  *  DATEI:     ngrobj.goc - Grafikschicht auf grobj.geo (GrObj)
  *
  *  Eigenes Modul mit eigenen Klassen, GEOS-ueblich:
@@ -251,17 +251,61 @@ static void InvalidateAll(void);
                      (ClassStruct *)&PointerClass);
 }
 
-/* Anderes Werkzeug gewaehlt: merken, ob es der Zeiger ist, und der
- * Partitur sagen, wem die Maus jetzt gehoert */
+/* Werkzeuge: MM_... und was die Grafikbibliothek dafuer braucht, eine
+ * Klasse und ein Wort Startdaten. Dieselben Werte stehen an den Symbolen
+ * der Steuerung (Library/GrObj/UI/uiToolControl.ui, eigene in nbar.goh),
+ * sonst wuerde das gewaehlte Symbol nicht markiert. */
+#define POLY_CAN_EDIT 0x04      /* GOVGF_CAN_EDIT_EXISTING_OBJECTS */
+#define POLY_INIT(edit, create) ((POLY_CAN_EDIT << 8) | ((edit) << 4) | (create))
+
+/* Klasse und Startdaten zu einem Werkzeug MM_... */
+static ClassStruct *ToolClassOf(word mouse, word *init)
+{
+    *init = 0;
+    switch (mouse) {
+    case MM_NOTE:      *init = TOOL_NOTE; break;
+    case MM_TEXT:      *init = TOOL_SONG; break;
+    case MM_G_LINE:    return (ClassStruct *)&LineClass;
+    case MM_G_ARROW:   *init = TOOL_ARROW; return (ClassStruct *)&LineClass;
+    case MM_G_RECT:    return (ClassStruct *)&RectClass;
+    case MM_G_RRECT:   return (ClassStruct *)&RoundedRectClass;
+    case MM_G_ELLIPSE: return (ClassStruct *)&EllipseClass;
+    case MM_G_FRAME:   return (ClassStruct *)&MultTextGuardianClass;
+    case MM_G_ROTATE:  return (ClassStruct *)&RotatePointerClass;
+    case MM_G_ARC:     return (ClassStruct *)&ArcClass;
+    case MM_G_POLY:
+        *init = POLY_INIT(SM_BEGINNER_EDIT, SM_BEGINNER_POLYLINE_CREATE);
+        return (ClassStruct *)&SplineGuardianClass;
+    case MM_G_CURVE:
+        *init = POLY_INIT(SM_BEGINNER_EDIT, SM_BEGINNER_SPLINE_CREATE);
+        return (ClassStruct *)&SplineGuardianClass;
+    case MM_G_SPLINE:
+        *init = POLY_INIT(SM_ADVANCED_EDIT, SM_ADVANCED_CREATE);
+        return (ClassStruct *)&SplineGuardianClass;
+    }
+    return (ClassStruct *)&PointerClass;
+}
+
+/* Umgekehrt: Werkzeug MM_... zu Klasse und Startdaten */
+static word ToolOfClass(ClassStruct *class, word init)
+{
+    word mouse, wanted;
+
+    for (mouse = MM_LAST; mouse > MM_POINTER; mouse--)
+        if (ToolClassOf(mouse, &wanted) == class && wanted == init) break;
+    return mouse;
+}
+
+/* Anderes Werkzeug, von der Steuerung (Klick auf ein Symbol) oder von
+ * GfxSetTool: der Partitur sagen, welches. Sie verteilt dann die Maus
+ * (GfxActivateForMode). Die Bibliothek markiert das Symbol selbst. */
 @method NHeadClass, MSG_GH_SET_CURRENT_TOOL
 {
+    word mouse = ToolOfClass(toolClass, initData);
+
     @callsuper();
-    gPointerTool = (Boolean)(toolClass ==
-                             (ClassStruct *)&PointerClass);
-    /* Partitur weiss dann: Grafik-Werkzeug oder Zeiger, Maus
-     * entsprechend verteilen (GfxActivateForMode). */
-    GfxToolChanged((Boolean)(toolClass ==
-                             (ClassStruct *)&PointerClass));
+    gPointerTool = (Boolean)(mouse == MM_POINTER);
+    GfxToolChanged(mouse);
 }
 
 /* Ist der Zeiger das Werkzeug der Grafikbibliothek? */
@@ -272,39 +316,13 @@ Boolean GfxIsPointerTool(void)
     return gPointerTool;
 }
 
-/* Grafikbibliothek auf den Zeiger stellen */
-void GfxSetPointerTool(void)
-{
-    gPointerTool = TRUE;
-    @send NHead::MSG_GH_SET_CURRENT_TOOL(
-        (ClassStruct *)&PointerClass, 0);
-}
-/* Zeichenwerkzeug der Bibliothek setzen. Die Werkzeugknoepfe
- * der Partitur (Linie, Rechteck, ...) schalten hier um; die
- * Bibliothek legt die Objekte dann selbst an. Pfeil = Linie
- * mit Pfeilspitze (Linien-Attribute), Textrahmen = Text. */
-#define POLY_CAN_EDIT 0x04      /* GOVGF_CAN_EDIT_EXISTING_OBJECTS */
+/* Werkzeug MM_... einschalten. Die Bibliothek legt die Objekte dann
+ * selbst an. Pfeil = Linie mit Pfeilspitze (ArrowOnNew). */
 void GfxSetTool(word mouse)
 {
-    ClassStruct *tool = (ClassStruct *)&PointerClass;
-    word init = 0;                  /* werkzeugeigene Startdaten */
-    switch (mouse) {
-    case MM_G_LINE:
-    case MM_G_ARROW:   tool = (ClassStruct *)&LineClass; break;
-    case MM_G_RECT:    tool = (ClassStruct *)&RectClass; break;
-    case MM_G_RRECT:   tool = (ClassStruct *)&RoundedRectClass; break;
-    case MM_G_ELLIPSE: tool = (ClassStruct *)&EllipseClass; break;
-    case MM_G_POLY:
-        /* Werte wie bei der Werkzeugleiste der Bibliothek: Klicks
-         * setzen Eckpunkte mit geraden Strecken, danach normales
-         * Bearbeiten. Mit 0 fehlte der Zustand fuer danach. */
-        tool = (ClassStruct *)&SplineGuardianClass;
-        init = (POLY_CAN_EDIT << 8) | (SM_BEGINNER_EDIT << 4) |
-               SM_BEGINNER_POLYLINE_CREATE;
-        break;
-    case MM_G_FRAME:   tool = (ClassStruct *)&MultTextGuardianClass; break;
-    default: break;
-    }
+    word init;
+    ClassStruct *tool = ToolClassOf(mouse, &init);
+
     gPointerTool = (Boolean)(mouse == MM_POINTER);
     gGesture = FALSE;               /* Werkzeugwechsel: keine Geste offen */
     @send NHead::MSG_GH_SET_CURRENT_TOOL(tool, init);
@@ -349,6 +367,9 @@ void GfxDocLoaded(void)
 {
     gLoaded = TRUE;
     GfxActivateForMode();
+    /* Die Werkzeug-Steuerung erfaehrt das Werkzeug sonst erst beim
+     * naechsten Wechsel und markiert bis dahin keins. */
+    @send NHead::MSG_GH_SEND_NOTIFY_CURRENT_TOOL();
     /* Erst jetzt sind die Bodies sicher geoeffnet: alle
      * Schichten neu zeichnen lassen (App-Wechsel/grau). */
     InvalidateAll();

@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.11** (Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.12** (Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -101,7 +101,7 @@ sonst auf die Note links vom Cursor – also auf die, die Sie gerade getippt
 haben: `f #` ergibt fis, `2 a .` eine punktierte Halbe.
 
 **Werkzeuge:** In der Bedienleiste stehen drei Werkzeuge wie in GeoDraw
-(Symbole Pfeil, Note, „A“). *Zeiger* – ein Klick auf eine Note markiert sie
+(Symbole Pfeil, Note, „La“). *Zeiger* – ein Klick auf eine Note markiert sie
 (ihr Notenwert lässt sich dann mit den Ziffern oder der Bedienleiste ändern),
 ein Klick daneben setzt den Cursor. *Noten setzen* – ein Klick setzt eine
 Note der angeklickten Höhe; ein Klick auf eine vorhandene Note fügt den Ton
@@ -350,18 +350,16 @@ Oben im Fenster liegt die GEOS-Werkzeugleiste mit den Werkzeugen der
 Steuerungen (Datei, Bearbeiten, Drucken, Schriftart, Größe, Stil). Unter
 *Optionen → Werkzeugleisten einrichten …* wählt man wie in GeoDraw, welche
 Gruppen auf welcher Leiste oder im schwebenden Werkzeugkasten stehen.
-Auch die eigenen Werkzeuge sind dort echte Gruppen, und zwar fünf kleine
-statt einer großen: **Notensatz: Notenwerte** (Notenwerte, Punktiert),
-**Notensatz: Zeichen und Pause** (Kreuz, b, Auflösungszeichen, Haltebogen,
-Pause), **Notensatz: Basiswerkzeuge** (Zeiger, Noten, Text),
-**Notensatz: Zeichenwerkzeuge** (Linie bis Textrahmen) und
-**Notensatz: Abspielen** (Abspielen, Stopp). Jede Gruppe lässt sich einzeln
+Zeiger, Note, Gesangstext („La“) und die Grafik-Werkzeuge stehen zusammen in
+der Gruppe **Object Tools**, mit den Symbolen aus GeoDraw. Daneben gibt es
+vier Gruppen von Notensatz: **Notenwerte** (Notenwerte, Punktiert, Triole),
+**Zeichen und Pause** (Kreuz, b, Auflösungszeichen, Haltebogen, Pause),
+**Abspielen** (Abspielen, Stopp) und **Linien**. Jede Gruppe lässt sich einzeln
 auf eine andere Leiste oder in den schwebenden Werkzeugkasten legen
 (*Move Tool Group …*), und ihre Werkzeuge lassen sich einzeln ein- und
-ausblenden (*Show/Hide Tools in Group …*). Wird der schwebende Kasten
-schmaler gezogen, rutschen die Gruppen als Ganzes in die nächste Zeile
-(Umbruch wie in GeoDraw); schmaler als die breiteste Gruppe
-(Zeichenwerkzeuge, sieben Symbole) wird er nicht. Die Werkzeuge bleiben
+ausblenden (*Show/Hide Tools in Group …*); nur Note, „La“ und Pfeil sind immer
+dabei. Wird der schwebende Kasten schmaler gezogen, rutschen die Gruppen in
+die nächste Zeile. Die Werkzeuge bleiben
 dabei aktiv, und der Kasten bleibt vor der Partitur. Die Leisten
 heißen dort Obere Werkzeugleiste, Notenleiste, Grafikleiste,
 Schwebender Werkzeugkasten und **Links neben den Noten**. Diese ist anfangs
@@ -1247,3 +1245,19 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 - Behoben: Beim Wechsel zum Text-Werkzeug und zurück blieb das alte Bild stehen.
 - Ältere Fassungen zeigen den Text der zweiten Stimme nicht und verlieren ihn
   beim Speichern.
+
+## Version 2.12 (1. Januar 2027, Wilfrieds Rückmeldung)
+
+- **Eine Werkzeug-Gruppe wie in GeoDraw:** Zeiger, Note, Gesangstext und alle
+  Grafik-Werkzeuge stehen in der Gruppe *Object Tools* der GEOS-Steuerung, mit
+  deren Symbolen. Bis 2.11 stand diese Gruppe zwar unter *Werkzeugleisten
+  einrichten*, tat aber nichts; die Werkzeuge lagen in zwei eigenen Gruppen,
+  die nun wegfallen.
+
+  ![Werkzeuge](bilder/werkzeuge-2.12.png)
+- **„A“ ist wieder der Textrahmen**, wie in GeoDraw. Liedtext und Kopfzeilen
+  schreibt man mit dem neuen Symbol **Note mit „La“**.
+- Neu dabei: **Drehen, Bogen, Kurve, Spline**.
+- Die Grafik-Werkzeuge lassen sich **einzeln ein- und ausblenden**.
+- Eine gespeicherte Leisten-Einrichtung wird einmal umgestellt: Die neue Gruppe
+  liegt dort, wo vorher Zeiger, Note und Text lagen.

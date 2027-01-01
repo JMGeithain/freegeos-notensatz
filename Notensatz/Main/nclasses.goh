@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.11 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.12 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -177,12 +177,12 @@
  * einzige grosse Gruppe mit allen Werkzeugen bliebe eine
  * lange Zeile und wuerde abgeschnitten (Johannes,
  * 22.12.2026). Darum fuenf Gruppen mit hoechstens sieben
- * Symbolen: Notenwerte, Zeichen und Pause, Basiswerkzeuge,
- * Zeichenwerkzeuge und Abspielen. NNCI_name zeigt auf den
+ * Symbolen: Notenwerte, Zeichen und Pause, Abspielen,
+ * Linien. NNCI_name zeigt auf den
  * Namen in derselben Resource wie das Steuerungs-Objekt;
  * er steht im Einrichten-Dialog in der Liste der
  * Werkzeug-Gruppen. NNCI_group sagt der gemeinsamen Klasse,
- * welche der fuenf Gruppen dieses Objekt ist (0 bis 4,
+ * welche der vier Gruppen dieses Objekt ist (0 bis 3,
  * Tabellen bei MSG_GEN_CONTROL_GET_INFO weiter unten). */
 @class NNoteControlClass, GenControlClass;
     /* sichtbare Kopie des Werkzeugs tmpl (0: ausgeblendet) */

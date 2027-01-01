@@ -1,0 +1,44 @@
+[
+ [
+  "Noten eingeben",
+  "(Pfeil, Note, \"A\" und den Grafik-Werkzeugen)",
+  "(Pfeil, Note, Note mit \"La\" und den Grafik-Werkzeugen)",
+  "ersetzen"
+ ],
+ [
+  "Liedtext",
+  "Werkzeug \"A\" in der Bedienleiste wählen",
+  "das Werkzeug mit \"La\" (Note, darunter La) in der Notenleiste wählen",
+  "ersetzen"
+ ],
+ [
+  "Liedtext",
+  "Mit dem Werkzeug \"A\" stehen auch",
+  "Mit dem Werkzeug \"La\" stehen auch",
+  "ersetzen"
+ ],
+ [
+  "Liedtext",
+  "zuletzt mit dem Werkzeug \"A\" waren: eine Kopfzeile",
+  "zuletzt mit dem Werkzeug \"La\" waren: eine Kopfzeile",
+  "ersetzen"
+ ],
+ [
+  "Grafik wie in GeoDraw",
+  "In der Bedienleiste stehen nach Zeiger, Note und \"A\" sieben Grafik-Werkzeuge: Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse, Vieleck und Textrahmen.",
+  "In der Notenleiste stehen nach Zeiger, Note und \"La\" die Grafik-Werkzeuge wie in GeoDraw: Drehen, Textrahmen (\"A\"), Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse, Bogen, Vieleck, Kurve und Spline.",
+  "ersetzen"
+ ],
+ [
+  "Die Leisten und ihre Knöpfe",
+  "(Zeiger, Note, \"A\", Linie, Pfeil, Rechteck, abgerundetes Rechteck, Ellipse, Vieleck, Textrahmen)",
+  "(Zeiger, Note, Note mit \"La\" für Gesangstext und Kopfzeilen, dann die Grafik-Werkzeuge wie in GeoDraw)",
+  "ersetzen"
+ ],
+ [
+  "Die Leisten und ihre Knöpfe",
+  "Notenwerte, Zeichen und Pause, Basiswerkzeuge, Zeichenwerkzeuge, Abspielen und Linien (Linienstärke, Linienart, Pfeilspitzen).",
+  "Notenwerte, Zeichen und Pause, Abspielen und Linien (Linienstärke, Linienart, Pfeilspitzen). Zeiger, Note, Gesangstext und die Grafik-Werkzeuge bilden die Gruppe \"Object Tools\".",
+  "ersetzen"
+ ]
+]
