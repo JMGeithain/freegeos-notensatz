@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Macht aus Notensatz/notensat.goc und den Modulen (nsound, nlayout,\nndraw, nfile, nmidi, nclip)
-reines C fuer den Pruefstand (gcc). Die GEOS-Teile (Objekte, Klassen,
+"""Macht aus Notensat/Main/notensat.goc und den uebrigen Modulen reines C fuer den Pruefstand (gcc). Die GEOS-Teile (Objekte, Klassen,
 Nachrichten) werden ersetzt: Methoden werden zu C-Funktionen
 "Klasse_NACHRICHT", Aufrufe an Oberflaechenobjekte zu mock_noop()."""
 import re, os
 here = os.path.dirname(os.path.abspath(__file__))
-src = os.path.join(here, '..', 'Notensatz')
+src = os.path.join(here, '..', 'Notensat')
 
 
 # Seit 2.3.1 liegen die Quellen in Unterordnern (Main, Score, File ...).
@@ -23,6 +22,9 @@ s = load('notensat.goc')
 for part in ('nlang.goh', 'nmenu.goh', 'ndialog.goh', 'nbar.goh'):
     s = re.sub(r'@include "%s".*' % part, lambda m: load(part), s)
 s = s.replace('@include "nlang.goh"\n', '')
+# Haupt-Header: holt alle anderen .goh (siehe unten); geprueft wird deutsch
+s = re.sub(r'@include "notensat.goh".*', lambda m: load('notensat.goh').replace(
+    '@ifdef NS_LANG_EN\n#define NS_LANG_EN 1\n@endif\n', ''), s)
 # Musterumbau 2.0.1: Implementierungen stehen in eigenen .goc-Modulen.
 # Der Pruefstand haengt sie ans Hauptmodul (eine Uebersetzungseinheit
 # wie frueher die eingebundenen .goh-Dateien) und loescht ihre
@@ -40,7 +42,7 @@ def chunk_tables(t):
                   r'static MockChunk \2_chunk MOCK_CHUNK_ATTR = { \2_data, sizeof(\2_data), 0, 0 };', t, flags=re.M | re.S)
 
 
-for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
+for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
             'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice', 'nmeter'):
     body = load(mod + '.goc')
     body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
@@ -55,7 +57,7 @@ for mod in ('nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     body = re.sub(r'^@(include|extern|classdecl) .*\n', '', body, flags=re.M)
     body = re.sub(r'^#include <[^>]*>\n', '', body, flags=re.M)
     s += '\n' + body
-for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh',
+for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh', 'nscore.goh', 'ntext.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
              'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
     s = s.replace('@include "%s"' % part, load(part))

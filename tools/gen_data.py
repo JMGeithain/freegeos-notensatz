@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt Notensatz/Sound/kdata.goh fuer den Notensatz (FreeGEOS), aus dem Klavier
+"""Erzeugt Notensat/Sound/kdata.goh fuer den Notensatz (FreeGEOS), aus dem Klavier
 uebernommen (dort zusaetzlich: freq10 fuer die Anzeige, gmMap fuers Laden):
 
   phaseStepTable    Phasenschritt (32 Bit), Noten 108..119 bei 11025 Hz
@@ -17,7 +17,7 @@ Aufruf:  python3 gen_data.py"""
 import math, os
 
 here = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(here, '..', 'Notensatz', 'Sound', 'kdata.goh')
+OUT = os.path.join(here, '..', 'Notensat', 'Sound', 'kdata.goh')
 RATE = 11025
 SAMPLES_PER_ENVELOPE_STEP = 32
 NUM_HARMONICS = 24

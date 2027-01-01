@@ -1,0 +1,31 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     ntext.goh - Schnittstelle des Moduls ntext.goc
+ *
+ *  Liedtext und Kopfzeilen direkt auf der Seite schreiben, dazu Schrift,
+ *  Groesse und Stil der Textarten (TE_...).
+ ***********************************************************************/
+
+#ifndef NTEXT_GOH
+#define NTEXT_GOH
+
+/* Was LyricsEdit tun soll */
+#define LE_CHAR     0           /* Zeichen ch an die Silbe haengen */
+#define LE_BACK     1           /* letztes Zeichen bzw. Bindestrich weg */
+#define LE_HYPH     2           /* Bindestrich setzen (ch = 1) / weg (0) */
+#define LE_SKIP     3           /* Silbe leeren ("_") */
+#define LE_DEL      4           /* Silbe entfernen, folgende ruecken vor */
+#define LE_INS      5           /* leere Silbe einfuegen, folgende ruecken nach */
+
+Boolean LyricsEdit(word part, word verse, word target, word action, char ch);
+Boolean TextClick(sword x, sword y);            /* Klick mit dem Text-Werkzeug */
+Boolean TextKey(word character, word flags);    /* Taste; FALSE: nicht verbraucht */
+void    TextUndoSave(void);
+void    ShowTextCaret(void);                    /* Schreibmarke in Sicht rollen */
+void    UpdateTextMenus(void);
+void    TextSetFont(FontID font);
+void    TextSetSize(word points);
+void    TextSetStyle(TextStyle style);
+void    TextSetElement(byte element);           /* Textart TE_... waehlen */
+
+#endif

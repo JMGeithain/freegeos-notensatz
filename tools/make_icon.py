@@ -11,7 +11,7 @@ Blatt, und dahinter drei weitere Seiten Papier, nach oben rechts
 versetzt - aehnlich dem Dokument-Symbol von GeoWrite. So lassen sich
 Partitur-Dateien im GeoManager vom Programm unterscheiden.
 
-Erzeugt Notensatz/Art/nicon.goh (Programm gross 64x40, normal 48x30,
+Erzeugt Notensat/Art/nicon.goh (Programm gross 64x40, normal 48x30,
 klein 32x20, Werkzeug 15x15; Dokument gross 64x40, normal 48x30,
 klein 32x20 und Mini 15x15 fuer die Listenansicht des GeoManagers -
 alle 4 Bit mit Maske), icon/notensatz-64x40.pcx zum Nachbearbeiten
@@ -295,7 +295,7 @@ for name, size, style, W, H in DOC_SIZES:
                  '    color = color4;\n    cachedSize = %d, %d;\n    gstring {\n'
                  '\tGSDrawBitmapAtCP(%d),\n\tBitmap(%d, %d, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
                  '%s,\n\tGSEndString()\n    }\n}\n\n' % (name, size, style, W, H, len(d) + 6, W, H, fmt(d)))
-with open(os.path.join(here, '..', 'Notensatz', 'Art', 'nicon.goh'), 'w') as f:
+with open(os.path.join(here, '..', 'Notensat', 'Art', 'nicon.goh'), 'w') as f:
     f.write(''.join(parts))
 
 pal = Image.new('P', (64, 40))

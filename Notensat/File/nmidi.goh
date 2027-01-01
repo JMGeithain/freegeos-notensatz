@@ -1,0 +1,83 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nmidi.goh - Schnittstelle: MIDI-Import (UI-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in nmidi.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen stehen
+ *  in nstate.goh.
+ ***********************************************************************/
+
+#ifndef NMIDI_GOH
+#define NMIDI_GOH
+
+#define MI_MAXNOTE  5000        /* Toene, die gelesen werden */
+#define MI_MAXSYL   1500        /* Liedtext-Silben */
+#define MI_SYLTEXT  9000        /* Zeichen aller Silben zusammen */
+#define MI_MAXGRP   32          /* Spur/Kanal-Paare */
+#define MI_MAXOPEN  64          /* gleichzeitig klingende Toene */
+#define MI_RBUF     512         /* Lesepuffer */
+
+typedef struct {
+    dword MN_start, MN_end;     /* Anfang, Ende (MIDI-Ticks) */
+    byte  MN_pitch;             /* MIDI-Tonnummer (60 = c') */
+    byte  MN_group;             /* Spur/Kanal-Paar, spaeter Notenzeile */
+} MNote;
+
+/* Eine Silbe Liedtext */
+typedef struct {
+    dword MS_time;              /* Zeit (MIDI-Ticks) */
+    word  MS_offset;            /* Text in MWork.MW_syllables */
+    byte  MS_length;
+    byte  MS_track;             /* Spur */
+} MSyl;
+
+/* Toene einer Spur auf einem Kanal: wird zu einer Notenzeile */
+typedef struct {
+    byte  GR_track, GR_channel;
+    word  GR_count;             /* Zahl der Toene */
+    dword GR_pitchSum;          /* Summe der Tonhoehen (Mittel) */
+    byte  GR_lowest, GR_highest;    /* tiefster, hoechster Ton */
+    byte  GR_program;           /* Klang (Program Change), 0xff: keiner */
+    byte  GR_staff;             /* Notenzeile oder 0xff (weggelassen) */
+} MGrp;
+
+/* Arbeitsblock des Einlesens */
+typedef struct {
+    MGrp   MW_groups[MI_MAXGRP];
+    word   MW_groupCount;
+    struct {
+        dword MO_time;          /* Beginn */
+        byte  MO_channel, MO_pitch;
+    } MW_open[MI_MAXOPEN];      /* Toene, die noch klingen (kein Note Off) */
+    word   MW_openCount;
+    byte   MW_buffer[MI_RBUF];  /* Lesepuffer */
+    word   MW_bufferPos, MW_bufferLength;
+    dword  MW_trackLeft;        /* Bytes, die in der Spur noch kommen */
+    Boolean MW_endOfFile;
+    /* aus der Datei */
+    word   MW_division;         /* Ticks je Viertel */
+    dword  MW_usPerQuarter;     /* Mikrosekunden je Viertel (0: keins) */
+    byte   MW_meterNum, MW_meterDen;    /* Taktart (0: keine) */
+    sbyte  MW_key;
+    Boolean MW_haveKey;
+    Boolean MW_anyLyric;        /* es gibt FF 05 */
+    char   MW_title[64];
+    char   MW_rights[96];
+    Boolean MW_isOwnFile;       /* Notensatz-Block "NS" gefunden */
+    ScoreHdr   MW_ownHeader;    /* ... und sein Inhalt */
+    ScoreText  MW_ownText;
+    char   MW_syllables[MI_SYLTEXT];    /* Text aller Silben */
+    word   MW_syllablesLength;
+} MWork;
+
+/* Methoden-Koerper der Dokument-/Prozess-Klasse als
+ * normale Funktionen dieses Moduls. Die @method-
+ * Eintraege selbst stehen im Hauptmodul (notensat.goc):
+ * Methoden einer Klasse duerfen nur in einer
+ * Uebersetzungseinheit stehen, sonst gewinnt eine
+ * ClassStruct-Kopie und die Methoden der anderen
+ * Kopie werden nie gerufen (graues Blatt, 25.12.2026). */
+word MidiNC_IMPORT_MIDI(NContentInstance *pself, optr oself, word message, FileHandle file);
+
+#endif

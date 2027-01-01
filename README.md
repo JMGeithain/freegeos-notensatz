@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.12.1** (Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.13** (Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -446,22 +446,22 @@ beim nächsten Start wieder da (GEOS.INI, Abschnitt `[Notensatz]`).
 Mit dem FreeGEOS-SDK (bluewaysw/pcgeos, CI-latest) und Open Watcom 2:
 
 ```
-cp -r Notensatz $LOCAL_ROOT/Appl/Notensatz
-cd $LOCAL_ROOT/Appl/Notensatz
+cp -r Notensat $LOCAL_ROOT/Appl/Notensat
+cd $LOCAL_ROOT/Appl/Notensat
 mkmf && pmake depend
 pmake notensat.geo notensatec.geo
 ```
 
 Die englische Fassung entsteht aus demselben Quelltext mit dem
-Sprachschalter `NS_LANG_EN` (Ordner `NotensatzEN` mit eigener `local.mk`
+Sprachschalter `NS_LANG_EN` (Ordner `Notensen` mit eigener `local.mk`
 und `notensen.gp`):
 
 ```
-mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
-cp -r Notensatz/. $LOCAL_ROOT/Appl/NotensatzEN/
-rm $LOCAL_ROOT/Appl/NotensatzEN/notensat.gp $LOCAL_ROOT/Appl/NotensatzEN/notensat.rev
-cp NotensatzEN/* $LOCAL_ROOT/Appl/NotensatzEN/
-cd $LOCAL_ROOT/Appl/NotensatzEN
+mkdir -p $LOCAL_ROOT/Appl/Notensen
+cp -r Notensat/. $LOCAL_ROOT/Appl/Notensen/
+rm $LOCAL_ROOT/Appl/Notensen/notensat.gp $LOCAL_ROOT/Appl/Notensen/notensat.rev
+cp Notensen/* $LOCAL_ROOT/Appl/Notensen/
+cd $LOCAL_ROOT/Appl/Notensen
 mkmf && pmake depend
 pmake notensen.geo notensenec.geo
 ```
@@ -798,7 +798,7 @@ Gruppe in schwebendem Kasten/oberer Leiste/Grafikleiste den
 Dokumentzustand nicht zuverlässig mitbekam, und der schwebende Kasten
 hatte keine Fensterpriorität.
 
-Fix in `Notensatz/notensat.goc` (gut deutsch kommentiert, keine neue Logik
+Fix in `Notensat/notensat.goc` (gut deutsch kommentiert, keine neue Logik
 in `.goh`): Vorlagen nur noch `& ~GS_USABLE`; `@NNoteControl` zusätzlich in
 `NEnableList`, damit die Dokumentsteuerung der Steuerung direkt
 `MSG_GEN_SET_ENABLED`/`MSG_GEN_SET_NOT_ENABLED` schickt und die Bibliothek
@@ -1266,3 +1266,16 @@ Rückmeldungen von Wilfried und RainerB zu 2.1.4:
 
 - Behoben: Mit den Werkzeugen Note und „La“ geschah bei einem Klick in die
   Partitur nichts.
+
+## Version 2.13 (1. Januar 2027, Rainers Hinweise zum Quelltext)
+
+Keine neuen Funktionen; Partituren und Bedienung bleiben, wie sie sind.
+
+- **Ordner heißen wie das Programm:** `Notensat/` (deutsch, `notensat.geo`) und
+  `Notensen/` (englisch, `notensen.geo`).
+- **Haupt-Header `notensat.goh`:** Hier fängt man an zu lesen. Er erklärt den
+  Aufbau und bindet alle anderen Header in sinnvoller Reihenfolge ein; jedes
+  Modul braucht nur noch diese eine Zeile.
+- **Gemeinsame Variablen an einer Stelle:** `nstate.goh`, nach Themen geordnet
+  und erklärt, mit den Anfangswerten in `Main/nstate.goc`. Was nur ein Modul
+  braucht, gehört jetzt diesem Modul allein (`static`, ohne `g_`).

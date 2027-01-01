@@ -1,0 +1,134 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nstate.goc - Speicher der gemeinsamen Variablen
+ *
+ *  Nur Definitionen und Anfangswerte; was jede Variable bedeutet, steht
+ *  in nstate.goh, in derselben Reihenfolge.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026-2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+/* ---- EINSTELLUNGEN ---- */
+/* Stehen in der GEOS.INI. Der Klang gehoert dem Prozess-Thread. */
+byte g_settingInstrument;
+byte g_settingOutput = OUT_DIGITAL;
+byte g_settingHall = 1;
+byte g_settingVolume = 75;
+word g_settingZoom = 100;
+
+/* ---- PARTITUR ---- */
+/* Nur der UI-Thread fasst sie an. Eine Stimme (Part) ist 0..3 die erste,
+ * 4..7 die zweite Stimme der Notenzeile, siehe MAX_PARTS in ntypes.goh. */
+ScoreHdr g_scoreHeader;
+ScoreText g_scoreText;
+MemHandle g_staffEventsHandle[MAX_PARTS];
+word g_staffEventCount[MAX_PARTS];
+word g_staffEventCapacity[MAX_PARTS];
+MemHandle g_lyricsHandle[MAX_PARTS];
+word g_lyricsLength[MAX_PARTS];
+MemHandle g_marksHandle;
+word g_markCount;
+Change g_changes[MAX_CHANGES];
+word g_changeCount;
+
+/* ---- DOKUMENT ---- */
+optr g_curDoc;
+optr g_curView;
+char g_docName[FILE_LONGNAME_BUFFER_SIZE];
+Boolean g_scoreDirty;
+Boolean g_docTouched;
+Boolean g_docRepaired;
+Boolean g_curMapValid;
+
+/* ---- CURSOR UND MARKIERUNG ---- */
+byte g_mouseMode = MM_POINTER;
+byte g_curPart;
+word g_curPos;
+dword g_voiceFillTime;
+word g_selectedEvent = 0xffff;
+sbyte g_activeChordStep = 127;
+byte g_inputDuration = DU_4;
+byte g_inputDotted;
+byte g_inputTriplet;
+
+/* ---- TEXT SCHREIBEN ---- */
+/* Liedtext und Kopfzeilen direkt auf der Seite (ntext.goc) */
+byte g_activeTextElement = TE_LYRICS;
+Boolean g_textEditingActive;
+byte g_lyricPart;
+byte g_lyricVerse;
+word g_lyricSyllableIndex;
+word g_headerCaret;
+Boolean g_textUndoSaved;
+Boolean g_textBatchInsert;
+
+/* ---- RUECKGAENGIG ---- */
+/* Schnappschuesse der ganzen Partitur, siehe nscore.goh */
+MemHandle g_undoStack[UNDO_MAX];
+word g_undoCount;
+MemHandle g_redoStack[UNDO_MAX];
+word g_redoCount;
+MemHandle g_cleanSnapshot;
+Boolean g_deferCleanSnapshot;
+Boolean g_undoKeepView;
+Boolean g_gfxDirtyPending;
+
+/* ---- SATZ ---- */
+/* Ergebnis von Layout (nlayout.goc). Die Zeiger gelten nur zwischen LockAll
+ * und UnlockAll. */
+word g_layoutColumnCount;
+word g_layoutSystemCount;
+word g_pageCount = 1;
+sword g_staffLineSpacing = 7 * UNITS_PER_POINT;
+byte g_verseCount[MAX_PARTS];
+word g_onsetOffsets[MAX_PARTS];
+MeterRegion g_regions[MAX_CHANGES + 1];
+word g_regionCount;
+Col *g_layoutColumns;
+Sys *g_layoutSystems;
+dword *g_onsetTimes;
+NEvent *g_lockedStaffEvents[MAX_PARTS];
+char *g_lockedLyrics[MAX_PARTS];
+Mark *g_lockedMarks;
+
+/* ---- ZEICHNEN ---- */
+/* Was DrawPage gerade zeichnen soll */
+Boolean g_drawHeader = TRUE;
+Boolean g_drawGfxLayers;
+Boolean g_printing;
+Boolean g_playClipActive;
+Boolean g_cursorClip;
+
+/* ---- ABSPIELEN ---- */
+/* UI-Thread; die Abspielliste selbst gehoert nfile.goc */
+Boolean g_playing;
+word g_playingEventPerPart[MAX_PARTS];
+PlaySeg g_playSegs[MAX_PLAY_SEGMENTS];
+word g_playSegCount;
+Hold g_holds[MAX_HOLDS];
+word g_holdCount;
+Boolean g_loopActive;
+dword g_loopFrom;
+dword g_loopTo;
+
+/* ---- KLANG ---- */
+/* Prozess-Thread (nsound.goc) */
+Voice g_voices[NUM_VOICES];
+MemHandle g_soundStreamHandle;
+Boolean g_soundTimerPending;
+sword g_hallFilter1;
+sword g_hallFilter2;
+word g_hallPos1;
+word g_hallPos2;
+
+/* ---- DATEIEN ---- */
+/* nfile.goc und nmidi.goc */
+FileHandle g_midiFileHandle;
+MemHandle g_ioBlockHandle;
+
+/* ---- TABELLEN ---- */
+const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 };
+const byte g_generalMidiProgram[NUM_INSTRUMENTS] = { 0, 4, 6, 19, 16, 20, 21, 8, 11, 10, 48, 46 };

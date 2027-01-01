@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt Notensatz/Art/ntool.goh: Bild-Moniker (15 x 15, 16 Farben mit
+"""Erzeugt Notensat/Art/ntool.goh: Bild-Moniker (15 x 15, 16 Farben mit
 Maske) fuer die Werkzeuge der Bedienleiste - Zeiger, Noten setzen,
 Text - wie die Werkzeugkiste in GeoDraw. Dazu icon/werkzeuge.png zur
 Ansicht.  X = schwarz, W = weiss, G = dunkelgrau, . = durchsichtig"""
@@ -308,7 +308,7 @@ for name, rows in MONO:
                  '\tGSFillBitmapAtCP(%d),\n\tBitmap(27, 18, BMC_UNCOMPACTED, BMF_MONO),\n'
                  '%s,\n\tGSEndString()\n    }\n}\n\n' % (name, len(d) + 6, fmt(d)))
 
-with open(os.path.join(here, '..', 'Notensatz', 'Art', 'ntool.goh'), 'w') as f:
+with open(os.path.join(here, '..', 'Notensat', 'Art', 'ntool.goh'), 'w') as f:
     f.write(''.join(parts))
 
 im = Image.new('RGB', (len(TOOLS) * (15 * 6 + 10) + 10, 15 * 6 + 20), (170, 170, 170))

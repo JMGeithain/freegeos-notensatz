@@ -1,0 +1,164 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nstate.goh - die gemeinsamen Variablen
+ *
+ *  Hier stehen ALLE Variablen, die mehr als ein Modul braucht, nach Themen
+ *  geordnet und erklaert. Sie beginnen mit g_. Was nur ein Modul braucht,
+ *  ist dort "static" und hat kein g_. Definiert und mit Anfangswerten
+ *  belegt werden sie in Main/nstate.goc in derselben Reihenfolge.
+ *
+ *  INHALT  Einstellungen, Partitur, Dokument, Cursor und Markierung,
+ *          Text schreiben, Rueckgaengig, Satz, Zeichnen, Abspielen,
+ *          Klang, Dateien, Tabellen
+ ***********************************************************************/
+
+#ifndef NSTATE_GOH
+#define NSTATE_GOH
+
+/* ---- EINSTELLUNGEN ---- */
+/* Stehen in der GEOS.INI. Der Klang gehoert dem Prozess-Thread. */
+extern byte g_settingInstrument;            /* Klang 0..NUM_INSTRUMENTS-1 */
+extern byte g_settingOutput;                /* OUT_DIGITAL oder OUT_SYNTH */
+extern byte g_settingHall;                  /* Hall 0 (aus) .. 3 (laengster) */
+extern byte g_settingVolume;                /* Lautstaerke 0..100 */
+extern word g_settingZoom;                  /* Ansicht in % */
+
+/* ---- PARTITUR ---- */
+/* Nur der UI-Thread fasst sie an. Eine Stimme (Part) ist 0..3 die erste,
+ * 4..7 die zweite Stimme der Notenzeile, siehe MAX_PARTS in ntypes.goh. */
+extern ScoreHdr g_scoreHeader;              /* Kopf: Titel, Takt, Tonart, Besetzung */
+extern ScoreText g_scoreText;               /* Untertitel, Texter, Rechte */
+/* Ereignisse (NEvent) je Stimme */
+extern MemHandle g_staffEventsHandle[MAX_PARTS];
+extern word g_staffEventCount[MAX_PARTS];   /* ... Anzahl */
+/* ... Platz im Block */
+extern word g_staffEventCapacity[MAX_PARTS];
+extern MemHandle g_lyricsHandle[MAX_PARTS]; /* Liedtext je Stimme: je Strophe eine Zeile
+                                             * (C_CR), am Ende 0 */
+extern word g_lyricsLength[MAX_PARTS];      /* ... Laenge ohne die 0 */
+extern MemHandle g_marksHandle;             /* Tabelle der Zeichen (Mark), immer vorhanden */
+extern word g_markCount;                    /* ... belegte Eintraege */
+extern Change g_changes[MAX_CHANGES];       /* Takt- und Tonartwechsel, nach CH_measure
+                                             * geordnet */
+extern word g_changeCount;                  /* ... Anzahl */
+
+/* ---- DOKUMENT ---- */
+extern optr g_curDoc;                       /* offenes GEOS-Dokument (0: keins) */
+extern optr g_curView;                      /* seine echte Ansicht; @NView ist nur die
+                                             * Vorlage */
+/* Name der Partiturdatei (der Prozess setzt ihn) */
+extern char g_docName[FILE_LONGNAME_BUFFER_SIZE];
+extern Boolean g_scoreDirty;                /* seit dem Speichern geaendert */
+extern Boolean g_docTouched;                /* Benutzer hat etwas geaendert; nur dann darf
+                                             * das Dokument als geaendert gelten */
+extern Boolean g_docRepaired;               /* beim Oeffnen musste die Partitur gesucht
+                                             * werden */
+extern Boolean g_curMapValid;               /* Kartenblock des Dokuments ist gelesen
+                                             * (nfile.goc) */
+
+/* ---- CURSOR UND MARKIERUNG ---- */
+extern byte g_mouseMode;                    /* Werkzeug MM_... */
+extern byte g_curPart;                      /* Stimme mit dem Cursor */
+extern word g_curPos;                       /* Einfuegestelle 0 ..
+                                             * g_staffEventCount[g_curPart] */
+extern dword g_voiceFillTime;               /* zweite Stimme: Zeit, zu der die naechste Note
+                                             * beginnen soll; 0: gleich anschliessend */
+extern word g_selectedEvent;                /* Markierung: das Ende, das mit Umschalt+Pfeil
+                                             * wandert; 0xffff: nichts markiert */
+extern sbyte g_activeChordStep;             /* zuletzt bearbeiteter Akkordton (Stufe) */
+extern byte g_inputDuration;                /* Notenwert fuer neue Noten */
+extern byte g_inputDotted;                  /* ... punktiert */
+extern byte g_inputTriplet;                 /* ... als Triole */
+
+/* ---- TEXT SCHREIBEN ---- */
+/* Liedtext und Kopfzeilen direkt auf der Seite (ntext.goc) */
+extern byte g_activeTextElement;            /* Textart TE_... fuer die Menues Schriftart,
+                                             * Groesse, Stil */
+extern Boolean g_textEditingActive;         /* Schreibmarke aktiv: Tasten gehen in den Text */
+extern byte g_lyricPart;                    /* Schreibmarke im Liedtext: Stimme */
+extern byte g_lyricVerse;                   /* ... Strophe (0 = erste) */
+extern word g_lyricSyllableIndex;           /* ... Silbe (k-te Note mit Silbe) */
+extern word g_headerCaret;                  /* Schreibmarke in der Kopfzeile: Zeichen davor */
+extern Boolean g_textUndoSaved;             /* Stand vor dieser Eingabe schon gesichert */
+extern Boolean g_textBatchInsert;           /* Einfuegen: erst am Ende neu setzen */
+
+/* ---- RUECKGAENGIG ---- */
+/* Schnappschuesse der ganzen Partitur, siehe nscore.goh */
+extern MemHandle g_undoStack[UNDO_MAX];     /* zurueck: juengster zuletzt */
+extern word g_undoCount;                    /* ... belegte Plaetze */
+extern MemHandle g_redoStack[UNDO_MAX];     /* wieder vor */
+extern word g_redoCount;                    /* ... belegte Plaetze */
+extern MemHandle g_cleanSnapshot;           /* sauberer Stand nach der letzten Aenderung oder
+                                             * NullHandle */
+extern Boolean g_deferCleanSnapshot;        /* Laden: sauberen Stand erst spaeter aufnehmen */
+extern Boolean g_undoKeepView;              /* Changed: Ansicht nicht rollen */
+extern Boolean g_gfxDirtyPending;           /* Grafik geaendert, sauberer Stand steht noch
+                                             * aus */
+
+/* ---- SATZ ---- */
+/* Ergebnis von Layout (nlayout.goc). Die Zeiger gelten nur zwischen LockAll
+ * und UnlockAll. */
+extern word g_layoutColumnCount;            /* Zahl der Spalten */
+extern word g_layoutSystemCount;            /* Zahl der Systeme (Zeilen) */
+extern word g_pageCount;                    /* Zahl der Seiten */
+extern sword g_staffLineSpacing;            /* Abstand der Notenlinien (intern) */
+extern byte g_verseCount[MAX_PARTS];        /* Strophen je Stimme */
+extern word g_onsetOffsets[MAX_PARTS];      /* Anfang je Stimme in g_onsetTimes */
+/* Abschnitte ohne Taktwechsel (ChangesResolve) */
+extern MeterRegion g_regions[MAX_CHANGES + 1];
+extern word g_regionCount;                  /* ... Anzahl, mindestens 1 */
+extern Col *g_layoutColumns;                /* gelockte Spalten */
+extern Sys *g_layoutSystems;                /* gelockte Systeme */
+extern dword *g_onsetTimes;                 /* Einsatzzeiten, siehe ONSET() */
+/* gelockte Ereignisse je Stimme */
+extern NEvent *g_lockedStaffEvents[MAX_PARTS];
+extern char *g_lockedLyrics[MAX_PARTS];     /* gelockter Liedtext je Stimme */
+extern Mark *g_lockedMarks;                 /* gelockte Tabelle der Zeichen */
+
+/* ---- ZEICHNEN ---- */
+/* Was DrawPage gerade zeichnen soll */
+extern Boolean g_drawHeader;                /* Kopf der ersten Seite mitzeichnen */
+extern Boolean g_drawGfxLayers;             /* Grafikebenen mitzeichnen (Druck, Ausschnitt) */
+extern Boolean g_printing;                  /* beim Drucken: keine Platzhalter */
+extern Boolean g_playClipActive;            /* nur die klingende Note wird uebermalt */
+extern Boolean g_cursorClip;                /* der Cursor wird geloescht: Triolenklammern
+                                             * mitzeichnen, der Strich kann durch eine gehen */
+
+/* ---- ABSPIELEN ---- */
+/* UI-Thread; die Abspielliste selbst gehoert nfile.goc */
+extern Boolean g_playing;                   /* Wiedergabe laeuft */
+/* gerade klingendes Ereignis je Stimme */
+extern word g_playingEventPerPart[MAX_PARTS];
+/* Ablauf mit Wiederholungen (PlanBuild) */
+extern PlaySeg g_playSegs[MAX_PLAY_SEGMENTS];
+extern word g_playSegCount;                 /* ... Zahl der Stuecke */
+extern Hold g_holds[MAX_HOLDS];             /* Fermaten im Ablauf, nach HO_at geordnet
+                                             * (HoldsBuild) */
+extern word g_holdCount;                    /* ... Anzahl */
+extern Boolean g_loopActive;                /* Schleife: Takte sind markiert */
+extern dword g_loopFrom;                    /* ... Beginn des ersten Takts (Ticks) */
+extern dword g_loopTo;                      /* ... Ende des letzten Takts (Ticks) */
+
+/* ---- KLANG ---- */
+/* Prozess-Thread (nsound.goc) */
+extern Voice g_voices[NUM_VOICES];          /* klingende Stimmen des Synthesizers */
+extern MemHandle g_soundStreamHandle;       /* Sample-Stream, NullHandle: keiner */
+extern Boolean g_soundTimerPending;         /* der naechste Klang-Zeitgeber laeuft schon */
+extern sword g_hallFilter1;                 /* Hall: Tiefpass der beiden Echos */
+extern sword g_hallFilter2;
+extern word g_hallPos1;                     /* Hall: Stelle im Echospeicher */
+extern word g_hallPos2;
+
+/* ---- DATEIEN ---- */
+/* nfile.goc und nmidi.goc */
+extern FileHandle g_midiFileHandle;         /* offene Datei (Partitur oder MIDI) */
+extern MemHandle g_ioBlockHandle;           /* Speicherblock statt der Datei; NullHandle:
+                                             * g_midiFileHandle */
+
+/* ---- TABELLEN ---- */
+/* unterste Linie je Schluessel als Stufe (e', G, f, e) */
+extern const sbyte g_clefBottomStep[NUM_CLEFS];
+/* General-MIDI-Nummer je Klang */
+extern const byte g_generalMidiProgram[NUM_INSTRUMENTS];
+
+#endif

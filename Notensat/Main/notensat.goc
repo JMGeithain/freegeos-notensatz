@@ -1,0 +1,4765 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
+ *                              Eingabe und Bearbeiten
+ *
+ *  Ein Notensatzprogramm in der Art von Capella oder Forte:
+ *
+ *    - Noten werden mit der Computertastatur (c d e f g a h, Ziffern
+ *      fuer den Notenwert) oder mit der Maus eingegeben.
+ *    - Das Programm setzt die Noten selbst: Taktstriche, Zeilen- und
+ *      Seitenumbruch, Haelse, Faehnchen, Balken, Vorzeichen, Pausen,
+ *      Hilfslinien, Haltebogen, Akkorde.
+ *    - Eine Partitur hat 1 bis 4 Notenzeilen (Violin-, Bass-, Alt- oder
+ *      Tenorschluessel), Tonart, Taktart, Auftakt, Kopfzeilen (Titel,
+ *      Untertitel, Texter, Komponist, Rechte) und Liedtext mit bis zu
+ *      6 Strophen je Notenzeile.
+ *    - Grafik wie in GeoDraw (Linien, Formen, Textrahmen) liegt vor
+ *      oder hinter den Noten.
+ *    - Partituren sind GEOS-Dokumente (Startdialog, Speichern,
+ *      Vorlagen, Rueckgaengig in 50 Schritten); die Seiten lassen
+ *      sich drucken (DIN A4 oder A3, hoch oder quer), als MIDI-Datei
+ *      speichern und abspielen.
+ *
+ *  WIE ES ZUSAMMENHAENGT (in Worten)
+ *    Die Partitur ist eine Liste von "Ereignissen" je Notenzeile:
+ *    eine Note, ein Akkord oder eine Pause, jeweils mit Notenwert.
+ *    Wo etwas auf dem Papier steht, wird nicht gespeichert - das
+ *    rechnet der Satz (nlayout.goc) nach jeder Aenderung neu aus:
+ *    erst die Zeitpunkte, dann die Spalten, dann Zeilen und Seiten.
+ *    Gezeichnet (ndraw.goc) wird nur, was der Satz ausgerechnet hat;
+ *    Bildschirm und Drucker benutzen dieselbe Zeichenfunktion.
+ *    Eine Taste oder ein Mausklick aendert also nur die Ereignisse,
+ *    ruft Changed() auf, und der Rest folgt von selbst.
+ *
+ *  AUFTEILUNG DES QUELLTEXTS (der Einstieg ist notensat.goh)
+ *    Jedes Modul ist eine .goc mit gleichnamiger .goh (Konstanten,
+ *    Typen, Funktionen) und bindet nur notensat.goh ein. Gemeinsame
+ *    Variablen stehen alle in nstate.goh, Klassen in nclasses.goh.
+ *    Alle @method-Eintraege einer Klasse stehen in einer Uebersetzungs-
+ *    einheit (hier), sonst gewinnt eine ClassStruct-Kopie und
+ *    die Methoden der anderen Kopie werden nie gerufen.
+ *    notensat.goc  diese Datei: Klassen-Objekte (Menues, Leisten,
+ *                  Dialoge), Eingabe, Rueckgaengig, Text, alle
+ *                  Methoden-Eintraege
+ *    nlayout.goc   Satz: Takte, Spalten, Zeilen- und Seitenumbruch,
+ *                  Liedtext verteilen, Statuszeile
+ *    ndraw.goc     Zeichnen einer Seite (Bildschirm und Drucker)
+ *    nfile.goc     Dateien: *.NOT, GEOS-Dokument, Abspielen
+ *    nmidi.goc     MIDI-Import und -Export
+ *    nclip.goc     Zwischenablage (Strg+X/C/V) und die Meldungen an
+ *                  die GEOS-Steuerungen (Bearbeiten, Schrift)
+ *    nsound.goc    Klangerzeugung (aus dem Klavier uebernommen)
+ *    ngrobj.goc    Grafikschicht auf grobj.geo: eigenes Modul mit
+ *                  Klassen (Head, zwei Bodies hinter/vor den Noten,
+ *                  Blatt), Konverter fuer alte Partituren
+ *    *.goh         nur die Schnittstellen dieser Module
+ *    ntypes.goh    gemeinsame Konstanten und Datentypen
+ *    kdata.goh     Klangtabellen, Violin- und Bassschluessel (Daten)
+ *    nglyph.goh    Notenzeichen als Vielecke (tools/gen_glyphs.py)
+ *    ntool.goh     Bildknoepfe der Leisten (tools/make_tools.py)
+ *    nicon.goh     Programm- und Dokumentsymbol
+ *
+ *  THREADS
+ *    Prozess-Thread:  Klang (Soundkarte/FM), Datei-Dialoge, Meldungen,
+ *                     GEOS-Dokument (liest und schreibt den Block in
+ *                     der Datei, der Inhalt wird mit @call geholt)
+ *    UI-Thread:       Partiturdaten, Satz, Zeichnen, Eingabe, Drucken,
+ *                     Abspielen (Zeitgeber), Zwischenablage. Die
+ *                     Partiturdaten gehoeren damit nur dem UI-Thread.
+ *                     Sein Stapel ist auf 6000 Byte vergroessert
+ *                     (MSG_PROCESS_CREATE_UI_THREAD).
+ *
+ *  MASSE
+ *    Intern wird in 1/8 Punkt gerechnet (UNITS_PER_POINT = 8), damit Linien und
+ *    Noten auch beim Drucken genau sitzen; beim Zeichnen wird auf
+ *    Punkt verkleinert (GrApplyScale).
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Moeller, Syhra
+ *
+ ***********************************************************************/
+
+
+@include "UI/nlang.goh"                /* Texte, deutsch und englisch */
+@include "notensat.goh"
+
+/***********************************************************************
+ *              Konstanten
+ ***********************************************************************/
+
+#ifdef NS_LANG_EN
+#define HELP_FILE   "Notensatz Help"
+#else
+#define HELP_FILE   "Notensatz Hilfe"
+#endif
+#define INI_CAT     "Notensatz"
+#define NUM_TOOLBARS    5       /* Eintraege in NToolboxList (nbar.goh) */
+#define TOOL_LAYOUT_MAX 64      /* toolLayout in der GEOS.INI, Byte */
+
+
+/***********************************************************************
+ *              Klassen
+ ***********************************************************************/
+
+/* Werkzeug-Steuerung der Grafikbibliothek samt den eigenen Werkzeugen
+ * NToolSong und NToolArrow (siehe NGToolControl in nbar.goh) */
+@class NGToolControlClass, GrObjToolControlClass;
+@endc;
+
+@classdecl NProcessClass, neverSaved;
+@classdecl NContentClass;
+@classdecl NScoreClass;
+@classdecl NTextClass;
+@classdecl NAttrProxyClass;
+@classdecl NColorSelClass;
+@classdecl NNoteControlClass;
+@classdecl NGToolControlClass;
+
+/***********************************************************************
+ *              Programmsymbol, Texte
+ ***********************************************************************/
+
+@start AppResource;
+
+@object GenApplicationClass NApp = {
+    GI_visMoniker = list { @NTextMoniker, @NLargeIconMoniker,
+                           @NSmallIconMoniker, @NTinyIconMoniker,
+                           @NMiniIconMoniker };
+    GI_comp = @NPrimary;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_WINDOWS) = @NPrimary;
+    /* Dokument- und Druck-Steuerung muessen ihre Einstellungen laden
+     * und aktiv sein; die Dokument-Steuerung zeigt beim Start den
+     * Dialog Neu/Oeffnen */
+    /* Die Bearbeiten-Steuerung gehoert auf die aktive Liste:
+     * Sie meldet sich sonst erst beim Erzeugen ihrer Oberflaeche
+     * dort an und wird beim Verlassen nicht sauber von der
+     * Zwischenablage-Benachrichtigung abgemeldet. */
+    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_ACTIVE_LIST) = @NDocControl, @NPrintControl,
+            @NEditControl, @NToolControl,
+            @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
+            @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
+            @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, MGCNLT_APP_STARTUP) = @NDocControl;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_STARTUP_LOAD_OPTIONS) = @NToolControl,
+            @NShowBarList;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_SELF_LOAD_OPTIONS) = @NDocControl, @NPrintControl,
+            @NEditControl, @NFontControl, @NSizeControl, @NStyleControl, @NToolControl,
+            @NNoteControl, @NSignControl, @NPlayControl, @NLineControl,
+            @NGToolControl, @NGAreaColor, @NGLineColor, @NGLineAttr,
+            @NGGroupControl, @NGDuplicateControl, @NGDepthControl,
+            @NGRotateControl, @NGFlipControl, @NGAlignDistControl;
+    /* Alle Einstellungen (auch Werkzeugleisten) stehen im
+     * Abschnitt [Notensatz] der GEOS.INI. */
+    ATTR_GEN_INIT_FILE_CATEGORY = "Notensatz";
+    ATTR_GEN_APPLICATION_PRINT_CONTROL = @NPrintControl;
+    ATTR_GEN_HELP_FILE = HELP_FILE;
+}
+
+@visMoniker NTextMoniker = "Notensatz";
+
+@end AppResource;
+
+@start ICONRESOURCE, data;
+/* Symbol der Partitur-Dokumente im GeoManager: eigenes Dokument-
+ * Symbol (kleineres Notenmotiv, drei Seiten Papier dahinter), damit
+ * sich Dokumente vom Programm-Symbol unterscheiden lassen. Das
+ * Mini-Symbol (15x15, style = tool) braucht die Listenansicht
+ * ("Names and Details"), sonst bleibt dort die Stelle vor dem
+ * Dokumentnamen leer. Die Bilder stehen in nicon.goh
+ * (tools/make_icon.py). */
+@visMoniker NDocMonikerList = list { @NDocLargeIconMoniker,
+                                     @NDocSmallIconMoniker,
+                                     @NDocTinyIconMoniker,
+                                     @NDocMiniIconMoniker };
+@include "Art/nicon.goh"
+@include "Art/klogo.goh"
+@end ICONRESOURCE;
+
+/* Werkzeug-Symbole und Farbfelder der Bedienleisten (eigener Block) */
+@start ToolIcons, data;
+@include "Art/ntool.goh"
+@end ToolIcons;
+
+@start StringsUI, data;
+
+/* Alle Texte, die das Programm selbst zeichnet oder meldet - im ResEdit
+ * uebersetzbar. Felder durch | getrennt. GEOS-Zeichensatz: \212 = ae,
+ * \232 = oe, \237 = ue, \247 = ss, \200 = Ae, \205 = Oe, \206 = Ue. */
+@ifdef NS_LANG_EN
+@chunk char StrBrand[]    = "Notensatz";
+@chunk char StrUntitled[] = "Untitled";
+@chunk char StrDur[]      = "Whole|Half|Quarter|Eighth|Sixteenth|"
+                            "Thirty-second";
+@chunk char StrClef[]     = "Treble clef|Bass clef|"
+                            "Alto clef|Tenor clef";
+@chunk char StrStatus[]   = "Bar|Staff|dotted|changed|-|selected|triplet|"
+                            "slur: press S again at its last note|"
+                            "notes and rests selected|voice 1|voice 2";
+/* Status line while bars are marked as a loop */
+@chunk char StrLoop[]     = "Loop: bar|to|F5 = play again and again, Esc = remove";
+@chunk char StrErrOpen[]  = "The file could not be opened.";
+@chunk char StrErrFormat[]= "This is not a Notensatz file, or it is "
+                            "damaged.";
+@chunk char StrErrSave[]  = "The file could not be saved.";
+@chunk char StrErrMidi[]  = "This is not a MIDI file Notensatz can read, "
+                            "or it contains no notes.";
+@chunk char StrMidiParts[] = "The MIDI file has more than 4 parts. "
+                            "The 4 with the most notes were taken.";
+@chunk char StrMidiLong[] = "The MIDI file is too long for one score. "
+                            "The end was left out.";
+@chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
+                            "be overwritten?";
+@chunk char StrFull[]     = "This staff is full (1500 notes and "
+                            "rests).";
+@chunk char StrTri[]      = "These notes do not add up to a triplet. Select "
+                            "the first of three notes of equal length "
+                            "(or, for example, a quarter and an eighth).";
+@chunk char StrVerse[]    = "There is no room left below the music on the last page. "
+                            "The verses now overlap the notes; please drag them "
+                            "to a free spot.";
+@chunk char StrMeterFrom[] = "From bar ";
+@chunk char StrNoNote[]   = "There is no note here yet. Please enter notes first.";
+@chunk char StrNoSelection[] = "Please select notes first (Shift and arrow keys, "
+                            "or click with Shift).";
+@chunk char StrPickup[]   = "The pickup must be shorter than a whole bar. "
+                            "There is no pickup now.";
+@chunk char StrRange[]    = "Some notes would become too high or too low. "
+                            "Nothing was changed.";
+@chunk char StrTooLong[]  = "only the first 200 pages are shown|"
+                            "pages in | columns side by side";
+/* Status line for the text tool; fields 5..9 = header lines TE_TITLE.. */
+/* Status line for graphics; fields 1..7 = tools MM_G_LINE.. */
+@chunk char StrGfx[]      = "Graphics|Line|Arrow|Rectangle|Rounded rectangle|"
+                            "Ellipse|Polygon|Text frame|"
+                            "drag with the mouse|"
+                            "click points, double click or Enter = done|"
+                            "drag a frame, then type (Esc = done)|"
+                            "selected  |  drag = move, handles = size, "
+                            "Del = delete, arrows = nudge";
+@chunk char StrText[]     = "Text|Lyrics|Staff|Verse|Syllable|"
+                            "Title|Subtitle|Lyricist|Composer|Rights|"
+                            "Space or - = next note, _ = note without syllable, "
+                            "Esc = done|"
+                            "Click below a note or on a header line|"
+                            "Up/down arrow = other line, Esc = done";
+@else
+@chunk char StrBrand[]    = "Notensatz";
+@chunk char StrUntitled[] = "Unbenannt";
+@chunk char StrDur[]      = "Ganze|Halbe|Viertel|Achtel|Sechzehntel|"
+                            "Zweiunddrei\247igstel";
+@chunk char StrClef[]     = "Violinschl\237ssel|Bassschl\237ssel|"
+                            "Altschl\237ssel|Tenorschl\237ssel";
+@chunk char StrStatus[]   = "Takt|Notenzeile|punktiert|ge\212ndert|-|markiert|Triole|"
+                            "Bogen: an der letzten Note noch einmal S|"
+                            "Noten und Pausen markiert|1. Stimme|2. Stimme";
+/* Statuszeile, solange Takte als Schleife markiert sind */
+@chunk char StrLoop[]     = "Schleife: Takt|bis|F5 = immer wieder abspielen, Esc = aufheben";
+@chunk char StrErrOpen[]  = "Die Datei konnte nicht ge\232ffnet werden.";
+@chunk char StrErrFormat[]= "Das ist keine Notensatz-Datei, oder sie ist "
+                            "besch\212digt.";
+@chunk char StrErrSave[]  = "Die Datei konnte nicht gespeichert werden.";
+@chunk char StrErrMidi[]  = "Das ist keine MIDI-Datei, die Notensatz lesen "
+                            "kann, oder sie enth\212lt keine Noten.";
+@chunk char StrMidiParts[] = "Die MIDI-Datei hat mehr als 4 Stimmen. "
+                            "\232bernommen wurden die 4 mit den meisten Noten.";
+@chunk char StrMidiLong[] = "Die MIDI-Datei ist zu lang f\237r eine Partitur. "
+                            "Das Ende wurde weggelassen.";
+@chunk char StrExists[]   = "Die Datei \"\001\" gibt es schon. Soll sie "
+                            "\237berschrieben werden?";
+@chunk char StrFull[]     = "Diese Notenzeile ist voll (1500 Noten und "
+                            "Pausen).";
+@chunk char StrTri[]      = "Aus diesen Noten wird keine volle Triole. Markieren "
+                            "Sie die erste von drei gleich langen Noten (oder "
+                            "zum Beispiel Viertel und Achtel).";
+@chunk char StrVerse[]    = "Unter den Noten ist auf der letzten Seite kein Platz "
+                            "mehr. Die Strophen liegen jetzt \237ber den Noten; "
+                            "bitte an eine freie Stelle ziehen.";
+@chunk char StrMeterFrom[] = "Ab Takt ";
+@chunk char StrNoNote[]   = "Hier steht noch keine Note. Bitte zuerst Noten "
+                            "eingeben.";
+@chunk char StrNoSelection[] = "Bitte zuerst Noten markieren (Umschalt und "
+                            "Pfeiltasten oder Klick mit Umschalt).";
+@chunk char StrPickup[]   = "Der Auftakt muss k\237rzer sein als ein ganzer "
+                            "Takt. Jetzt ist kein Auftakt eingestellt.";
+@chunk char StrRange[]    = "Einige Noten w\237rden zu hoch oder zu tief. "
+                            "Es wurde nichts ge\212ndert.";
+@chunk char StrTooLong[]  = "nur die ersten 200 Seiten werden gezeigt|"
+                            "Seiten in | Spalten nebeneinander";
+/* Statuszeile beim Text-Werkzeug; Felder 5..9 = Kopfzeilen TE_TITLE.. */
+/* Statuszeile bei der Grafik; Felder 1..7 = Werkzeuge MM_G_LINE.. */
+@chunk char StrGfx[]      = "Grafik|Linie|Pfeil|Rechteck|abgerundetes Rechteck|"
+                            "Ellipse|Vieleck|Textrahmen|"
+                            "mit der Maus aufziehen|"
+                            "Punkte anklicken, Doppelklick oder Eingabe = fertig|"
+                            "Rahmen aufziehen, dann schreiben (Esc = fertig)|"
+                            "markiert  |  ziehen = verschieben, Griffe = Gr\232\247e, "
+                            "Entf = l\232schen, Pfeile = schieben";
+@chunk char StrText[]     = "Text|Liedtext|Notenzeile|Strophe|Silbe|"
+                            "Titel|Untertitel|Texter|Komponist|Rechte|"
+                            "Leertaste oder - = n\212chste Note, _ = Note ohne Silbe, "
+                            "Esc = fertig|"
+                            "Unter eine Note oder auf eine Kopfzeile klicken|"
+                            "Pfeil hoch/runter = andere Zeile, Esc = fertig";
+@endif
+
+@end StringsUI;
+
+/***********************************************************************
+ *              Oberflaeche
+ ***********************************************************************/
+
+@include "UI/nmenu.goh"                /* Hauptfenster, Menues */
+@include "UI/ndialog.goh"              /* Dialoge */
+@include "UI/nbar.goh"                 /* Werkzeugleisten */
+
+/* Die Dokumentgruppe laeuft im Prozess-Thread und meldet ihm Neu,
+ * Oeffnen, Speichern, Schliessen (MSG_META_DOC_OUTPUT_...) */
+@start DocGroupUI;
+
+@object GenDocumentGroupClass NDocGroup = {
+    /* VM-Datei mit Objekten: die beiden grobj-Bodies leben als
+     * Objekte in der Dokumentdatei (wie in GeoDraw); grosse
+     * Inhalte wegen der 32-Bit-Koordinaten der Grafik. */
+    GDGI_attrs = (GDGA_VM_FILE | GDGA_NATIVE |
+                  GDGA_SUPPORTS_AUTO_SAVE |
+                  GDGA_AUTOMATIC_CHANGE_NOTIFICATION |
+                  GDGA_AUTOMATIC_DIRTY_NOTIFICATION |
+                  GDGA_APPLICATION_THREAD |
+                  GDGA_AUTOMATIC_UNDO_INTERACTION |
+                  GDGA_CONTENT_DOES_NOT_MANAGE_CHILDREN |
+                  GDGA_VM_FILE_CONTAINS_OBJECTS |
+                  GDGA_LARGE_CONTENT);
+    GDGI_untitledName = @M_UNTITLEDDOC;
+    GDGI_documentClass = (ClassStruct*)&NContentClass;
+    GDGI_genDisplayGroup = @NDisplayGroup;
+    GDGI_genDisplay = @NDisplay;
+    GDGI_genView = @NView;
+    GDGI_protocolMajor = 1;
+    GDGI_protocolMinor = 0;
+    GDGI_documentControl = NDocControl;
+}
+
+@end DocGroupUI;
+
+@start Interface;
+
+/* ---------- Klang (wie im Klavier) ---------- */
+
+@object GenInteractionClass NSoundMenu = {
+    GI_visMoniker = @K_NSOUNDMENU, @M_NSOUNDMENU;
+    GI_comp = @NHallMenu, @NVolMenu, @NOutGroup, @NOptGroup;
+    GII_visibility = GIV_POPUP;
+}
+@object GenInteractionClass NHallMenu = {
+    GI_visMoniker = @K_NHALLMENU, @M_NHALLMENU;
+    GI_comp = @NHallList;
+    GII_visibility = GIV_POPUP;
+}
+@object GenItemGroupClass NHallList = {
+    GI_comp = @NHall0, @NHall1, @NHall2, @NHall3;
+    GIGI_selection = 1;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NP_SET_HALL;
+}
+@object GenItemClass NHall0 = { GI_visMoniker = @K_NHALL0, @M_NHALL0;    GII_identifier = 0; }
+@object GenItemClass NHall1 = { GI_visMoniker = @K_NHALL1, @M_NHALL1;  GII_identifier = 1; }
+@object GenItemClass NHall2 = { GI_visMoniker = @K_NHALL2, @M_NHALL2;    GII_identifier = 2; }
+@object GenItemClass NHall3 = { GI_visMoniker = @K_NHALL3, @M_NHALL3;  GII_identifier = 3; }
+
+@object GenInteractionClass NVolMenu = {
+    GI_visMoniker = @K_NVOLMENU, @M_NVOLMENU;
+    GI_comp = @NVolList;
+    GII_visibility = GIV_POPUP;
+}
+@object GenItemGroupClass NVolList = {
+    GI_comp = @NVol1, @NVol2, @NVol3, @NVol4;
+    GIGI_selection = 75;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NP_SET_VOLUME;
+}
+@object GenItemClass NVol1 = { GI_visMoniker = @K_NVOL1, @M_NVOL1;      GII_identifier = 30; }
+@object GenItemClass NVol2 = { GI_visMoniker = @K_NVOL2, @M_NVOL2;     GII_identifier = 50; }
+@object GenItemClass NVol3 = { GI_visMoniker = @K_NVOL3, @M_NVOL3;       GII_identifier = 75; }
+@object GenItemClass NVol4 = { GI_visMoniker = @K_NVOL4, @M_NVOL4;  GII_identifier = 100; }
+
+@object GenInteractionClass NOutGroup = {
+    GI_comp = @NOutList;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenItemGroupClass NOutList = {
+    GI_comp = @NOutDigital, @NOutSynth;
+    GIGI_selection = OUT_DIGITAL;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NP_SET_OUTPUT;
+}
+@object GenItemClass NOutDigital = {
+    GI_visMoniker = @K_NOUTDIGITAL, @M_NOUTDIGITAL;
+    GII_identifier = OUT_DIGITAL;
+}
+@object GenItemClass NOutSynth = {
+    GI_visMoniker = @K_NOUTSYNTH, @M_NOUTSYNTH;
+    GII_identifier = OUT_SYNTH;
+}
+@object GenInteractionClass NOptGroup = {
+    GI_comp = @NOptList;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenBooleanGroupClass NOptList = {
+    GI_comp = @NOptPreview;
+    GBGI_selectedBooleans = 1;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_OPTIONS;
+}
+@object GenBooleanClass NOptPreview = {
+    GI_visMoniker = @K_NOPTPREVIEW, @M_NOPTPREVIEW;
+    GBI_identifier = 1;
+}
+
+/* ---------- Ansicht ---------- */
+
+@object GenInteractionClass NViewMenu = {
+    GI_visMoniker = @K_NVIEWMENU, @M_NVIEWMENU;
+    GI_comp = @NZoomList;
+    GII_visibility = GIV_POPUP;
+}
+@object GenItemGroupClass NZoomList = {
+    GI_comp = @NZ50, @NZ75, @NZ100, @NZ125, @NZ150, @NZ200;
+    GIGI_selection = 100;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_SET_ZOOM;
+}
+@object GenItemClass NZ50  = { GI_visMoniker = '5', "50 %";  GII_identifier = 50; }
+@object GenItemClass NZ75  = { GI_visMoniker = '7', "75 %";  GII_identifier = 75; }
+@object GenItemClass NZ100 = { GI_visMoniker = '1', "100 %"; GII_identifier = 100; }
+@object GenItemClass NZ125 = { GI_visMoniker = '2', "125 %"; GII_identifier = 125; }
+@object GenItemClass NZ150 = { GI_visMoniker = "150 %"; GII_identifier = 150; }
+@object GenItemClass NZ200 = { GI_visMoniker = "200 %"; GII_identifier = 200; }
+
+/* ---------- Bedienleiste ---------- */
+
+/* Notenleiste: Werkzeugkasten mit den fuenf kleinen eigenen
+ * Werkzeug-Gruppen. Ueber "Werkzeugleisten einrichten"
+ * lassen sich die Werkzeuge einzeln ein-/ausblenden oder
+ * jede Gruppe auf eine andere Leiste (oben, Grafikleiste,
+ * schwebender Kasten) legen; "Einstellungen speichern"
+ * behaelt die Einrichtung. Als Werkzeugkasten nimmt ein
+ * Klick darauf den Tasten-Fokus nicht aus der Partitur.
+ * Die Gruppen selbst brechen innen nicht um: Zieht man den
+ * schwebenden Kasten schmaler, rutscht jede Gruppe als
+ * Ganzes in die naechste Zeile (in Basebox geprueft; mit
+ * Umbruch-Hinweis in den Gruppen wurde stattdessen die
+ * erste Gruppe auf zwei Symbole gequetscht). Schmaler als
+ * die breiteste Gruppe (sieben Symbole) sollte der Kasten
+ * darum nicht werden. */
+@object GenInteractionClass NToolbar = {
+    GI_comp = @NNoteTools, @NSignTools, @NGToolTools, @NPlayTools;
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_CENTER_CHILDREN_VERTICALLY;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+@object GenToolGroupClass NNoteTools = {
+    GTGI_controller = @NNoteControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NSignTools = {
+    GTGI_controller = @NSignControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+@object GenToolGroupClass NPlayTools = {
+    GTGI_controller = @NPlayControl;
+    HINT_MINIMIZE_CHILD_SPACING;
+    HINT_SAME_ORIENTATION_AS_PARENT;
+}
+/* Menuepunkte, die ein Fenster oeffnen, bekommen die drei Punkte von
+ * GEOS selbst (HINT_TRIGGER_BRINGS_UP_WINDOW, Dialoge im Menue). */
+
+/* ---------- Partiturseiten ---------- */
+
+/* Links neben den Noten: eine senkrechte Leiste wie in GeoDraw und
+ * IconEd. Sie ist anfangs leer; "Werkzeugleisten einrichten" legt
+ * Gruppen hierher. Leer nimmt sie keinen sichtbaren Platz ein. Reicht
+ * die Hoehe nicht, stehen die Gruppen in zwei Spalten. */
+@object GenInteractionClass NMainArea = {
+    GI_comp = @NLeftBar, @NDisplayGroup;
+    HINT_ORIENT_CHILDREN_HORIZONTALLY;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+}
+@object GenInteractionClass NLeftBar = {
+    HINT_TOOLBOX;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+    HINT_ALLOW_CHILDREN_TO_WRAP;
+}
+
+@object GenDisplayGroupClass NDisplayGroup = {
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+}
+
+@end Interface;
+
+/* Vorlagen der eigenen Werkzeuge. Jede der sechs
+ * Steuerungen kopiert diesen Block auf die Leisten und die
+ * Bibliothek behaelt nur die Werkzeuge ihrer Gruppe; darum
+ * stehen alle
+ * Werkzeuge in einer eigenen, nicht abloesbaren Resource und
+ * sind als Vorlage nicht benutzbar (nur GS_USABLE fehlt).
+ * GS_ENABLED darf dagegen NICHT fehlen: Die Bibliothek setzt
+ * beim Aufbau nur die sichtbaren Kopien auf "benutzbar" und
+ * steuert "bedienbar" ueber die Werkzeug-Gruppe (deren Stand
+ * von der Steuerung kommt, siehe NEnableList). So machen es
+ * auch die GEOS-eigenen Steuerungen (z. B. Schrift, uiFont.ui:
+ * nur "-usable"). Stand hier zusaetzlich "~GS_ENABLED" wie in
+ * IconEd, blieben alle Kopien grau und unbedienbar, weil
+ * IconEd seine Knoepfe je nach Zwischenablage/Rueckgaengig
+ * selbst einzeln freischaltet - das tat hier niemand, und die
+ * ganze Gruppe war inaktiv (Johannes, 22.12.2026, in Basebox
+ * nachgestellt: Klick auf Achtel liess den Status auf
+ * "Viertel"). Die Namen fuer den Einrichten-Dialog stehen
+ * gleich mit hier. */
+@start NNoteToolUI, notDetachable;
+
+@chunk char NFeatDurName[]   = @M_NFEATDUR;
+@chunk char NFeatDotName[]   = @M_NFEATDOT;
+@chunk char NFeatTriName[]   = @M_NFEATTRI;
+@chunk char NFeatSharpName[] = @M_NFEATSHARP;
+@chunk char NFeatFlatName[]  = @M_NFEATFLAT;
+@chunk char NFeatNatName[]   = @M_NFEATNAT;
+@chunk char NFeatTieName[]   = @M_NFEATTIE;
+@chunk char NFeatRestName[]  = @M_NFEATREST;
+@chunk char NFeatPlayName[]  = @M_NFEATPLAY;
+@chunk char NFeatStopName[]  = @M_NFEATSTOP;
+
+/* Notenwert: gilt fuer die markierte Note und fuer alle neuen */
+@object GenItemGroupClass NDurList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NDu1, @NDu2, @NDu4, @NDu8, @NDu16, @NDu32;
+    GIGI_selection = DU_4;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_SET_DUR;
+    HINT_SAME_ORIENTATION_AS_PARENT;    /* links senkrecht */
+    HINT_MINIMIZE_CHILD_SPACING;
+}
+@object GenItemClass NDu1 = { GI_visMoniker = list { @NToolDu1Moniker }; GII_identifier = DU_1; }
+@object GenItemClass NDu2 = { GI_visMoniker = list { @NToolDu2Moniker }; GII_identifier = DU_2; }
+@object GenItemClass NDu4 = { GI_visMoniker = list { @NToolDu4Moniker }; GII_identifier = DU_4; }
+@object GenItemClass NDu8 = { GI_visMoniker = list { @NToolDu8Moniker }; GII_identifier = DU_8; }
+@object GenItemClass NDu16 = { GI_visMoniker = list { @NToolDu16Moniker }; GII_identifier = DU_16; }
+@object GenItemClass NDu32 = { GI_visMoniker = list { @NToolDu32Moniker }; GII_identifier = DU_32; }
+
+@object GenBooleanGroupClass NDotGroup = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NDotBool;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_DOT;
+}
+@object GenBooleanClass NDotBool = {
+    GI_visMoniker = list { @NToolDotMoniker };     /* punktiert */
+    GBI_identifier = 1;
+}
+/* Triole: gilt fuer alle folgenden Noten, bis man sie ausschaltet; ist
+ * eine Note markiert, wird sie mit den folgenden zur Triole */
+@object GenBooleanGroupClass NTriGroup = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NTriBool;
+    GBGI_destination = process;
+    GBGI_applyMsg = MSG_NC_SET_TRI;
+}
+@object GenBooleanClass NTriBool = {
+    GI_visMoniker = list { @NToolTriMoniker };
+    GBI_identifier = 1;
+}
+@object GenTriggerClass NSharpTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolSharpMoniker };  /* Kreuz */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_SHARP;
+}
+@object GenTriggerClass NFlatTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolFlatMoniker };   /* b */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_FLAT;
+}
+@object GenTriggerClass NNatTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolNatMoniker };    /* Aufloesungszeichen */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_NATURAL;
+}
+@object GenTriggerClass NTieTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolTieMoniker };    /* Haltebogen */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_TIE;
+}
+@object GenTriggerClass NRestTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolRestMoniker };   /* Pause */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_REST;
+}
+@object GenTriggerClass NPlayTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolPlayMoniker };   /* Abspielen (F5) */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_PLAY;
+}
+@object GenTriggerClass NStopTrigger = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NToolStopMoniker };   /* Stopp (Esc) */
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NC_STOP;
+}
+
+@chunk char NFeatLineWName[] = @M_NFEATLINEW;
+@chunk char NFeatDashName[]  = @M_NFEATDASH;
+@chunk char NFeatArrowName[] = @M_NFEATARROW;
+
+/* Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie) */
+@object GenItemGroupClass NLineWList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NLineWidthMoniker };
+    GI_comp = @NLw0, @NLw1, @NLw4, @NLw8, @NLw12, @NLw16, @NLw24;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_LINEW;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NLw0 = { GI_visMoniker = @M_NLW0; GII_identifier = 0; }
+@object GenItemClass NLw1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_DARK_GRAY),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(0),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 1;
+}
+@object GenItemClass NLw4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(1),
+            GSDrawHLine(0, 6, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 4;
+}
+@object GenItemClass NLw8 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(2),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 8;
+}
+@object GenItemClass NLw12 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(3),
+            GSDrawHLine(0, 7, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 12;
+}
+@object GenItemClass NLw16 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(4),
+            GSDrawHLine(0, 8, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 16;
+}
+@object GenItemClass NLw24 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineWidth(6),
+            GSDrawHLine(0, 9, 28),
+            GSEndString()
+        }
+    };
+    GII_identifier = 24;
+}
+/* Linienart */
+@object GenItemGroupClass NDashList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NLineStyleMoniker };
+    GI_comp = @NDs0, @NDs1, @NDs2;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_DASH;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NDs0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_SOLID, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_SOLID;
+}
+@object GenItemClass NDs1 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DASHED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DASH;
+}
+@object GenItemClass NDs2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetLineEnd(LE_BUTTCAP),
+            GSSetLineStyle(LS_DOTTED, 0),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = GD_DOT;
+}
+/* Pfeilspitzen (Linien, Pfeile) */
+@object GenItemGroupClass NArrowList = {
+    GI_states = @default & ~GS_USABLE;
+    GI_visMoniker = list { @NArrowMoniker };
+    GI_comp = @NAr0, @NAr2, @NAr4, @NAr6;
+    GIGI_selection = GIGS_NONE;
+    GIGI_numSelections = 0;
+    GIGI_destination = process;
+    GIGI_applyMsg = MSG_NC_G_ARROWS;
+    HINT_ITEM_GROUP_TOOLBOX_STYLE;
+    HINT_ITEM_GROUP_MINIMIZE_SIZE;
+    HINT_ORIENT_CHILDREN_VERTICALLY;
+}
+@object GenItemClass NAr0 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 25),
+            GSEndString()
+        }
+    };
+    GII_identifier = 0;
+}
+@object GenItemClass NAr2 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(2, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END;
+}
+@object GenItemClass NAr4 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 25),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_START;
+}
+@object GenItemClass NAr6 = {
+    GI_visMoniker = {
+        cachedSize = 28, 14;
+        gstring {
+            GSSetLineColorIndex(C_BLACK),
+            GSSetAreaColorIndex(C_BLACK),
+            GSDrawHLine(5, 7, 22),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(26, 7), GOC_POINT(19, 3), GOC_POINT(19, 11),
+            GSFillPolygon(3, ODD_EVEN), GOC_POINT(1, 7), GOC_POINT(8, 3), GOC_POINT(8, 11),
+            GSEndString()
+        }
+    };
+    GII_identifier = GF_ARR_END | GF_ARR_START;
+}
+
+@end NNoteToolUI;
+
+@start DisplayUI;
+
+@object GenDisplayClass NDisplay = {
+    GI_states = @default & ~GS_USABLE;
+    GI_comp = @NView;
+    ATTR_GEN_DISPLAY_NOT_MINIMIZABLE;
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+}
+
+@object GenViewClass NView = {
+    /* Ziehen rollt mit, Maus in Fensterkoordinaten (die Bodies
+     * rechnen selbst um). NICHT GVA_CONTROLLED: Eine gesteuerte
+     * Ansicht setzt ihre Skalierung bei jedem Geometrie-Durchlauf
+     * auf den Wert ihrer Steuerung (100 %) zurueck, unser
+     * Ansicht-Menue (50..200 %) blieb dadurch wirkungslos.
+     * Der grobj-Prototyp 1c kam ohne GVA_CONTROLLED aus.
+     * docBounds ist die Vorgabe (A4, eine Seite); Relayout
+     * meldet die echte Groesse. */
+    GVI_attrs = @default | GVA_FOCUSABLE | GVA_SEND_ALL_KBD_CHARS |
+                GVA_DRAG_SCROLLING |
+                GVA_WINDOW_COORDINATE_MOUSE_EVENTS |
+                GVA_DONT_SEND_KBD_RELEASES;
+    GVI_docBounds = {0, 0, 627, 874};
+    GVI_horizAttrs = @default | GVDA_SCROLLABLE | GVDA_NO_LARGER_THAN_CONTENT;
+    GVI_vertAttrs = @default | GVDA_SCROLLABLE | GVDA_NO_LARGER_THAN_CONTENT;
+    GVI_increment = { 40, 40 };
+    GVI_color = { C_LIGHT_GRAY, 0, 0, 0 };
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
+    HINT_INITIAL_SIZE = { SST_PIXELS | 480, SST_PIXELS | 300, 0 };
+    HINT_MINIMUM_SIZE = { SST_PIXELS | 240, SST_PIXELS | 120, 0 };
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+}
+
+@end DisplayUI;
+
+@start Interface;
+
+
+/* Statuszeile: Takt, Notenzeile, Notenwert. Ein Textfeld zum Lesen,
+ * keine Beschriftung (GenGlyph): Eine neue Beschriftung laesst GEOS die
+ * Anordnung des ganzen Fensters neu berechnen, und die Partitur wurde
+ * bei jedem Cursorschritt komplett neu gezeichnet (Flackern, Wilfried,
+ * 26.12.2026). Neuer Text im Textfeld zeichnet nur das Feld. */
+@object GenTextClass NStatus = {
+    GI_attrs = (@default | GA_READ_ONLY) & ~GA_TARGETABLE;
+    GTXI_text = " ";
+    GTXI_maxLength = 160;
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+}
+
+@end Interface;
+
+@start Content;
+
+/* Das Dokumentobjekt (NContentClass) erzeugt die Dokument-
+ * steuerung je Dokument; es ist selbst der Inhalt der Ansicht.
+ * Blatt und Noten sind feste UI-Objekte, die beim Anhaengen
+ * des Dokuments in Zeichenreihenfolge eingehängt werden:
+ * Blatt, Ebene hinten, Noten, Ebene vorn. */
+@object NScoreClass NScore = {
+    VI_attrs = @default;                /* VA_VISIBLE nur fuer Fenster */
+}
+@end Content;
+
+/***********************************************************************
+ *              Variablen dieses Moduls (die gemeinsamen: nstate.goh)
+ ***********************************************************************/
+
+static Boolean noteOnlyChange;          /* Ton, Vorzeichen oder Bogen einer Note */
+static Boolean gfxTextChanged;          /* in einem Textrahmen wurde getippt */
+static Boolean inGfxNotify;             /* Changed ohne Stand-Auffrischen */
+/* TRUE nur waehrend Changed() nach einer reinen Grafik-Aenderung (Objekt
+ * dupliziert, geloescht, verschoben): Die Noten sind gleich geblieben, also
+ * braucht es keinen neuen Satz. Rueckgaengig setzt den Merker nicht, dort
+ * koennen auch Noten zurueckkommen. */
+static Boolean gfxOnlyChange;
+
+/* Einstellungen, die nur hier gebraucht werden */
+static byte    settingPreview = 1;      /* Noten bei der Eingabe anspielen */
+static byte    settingUserLevel = 2;    /* Benutzerebene 0..2 */
+static word    settingShowBars = 15;    /* Werkzeuge zeigen: 1 oben, 2 Noten, 4 Grafik, 8 links */
+
+/* Anspielen einer eingegebenen Note */
+static TimerHandle previewTimer;
+static word    previewTimerId;
+static byte    previewNotes[MAX_CHORD_TONES];
+static byte    previewNoteCount;
+
+/* weiter unten definiert, vorher schon benutzt */
+static void    ApplyLevel(void);
+static word    ApplyBars(void);
+static Boolean HandleKey(word character, word flags);
+
+#define NUI_STACK   6000            /* Stapel des UI-Threads (Byte) */
+
+/* Der Tasten-Fokus gehoert der Partitur (nach einem Klick in eine Leiste) */
+#define ViewFocus()     do { if (OptrToHandle(g_curView)) @send g_curView::MSG_META_GRAB_FOCUS_EXCL(); } while (0)
+sbyte   KeyAlter(word deg, sbyte key);
+byte    StepMidi(sword step, sword alter);
+word    MeasureTicks(void);
+
+
+#pragma code_seg("EditCode")
+
+/* Aktive Ebene aus dem Menue Grafik */
+@method NProcessClass, MSG_NC_G_LAYER
+{
+    StopPlay();
+    GfxSetLayer(selection);
+    @send g_curDoc::MSG_NC_REDRAW();
+    UpdateStatus();
+}
+
+/* Haken "Aktive Ebene" im Menue Grafik mitfuehren: Ein Klick auf ein
+ * Objekt oder "Hinter die Noten legen" wechselt die Ebene ebenfalls. */
+void LayerMenuUpdate(void)
+{
+    static byte shownLayer = 1;         /* wie GIGI_selection in nbar.goh */
+    byte        layer = (byte) GfxLayer();
+
+    if (layer == shownLayer) return;
+    shownLayer = layer;
+    @send NGLayerGroup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(layer, FALSE);
+}
+
+#pragma code_seg()
+
+/***********************************************************************
+ *              Prozess: Start, Ende, Einstellungen
+ ***********************************************************************/
+
+static word ReadInt(const char *key, word def, word max)
+{
+    word value;
+    if (InitFileReadInteger(INI_CAT, key, &value) || value > max) return def;
+    return value;
+}
+
+/***********************************************************************
+ *              ToolLayoutUpdate
+ ***********************************************************************
+ * ZWECK:       Eine Leisten-Einrichtung aus frueheren Fassungen an die
+ *              heutigen Leisten und Gruppen anpassen: Leiste links neben
+ *              den Noten (2.9), Werkzeuge in einer Gruppe (2.12).
+ * AUFGERUFEN:  ReadSettings, bevor die Werkzeugsteuerung den Eintrag liest
+ * VORGEHEN:    toolLayout enthaelt je Leiste die Nummern ihrer Gruppen und
+ *              ein Byte 0xff als Ende. GenToolControl liest so viele
+ *              Leisten, wie NToolboxList hat, ohne auf die Laenge zu
+ *              achten: Fehlt das Ende der letzten, liest sie dahinter
+ *              Zufallswerte und wirft die Gruppen durcheinander.
+ *              Die Nummern zaehlen in NToolGroupList. Bis 2.11 waren 11
+ *              und 12 die Basis- und die Zeichenwerkzeuge, danach kamen
+ *              Abspielen und Linien; 7, die Werkzeuge der Bibliothek, war
+ *              ohne Wirkung. Jetzt uebernimmt 7 den Platz von 11. Der
+ *              Eintrag LAYOUT_KEY sagt, dass das schon geschehen ist.
+ ***********************************************************************/
+#define LAYOUT_KEY      "toolLayoutFassung"
+#define LAYOUT_VERSION  212
+#define LAYOUT_NUMBER   0x7f            /* Bit 7: Gruppe ist zu sehen */
+#define OLD_GRP_MOUSE   11              /* Nummern bis 2.11 */
+#define OLD_GRP_DRAW    12
+#define GRP_TOOLS       7               /* NGToolTools in NToolGroupList */
+
+static void ToolLayoutUpdate(void)
+{
+    byte    data[TOOL_LAYOUT_MAX + NUM_TOOLBARS], group;
+    word    size, i, used = 0, bars = 0, version;
+    Boolean renumber;
+
+    if (InitFileReadInteger(INI_CAT, LAYOUT_KEY, &version)) version = 0;
+    renumber = version < LAYOUT_VERSION;
+    if (renumber) InitFileWriteInteger(INI_CAT, LAYOUT_KEY, LAYOUT_VERSION);
+    if (InitFileReadDataBuffer(INI_CAT, "toolLayout", data, TOOL_LAYOUT_MAX, &size)) return;
+    if (!size || size > TOOL_LAYOUT_MAX) return;
+    for (i = 0; i < size; i++) {
+        group = data[i];
+        if (group == 0xff) bars++;
+        else if (renumber) {
+            word number = group & LAYOUT_NUMBER;
+
+            if (number == GRP_TOOLS || number == OLD_GRP_DRAW) continue;
+            if (number == OLD_GRP_MOUSE) number = GRP_TOOLS;
+            else if (number > OLD_GRP_DRAW) number -= 2;
+            group = (byte) ((group & ~LAYOUT_NUMBER) | number);
+        }
+        data[used++] = group;
+    }
+    if (bars >= NUM_TOOLBARS && !renumber) return;
+    for (; bars < NUM_TOOLBARS; bars++) data[used++] = 0xff;    /* leere Leiste */
+    InitFileWriteData(INI_CAT, "toolLayout", data, used);
+}
+
+/***********************************************************************
+ *              ReadSettings / WriteSettings
+ ***********************************************************************
+ * ZWECK:       Einstellungen aus dem Abschnitt [Notensatz] der GEOS.INI
+ *              lesen bzw. dort ablegen.
+ ***********************************************************************/
+static void ReadSettings(void)
+{
+    ToolLayoutUpdate();
+    g_settingInstrument = (byte) ReadInt("Klang", 0, NUM_INSTRUMENTS - 1);
+    g_settingHall = (byte) ReadInt("Hall", 1, 3);
+    g_settingVolume = (byte) ReadInt("Lautstaerke", 75, 100);
+    if (g_settingVolume != 30 && g_settingVolume != 50 && g_settingVolume != 75 && g_settingVolume != 100) g_settingVolume = 75;
+    g_settingOutput = (byte) ReadInt("Ausgabe", OUT_DIGITAL, OUT_SYNTH);
+    g_settingZoom = ReadInt("Ansicht", 100, 200);
+    if (g_settingZoom != 50 && g_settingZoom != 75 && g_settingZoom != 125 && g_settingZoom != 150 &&
+        g_settingZoom != 200) g_settingZoom = 100;
+    settingPreview = (byte) ReadInt("Anspielen", 1, 1);
+    settingUserLevel = (byte) ReadInt("Benutzerebene", 2, 2);
+    /* Bis 2.8 hiess der Eintrag showBars und kannte die linke Leiste nicht.
+     * Von dort uebernommen, ist sie an: Sonst waeren Werkzeuge, die man
+     * dorthin legt, unsichtbar. */
+    settingShowBars = ReadInt("showBars2", ReadInt("showBars", 7, 7) | 8, 15);
+}
+
+/* Einstellungen des Benutzers (Klang, Hall, Lautstaerke, Ausgabe,
+ * Ansicht, Anspielen, Benutzerebene) in die GEOS.INI schreiben, damit
+ * sie beim naechsten Start wieder gelten. */
+static void WriteSettings(void)
+{
+    InitFileWriteInteger(INI_CAT, "Klang", g_scoreHeader.SH_instrument);
+    InitFileWriteInteger(INI_CAT, "Hall", g_settingHall);
+    InitFileWriteInteger(INI_CAT, "Lautstaerke", g_settingVolume);
+    InitFileWriteInteger(INI_CAT, "Ausgabe", g_settingOutput);
+    InitFileWriteInteger(INI_CAT, "Ansicht", g_settingZoom);
+    InitFileWriteInteger(INI_CAT, "Anspielen", settingPreview);
+    InitFileWriteInteger(INI_CAT, "Benutzerebene", settingUserLevel);
+    InitFileWriteInteger(INI_CAT, "showBars2", settingShowBars);
+    InitFileCommit();
+}
+
+/***********************************************************************
+ *              MSG_GEN_PROCESS_OPEN_APPLICATION
+ ***********************************************************************
+ * ZWECK:       Programmstart: Einstellungen lesen, Speicher fuer die
+ *              Notenzeilen und den Satz holen, Klang vorbereiten,
+ *              Bedienelemente auf die Einstellungen setzen.
+ ***********************************************************************/
+/***********************************************************************
+ *              MSG_PROCESS_CREATE_UI_THREAD
+ ***********************************************************************
+ * ZWECK:       Der UI-Thread setzt und zeichnet die Partitur (Satz,
+ *              Liedtext, Druck). Die Vorgabe von 2000 Byte Stapel reicht
+ *              dafuer nicht: bei mehreren Notenzeilen mit Strophen lief
+ *              er ueber (Absturz KR-07/KR-03 beim Oeffnen). Daher 6000.
+ ***********************************************************************/
+@method NProcessClass, MSG_PROCESS_CREATE_UI_THREAD
+{
+    if (stackSize < NUI_STACK) stackSize = NUI_STACK;
+    return @callsuper();
+}
+
+/***********************************************************************
+ *              DocTokenInstall
+ ***********************************************************************
+ * ZWECK:       Symbol der Partitur-Dokumente (Kennung NOTD) in die
+ *              Token-Datenbank - bei jedem Start (INSTALL_TOKEN kommt
+ *              nur, solange das Programmsymbol fehlt).
+ ***********************************************************************/
+void DocTokenInstall(void)
+{
+    /* immer neu eintragen: ersetzt auch einen alten, leeren Eintrag */
+    TokenDefineToken(TOKEN_CHARS('N', 'O', 'T', 'D'), 16506, @NDocMonikerList, 0);
+}
+
+/* Programmstart: Einstellungen lesen, Speicher fuer Notenzeilen,
+ * Liedtext, Satz und Grafik anlegen, Klang vorbereiten, Dokumentsymbol
+ * eintragen. Danach zeigt die Dokumentsteuerung den Startdialog. */
+@method NProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
+{
+    word part;
+
+    MemLock(OptrToHandle(@StrBrand));       /* Texte fuer die ganze Laufzeit */
+    ReadSettings();
+    for (part = 0; part < MAX_STAVES; part++) {
+        g_staffEventsHandle[part] = MemAlloc(STAFF_GROW_EVENTS * sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
+        g_staffEventCapacity[part] = STAFF_GROW_EVENTS;
+        g_lyricsHandle[part] = MemAlloc(16, HF_SWAPABLE, HAF_ZERO_INIT);
+        g_lyricsHandle[VOICE2(part)] = MemAlloc(1, HF_SWAPABLE, HAF_ZERO_INIT);
+        /* Die zweite Stimme gibt es selten: erst Platz fuer eine Note,
+         * StaffEnsure vergroessert den Block, wenn sie gebraucht wird. */
+        g_staffEventsHandle[VOICE2(part)] = MemAlloc(sizeof(NEvent), HF_SWAPABLE, HAF_ZERO_INIT);
+        g_staffEventCapacity[VOICE2(part)] = 1;
+    }
+    LayoutAlloc();
+    ScoreInit();
+    Layout();                               /* leere Notenzeile gleich zeigen */
+    DocTokenInstall();                      /* Symbol der Dokumente */
+    SoundInit();
+    if (!g_soundStreamHandle) g_settingOutput = OUT_SYNTH;
+
+    @callsuper();
+
+    @call NHallList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_settingHall, FALSE);
+    @call NVolList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_settingVolume, FALSE);
+    @call NOutList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_settingOutput, FALSE);
+    @call NZoomList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_settingZoom, FALSE);
+    @call NOptList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(settingPreview, 0);
+    if (!g_soundStreamHandle) {
+        /* keine Soundkarte mit Sample-Wiedergabe */
+        @call NOutDigital::MSG_GEN_SET_NOT_ENABLED(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    /* Zwischenablage-Benachrichtigung meldet das Dokument
+     * selbst an/ab (Attach/Detach in nfile.goh); hier ist
+     * g_curDoc noch leer. */
+    @call NLevelList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(settingUserLevel, FALSE);
+    @call NShowBarList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(settingShowBars, 0);
+    ApplyLevel();
+    ApplyBars();
+    /* Zoom wird beim Anhaengen des Dokuments angewendet
+     * (ApplyZoom in MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT),
+     * weil es die echte Ansicht erst dann gibt. */
+    @send g_curDoc::MSG_NC_SET_TITLE_BAR();
+    @send g_curDoc::MSG_NC_REDRAW();
+}
+
+/***********************************************************************
+ *              MSG_GEN_PROCESS_CLOSE_APPLICATION
+ ***********************************************************************
+ * ZWECK:       Programmende: Wiedergabe anhalten, Klang abbauen,
+ *              Einstellungen sichern. Speicher bleibt stehen (siehe
+ *              unten, KR-09 beim Verlassen von PC/GEOS).
+ ***********************************************************************/
+@method NProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
+{
+    /* Nur anhalten und sichern, aber KEINEN Speicher freigeben:
+     * Beim Verlassen von PC/GEOS kommt diese Nachricht, waehrend
+     * Dokumentsteuerung und Oberflaeche noch Nachrichten an den
+     * Inhalt schicken (Dokument sichern/abhaengen, neu zeichnen).
+     * Wurden die Partitur-Bloecke hier schon freigegeben, griff
+     * eine solche spaete Nachricht auf ein ungueltiges Handle zu
+     * und der Kern meldete KR-09 (ILLEGAL_HANDLE). Den Speicher
+     * des Prozesses raeumt PC/GEOS beim Programmende selbst ab. */
+    /* Nur senden, nicht synchron aufrufen: Der UI-Faden kann
+     * beim Verlassen seinerseits auf den Prozess warten
+     * (Dokument sichern), ein @call verklemmte dann beide
+     * und PC/GEOS blieb bei "One moment please" stehen. */
+    if (OptrToHandle(g_curDoc)) {
+        @send g_curDoc::MSG_NC_STOP();
+        @send g_curDoc::MSG_NC_PREVIEW_OFF();
+    }
+    SoundExit();
+    WriteSettings();
+    return @callsuper();
+}
+
+/* ---- Klang: Nachrichten vom UI-Thread ---- */
+
+@method NProcessClass, MSG_NP_NOTE
+{
+    NoteEvent(note, vel);
+}
+
+/* Alle klingenden Toene ausklingen lassen (Stopp, Ende der Wiedergabe). */
+@method NProcessClass, MSG_NP_ALL_OFF
+{
+    word i;
+    for (i = 0; i < NUM_VOICES; i++) {
+        if (g_voices[i].VO_active) {
+            g_voices[i].VO_keyDown = 0;
+            g_voices[i].VO_stage = 3;
+        }
+    }
+    FmAllOff();
+}
+
+/* Der Zeitgeber meldet sich: naechsten Schwung Klang an die Soundkarte
+ * geben. */
+@method NProcessClass, MSG_NP_PUMP
+{
+    g_soundTimerPending = FALSE;
+    Pump();
+}
+
+/* Anderer Klang (Fluegel, Orgel ...) aus "Partitur einrichten". */
+@method NProcessClass, MSG_NP_SET_INSTR
+{
+    FmAllOff();
+    SetInstrument(instr);
+}
+
+/* Menue Klang: Ausgabe ueber Soundkarte oder FM-Synthesizer. */
+@method NProcessClass, MSG_NP_SET_OUTPUT
+{
+    SilenceAll();
+    FmAllOff();
+    g_settingOutput = (byte) selection;
+}
+
+/* Menue Klang: wie viel Hall. */
+@method NProcessClass, MSG_NP_SET_HALL
+{
+    g_settingHall = (byte) selection;
+    HallClear();
+    g_hallPos1 = g_hallPos2 = 0;
+    g_hallFilter1 = g_hallFilter2 = 0;
+}
+
+/* Menue Klang: Lautstaerke. */
+@method NProcessClass, MSG_NP_SET_VOLUME
+{
+    g_settingVolume = (byte) selection;
+}
+
+/***********************************************************************
+ *              Eingabe und Bearbeiten (UI-Thread)
+ ***********************************************************************/
+
+#pragma code_seg("EditCode")
+
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
+/* Gehoert zum Rueckgaengig-Weg (eigener Codeblock, siehe nscore.goc) */
+/***********************************************************************
+ *              Changed
+ ***********************************************************************
+ * ZWECK:       Nach jeder Aenderung: neu setzen, neu zeichnen, Cursor
+ *              sichtbar machen, Statuszeile auffrischen.
+ * PARAMETER:   dirty   TRUE, wenn sich die Partitur geaendert hat
+ *                      (FALSE: nur Cursor/Markierung bewegt)
+ ***********************************************************************/
+void Changed(Boolean dirty)
+{
+    Boolean local = FALSE;          /* nur der Takt am Cursor ist neu */
+
+    if (dirty) {
+        g_docTouched = TRUE;
+        if (!g_scoreDirty) {
+            g_scoreDirty = TRUE;
+            /* die Dokumentsteuerung fragt dann beim Schliessen nach und
+             * gibt "Speichern" frei */
+            if (g_curDoc) @send g_curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
+        }
+        /* Neu setzen nur, wenn sich Noten geaendert haben.
+         * Bei reiner Grafik-Aenderung (gfxOnlyChange) stehen
+         * Satz, Seitenzahl und Dokumentgroesse schon richtig;
+         * Relayout wuerde nur dieselbe Partitur noch einmal
+         * setzen und der Druck-Steuerung melden. */
+        if (!gfxOnlyChange) {
+            dword before = noteOnlyChange ? LayoutChecksum() : 0;
+
+            Relayout();
+            local = (Boolean) (noteOnlyChange && before == LayoutChecksum());
+        }
+    }
+    if (PART_STAFF(g_curPart) >= g_scoreHeader.SH_staffCount) g_curPart = 0;
+    if (g_curPos > g_staffEventCount[g_curPart]) g_curPos = g_staffEventCount[g_curPart];
+    if (g_selectedEvent != 0xffff && g_selectedEvent >= g_staffEventCount[g_curPart]) SelectNone();
+    /* Steht der Umbruch noch wie vorher (Pfeil hoch/runter, Vorzeichen,
+     * Haltebogen), genuegt der Takt mit der geaenderten Note. */
+    if (local) MeasureInvalidate();
+    else @send g_curDoc::MSG_NC_REDRAW();
+    /* Cursor nur bei Noten-/Textarbeit sichtbar machen.
+     * Nach einer Grafik-Aenderung (Objekt angelegt, geloescht,
+     * verschoben: inGfxNotify), mit markierter Grafik oder
+     * mit Grafik-Werkzeug muss die Ansicht stehen bleiben -
+     * sonst rollte sie zum Noten-Cursor ans Partiturende,
+     * und Johannes musste nach jedem Grafikobjekt erst
+     * wieder hochscrollen (22.12.2026). */
+    if (!inGfxNotify && !g_undoKeepView && !IS_GFX_TOOL(g_mouseMode) &&
+        !GfxSelCount())
+        ShowCursor();
+    g_undoKeepView = FALSE;           /* gilt nur fuer dieses eine Mal */
+    UpdateStatus();
+    /* Neuer sauberer Stand fuer Rueckgaengig (ausser bei Grafik-
+     * Meldungen: dort frischt erst das Gestenende / die naechste
+     * Sicherung auf, sonst gaebe es viele kleine Schritte). */
+    if (dirty && !inGfxNotify) CleanSnapshotRefresh();
+}
+#pragma code_seg()
+#pragma code_seg("EditCode")
+
+#define LOWER(a, b)  ((a) < (b) ? (a) : (b))
+#define HIGHER(a, b) ((a) > (b) ? (a) : (b))
+
+/* Stand von Cursor und Markierung */
+typedef struct {
+    byte CS_staff;
+    word CS_pos;
+    word CS_first, CS_count;            /* markierte Ereignisse */
+    dword CS_fill;                      /* g_voiceFillTime */
+} CursorState;
+
+/* Vor dem Bewegen aufrufen, danach CursorChanged() */
+static void CursorSave(CursorState *state)
+{
+    state->CS_staff = g_curPart;
+    state->CS_pos = g_curPos;
+    state->CS_fill = g_voiceFillTime;
+    state->CS_first = 0;
+    state->CS_count = SelectionGet(&state->CS_first);
+}
+
+/***********************************************************************
+ *              CursorChanged
+ ***********************************************************************
+ * ZWECK:       Nur Cursor oder Markierung sind gewandert: die alte und
+ *              die neue Stelle neu zeichnen, sonst nichts. Changed()
+ *              baute dafuer jedes Mal Blatt, beide Grafikebenen und
+ *              Noten neu auf - das flackerte bei den Pfeiltasten
+ *              (Wilfried, 26.12.2026).
+ * PARAMETER:   old   Stand vorher (CursorSave)
+ * VORGEHEN:    Von der Markierung nur die Noten, bei denen sich etwas
+ *              aendert: Beim Erweitern bleibt der gemeinsame Teil stehen.
+ ***********************************************************************/
+static void CursorChanged(const CursorState *old)
+{
+    CursorState now;
+    word        oldEnd, newEnd;
+
+    if (g_textEditingActive) {        /* Schreibmarke im Text: alles neu */
+        Changed(FALSE);
+        return;
+    }
+    /* Cursor bewegt: der alte Anfang der zweiten Stimme gilt nicht mehr */
+    if ((old->CS_staff != g_curPart || old->CS_pos != g_curPos) &&
+        old->CS_fill == g_voiceFillTime) g_voiceFillTime = 0;
+    CursorSave(&now);
+    if (old->CS_staff != now.CS_staff || old->CS_pos != now.CS_pos || old->CS_fill != now.CS_fill) {
+        g_curPart = old->CS_staff;
+        g_curPos = old->CS_pos;
+        g_voiceFillTime = old->CS_fill;
+        CursorInvalidate();
+        g_curPart = now.CS_staff;
+        g_curPos = now.CS_pos;
+        g_voiceFillTime = now.CS_fill;
+        CursorInvalidate();
+    }
+    oldEnd = old->CS_first + old->CS_count;
+    newEnd = now.CS_first + now.CS_count;
+    if (old->CS_staff != now.CS_staff || !old->CS_count || !now.CS_count ||
+        oldEnd <= now.CS_first || newEnd <= old->CS_first) {
+        EventsInvalidate(old->CS_staff, old->CS_first, oldEnd);
+        EventsInvalidate(now.CS_staff, now.CS_first, newEnd);
+    } else {                            /* ueberlappen: nur die Enden */
+        EventsInvalidate(now.CS_staff, LOWER(old->CS_first, now.CS_first),
+                         HIGHER(old->CS_first, now.CS_first));
+        EventsInvalidate(now.CS_staff, LOWER(oldEnd, newEnd), HIGHER(oldEnd, newEnd));
+    }
+    if (!IS_GFX_TOOL(g_mouseMode) && !GfxSelCount()) ShowCursor();
+    UpdateStatus();
+}
+
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
+/* ---- Schnittstelle zur Grafikschicht (ngrobj.goc) ---- */
+optr ContentOptr(void) { return g_curDoc; }
+optr ViewOptr(void)    { return g_curView; }
+optr ScoreOptr(void)   { return @NScore; }
+optr SheetOptr(void)   { return GfxSheetOptr(); }
+
+/* Werkzeug der Grafik gewechselt (Zeiger oder Zeichenwerkzeug):
+ * Maus entsprechend verteilen, Status zeigen. */
+void GfxToolChanged(word mouse)
+{
+    if (mouse != g_mouseMode) {         /* Klick auf ein Symbol */
+        @send process::MSG_NC_SET_MOUSE(mouse, 1, 0);
+        return;
+    }
+    if (g_mouseMode == MM_POINTER) {
+        GfxActivateForMode();
+        UpdateStatus();
+    }
+}
+
+/* Grafik wurde geaendert (Meldung der Bibliothek hinterher):
+ * sauberer Stand wandert als Vorher-Stand auf den Rueckgaengig-
+ * Stapel, Partitur gilt als geaendert. Viele Meldungen einer
+ * Geste geben nur einen Schritt. */
+/* Zustand der Grafikschicht (siehe GfxState in ngrobj.goh):
+ * hier im Hauptmodul, damit Methoden und direkte Aufrufe
+ * denselben Stand sehen. Anfang: Ebene vor den Noten aktiv,
+ * Zeiger-Werkzeug. */
+static GfxState gfxState = { NullOptr, NullOptr, 0, NullHandle,
+                             1, FALSE, {0, 0}, 0, TRUE, FALSE,
+                             FALSE, 0, 0, FALSE, FALSE,
+                             FALSE, FALSE, 0, 0 };
+
+/* Einziger Zugang zum gemeinsamen Grafik-Zustand (siehe oben) */
+GfxState *GfxStatePtr(void)
+{
+    return &gfxState;
+}
+
+/* Eine Ebene meldet eine Aenderung: Der saubere Stand wird zum
+ * Rueckgaengig-Schritt, das Dokument gilt als geaendert */
+void GfxChangedNotify(void)
+{
+    if (g_cleanSnapshot) {
+        UndoPut(g_undoStack, &g_undoCount, g_cleanSnapshot);
+        g_cleanSnapshot = NullHandle;
+        UndoFree(g_redoStack, &g_redoCount);
+        UndoUpdateUI();
+    }
+    g_gfxDirtyPending = TRUE;
+    inGfxNotify = TRUE;
+    gfxOnlyChange = TRUE;   /* nur Grafik: kein Relayout */
+    Changed(TRUE);          /* zeichnet einmal neu (mit Status) */
+    gfxOnlyChange = FALSE;
+    inGfxNotify = FALSE;
+    gfxState.redrawDone = FALSE;
+}
+
+/* Grafik-Aenderung abschliessen: neuen Stand mit dem sauberen
+ * vergleichen. Hat sich etwas geaendert, wandert der saubere
+ * Stand als Vorher-Stand auf den Rueckgaengig-Stapel und die
+ * Partitur gilt als geaendert. Das traegt auch ohne
+ * Aenderungsmeldung der grobj-Bibliothek (die hier nicht
+ * ankommt); GfxChangedNotify bleibt als zweiter Weg.
+ *
+ * Redraw-Fix (22.12.2026, Johannes: Bildschirm wird beim
+ * Anklicken/Duplizieren/Verschieben gefuehlt 2-3 mal
+ * aufgebaut): Rueckgabe TRUE heisst "Changed() hat schon
+ * einmal neu gezeichnet und die Statuszeile aufgefrischt".
+ * Der Gestenende-Handler darf dann nicht noch einmal
+ * invalidieren. Frueher zeichnete Changed() hier, der
+ * Handler danach noch einmal, und ngrobj.goc hatte am
+ * Mausende bzw. im Befehl schon ein drittes Mal
+ * invalidiert - drei volle Aufbauten hintereinander.
+ * Jetzt gilt: genau ein Aufbau je Geste/Befehl, und zwar
+ * hier am Gestenende (Changed bei Aenderung, sonst der
+ * Handler). Die Zwischenstationen in ngrobj.goc
+ * invalidieren nicht mehr selbst. */
+static Boolean gfxEndQueued = FALSE;
+
+/* Abschluss einer Grafik-Aktion: Hat sich wirklich etwas geaendert, kommt
+ * ein Rueckgaengig-Schritt dazu. TRUE: Dabei wurde schon gezeichnet. */
+static Boolean GfxGestureEndNow(void)
+{
+    MemHandle now;
+    Boolean text = gfxTextChanged;
+    /* Solange in einem Textrahmen geschrieben wird, keinen
+     * Schnappschuss: Er markiert alle Objekte, das beendet das
+     * Schreiben, und ein noch leerer Rahmen loescht sich dabei
+     * selbst (23.12.2026: Text landete als Noten in der Partitur).
+     * Nachgeholt wird er, wenn das Schreiben zu Ende ist. */
+    if (GfxEditing() || GfxPolyActive()) return FALSE;
+    gfxTextChanged = FALSE;
+    if (!g_cleanSnapshot) {
+        if (g_gfxDirtyPending) CleanSnapshotRefresh();
+        return FALSE;       /* noch nicht gezeichnet */
+    }
+    /* Nur angeklickt (Zahl und Lage der Objekte gleich):
+     * kein neuer Schnappschuss noetig, der Stand ist derselbe
+     * wie der saubere (SnapshotSameGfx). Frueher baute jeder
+     * Klick bei grosser Partitur einen vollen Schnappschuss
+     * samt Transferketten und warf ihn gleich wieder weg -
+     * Heap-Zerklueftung bis KR-16 (22.12.2026). Gezeichnet
+     * wird einmal vom Handler (Griffe, neue Lage), wie
+     * bisher beim gleichen Stand. */
+    if (!text && SnapshotSameGfx(g_cleanSnapshot)) return FALSE;
+    now = SnapshotTake();
+    if (!now) return FALSE;
+    if (!text && SnapshotEqual(g_cleanSnapshot, now)) {
+        /* Nur angeklickt (Zahl und Lage gleich):
+         * kein Undo-Schritt, keine Dirty-Meldung. Gezeichnet
+         * wird einmal vom Handler, damit Griffe und neue
+         * Lage sichtbar werden. */
+        SnapshotFree(now);
+        return FALSE;
+    }
+    UndoPut(g_undoStack, &g_undoCount, g_cleanSnapshot);
+    g_cleanSnapshot = now;
+    UndoFree(g_redoStack, &g_redoCount);
+    /* Neuer sauberer Stand plus Vorher-Stand koennen zusammen
+     * ueber SNAP_BYTES liegen (mittlere Partitur): aelteste
+     * Schritte hergeben, statt beide Kopien im knappen Heap
+     * liegen zu lassen (KR-16 beim naechsten Klick). */
+    SnapTrimStacks();
+    UndoUpdateUI();
+    g_gfxDirtyPending = FALSE;
+    inGfxNotify = TRUE;
+    gfxOnlyChange = TRUE;   /* nur Grafik: kein Relayout */
+    Changed(TRUE);          /* der eine Aufbau dieser Geste */
+    gfxOnlyChange = FALSE;
+    inGfxNotify = FALSE;
+    return TRUE;            /* schon gezeichnet, nicht noch einmal */
+}
+
+/* Gestenende erst nach der laufenden Maus-/Tastenmeldung
+ * abschliessen: Der Schnappschuss mit Transferkette mitten
+ * in der Body-Mausmeldung stuerzte mit KR-09 ab, waehrend
+ * dieselbe Transfer-Erzeugung ueber Kopieren (Taste, Prozess)
+ * ging (21.12.2026). Darum ueber die Prozess-Warteschlange. */
+void GfxGestureEnd(void)
+{
+    if (gfxEndQueued) return;
+    gfxEndQueued = TRUE;
+    @send process::MSG_NP_GFX_END();
+}
+
+/* Ende einer Grafik-Geste, aus der Warteschlange (GfxGestureEnd) */
+@method NProcessClass, MSG_NP_GFX_END
+{
+    Boolean drawn;
+    gfxEndQueued = FALSE;
+    /* Inzwischen hat schon die naechste Mausgeste begonnen: Der
+     * Schnappschuss markiert alles und risse der Bibliothek das halb
+     * angelegte Objekt weg (KR-07 im Dauertest, 26.12.2026). Diese
+     * Geste meldet ihr Ende selbst, dann wird beides zusammen
+     * abgeschlossen. */
+    if (gfxState.gesture) return;
+    if (GfxPolyActive()) {              /* Vieleck: Punkt fuer Punkt */
+        if (GfxPolyDone()) GfxPolyEnd();
+        return;
+    }
+    drawn = GfxGestureEndNow();
+    /* Genau ein Aufbau je Geste (Redraw-Fix 22.12.2026):
+     * Hat Changed() im Abschluss schon gezeichnet (Stand
+     * geaendert: Duplizieren, Loeschen, neues Objekt), wird
+     * hier nicht noch einmal gezeichnet.
+     * Hat sich nichts geaendert (Anklicken, Verschieben),
+     * zeichnet dieser Handler einmal, damit Griffe und neue
+     * Lage stehen. Ausnahme Ebenen-Klick: Dort hat der
+     * Klick auf die andere Ebene schon beim Druecken
+     * gezeichnet (redrawDone, Griffe sofort sichtbar), also
+     * auch hier kein zweiter Aufbau. Erst am Gestenende zu
+     * zeichnen bleibt wichtig: Das Invalidieren am Mausende
+     * lief vor dem Abschluss, die neue Linie blieb unsichtbar,
+     * bis Einfuegen/Rueckgaengig sie neu malten (21.12.2026). */
+    if (!drawn && !gfxState.redrawDone) GfxInvalidateAll();
+    /* Statuszeile immer auffrischen (kein voller Aufbau,
+     * nur die Zeile): Beim Klick auf die andere Ebene stand
+     * dort in Basebox noch der Takt statt "Grafik: 1
+     * markiert", obwohl die Griffe sichtbar waren - die
+     * Auswahl war beim Status in Changed() wohl noch nicht
+     * bei den Bodies angekommen. Hier am Ende stimmt sie. */
+    UpdateStatus();
+    gfxState.redrawDone = FALSE;
+}
+
+/* Vor einer Grafik-Geste oder einem Grafik-Menuebefehl: Gibt es
+ * noch keinen sauberen Stand (z. B. erste Aenderung nach dem
+ * Laden), jetzt einen sichern - sonst haette die Aenderung
+ * keinen Vorher-Stand und Rueckgaengig bliebe grau. */
+void GfxGestureBegin(void)
+{
+    /* Nur den Vorher-Stand sichern, wenn es noch keinen gibt.
+     * Ein voller Vergleich (GfxGestureEnd mit Schnappschuss,
+     * Alles-markieren und Transfer) mitten im Maus-Start
+     * stoerte die beginnende Geste der Bibliothek. */
+    gfxState.redrawDone = FALSE;    /* neue Geste, noch nichts gezeichnet */
+    /* Das Rueckgaengig der Bibliothek ist ausgeschaltet, solange das
+     * Dokument offen ist (GfxDocAttach): Wir haben unser eigenes
+     * (Strg+Z). Sonst sammelten sich Undo-Ketten mit Objektkopien
+     * im Heap (KR-16, 22.12.2026). Frueher unterbrach hier jede Geste
+     * einzeln; nach einem Klick neben alle Objekte kommt aber nicht
+     * immer ein Gestenende, das Aus blieb haengen und beim
+     * Beenden gab es KR-06 (23.12.2026). */
+    if (!g_cleanSnapshot && !g_gfxDirtyPending) CleanSnapshotRefresh();
+}
+
+/* Strg+Z/Y bei Grafik-Auswahl: unser Schnappschuss-Undo, nicht
+ * das System-Undo der grobj-Bibliothek (das kennt die Noten
+ * nicht und endete hier mit KR-09). */
+void GfxUndoKey(Boolean redo)
+{
+    Boolean keep;
+
+    StopPlay();
+    if (redo) DoRedo(); else DoUndo();
+    keep = g_undoKeepView;
+    /* Wie Grafik-Aenderung: kein neuer Stand mitten im Tastendruck. */
+    inGfxNotify = TRUE;
+    Changed(TRUE);
+    inGfxNotify = FALSE;
+    /* Wie im Menue: geaenderte Noten zeigen, falls nicht zu sehen */
+    if (!keep && !IS_GFX_TOOL(g_mouseMode)) ShowCursor();
+    UpdateTextMenus();
+}
+
+/* Benutzer aendert (moeglicherweise) Grafik: Dokument als geaendert
+ * melden. Verschieben, Farbe usw. aendern die Objektzahl nicht und
+ * laufen darum nicht ueber Changed(TRUE). */
+void GfxTouch(void)
+{
+    if (g_docTouched) return;
+    g_docTouched = TRUE;
+    if (g_curDoc) @send g_curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY();
+}
+/* Strg+Z/Y beim Schreiben im Textrahmen: erst nach der Tastenmeldung,
+ * weil das Rueckgaengig den Rahmen selbst loeschen kann. */
+void GfxQueueUndo(Boolean redo)
+{
+    if (redo) @send, forceQueue process::MSG_NC_REDO();
+    else @send, forceQueue process::MSG_NC_UNDO();
+}
+/* Schreiben beenden und den Text als Rueckgaengig-Schritt festhalten */
+static void FinishTextEdit(void)
+{
+    if (!GfxEditing()) return;
+    GfxEndEdit();
+    GfxGestureEndNow();
+}
+
+/* In einem Textrahmen wurde getippt: am Ende einen Schritt anlegen */
+void GfxTextTyped(void)
+{
+    gfxTextChanged = TRUE;
+    GfxTouch();
+}
+
+/* Vor Rueckgaengig, Zwischenablage usw.: ein angefangenes Vieleck fertig
+ * machen und als eigenen Schritt festhalten. FALSE: Die Maus zeichnet
+ * oder zieht gerade, der Befehl muss ausfallen. */
+static Boolean GfxFinishDrawing(void)
+{
+    if (gfxState.gesture) return FALSE;
+    if (GfxPolyActive()) {
+        GfxPolyEnd();
+        GfxGestureEndNow();
+    }
+    return TRUE;
+}
+#pragma code_seg()
+#pragma code_seg("EditCode")
+
+/* Strg+X/C/V/A bei Grafik-Auswahl: Der Body bekommt die Taste
+ * vor dem Menue-Kuerzel und die Bibliothek schluckte sie ohne
+ * Wirkung (21.12.2026 gemessen: Strg+C kopierte nichts,
+ * Einfuegen blieb grau). Darum hier dieselben Wege wie die
+ * Menuepunkte Bearbeiten (nclip.goh). */
+void ClipCopy(Boolean cut);
+void ClipPaste(void);
+static void SelectAll(void);
+
+/* Strg+X, C, V, A (cmd 0 .. 3), wenn die Taste zuerst bei der Grafik war */
+void GfxClipKey(word cmd)
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    if (cmd == 0) ClipCopy(TRUE);        /* Ausschneiden */
+    else if (cmd == 1) ClipCopy(FALSE);  /* Kopieren */
+    else if (cmd == 2) ClipPaste();      /* Einfuegen */
+    else SelectAll();                    /* Alles markieren */
+    UpdateStatus();
+}
+
+/* Taste, die die Grafik nicht brauchte, an die Noten geben */
+void NoteKey(word character, word flags)
+{
+    HandleKey(character, flags);
+}
+
+/***********************************************************************
+ *              Target
+ ***********************************************************************
+ * ZWECK:       Ereignis, auf das sich Vorzeichen, Pfeil hoch/runter,
+ *              Haltebogen und Akkordtoene beziehen: die markierte Note,
+ *              sonst die Note links vom Cursor (die zuletzt eingegebene).
+ * RUECKGABE:   Index oder 0xffff
+ ***********************************************************************/
+static word Target(void)
+{
+    if (g_selectedEvent != 0xffff && g_selectedEvent < g_staffEventCount[g_curPart]) return g_selectedEvent;
+    if (g_curPos > 0) return g_curPos - 1;
+    return 0xffff;
+}
+
+/***********************************************************************
+ *              Preview
+ ***********************************************************************
+ * ZWECK:       Spielt die Toene eines Ereignisses kurz an (wenn
+ *              "Noten bei der Eingabe anspielen" eingeschaltet ist).
+ * VORGEHEN:    Ton an; ein einmaliger Zeitgeber schickt nach 0,4 part
+ *              MSG_NC_PREVIEW_OFF, das die Toene wieder ausschaltet.
+ ***********************************************************************/
+static void Preview(word part, word index)
+{
+    NEvent *previewEvent;
+    word    i;
+
+    if (!settingPreview || g_playing || index >= g_staffEventCount[part]) return;
+    @call g_curDoc::MSG_NC_PREVIEW_OFF();
+    previewEvent = (NEvent *) MemLock(g_staffEventsHandle[part]) + index;
+    previewNoteCount = 0;
+    if (!(previewEvent->NE_flags & EF_REST)) {
+        for (i = 0; i < previewEvent->NE_count; i++) {
+            previewNotes[previewNoteCount] = StepMidi(previewEvent->NE_step[i], previewEvent->NE_alter[i]);
+            @send process::MSG_NP_NOTE(previewNotes[previewNoteCount], 90);
+            previewNoteCount++;
+        }
+    }
+    MemUnlock(g_staffEventsHandle[part]);
+    if (previewNoteCount) {
+        previewTimer = TimerStart(TIMER_EVENT_ONE_SHOT, g_curDoc, 24,
+                               MSG_NC_PREVIEW_OFF, 0, &previewTimerId);
+    }
+}
+
+/***********************************************************************
+ *              GuessStep
+ ***********************************************************************
+ * ZWECK:       Waehlt fuer einen eingetippten Notennamen die Oktave,
+ *              die der vorigen Note am naechsten liegt (wie in Capella).
+ * PARAMETER:   deg   Stammton 0 = c .. 6 = h
+ * RUECKGABE:   Stufe
+ * VORGEHEN:    Bezug ist der hoechste Ton des naechsten Ereignisses
+ *              links vom Cursor, das keine Pause ist; sonst der
+ *              Zwischenraum ueber der untersten Linie (Violinschluessel:
+ *              f', die erste Note liegt dann zwischen c' und h').
+ ***********************************************************************/
+static sword GuessStep(word deg)
+{
+    NEvent *localEvent;
+    sword   ref, step, best;
+    word    i;
+
+    ref = g_clefBottomStep[g_scoreHeader.SH_clef[PART_STAFF(g_curPart)]] + 1;   /* im Violinschluessel f': c' .. h' */
+    localEvent = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]);
+    for (i = g_curPos; i > 0; i--) {
+        if (!(localEvent[i - 1].NE_flags & EF_REST) && localEvent[i - 1].NE_count) {
+            ref = localEvent[i - 1].NE_step[localEvent[i - 1].NE_count - 1];
+            break;
+        }
+    }
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (!i && PART_VOICE(g_curPart)) {  /* Anfang der zweiten: unter der ersten */
+        word first = PART_STAFF(g_curPart), index = EventAtTime(first, VoiceCursorTime());
+
+        if (index < g_staffEventCount[first]) {
+            localEvent = (NEvent *) MemLock(g_staffEventsHandle[first]) + index;
+            if (!(localEvent->NE_flags & EF_REST) && localEvent->NE_count) ref = localEvent->NE_step[0] - 3;
+            MemUnlock(g_staffEventsHandle[first]);
+        }
+    }
+    /* Stufe mit diesem Stammton, die ref am naechsten ist */
+    best = ref - 3;
+    while (StepDegree(best) != deg) best++;
+    step = best;
+    if (step < ST_MIN) step += 7;
+    if (step > ST_MAX) step -= 7;
+    return step;
+}
+
+/***********************************************************************
+ *              InsertEvent
+ ***********************************************************************
+ * ZWECK:       Fuegt am Cursor eine Note (n = 1) oder Pause (n = 0) mit
+ *              dem eingestellten Notenwert ein; der Cursor rueckt
+ *              dahinter.
+ ***********************************************************************/
+static void InsertEvent(Boolean rest, sword step, sword alter)
+{
+    NEvent *localEvent, newEvent;
+    word    part = g_curPart, first;
+    dword   time;
+
+    if (!VoiceReach(1)) {
+        @send process::MSG_NP_NOTIFY(@StrFull);
+        return;
+    }
+    /* neue Noten hinter die Markierung, nicht mitten hinein */
+    if (SelectionGet(&first) > 1) g_curPos = first + SelectionGet(&first);
+    UndoPush();
+    VoiceReachWrite();
+    memset(&newEvent, 0, sizeof(newEvent));
+    newEvent.NE_duration = g_inputDuration;
+    newEvent.NE_flags = (byte) ((g_inputDotted ? EF_DOT : 0) | (g_inputTriplet ? EF_TRI : 0));
+    if (rest) {
+        newEvent.NE_flags |= EF_REST;
+    } else {
+        newEvent.NE_count = 1;
+        newEvent.NE_step[0] = (sbyte) step;
+        newEvent.NE_alter[0] = (sbyte) alter;
+        g_activeChordStep = (sbyte) step;
+    }
+    time = ChangesFollowStart(part, g_curPos);
+    if (time != NO_FOLLOW) ChangesFollow(time, 0, EventTicks(&newEvent));
+    localEvent = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    memmove(localEvent + g_curPos + 1, localEvent + g_curPos, (g_staffEventCount[part] - g_curPos) * sizeof(NEvent));
+    localEvent[g_curPos] = newEvent;
+    MemUnlock(g_staffEventsHandle[part]);
+    g_staffEventCount[part]++;
+    g_curPos++;
+    SelectNone();
+    Changed(TRUE);
+    Preview(part, g_curPos - 1);
+}
+
+/***********************************************************************
+ *              AddChordTone
+ ***********************************************************************
+ * ZWECK:       Fuegt dem Ziel-Ereignis (siehe Target) einen Ton hinzu;
+ *              aus einer Pause wird dabei eine Note.
+ * VORGEHEN:    Die Toene bleiben von tief nach hoch geordnet; ein Ton,
+ *              der schon da ist, wird nicht doppelt eingetragen.
+ ***********************************************************************/
+static void AddChordTone(sword step, sword alter)
+{
+    NEvent *event;
+    word    target = Target(), i, k;
+
+    if (target == 0xffff) {
+        InsertEvent(FALSE, step, alter);
+        return;
+    }
+    UndoPush();
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    if (event->NE_flags & EF_REST) {
+        event->NE_flags &= ~(EF_REST | EF_HIDDEN);
+        event->NE_count = 0;
+    }
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == step) break;
+    if (i == event->NE_count && event->NE_count < MAX_CHORD_TONES) {
+        k = event->NE_count;
+        while (k > 0 && event->NE_step[k - 1] > step) {
+            event->NE_step[k] = event->NE_step[k - 1];
+            event->NE_alter[k] = event->NE_alter[k - 1];
+            k--;
+        }
+        event->NE_step[k] = (sbyte) step;
+        event->NE_alter[k] = (sbyte) alter;
+        event->NE_count++;
+    }
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    g_activeChordStep = (sbyte) step;
+    Changed(TRUE);
+    Preview(g_curPart, target);
+}
+
+/***********************************************************************
+ *              ActiveTone
+ ***********************************************************************
+ * ZWECK:       Welcher Ton eines Akkords wird veraendert? Der zuletzt
+ *              eingegebene oder veraenderte (g_activeChordStep), sonst der hoechste.
+ ***********************************************************************/
+static word ActiveTone(const NEvent *event)
+{
+    word i;
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == g_activeChordStep) return i;
+    return event->NE_count - 1;
+}
+
+/***********************************************************************
+ *              ModifyTone
+ ***********************************************************************
+ * ZWECK:       Veraendert den aktiven Ton des Ziel-Ereignisses; sind
+ *              mehrere Noten markiert, alle ihre Toene.
+ * PARAMETER:   dStep   Stufen nach oben (+) oder unten (-); dabei gilt
+ *                      wieder das Vorzeichen der Tonart
+ *              dAlter  Alteration +1 (Kreuz), -1 (Be)
+ *              setNat TRUE: Alteration auf 0 (Aufloesungszeichen)
+ ***********************************************************************/
+static void ModifyTone(sword dStep, sword dAlter, Boolean setNat)
+{
+    NEvent *event;
+    word    target = Target(), k, first;
+    sword   step, alter;
+    sbyte   newStep;
+
+    k = SelectionGet(&first);
+    if (k > 1) {
+        if (!EventsShift(g_curPart, first, k, dStep, dAlter, setNat, FALSE)) {
+            @send process::MSG_NP_NOTIFY(@StrRange);
+            return;
+        }
+        UndoPush();
+        (void) EventsShift(g_curPart, first, k, dStep, dAlter, setNat, TRUE);
+        g_activeChordStep = 127;        /* wieder der hoechste Akkordton */
+        Changed(TRUE);
+        return;
+    }
+    if (target == 0xffff) return;
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    if ((event->NE_flags & EF_REST) || !event->NE_count) {
+        MemUnlock(g_staffEventsHandle[g_curPart]);
+        return;
+    }
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    UndoPush();
+    event = (NEvent *) MemLock(g_staffEventsHandle[g_curPart]) + target;
+    k = ActiveTone(event);
+    step = event->NE_step[k];
+    alter = event->NE_alter[k];
+    if (dStep) {
+        step += dStep;
+        if (step < ST_MIN) step = ST_MIN;
+        if (step > ST_MAX) step = ST_MAX;
+        alter = KeyAlter(StepDegree(step), KeyAt(EventOnset(g_curPart, target)));
+    }
+    alter += dAlter;
+    if (alter > 2) alter = 2;
+    if (alter < -2) alter = -2;
+    if (setNat) alter = 0;
+    /* Ton herausnehmen und geordnet wieder einsetzen */
+    for (; k + 1 < event->NE_count; k++) {
+        event->NE_step[k] = event->NE_step[k + 1];
+        event->NE_alter[k] = event->NE_alter[k + 1];
+    }
+    event->NE_count--;
+    for (k = 0; k < event->NE_count; k++) if (event->NE_step[k] == step) break;
+    if (k == event->NE_count) {
+        k = event->NE_count;
+        while (k > 0 && event->NE_step[k - 1] > step) {
+            event->NE_step[k] = event->NE_step[k - 1];
+            event->NE_alter[k] = event->NE_alter[k - 1];
+            k--;
+        }
+        event->NE_step[k] = (sbyte) step;
+        event->NE_alter[k] = (sbyte) alter;
+        event->NE_count++;
+    }
+    newStep = (sbyte) step;
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    g_activeChordStep = newStep;
+    noteOnlyChange = TRUE;
+    Changed(TRUE);
+    noteOnlyChange = FALSE;
+    Preview(g_curPart, target);
+}
+
+/***********************************************************************
+ *              SetEventFlags
+ ***********************************************************************
+ * ZWECK:       Notenwert, Punkt oder Haltebogen von Ereignis index aendern;
+ *              gehoert es zu mehreren markierten, bei allen.
+ * PARAMETER:   dur    neuer Notenwert oder 0xff (unveraendert)
+ *              setFl / clrFl  Merkmale setzen / loeschen
+ *              tglFl  Merkmale umschalten
+ ***********************************************************************/
+static void SetEventFlags(word index, byte dur, byte setFl, byte clrFl, byte tglFl)
+{
+    word first, count;
+
+    if (index >= g_staffEventCount[g_curPart]) return;
+    count = SelectionGet(&first);
+    if (!count || index < first || index >= first + count) {
+        first = index;
+        count = 1;
+    }
+    UndoPush();
+    EventsSetFlags(g_curPart, first, count, dur, setFl, clrFl, tglFl);
+    noteOnlyChange = (Boolean) (count == 1);
+    Changed(TRUE);
+    noteOnlyChange = FALSE;
+}
+
+/***********************************************************************
+ *              DeleteEvent / DeleteSelection
+ ***********************************************************************
+ * ZWECK:       Loescht Ereignis index der Cursor-Stimme bzw. alles, was
+ *              markiert ist. DeleteSelection meldet FALSE, wenn nichts
+ *              markiert ist.
+ ***********************************************************************/
+static void DeleteEvents(word first, word count)
+{
+    UndoPush();
+    EventsDelete(g_curPart, first, count);
+    if (g_curPos >= first + count) g_curPos -= count;
+    else if (g_curPos > first) g_curPos = first;
+    SelectNone();
+    Changed(TRUE);
+}
+
+/* Ein einzelnes Ereignis der Cursor-Stimme loeschen */
+static void DeleteEvent(word index)
+{
+    if (index < g_staffEventCount[g_curPart]) DeleteEvents(index, 1);
+}
+
+/* Alles Markierte loeschen; FALSE: nichts markiert */
+Boolean DeleteSelection(void)
+{
+    word first, count = SelectionGet(&first);
+
+    if (!count) return FALSE;
+    DeleteEvents(first, count);
+    return TRUE;
+}
+
+/***********************************************************************
+ *              Eigene Werkzeug-Gruppen (NNoteControlClass)
+ ***********************************************************************
+ * ZWECK:       Die eigenen Werkzeuge als kleine Gruppen
+ *              fuer "Werkzeugleisten einrichten" anmelden:
+ *              0 Notenwerte (Notenwert, Punktiert, Triole)
+ *              1 Zeichen und Pause (Kreuz, b,
+ *                Aufloesungszeichen, Haltebogen, Pause)
+ *              2 Abspielen (Abspielen, Stopp)
+ *              3 Linien (Staerke, Art, Pfeilspitzen)
+ *              Zeiger, Noten, Text und Grafik-Werkzeuge stehen seit
+ *              2.12 in der Steuerung der Bibliothek (NGToolControl).
+ *              Klein muessen sie sein, damit sie im
+ *              schwebenden Werkzeugkasten umbrechen, wenn man
+ *              ihn schmaler zieht - der Kasten bricht nur
+ *              zwischen Gruppen um, also rutscht jede Gruppe
+ *              als Ganzes in die naechste Zeile. Jedes
+ *              Werkzeug ist
+ *              ein Merkmal (Bit) ohne Luecke in seiner Gruppe
+ *              - eine Luecke wuerde die Steuerung lahmlegen
+ *              (IconEd). Die Reihenfolge der beiden Tabellen
+ *              einer Gruppe muss gleich sein. Die Einrichtung
+ *              steht in der GEOS.INI unter [Notensatz] mit je
+ *              einem Schluessel je Gruppe (NoteTools,
+ *              SignTools, PlayTools, LineTools)
+ *              und wird mit "Einstellungen speichern"
+ *              geschrieben, beim Start wieder gelesen. Der
+ *              alte Schluessel NoteTools gehoert jetzt zur
+ *              Notenwerte-Gruppe; Bits der frueheren grossen
+ *              Gruppe, die es dort nicht mehr gibt, wirft die
+ *              Bibliothek weg (GenControlGetFeatures maskiert
+ *              auf die unterstuetzten Merkmale).
+ ***********************************************************************/
+/* Gruppe 0: Notenwerte */
+#define NFEAT_DUR    0x001
+#define NFEAT_DOT    0x002
+#define NFEAT_TRI    0x004
+/* Gruppe 1: Zeichen und Pause */
+#define NFEAT_SHARP  0x001
+#define NFEAT_FLAT   0x002
+#define NFEAT_NAT    0x004
+#define NFEAT_TIE    0x008
+#define NFEAT_REST   0x010
+/* Gruppe 2: Abspielen */
+#define NFEAT_PLAY   0x001
+#define NFEAT_STOP   0x002
+/* Gruppe 3: Linien */
+#define NFEAT_LINEW  0x001
+#define NFEAT_DASH   0x002
+#define NFEAT_ARROW  0x004
+
+static const GenControlChildInfo noteToolList[] = {
+    { OptrToChunk(@NDurList),  NFEAT_DUR, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NDotGroup), NFEAT_DOT, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NTriGroup), NFEAT_TRI, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo noteToolFeatures[] = {
+    { (ChunkHandle) @NDurList,  @NFeatDurName, 0 },
+    { (ChunkHandle) @NDotGroup, @NFeatDotName, 0 },
+    { (ChunkHandle) @NTriGroup, @NFeatTriName, 0 }
+};
+static const GenControlChildInfo signToolList[] = {
+    { OptrToChunk(@NSharpTrigger), NFEAT_SHARP, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NFlatTrigger),  NFEAT_FLAT,  GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NNatTrigger),   NFEAT_NAT,   GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NTieTrigger),   NFEAT_TIE,   GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NRestTrigger),  NFEAT_REST,  GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo signToolFeatures[] = {
+    { (ChunkHandle) @NSharpTrigger, @NFeatSharpName, 0 },
+    { (ChunkHandle) @NFlatTrigger,  @NFeatFlatName,  0 },
+    { (ChunkHandle) @NNatTrigger,   @NFeatNatName,   0 },
+    { (ChunkHandle) @NTieTrigger,   @NFeatTieName,   0 },
+    { (ChunkHandle) @NRestTrigger,  @NFeatRestName,  0 }
+};
+static const GenControlChildInfo playToolList[] = {
+    { OptrToChunk(@NPlayTrigger), NFEAT_PLAY, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NStopTrigger), NFEAT_STOP, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo playToolFeatures[] = {
+    { (ChunkHandle) @NPlayTrigger, @NFeatPlayName, 0 },
+    { (ChunkHandle) @NStopTrigger, @NFeatStopName, 0 }
+};
+static const GenControlChildInfo lineToolList[] = {
+    { OptrToChunk(@NLineWList), NFEAT_LINEW, GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NDashList),  NFEAT_DASH,  GCCF_IS_DIRECTLY_A_FEATURE },
+    { OptrToChunk(@NArrowList), NFEAT_ARROW, GCCF_IS_DIRECTLY_A_FEATURE }
+};
+static const GenControlFeaturesInfo lineToolFeatures[] = {
+    { (ChunkHandle) @NLineWList, @NFeatLineWName, 0 },
+    { (ChunkHandle) @NDashList,  @NFeatDashName,  0 },
+    { (ChunkHandle) @NArrowList, @NFeatArrowName, 0 }
+};
+
+/***********************************************************************
+ *              NoteToolTables
+ ***********************************************************************
+ * ZWECK:       Zu einer Gruppennummer (NNCI_group) die beiden
+ *              Tabellen und den INI-Schluessel liefern. Eine
+ *              Tabelle mit Zeigern auf die Tabellen gaebe es
+ *              kuerzer, aber Zeiger in einer gemeinsam
+ *              benutzten Code-Resource brauchen Relokationen;
+ *              die Fallunterscheidung ist ehrlich und sicher.
+ * PARAMETER:   group   Gruppennummer 0 bis 3
+ *              tools   Rueckgabe: Werkzeug-Tabelle
+ *              feats   Rueckgabe: Namens-Tabelle
+ *              key     Rueckgabe: INI-Schluessel (0 = keiner)
+ * RUECKGABE:   Zahl der Werkzeuge in der Gruppe
+ ***********************************************************************/
+static word NoteToolTables(word group, const GenControlChildInfo **tools,
+               const GenControlFeaturesInfo **feats, const char **key)
+{
+    switch (group) {
+    case 1:
+        *tools = signToolList;
+        *feats = signToolFeatures;
+        *key = "SignTools";
+        return sizeof(signToolList) / sizeof(signToolList[0]);
+    case 2:
+        *tools = playToolList;
+        *feats = playToolFeatures;
+        *key = "PlayTools";
+        return sizeof(playToolList) / sizeof(playToolList[0]);
+    case 3:
+        *tools = lineToolList;
+        *feats = lineToolFeatures;
+        *key = "LineTools";
+        return sizeof(lineToolList) / sizeof(lineToolList[0]);
+    default:                            /* Gruppe 0: Notenwerte */
+        *tools = noteToolList;
+        *feats = noteToolFeatures;
+        *key = "NoteTools";
+        return sizeof(noteToolList) / sizeof(noteToolList[0]);
+    }
+}
+
+/* Kein eigener Dialog (alles null), nur Werkzeuge. Welche
+ * Gruppe dieses Objekt ist, steht in NNCI_group. */
+@method NNoteControlClass, MSG_GEN_CONTROL_GET_INFO
+{
+    const GenControlChildInfo *tools;
+    const GenControlFeaturesInfo *feats;
+    const char *key;
+    word n;
+
+    memset(info, 0, sizeof(GenControlBuildInfo));
+    @callsuper();
+    n = NoteToolTables(pself->NNCI_group, &tools, &feats, &key);
+    info->GCBI_controllerName =
+        ConstructOptr(OptrToHandle(oself), pself->NNCI_name);
+    info->GCBI_initFileKey = key;
+    info->GCBI_toolBlock = OptrToHandle(@NDurList);
+    info->GCBI_toolList = tools;
+    info->GCBI_toolCount = n;
+    info->GCBI_toolFeaturesList = feats;
+    info->GCBI_toolFeaturesCount = n;
+    /* Vorgabe: alle Werkzeuge der Gruppe zeigen (Bits ohne
+     * Luecke, also 2^n - 1) */
+    info->GCBI_toolFeatures = (word) ((1 << n) - 1);
+}
+
+/***********************************************************************
+ *              MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI
+ ***********************************************************************
+ * ZWECK:       Die gerade kopierten Werkzeuge in Ordnung bringen,
+ *              bevor die Bibliothek sie auf eine Leiste haengt.
+ *              Die Bibliothek ruft diese Methode bei jedem Aufbau
+ *              einer Werkzeug-Gruppe: beim Start, wenn der Benutzer
+ *              in "Werkzeugleisten einrichten" ein Werkzeug ein-
+ *              oder ausblendet und wenn die Gruppe auf eine andere
+ *              Leiste (oben, Notenleiste, Grafikleiste, schwebender
+ *              Kasten) gelegt wird.
+ * PARAMETER:   toolBlock       der kopierte Werkzeug-Block
+ *              toolboxFeatures Bitmaske der sichtbaren Werkzeuge
+ * VORGEHEN:    1. Jedes sichtbare Werkzeug ausdruecklich
+ *                 freischalten. Ob die Gruppe als Ganzes bedienbar
+ *                 ist, entscheidet weiter die Steuerung ueber die
+ *                 Werkzeug-Gruppe (ohne Dokument inaktiv, siehe
+ *                 NEnableList) - das Freischalten hier sorgt nur
+ *                 dafuer, dass keine einzelne Kopie mit geloeschtem
+ *                 GS_ENABLED zurueckbleibt und grau haengt.
+ *              2. Die Auswahl der frischen Kopien auf den
+ *                 wirklichen Stand bringen: Notenwert und Punkt
+ *                 stehen sonst wieder auf den Vorlagen-Werten
+ *                 (Viertel, kein Punkt), obwohl intern z. B.
+ *                 Achtel gelten.
+ *              Ausgeblendete Werkzeuge werden nicht angesprochen:
+ *              Die Bibliothek loescht sie gleich nach dieser
+ *              Methode aus dem kopierten Block, eine Nachricht an
+ *              sie ginge an ein geloeschtes Objekt (IconEd warnt
+ *              ausdruecklich davor). Darum wird jedes Werkzeug
+ *              gegen die Bitmaske geprueft. Die Nachrichten werden
+ *              geschickt (@send), nicht gerufen: Sie werden erst
+ *              abgearbeitet, wenn die Kopien auf der Leiste
+ *              haengen und benutzbar sind.
+ ***********************************************************************/
+@method NNoteControlClass, MSG_GEN_CONTROL_TWEAK_DUPLICATED_TOOLBOX_UI
+{
+    const GenControlChildInfo *tools;
+    const GenControlFeaturesInfo *feats;
+    const char *key;
+    word i, n;
+
+    if (!toolBlock) return;
+    n = NoteToolTables(pself->NNCI_group, &tools, &feats, &key);
+    for (i = 0; i < n; i++) {
+        optr object;
+
+        if (!(toolboxFeatures & tools[i].GCCI_featureMask)) continue;
+        object = ConstructOptr(toolBlock, tools[i].GCCI_object);
+        @send object::MSG_GEN_SET_ENABLED(VUM_MANUAL);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DUR)) {
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDurList));
+        @send object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_inputDuration, FALSE);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_DOT)) {
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NDotGroup));
+        @send object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
+    }
+    if (pself->NNCI_group == 0 && (toolboxFeatures & NFEAT_TRI)) {
+        optr object = ConstructOptr(toolBlock, OptrToChunk(@NTriGroup));
+        @send object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet ? 1 : 0, 0);
+    }
+}
+
+/***********************************************************************
+ *              NoteToolObj
+ ***********************************************************************
+ * ZWECK:       Das sichtbare Werkzeug-Objekt zu einer Vorlage
+ *              finden. Auf den Leisten liegen Kopien aus dem
+ *              duplizierten Werkzeug-Block der Steuerung, nicht
+ *              die Vorlagen selbst - wer die Vorlage anspricht,
+ *              aendert nichts Sichtbares. Jede Gruppe hat ihre
+ *              eigene Steuerung und damit ihren eigenen Block,
+ *              darum gehoert die Steuerung als Parameter dazu.
+ *              Ist das Werkzeug ausgeblendet (oder gar keins
+ *              sichtbar), kommt 0 zurueck und der Aufrufer
+ *              laesst es bleiben.
+ * PARAMETER:   ctrl    Steuerung der Gruppe (z. B. @NNoteControl)
+ *              tmpl    Vorlage des Werkzeugs (z. B. @NDurList)
+ *              feat    Merkmal-Bit des Werkzeugs in seiner Gruppe
+ ***********************************************************************/
+static optr NoteToolObj(optr ctrl, optr tmpl, word feat)
+{
+    /* Die Steuerungen gehoeren dem UI-Faden, hier laeuft der Prozess.
+     * Ihre Daten darf nur ihr eigener Faden lesen: Der Block ist sonst
+     * nicht gelockt und kann verschoben oder ausgelagert sein (die
+     * Fehlerpruef-Version brach beim Werkzeugwechsel mit KR-06 ab,
+     * 22.12.2026). Also die Steuerung selbst fragen. */
+    return @call ctrl::MSG_NNC_FIND_TOOL(OptrToChunk(tmpl), feat);
+}
+
+/* Frage von NoteToolObj, beantwortet im Faden der Steuerung (UI).
+ * FindData liefert 0, solange es noch keine Leiste gibt. */
+@method NNoteControlClass, MSG_NNC_FIND_TOOL
+{
+    TempGenControlInstance *temp =
+        (TempGenControlInstance *) ObjVarFindData(oself,
+                                                  TEMP_GEN_CONTROL_INSTANCE);
+
+    if (!temp || !temp->TGCI_toolBlock) return NullOptr;
+    if (!(temp->TGCI_toolboxFeatures & feat)) return NullOptr;
+    return ConstructOptr(temp->TGCI_toolBlock, tmpl);
+}
+
+/***********************************************************************
+ *              NGToolControlClass: eigene Werkzeuge einhaengen
+ ***********************************************************************
+ * Die Bibliothek haengt NToolNote selbst in ihre Werkzeugliste und nimmt
+ * es dort auch wieder heraus, bevor sie die Liste loescht. Gesangstext
+ * und Pfeil gehen denselben Weg, nur von Hand.
+ ***********************************************************************/
+#define TOOL_ID_LINE 4                  /* Linie in uiToolControl.ui */
+
+/* ein Werkzeug an Stelle position in die Liste haengen */
+static void ToolInsert(optr list, optr tool, word position)
+{
+    @call list::MSG_GEN_ADD_CHILD(tool, position);
+    @call tool::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* ... und wieder heraus; es kann auch gar nicht dort sein */
+static void ToolRemove(optr tool)
+{
+    optr parent = @call tool::MSG_GEN_FIND_PARENT();
+
+    if (OptrToHandle(parent)) @call tool::MSG_GEN_REMOVE(VUM_NOW, 0);
+}
+
+@method NGToolControlClass, MSG_GEN_CONTROL_ADD_APP_TOOLBOX_UI
+{
+    optr list, line;
+    word position;
+
+    @callsuper();                       /* NToolNote hinter den Zeiger */
+    list = @call appUI::MSG_GEN_FIND_PARENT();
+    if (!OptrToHandle(list)) return;    /* gar kein Werkzeug sichtbar */
+    position = @call list::MSG_GEN_FIND_CHILD(appUI) & ~CCF_MARK_DIRTY;
+    ToolInsert(list, @NToolSong, position + 1);
+    /* Pfeil neben die Linie; ist sie abgewaehlt, ans Ende */
+    line = @call list::MSG_GEN_ITEM_GROUP_GET_ITEM_OPTR(TOOL_ID_LINE);
+    position = OptrToHandle(line) ? (@call list::MSG_GEN_FIND_CHILD(line) & ~CCF_MARK_DIRTY) + 1 : CCO_LAST;
+    ToolInsert(list, @NToolArrow, position);
+    /* Waehrend des Aufbaus brach die halbfertige Liste um und liess die
+     * ganze Leiste zwei Zeilen hoch stehen. Wenn alles haengt, die Masse
+     * noch einmal neu bestimmen. */
+    @send, forceQueue list::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_MANUAL);
+    @send, forceQueue NNoteTools::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_MANUAL);
+    @send, forceQueue NToolbar::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID, VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* Die Gruppe wird neu aufgebaut, verschoben oder abgewaehlt */
+@method NGToolControlClass, MSG_GEN_CONTROL_DESTROY_TOOLBOX_UI
+{
+    ToolRemove(@NToolSong);
+    ToolRemove(@NToolArrow);
+    @callsuper();
+}
+
+/* Programmende: Hier loescht die Bibliothek die Liste ohne die Nachricht
+ * von eben. */
+@method NGToolControlClass, MSG_META_DETACH
+{
+    ToolRemove(@NToolSong);
+    ToolRemove(@NToolArrow);
+    @callsuper();
+}
+
+/***********************************************************************
+ *              SetInputDur
+ ***********************************************************************
+ * ZWECK:       Notenwert fuer neue Noten setzen; ist eine Note markiert,
+ *              bekommt auch sie diesen Wert. Die Bedienleiste zeigt
+ *              den Wert an.
+ ***********************************************************************/
+static void SetInputDur(byte duration)
+{
+    if (duration >= NUM_DURATIONS) return;
+    g_inputDuration = duration;
+    {
+        optr object = NoteToolObj(@NNoteControl, @NDurList, NFEAT_DUR);
+        if (object) @call object::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(duration, FALSE);
+    }
+    if (g_selectedEvent != 0xffff) SetEventFlags(g_selectedEvent, duration, 0, 0, 0);
+    else UpdateStatus();
+}
+
+/***********************************************************************
+ *              ToggleDot
+ ***********************************************************************
+ * ZWECK:       Taste "." : Punkt an der markierten Note bzw. an der
+ *              gerade eingegebenen Note (links vom Cursor) an/aus - wie
+ *              die Vorzeichen. Steht der Cursor am Anfang, gilt der
+ *              Punkt fuer die naechsten Noten (wie das Feld "Punkt"
+ *              in der Bedienleiste).
+ ***********************************************************************/
+static void ToggleDot(void)
+{
+    word target = Target();
+
+    if (target != 0xffff) {
+        SetEventFlags(target, 0xff, 0, 0, EF_DOT);
+        return;
+    }
+    g_inputDotted = !g_inputDotted;
+    {
+        optr object = NoteToolObj(@NNoteControl, @NDotGroup, NFEAT_DOT);
+        if (object) @call object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputDotted ? 1 : 0, 0);
+    }
+    UpdateStatus();
+}
+
+/***********************************************************************
+ *              ToggleTriplet
+ ***********************************************************************
+ * ZWECK:       Die markierte Note und die folgenden zur Triole machen;
+ *              ist sie schon Teil einer Triole, wird die ganze Triole
+ *              wieder zu gewoehnlichen Noten. Sind mehrere Noten markiert,
+ *              entstehen (oder verschwinden) so viele Triolen, wie noetig
+ *              sind, damit alle dazugehoeren.
+ * VORGEHEN:    TripletGroupLength sagt, wie viele Noten eine volle Triole
+ *              ergeben. Eine vorhandene Triole wird vom Taktanfang (oder
+ *              dem Anfang der Triolenkette) her gesucht, genau wie beim
+ *              Zeichnen. Geht es nicht auf, bleibt alles, wie es ist, und
+ *              eine Meldung sagt, was fehlt.
+ ***********************************************************************/
+static void ToggleTriplet(void)
+{
+    word    part = g_curPart, start, first, end, len, i;
+    dword   barStart;
+    Boolean full = TRUE, on;
+    NEvent *event;
+
+    end = SelectionGet(&first);
+    end += first;
+    LockAll();
+    event = g_lockedStaffEvents[part];
+    start = first;
+    on = !(event[first].NE_flags & EF_TRI);
+    if (on) {
+        for (i = first; i < end && full; i += len)
+            len = TripletGroupLength(event + i, g_staffEventCount[part] - i, TRUE, &full);
+        end = i;
+    } else {
+        barStart = MeasureStart(ONSET(part, first));
+        while (start > 0 && (event[start - 1].NE_flags & EF_TRI) && ONSET(part, start - 1) >= barStart) start--;
+        i = start;
+        do {
+            Boolean complete;
+            len = TripletGroupLength(event + i, g_staffEventCount[part] - i, FALSE, &complete);
+            if (i + len <= first) start = i + len;  /* noch vor der Markierung */
+            i += len;
+        } while (len && i < end);
+        if (i > end) end = i;           /* angefangene Triole ganz */
+    }
+    UnlockAll();
+    if (!full) {
+        @send process::MSG_NP_NOTIFY(@StrTri);
+        return;
+    }
+    UndoPush();
+    event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+    for (i = start; i < end; i++) event[i].NE_flags = (byte) (on ? (event[i].NE_flags | EF_TRI) : (event[i].NE_flags & ~EF_TRI));
+    MemUnlock(g_staffEventsHandle[part]);
+    Changed(TRUE);
+}
+
+/***********************************************************************
+ *              SetTriplet
+ ***********************************************************************
+ * ZWECK:       Triole ein/aus: bei markierter Note wirkt es auf sie und
+ *              die folgenden (ToggleTriplet), sonst auf alle Noten, die
+ *              danach eingegeben werden.
+ * AUFGERUFEN:  Taste R, Menue Bearbeiten, Knopf "3" in der Notenleiste
+ * PARAMETER:   on    neuer Zustand fuer die Eingabe
+ ***********************************************************************/
+static void SetTriplet(Boolean on)
+{
+    optr object;
+
+    if (g_selectedEvent != 0xffff && g_selectedEvent < g_staffEventCount[g_curPart]) ToggleTriplet();
+    else g_inputTriplet = (byte) (on ? 1 : 0);
+    /* der Knopf zeigt immer den Zustand der Eingabe */
+    object = NoteToolObj(@NNoteControl, @NTriGroup, NFEAT_TRI);
+    if (object) @call object::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(g_inputTriplet, 0);
+    UpdateStatus();
+}
+
+/***********************************************************************
+ *              Transpose
+ ***********************************************************************
+ * ZWECK:       Partitur oder Notenzeile transponieren (nops.goc).
+ * PARAMETER:   interval  Intervall TI_...
+ *              down      TRUE: nach unten
+ *              what      TW_SCORE: alle Notenzeilen und die Tonart
+ *                        TW_STAFF: nur die Notenzeile mit dem Cursor; die
+ *                        Tonart gilt fuer alle Zeilen und bleibt darum
+ *                        TW_SELECTION: nur die markierten Noten, ebenso
+ * RUECKGABE:   FALSE, wenn ein Ton den Tonumfang verliesse; dann wurde
+ *              nichts geaendert (erst alles pruefen, dann schreiben)
+ ***********************************************************************/
+static Boolean Transpose(byte interval, Boolean down, word what)
+{
+    word    part, pass, first = 0, count = 0;
+    sword   steps, semis;
+    sbyte   k;
+    Boolean ok = TRUE;
+
+    if (what == TW_SELECTION) count = SelectionGet(&first);
+    k = TransPlan(interval, down, g_scoreHeader.SH_key, what == TW_SCORE, &steps, &semis);
+    for (pass = 0; pass < 2; pass++) {
+        if (pass) UndoPush();
+        FOR_EACH_PART(part) {
+            /* Notenzeile: beide Stimmen; Markierung: nur ihr Part */
+            if (!ok || (what == TW_STAFF && PART_STAFF(part) != PART_STAFF(g_curPart)) ||
+                (what == TW_SELECTION && part != g_curPart)) continue;
+            ok = TransEvents((NEvent *) MemLock(g_staffEventsHandle[part]) + first,
+                             (what == TW_SELECTION) ? count : g_staffEventCount[part],
+                             steps, semis, (Boolean) (pass != 0));
+            MemUnlock(g_staffEventsHandle[part]);
+        }
+        if (!ok) return FALSE;
+    }
+    if (what == TW_SCORE) MarksTranspose(steps, semis);     /* Akkordsymbole */
+    if (what == TW_SCORE) ChangesTranspose(steps, semis);
+    g_scoreHeader.SH_key = k;
+    g_activeChordStep = 127;                        /* wieder der hoechste Akkordton */
+    Changed(TRUE);
+    return TRUE;
+}
+
+/* Staccato (I) bzw. Akzent (Y) an der markierten Note oder der links vom
+ * Cursor an oder aus; sind mehrere markiert, an allen */
+static void ToggleArtic(byte flag)
+{
+    word    target = Target(), first;
+    Boolean rest;
+
+    if (target == 0xffff) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[target].NE_flags & EF_REST) != 0);
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (rest && SelectionGet(&first) < 2) return;
+    SetEventFlags(target, 0xff, 0, 0, flag);
+}
+
+/* Pause der zweiten Stimme unsichtbar oder wieder sichtbar machen (U) */
+static void ToggleHidden(void)
+{
+    word    target = Target();
+    Boolean rest;
+
+    if (target == 0xffff || !PART_VOICE(g_curPart)) return;
+    rest = (Boolean) ((((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[target].NE_flags & EF_REST) != 0);
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    if (rest) SetEventFlags(target, 0xff, 0, 0, EF_HIDDEN);
+}
+
+/* Zeit der Note, zu der AddChordTone den naechsten Ton stellt */
+static dword ChordTime(void)
+{
+    word target = Target();
+
+    return (target == 0xffff) ? 0 : EventOnset(g_curPart, target);
+}
+
+/***********************************************************************
+ *              MoveStaff
+ ***********************************************************************
+ * ZWECK:       Cursor in die Stimme darueber/darunter; er bleibt
+ *              dabei moeglichst an derselben Stelle im Stueck.
+ ***********************************************************************/
+static void MoveStaff(sword direction)
+{
+    word  next = VoiceNext(g_curPart, direction);
+    dword time;
+    CursorState old;
+
+    CursorSave(&old);
+    if (next == g_curPart) return;
+    time = VoiceCursorTime();
+    g_curPart = (byte) next;
+    g_curPos = EventAtTime(g_curPart, time);
+    SelectNone();
+    CursorChanged(&old);
+}
+
+/***********************************************************************
+ *              ShiftedNavKey
+ ***********************************************************************
+ * ZWECK:       Umschalt mit Pfeil, Pos1, Ende, Bild auf/ab erkennen.
+ * AUFGERUFEN:  HandleKey; fuer die Umschalttaste selbst auch
+ *              MSG_META_KBD_CHAR
+ * PARAMETER:   character, flags  wie bei MSG_META_KBD_CHAR; werden
+ *              berichtigt
+ * VORGEHEN:    Unter Basebox kommt Umschalt+Pfeil rechts als "6" des
+ *              Ziffernblocks an, und das Merkmal fuer Umschalt fehlt
+ *              (gemessen 28.12.2026): Beide Tasten haben denselben
+ *              Scancode. Darum merken wir uns, ob Umschalt gedrueckt
+ *              ist, und machen daraus wieder die Pfeiltaste.
+ ***********************************************************************/
+static void ShiftedNavKey(word *character, word *flags)
+{
+    static Boolean shiftHeld = FALSE;
+    static const byte navKeys[9] = {            /* Ziffernblock 1 .. 9 */
+        VC_END, VC_DOWN, VC_NEXT, VC_LEFT, 0, VC_RIGHT, VC_HOME, VC_UP, VC_PREVIOUS
+    };
+    byte key = (byte) *character;
+
+    if ((*character >> 8) != CS_CONTROL) return;
+    if (key == VC_LSHIFT || key == VC_RSHIFT) {
+        shiftHeld = (Boolean) !(*flags & CF_RELEASE);
+    } else if (shiftHeld && key >= VC_NUMPAD_1 && key <= VC_NUMPAD_9 && navKeys[key - VC_NUMPAD_1]) {
+        *character = (CS_CONTROL << 8) | navKeys[key - VC_NUMPAD_1];
+        *flags |= SS_LSHIFT << 8;
+    }
+}
+
+/***********************************************************************
+ *              HandleKey
+ ***********************************************************************
+ * ZWECK:       Tastatur: Noten eingeben und bearbeiten.
+ * RUECKGABE:   TRUE, wenn die Taste verarbeitet wurde
+ * VORGEHEN:    c d e f g a h     Note (Oktave nahe der vorigen Note)
+ *              b                 h mit Be (deutsches B)
+ *              C D E ... (Umschalt)  Ton zum Akkord hinzufuegen
+ *              1 2 4 8 6 3       Notenwert ganze .. 32tel
+ *              .                 Punkt an der eingegebenen Note
+ *              # oder +          Kreuz,  -  Be,  =  Aufloesung
+ *              value                 Haltebogen
+ *              r                 Triole
+ *              k                 Akkordsymbol zur Note
+ *              w                 Wiederholungszeichen im Takt
+ *              l                 Takt als Schleife markieren
+ *              s                 Bindebogen beginnen, beenden, entfernen
+ *              v                 Vortragszeichen (Fermate, p, f ...)
+ *              Leertaste / p     Pause
+ *              Pfeil links/rechts, Pos1, Ende  Cursor (mit Umschalt:
+ *                                  Markierung erweitern)
+ *              Pfeil hoch/runter   Ton eine Stufe hoeher/tiefer
+ *                                  (mit Umschalt: eine Oktave)
+ *              Bild hoch/runter    Notenzeile wechseln
+ *              Rueckschritt / Entf loeschen
+ *              Esc               Wiedergabe aus; beim zweiten Mal die
+ *                                Schleife weg; Markierung weg
+ *              F5 / F6           Abspielen / ab Cursor abspielen
+ ***********************************************************************/
+static Boolean HandleKey(word character, word flags)
+{
+    byte    lo8;
+    Boolean ctrl, shift;
+    word    value, first, count = SelectionGet(&first), n = g_staffEventCount[g_curPart];
+    CursorState old;
+    static const char names[] = "cdefgah";
+
+    ShiftedNavKey(&character, &flags);
+    lo8 = (byte) character;
+    ctrl = ((character >> 8) == CS_CONTROL);
+    shift = ((flags >> 8) & (SS_LSHIFT | SS_RSHIFT)) != 0;
+    /* Grafik: Textrahmen in Bearbeitung, Vieleck, markierte Objekte */
+    if (GfxSelCount() && GfxKey(character, flags)) {
+        return TRUE;
+    }
+    /* Text-Werkzeug mit Schreibmarke: Tasten gehen in den Text */
+    if (g_textEditingActive && g_mouseMode == MM_TEXT && TextKey(character, flags)) return TRUE;
+    if (flags & CF_RELEASE) return TRUE;
+    CursorSave(&old);
+    if (ctrl) {
+        switch (lo8) {
+        case VC_LEFT:
+            /* mit Umschalt: Markierung um eine Note erweitern, sonst
+             * die Markierung aufheben, Cursor an ihren Anfang */
+            if (shift) {
+                value = count ? g_selectedEvent : g_curPos;
+                if (value > 0) SelectTo(value - 1);
+            } else if (count) {
+                g_curPos = first;
+                SelectNone();
+            } else if (!VoiceStep(-1) && g_curPos > 0) {
+                g_curPos--;
+            }
+            CursorChanged(&old);
+            return TRUE;
+        case VC_RIGHT:
+            if (shift) {
+                value = count ? g_selectedEvent + 1 : g_curPos;
+                if (value < n) SelectTo(value);
+            } else if (count) {
+                g_curPos = first + count;
+                SelectNone();
+            } else if (!VoiceStep(1) && g_curPos < n) {
+                g_curPos++;
+            }
+            CursorChanged(&old);
+            return TRUE;
+        case VC_UP:
+            ModifyTone(shift ? 7 : 1, 0, FALSE);
+            return TRUE;
+        case VC_DOWN:
+            ModifyTone(shift ? -7 : -1, 0, FALSE);
+            return TRUE;
+        case VC_PREVIOUS:
+            MoveStaff(-1);
+            return TRUE;
+        case VC_NEXT:
+            MoveStaff(1);
+            return TRUE;
+        case VC_HOME:                   /* mit Umschalt: bis dahin markieren */
+            if (shift && (count || g_curPos)) {
+                SelectTo(0);
+            } else {
+                g_curPos = 0;
+                SelectNone();
+            }
+            CursorChanged(&old);
+            return TRUE;
+        case VC_END:
+            if (shift && (count || g_curPos < n)) {
+                SelectTo(n - 1);
+            } else {
+                g_curPos = n;
+                SelectNone();
+            }
+            CursorChanged(&old);
+            return TRUE;
+        case VC_BACKSPACE:
+            if (!DeleteSelection() && g_curPos > 0) DeleteEvent(g_curPos - 1);
+            return TRUE;
+        case VC_DEL:
+            if (!DeleteSelection()) DeleteEvent(g_curPos);
+            return TRUE;
+        case VC_ESCAPE:
+            if (g_playing) StopPlay();
+            else LoopClear();
+            SelectNone();
+            CursorChanged(&old);
+            return TRUE;
+        case VC_F1:
+            HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
+            return TRUE;
+        case VC_F5:
+            StartPlay(FALSE);
+            return TRUE;
+        case VC_F6:
+            StartPlay(TRUE);
+            return TRUE;
+        }
+        return FALSE;
+    }
+    if ((character >> 8) != CS_BSW) return FALSE;
+
+    /* Notennamen */
+    for (value = 0; value < 7; value++) {
+        if (lo8 == (byte) names[value] || lo8 == (byte) (names[value] - 'a' + 'A')) {
+            sword step = GuessStep(value);
+            if (lo8 >= 'A' && lo8 <= 'Z') AddChordTone(step, KeyAlter(value, KeyAt(ChordTime())));
+            else InsertEvent(FALSE, step, KeyAlter(value, KeyAt(VoiceCursorTime())));
+            return TRUE;
+        }
+    }
+    switch (lo8) {
+    case 'b': InsertEvent(FALSE, GuessStep(6), -1); return TRUE;
+    case 'B': AddChordTone(GuessStep(6), -1); return TRUE;
+    case '1': SetInputDur(DU_1); return TRUE;
+    case '2': SetInputDur(DU_2); return TRUE;
+    case '4': SetInputDur(DU_4); return TRUE;
+    case '8': SetInputDur(DU_8); return TRUE;
+    case '6': SetInputDur(DU_16); return TRUE;
+    case '3': SetInputDur(DU_32); return TRUE;
+    case '.': case ',': ToggleDot(); return TRUE;
+    case '#': case '+': ModifyTone(0, 1, FALSE); return TRUE;
+    case '-': ModifyTone(0, -1, FALSE); return TRUE;
+    case '=': ModifyTone(0, 0, TRUE); return TRUE;
+    case 't': case 'T':
+        value = Target();
+        if (value != 0xffff) SetEventFlags(value, 0xff, 0, 0, EF_TIE);
+        return TRUE;
+    case 'r': case 'R':
+        SetTriplet((Boolean) !g_inputTriplet);
+        return TRUE;
+    case 'k': case 'K':
+        @send process::MSG_NC_CHORD_LOAD();
+        return TRUE;
+    case 'w': case 'W':
+        @send process::MSG_NC_REPEAT_LOAD();
+        return TRUE;
+    case 'm': case 'M':
+        @send process::MSG_NC_METER_LOAD();
+        return TRUE;
+    case 's': case 'S':
+        @send process::MSG_NC_SLUR();
+        return TRUE;
+    case 'v': case 'V':
+        @send process::MSG_NC_EXPR_LOAD();
+        return TRUE;
+    case 'z': case 'Z':
+        @send process::MSG_NC_VOICE();
+        return TRUE;
+    case 'i': case 'I':                 /* Staccato, wie der i-Punkt */
+        ToggleArtic(EF_STACC);
+        return TRUE;
+    case '<':                           /* Gabel: lauter werden */
+        @send process::MSG_NC_CRESC();
+        return TRUE;
+    case '>':                           /* leiser; an einer Note: Akzent */
+        if (count > 1) {
+            @send process::MSG_NC_DIM();
+            return TRUE;
+        }
+        /* durch */
+    case 'y': case 'Y':                 /* Akzent */
+        ToggleArtic(EF_ACCENT);
+        return TRUE;
+    case 'u': case 'U':
+        ToggleHidden();
+        return TRUE;
+    case 'l': case 'L':
+        @send process::MSG_NC_LOOP();
+        return TRUE;
+    case ' ': case 'p': case 'P':
+        InsertEvent(TRUE, 0, 0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+#pragma code_seg()
+
+/* Schriftart-Steuerung */
+@method NProcessClass, MSG_VIS_TEXT_SET_FONT_ID
+{
+    TextSetFont(fid);
+}
+
+/* Groessen-Steuerung (auch kleiner/groesser) */
+@method NProcessClass, MSG_VIS_TEXT_SET_POINT_SIZE
+{
+    TextSetSize((word) pointSize.WWF_int);
+}
+
+/* Stil-Steuerung: Bits setzen bzw. loeschen */
+@method NProcessClass, MSG_VIS_TEXT_SET_TEXT_STYLE
+{
+    FontID    font;
+    sword     pointSize;
+    TextStyle style;
+
+    TextElementFormat(g_activeTextElement, &font, &pointSize, &style);
+    TextSetStyle((TextStyle) ((style & ~styleBitsToClear) | styleBitsToSet));
+}
+
+/* ---- Bearbeiten-Steuerung (nclip.goh) ---- */
+
+@method NProcessClass, MSG_META_CLIPBOARD_CUT
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    ClipCopy(TRUE);
+}
+
+/* Bearbeiten, Kopieren (Strg+C): siehe ClipCopy in nclip.goh. */
+@method NProcessClass, MSG_META_CLIPBOARD_COPY
+{
+    if (!GfxFinishDrawing()) return;
+    ClipCopy(FALSE);
+}
+
+/* Bearbeiten, Einfuegen (Strg+V): siehe ClipPaste in nclip.goh. */
+@method NProcessClass, MSG_META_CLIPBOARD_PASTE
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    ClipPaste();
+}
+
+/* Loeschen: im Text wie Entf, sonst die markierte Grafik */
+@method NProcessClass, MSG_META_DELETE
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    ClipDelete();
+}
+
+/* Alles markieren: mit Zeichenwerkzeug oder markierter Grafik alle
+ * Grafiken, sonst alle Noten der Notenzeile mit dem Cursor. */
+static void SelectAll(void)
+{
+    CursorState old;
+    word        n = g_staffEventCount[g_curPart];
+
+    if (IS_GFX_TOOL(g_mouseMode) || GfxSelCount() || !n) {
+        GfxArrange(GC_SELALL);
+        SendSelectNotify(TRUE);
+        return;
+    }
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    CursorSave(&old);
+    SelectNote(0);
+    SelectTo(n - 1);
+    CursorChanged(&old);
+}
+
+/* Bearbeiten > Alles markieren */
+@method NProcessClass, MSG_META_SELECT_ALL
+{
+    SelectAll();
+}
+
+/* Inhalt der Zwischenablage hat sich geaendert: "Einfuegen" neu pruefen */
+@method NContentClass, MSG_META_CLIPBOARD_NOTIFY_NORMAL_TRANSFER_ITEM_CHANGED
+{
+    SendSelectNotify(TRUE);
+}
+
+#pragma code_seg("UICode")
+
+/***********************************************************************
+ *              Partitur einrichten
+ ***********************************************************************/
+
+/***********************************************************************
+ *              MSG_NC_PROPS_LOAD
+ ***********************************************************************
+ * ZWECK:       Fuellt den Dialog "Partitur einrichten" mit den Werten
+ *              der Partitur und oeffnet ihn.
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_PROPS_LOAD
+{
+    @call NPTitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.SH_title, 0);
+    @call NPComposer::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreHeader.SH_composer, 0);
+    @call NPSubtitle::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.subtitle, 0);
+    @call NPLyricist::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.lyricist, 0);
+    @call NPRights::MSG_VIS_TEXT_REPLACE_ALL_PTR(g_scoreText.rights, 0);
+    @call NPPreset::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_preset, FALSE);
+    @call NPKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_key + 7, FALSE);
+    @call NPTsNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.SH_meterNum, FALSE);
+    @call NPTsDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_meterDen, FALSE);
+    @call NPPickup::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_pickup, FALSE);
+    @call NPTempo::MSG_GEN_VALUE_SET_INTEGER_VALUE(g_scoreHeader.SH_tempo, FALSE);
+    @call NPInstr::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_instrument, FALSE);
+    @call NPFmt::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
+        g_scoreHeader.SH_pageFormat < NUM_PAGE_FORMATS ? g_scoreHeader.SH_pageFormat : PF_A4P, FALSE);
+    @call NPSize::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(g_scoreHeader.SH_staffSize, FALSE);
+    @call NPropsDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/***********************************************************************
+ *              MSG_NC_PROPS_APPLY
+ ***********************************************************************
+ * ZWECK:       "OK" im Dialog: Werte uebernehmen, neu setzen.
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_PROPS_APPLY
+{
+    word value;
+
+    StopPlay();
+    UndoPush();
+    @call NPTitle::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.SH_title);
+    @call NPComposer::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreHeader.SH_composer);
+    g_scoreHeader.SH_title[sizeof(g_scoreHeader.SH_title) - 1] = 0;
+    g_scoreHeader.SH_composer[sizeof(g_scoreHeader.SH_composer) - 1] = 0;
+    @call NPSubtitle::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.subtitle);
+    @call NPLyricist::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.lyricist);
+    @call NPRights::MSG_VIS_TEXT_GET_ALL_PTR(g_scoreText.rights);
+    g_scoreText.subtitle[sizeof(g_scoreText.subtitle) - 1] = 0;
+    g_scoreText.lyricist[sizeof(g_scoreText.lyricist) - 1] = 0;
+    g_scoreText.rights[sizeof(g_scoreText.rights) - 1] = 0;
+    value = @call NPPreset::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value != g_scoreHeader.SH_preset) ApplyPreset((byte) value);
+    value = @call NPKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= 14) g_scoreHeader.SH_key = (sbyte) ((sword) value - 7);
+    value = (word) (@call NPTsNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    if (value >= 1 && value <= 12) g_scoreHeader.SH_meterNum = (byte) value;
+    value = @call NPTsDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value == 2 || value == 4 || value == 8) g_scoreHeader.SH_meterDen = (byte) value;
+    ChangesResolve();
+    value = @call NPPickup::MSG_GEN_ITEM_GROUP_GET_SELECTION();     /* in Achteln */
+    if (value > 23) value = g_scoreHeader.SH_pickup;       /* nichts gewaehlt: wie bisher */
+    if (value && value * 24 >= MeasureTicks()) {        /* muss kuerzer als ein Takt sein */
+        value = 0;
+        @send process::MSG_NP_NOTIFY(@StrPickup);
+    }
+    g_scoreHeader.SH_pickup = (byte) value;
+    value = (word) (@call NPTempo::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    if (value >= 30 && value <= 240) g_scoreHeader.SH_tempo = value;
+    value = @call NPInstr::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value < NUM_INSTRUMENTS && value != g_scoreHeader.SH_instrument) {
+        g_scoreHeader.SH_instrument = (byte) value;
+        @send process::MSG_NP_SET_INSTR(value);
+    }
+    value = @call NPFmt::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value < NUM_PAGE_FORMATS) g_scoreHeader.SH_pageFormat = (byte) value;    /* Changed() setzt neu */
+    value = @call NPSize::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value >= 4 && value <= 8) g_scoreHeader.SH_staffSize = (byte) value;
+    Changed(TRUE);
+}
+
+/***********************************************************************
+ *              MSG_NC_LYR_LOAD
+ ***********************************************************************
+ * ZWECK:       Oeffnet den Dialog "Liedtext" fuer die Notenzeile mit
+ *              dem Cursor: Ueberschrift "Notenzeile 2 (Bassschluessel)",
+ *              bisheriger Text.
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_LYR_LOAD
+{
+    char  buf[64], *p;
+
+    StopPlay();
+    p = AppendStringField(buf, @StrStatus, 1);
+    *p++ = ' ';
+    p = AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
+    if (PART_VOICE(g_curPart)) {
+        strcpy(p, ", ");
+        p = AppendStringField(p + 2, @StrStatus, 10);   /* "2. Stimme" */
+    }
+    strcpy(p, " (");
+    p += 2;
+    p = AppendStringField(p, @StrClef, g_scoreHeader.SH_clef[PART_STAFF(g_curPart)]);
+    strcpy(p, ")");
+    @call NLyrStaff::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    p = (char *) MemLock(g_lyricsHandle[g_curPart]);
+    @call NLyrText::MSG_VIS_TEXT_REPLACE_ALL_PTR(p, 0);
+    MemUnlock(g_lyricsHandle[g_curPart]);
+    @call NLyrDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/***********************************************************************
+ *              MSG_NC_LYR_APPLY
+ ***********************************************************************
+ * ZWECK:       "OK" im Dialog "Liedtext": Text uebernehmen, neu setzen.
+ * VORGEHEN:    Text als eigenen Block holen (kann lang sein), in den
+ *              Liedtext-Block der Notenzeile kopieren.
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_LYR_APPLY
+{
+    MemHandle block;
+    dword     n;
+
+    n = @call NLyrText::MSG_VIS_TEXT_GET_TEXT_SIZE();
+    block = @call NLyrText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!block) return;
+    UndoPush();
+    if (n > LYR_MAX) n = LYR_MAX;
+    LyricsSet(g_curPart, (char *) MemLock(block), (word) n);
+    MemUnlock(block);
+    MemFree(block);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Weitere Strophen: leeren Dialog oeffnen */
+@method NProcessClass, MSG_NC_VERSE_LOAD
+{
+    StopPlay();
+    @call NVerseText::MSG_VIS_TEXT_DELETE_ALL();
+    @call NVerseDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "OK" im Dialog "Weitere Strophen": Rahmen anlegen (nverse.goc) und den
+ * Zeiger waehlen, damit man sie gleich verschieben kann. */
+@method NProcessClass, MSG_NC_VERSE_APPLY
+{
+    MemHandle block;
+    dword     n;
+    byte      result = VP_NONE;
+
+    n = @call NVerseText::MSG_VIS_TEXT_GET_TEXT_SIZE();
+    if (!n) return;
+    block = @call NVerseText::MSG_VIS_TEXT_GET_ALL_BLOCK(0);
+    if (!block) return;
+    if (!GfxFinishDrawing()) {
+        MemFree(block);
+        return;
+    }
+    FinishTextEdit();
+    if (g_mouseMode != MM_POINTER)
+        @call self::MSG_NC_SET_MOUSE(MM_POINTER, 1, 0);
+    UndoPush();
+    GfxSelNone();
+    if (n > VERSES_MAX) n = VERSES_MAX;
+    result = VersesPlace((char *) MemLock(block), (word) n);
+    MemUnlock(block);
+    MemFree(block);
+    if (result == VP_NONE) return;
+    g_undoKeepView = TRUE;                /* nicht zum Notencursor rollen */
+    Changed(TRUE);
+    if (result == VP_FULL) @send process::MSG_NP_NOTIFY(@StrVerse);
+}
+
+/***********************************************************************
+ *              Akkordsymbole und Wiederholungszeichen (nmarks.goc)
+ ***********************************************************************/
+
+/* "Takt 5, Notenzeile 1" fuer Ereignis index der Cursor-Zeile */
+static void WhereText(char *buf, word index)
+{
+    char *p = AppendStringField(buf, @StrStatus, 0);
+
+    *p++ = ' ';
+    p = AppendNumber(p, MeasureNumber(EventOnset(g_curPart, index)), 1);
+    strcpy(p, ", ");
+    p = AppendStringField(p + 2, @StrStatus, 1);
+    *p++ = ' ';
+    (void) AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
+}
+
+/* Note, um die es geht: die markierte, sonst die rechts vom Cursor,
+ * am Ende die letzte; 0xffff = Zeile leer */
+static word MarkTarget(void)
+{
+    word n = g_staffEventCount[g_curPart];
+
+    if (!n) return 0xffff;
+    if (g_selectedEvent < n) return g_selectedEvent;
+    return (g_curPos < n) ? g_curPos : n - 1;
+}
+
+/* Note index markieren und ihren Akkord in den Dialog holen */
+static void ChordShow(word index)
+{
+    char buf[80];
+    CursorState old;
+    Mark mark;
+
+    CursorSave(&old);
+    SelectNote(index);
+    g_curPos = index + 1;
+    CursorChanged(&old);
+    WhereText(buf, index);
+    @call NChordWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    MarkGet(g_curPart, index, &mark);
+    @call NChordText::MSG_VIS_TEXT_REPLACE_ALL_PTR(mark.MK_chord, 0);
+    @call NChordText::MSG_VIS_TEXT_SELECT_ALL();
+}
+
+/* Akkord aus dem Dialog an die markierte Note; unveraendert: nichts tun */
+static void ChordStore(void)
+{
+    char buf[CHORD_MAX + 2], *text = buf;
+    word index = g_selectedEvent, n;
+    Mark mark;
+
+    if (index >= g_staffEventCount[g_curPart]) return;
+    memset(buf, 0, sizeof(buf));
+    @call NChordText::MSG_VIS_TEXT_GET_ALL_PTR(buf);
+    while (*text == ' ') text++;
+    for (n = strlen(text); n && text[n - 1] == ' '; n--) text[n - 1] = 0;
+    MarkGet(g_curPart, index, &mark);
+    if (!strcmp(mark.MK_chord, text)) return;
+    UndoPush();
+    strcpy(mark.MK_chord, text);
+    if (!MarkPut(g_curPart, index, &mark)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Akkordsymbole (Taste K) */
+@method NProcessClass, MSG_NC_CHORD_LOAD
+{
+    word index = MarkTarget();
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    ChordShow(index);
+    @call NChordDialog::MSG_GEN_INTERACTION_INITIATE();
+    /* unten hinsetzen, damit die markierte Note zu sehen bleibt. Nicht mit
+     * HINT_POSITION_WINDOW_AT_RATIO_OF_PARENT: damit rechnet GEOS die Lage
+     * bei jedem Oeffnen noch einmal um, und der Dialog wird immer groesser */
+    @call NChordDialog::MSG_GEN_SET_WIN_POSITION(
+        GET_MM_AND_TYPE(VUM_NOW, WPT_AT_RATIO), SWSS_RATIO | PCT_20, SWSS_RATIO | PCT_65);
+}
+
+/* "Naechste Note" (Eingabetaste); hinter der letzten schliesst der Dialog */
+@method NProcessClass, MSG_NC_CHORD_NEXT
+{
+    ChordStore();
+    if (g_selectedEvent + 1 < g_staffEventCount[g_curPart]) ChordShow(g_selectedEvent + 1);
+    else @call NChordDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+}
+
+/* Dialog Akkord: speichern und eine Note zurueck */
+@method NProcessClass, MSG_NC_CHORD_PREV
+{
+    ChordStore();
+    if (g_selectedEvent && g_selectedEvent < g_staffEventCount[g_curPart]) ChordShow(g_selectedEvent - 1);
+}
+
+/* Dialog Akkord: speichern und schliessen */
+@method NProcessClass, MSG_NC_CHORD_DONE
+{
+    ChordStore();
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+}
+
+/* Menue Partitur, Erste / zweite Stimme (Taste Z): siehe VoiceToggle */
+@method NProcessClass, MSG_NC_VOICE
+{
+    CursorState old;
+
+    CursorSave(&old);
+    ViewFocus();
+    VoiceToggle();
+    SelectNone();
+    CursorChanged(&old);
+}
+
+/* Menue Partitur, Bindebogen (Taste S) an der markierten Note bzw. der
+ * Note am Cursor: beginnen, beenden oder entfernen. Bei mehreren
+ * markierten Noten: von der ersten bis zur letzten. */
+@method NProcessClass, MSG_NC_SLUR
+{
+    word index = MarkTarget(), first, n;
+
+    StopPlay();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    UndoPush();
+    n = SelectionGet(&first);
+    if ((n > 1 ? SlurRange(g_curPart, first, first + n - 1) : SlurToggle(g_curPart, index)) == SLT_FULL) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Gabel von der ersten bis zur letzten markierten Note; bei einer Note
+ * beginnt sie dort und reicht bis zum naechsten Zeichen */
+static void HairToggle(byte hair)
+{
+    word index = MarkTarget(), first, n;
+
+    StopPlay();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    n = SelectionGet(&first);
+    UndoPush();
+    if (!HairRange(g_curPart, (n > 1) ? first : index, (n > 1) ? first + n - 1 : index, hair))
+        @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Crescendo (Taste <) und Decrescendo (Taste >) */
+@method NProcessClass, MSG_NC_CRESC
+{
+    HairToggle(MX_CRESC);
+}
+
+/* Decrescendo-Gabel an/aus */
+@method NProcessClass, MSG_NC_DIM
+{
+    HairToggle(MX_DIM);
+}
+
+/* EF_STACC und EF_ACCENT von Ereignis index der Stimme mit dem Cursor */
+static byte ArticOf(word index)
+{
+    byte flags = (byte) (((NEvent *) MemLock(g_staffEventsHandle[g_curPart]))[index].NE_flags & EF_ARTIC);
+
+    MemUnlock(g_staffEventsHandle[g_curPart]);
+    return flags;
+}
+
+/* Menue Partitur, Vortragszeichen (Taste V): Dialog fuellen */
+@method NProcessClass, MSG_NC_EXPR_LOAD
+{
+    char buf[80], *p;
+    word index = MarkTarget();
+    Mark mark;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    /* "Takt 2, Notenzeile 1" wie im Akkord-Dialog; die Note markieren,
+     * damit man sieht, um welche es geht */
+    SelectNote(index);
+    g_curPos = index + 1;
+    @send g_curDoc::MSG_NC_REDRAW();
+    p = AppendStringField(buf, @StrStatus, 0);
+    *p++ = ' ';
+    p = AppendNumber(p, MeasureNumber(EventOnset(g_curPart, index)), 1);
+    strcpy(p, ", ");
+    p += 2;
+    p = AppendStringField(p, @StrStatus, 1);
+    *p++ = ' ';
+    (void) AppendNumber(p, PART_STAFF(g_curPart) + 1, 1);
+    @call NExprWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    MarkGet(g_curPart, index, &mark);
+    @call NExprList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(
+        (mark.MK_expr & MX_FLAGS) | ((word) ArticOf(index) << MX_ARTIC_SHIFT), 0);
+    @call NExDyn::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(mark.MK_expr >> MX_DYN_SHIFT, FALSE);
+    @call NExHair::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
+        (mark.MK_expr & MX_HAIR) >> MX_HAIR_SHIFT, FALSE);
+    @call NExprDialog::MSG_GEN_INTERACTION_INITIATE();
+    UpdateStatus();
+}
+/* "OK" im Dialog Vortragszeichen. Staccato und Akzent stehen nicht in der
+ * Tabelle der Zeichen, sondern an der Note selbst. */
+@method NProcessClass, MSG_NC_EXPR_APPLY
+{
+    word index = MarkTarget(), value;
+    byte flags, artic;
+    Mark mark;
+
+    if (index == 0xffff) return;
+    value = @call NExprList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
+    flags = (byte) (value & MX_FLAGS);
+    artic = (byte) ((value >> MX_ARTIC_SHIFT) & EF_ARTIC);
+    value = @call NExDyn::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= DYN_SFZ) flags |= (byte) (value << MX_DYN_SHIFT);
+    value = @call NExHair::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (value <= 3) flags |= (byte) (value << MX_HAIR_SHIFT);
+    MarkGet(g_curPart, index, &mark);
+    if (mark.MK_expr == flags && ArticOf(index) == artic) return;
+    UndoPush();
+    EventsSetFlags(g_curPart, index, 1, 0xff, artic, (byte) (EF_ARTIC & ~artic), 0);
+    mark.MK_expr = flags;
+    if (!MarkPut(g_curPart, index, &mark)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Takt als Schleife (Taste L) */
+@method NProcessClass, MSG_NC_LOOP
+{
+    word index = MarkTarget(), first, n;
+
+    StopPlay();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    n = SelectionGet(&first);
+    if (n > 1 && !g_loopActive)         /* Takte der markierten Noten */
+        (void) LoopSet(EventOnset(g_curPart, first), EventOnset(g_curPart, first + n - 1));
+    else LoopToggle(EventOnset(g_curPart, index));
+}
+
+/* Takt, fuer den der Dialog "Takt- und Tonartwechsel" gilt: der mit der
+ * markierten Note, sonst der, in dem der Cursor steht. Am Ende des Stuecks
+ * kann das ein Takt sein, der noch leer ist. */
+static word MeterMeasure(void)
+{
+    word first;
+
+    if (SelectionGet(&first)) return MeasureNumber(EventOnset(g_curPart, first));
+    return MeasureNumber(VoiceCursorTime());
+}
+
+/***********************************************************************
+ *              MSG_NC_METER_LOAD
+ ***********************************************************************
+ * ZWECK:       Dialog "Takt- und Tonartwechsel" oeffnen (Taste M).
+ * VORGEHEN:    Er zeigt, was in diesem Takt gilt. Was man daran aendert,
+ *              gilt ab hier bis zum naechsten Wechsel; stellt man wieder
+ *              die Werte des Takts davor ein, ist der Wechsel weg
+ *              (ChangePut).
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_METER_LOAD
+{
+    char  buf[80], *p;
+    word  measure;
+    const MeterRegion *region;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    measure = MeterMeasure();
+    if (!measure) measure = 1;          /* im Auftakt: fuer das ganze Stueck */
+    region = &g_regions[RegionAt(MeasureTime(measure))];
+    p = AppendStringField(buf, @StrMeterFrom, 0);
+    p = AppendNumber(p, measure, 1);
+    *p = 0;
+    @call NMeterWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    @call NMeterNum::MSG_GEN_VALUE_SET_INTEGER_VALUE(region->RG_num, FALSE);
+    @call NMeterDen::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(region->RG_den, FALSE);
+    @call NMeterKey::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(region->RG_key + 7, FALSE);
+    @call NMeterDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* Dialog Takt- und Tonartwechsel: Werte pruefen und am Takt des Cursors
+ * eintragen */
+@method NProcessClass, MSG_NC_METER_APPLY
+{
+    word num = (word) (@call NMeterNum::MSG_GEN_VALUE_GET_VALUE() >> 16);
+    word den = @call NMeterDen::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    word key = @call NMeterKey::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    word measure = MeterMeasure();
+    const MeterRegion *region = &g_regions[RegionAt(MeasureTime(measure ? measure : 1))];
+
+    if (num < 1 || num > 12 || (den != 2 && den != 4 && den != 8) || key > 14) return;
+    if (num == region->RG_num && den == region->RG_den && (sbyte) key - 7 == region->RG_key) return;
+    UndoPush();
+    if (!ChangePut(measure, (sbyte) ((sword) key - 7), (byte) num, (byte) den))
+        @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/* Menue Partitur, Wiederholungszeichen (Taste W) */
+@method NProcessClass, MSG_NC_REPEAT_LOAD
+{
+    char  buf[80], *p;
+    word  index = MarkTarget();
+    dword time;
+
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    if (index == 0xffff) {
+        @send process::MSG_NP_NOTIFY(@StrNoNote);
+        return;
+    }
+    time = MeasureStart(EventOnset(g_curPart, index));
+    p = AppendStringField(buf, @StrStatus, 0);
+    *p++ = ' ';
+    (void) AppendNumber(p, MeasureNumber(time), 1);
+    @call NRepeatWhere::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(buf, VUM_DELAYED_VIA_UI_QUEUE);
+    @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(BarMarksGet(time, NextBar(time)), 0);
+    @call NRepeatDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* Dialog Wiederholungen: Zeichen am Takt des Cursors eintragen */
+@method NProcessClass, MSG_NC_REPEAT_APPLY
+{
+    word  index = MarkTarget(), flags;
+    dword time;
+
+    if (index == 0xffff) return;
+    flags = @call NRepeatList::MSG_GEN_BOOLEAN_GROUP_GET_SELECTED_BOOLEANS();
+    time = MeasureStart(EventOnset(g_curPart, index));
+    if ((byte) flags == BarMarksGet(time, NextBar(time))) return;
+    UndoPush();
+    if (!BarMarksPut(time, NextBar(time), (byte) flags)) @send process::MSG_NP_NOTIFY(@StrFull);
+    Changed(TRUE);
+}
+
+/***********************************************************************
+ *              Bedienleiste und Menues (UI-Thread)
+ ***********************************************************************/
+
+@method NProcessClass, MSG_NC_SET_DUR
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    SetInputDur((byte) selection);
+}
+
+/* Knopf "punktiert" in der Notenleiste: gilt fuer die markierte Note
+ * und fuer alle, die danach getippt werden. */
+@method NProcessClass, MSG_NC_SET_DOT
+{
+    Boolean on = (selectedBooleans & 1) != 0;
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    if (g_selectedEvent != 0xffff) {
+        SetEventFlags(g_selectedEvent, 0xff, on ? EF_DOT : 0, on ? 0 : EF_DOT, 0);
+    }
+    g_inputDotted = on;
+    UpdateStatus();
+}
+
+/* Knopf "3" in der Notenleiste */
+@method NProcessClass, MSG_NC_SET_TRI
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    SetTriplet((Boolean) ((selectedBooleans & 1) != 0));
+}
+
+/* Menue Bearbeiten, Triole: wie die Taste R */
+@method NProcessClass, MSG_NC_TRIPLET
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    SetTriplet((Boolean) !g_inputTriplet);
+}
+
+/* Menue Partitur, Transponieren: Dialog oeffnen */
+@method NProcessClass, MSG_NC_TRANS_LOAD
+{
+    word first, what;
+
+    StopPlay();
+    /* Umfang vorschlagen: mehrere Noten markiert = nur diese */
+    if (SelectionGet(&first) > 1) {
+        @call NTWhat::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(TW_SELECTION, FALSE);
+    } else {
+        what = @call NTWhat::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+        if (what == TW_SELECTION)
+            @call NTWhat::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(TW_SCORE, FALSE);
+    }
+    @call NTransDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "OK" im Dialog "Transponieren": Auswahl lesen und ausfuehren */
+@method NProcessClass, MSG_NC_TRANS_APPLY
+{
+    word interval, dir, what, first;
+
+    StopPlay();
+    FinishTextEdit();
+    interval = @call NTIv::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    dir = @call NTDir::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    what = @call NTWhat::MSG_GEN_ITEM_GROUP_GET_SELECTION();
+    if (interval >= NTI) return;
+    if (what == TW_SELECTION && !SelectionGet(&first)) {
+        @send process::MSG_NP_NOTIFY(@StrNoSelection);
+        return;
+    }
+    if (!Transpose((byte) interval, (Boolean) (dir == 1), what)) {
+        @send process::MSG_NP_NOTIFY(@StrRange);
+    }
+}
+
+/* Werkzeug gewaehlt; beim Wechsel zum bzw. vom Text-Werkzeug erscheinen
+ * bzw. verschwinden die Platzhalter der Kopfzeilen. Die Auswahl
+ * kommt aus einer der beiden Werkzeug-Listen (Basis- oder
+ * Zeichenwerkzeuge). Klickt man das schon markierte Symbol noch
+ * einmal, meldet seine Liste "nichts gewaehlt" (-1), weil beide
+ * Listen GIGBT_EXCLUSIVE_NONE sind; das ist kein Werkzeug, also
+ * bleibt das alte gelten und die Markierung wird wieder gesetzt. */
+@method NProcessClass, MSG_NC_SET_MOUSE
+{
+    Boolean wasText = (g_mouseMode == MM_TEXT);
+
+    if (selection > MM_LAST) return;
+    GfxPolyEnd();                       /* angefangenes Vieleck fertig */
+    if (GfxEditing()) {                 /* Textrahmen erst abschliessen */
+        GfxEndEdit();
+        GfxGestureEnd();
+    }
+    g_mouseMode = (byte) selection;
+    if (g_mouseMode != MM_TEXT) g_textEditingActive = FALSE;
+    /* Zeiger und Zeichenwerkzeuge: Grafik-Ebenen nehmen die
+     * Maus, grobj bekommt das passende Werkzeug. Note/Text:
+     * die Partitur nimmt sie, Grafik-Auswahl wird geloest. */
+    if (g_mouseMode == MM_NOTE || g_mouseMode == MM_TEXT) GfxSelNone();
+    GfxSetTool(g_mouseMode);
+    GfxActivateForMode();
+    if (g_mouseMode == MM_NOTE || g_mouseMode == MM_TEXT) ViewFocus();
+    if (wasText != (g_mouseMode == MM_TEXT)) {
+        /* leere Kopfzeilen erscheinen oder verschwinden. Bis 2.10 ging die
+         * Meldung an den Prozess, der sie nicht kennt: Das alte Bild blieb
+         * stehen. */
+        Relayout();
+        @send g_curDoc::MSG_NC_REDRAW();
+    }
+    UpdateStatus();
+}
+
+/***********************************************************************
+ *              ApplyLevel
+ ***********************************************************************
+ * ZWECK:       Benutzerebene anwenden: Einsteiger sehen die Schrift-
+ *              Menues und die Grafik-Werkzeuge nicht, Fortgeschrittene
+ *              keine Grafik-Werkzeuge, Profis alles.
+ ***********************************************************************/
+static void ApplyLevel(void)
+{
+    static const optr gfxObj[] = {
+        @NGfxMenu
+    };
+    word i;
+
+    for (i = 0; i < sizeof(gfxObj) / sizeof(gfxObj[0]); i++) {
+        if (settingUserLevel >= 2) @send gfxObj[i]::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        else @send gfxObj[i]::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (settingUserLevel >= 1) {
+        @send NFontMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NSizeMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NStyleMenu::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    } else {
+        @send NFontMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NSizeMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        @send NStyleMenu::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+}
+
+/***********************************************************************
+ *              ApplyBars
+ ***********************************************************************
+ * ZWECK:       Leisten nach "Werkzeuge zeigen" ein-/ausblenden.
+ *              Die Grafikleiste kommt nur dazu, wenn auch die
+ *              Benutzerebene sie erlaubt (Profi). Rueckgabe ist
+ *              die Maske der sichtbaren Leisten (fuer den
+ *              Host-Pruefstand).
+ ***********************************************************************/
+static word ApplyBars(void)
+{
+    word vis = 0;
+
+    if (settingShowBars & 1) {
+        @send NTopBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 1;
+    } else {
+        @send NTopBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (settingShowBars & 2) {
+        @send NToolbar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 2;
+    } else {
+        @send NToolbar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if ((settingShowBars & 4) && settingUserLevel >= 2) {
+        @send NGfxBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 4;
+    } else {
+        @send NGfxBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    if (settingShowBars & 8) {
+        @send NLeftBar::MSG_GEN_SET_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+        vis |= 8;
+    } else {
+        @send NLeftBar::MSG_GEN_SET_NOT_USABLE(VUM_DELAYED_VIA_UI_QUEUE);
+    }
+    return vis;
+}
+
+/* "Werkzeuge zeigen" geaendert (Optionen-Menue) */
+@method NProcessClass, MSG_NC_SET_SHOW_BARS
+{
+    settingShowBars = selectedBooleans & 15;
+    ApplyBars();
+}
+
+/* Benutzerebene gewaehlt (Dialog "Benutzerebene") */
+@method NProcessClass, MSG_NC_SET_LEVEL
+{
+    settingUserLevel = (byte) ((selection <= 2) ? selection : 2);
+    ApplyLevel();
+    ApplyBars();
+}
+
+/* Menue Klang, "Noten anspielen": beim Eingeben jede Note kurz hoeren. */
+@method NProcessClass, MSG_NC_SET_OPTIONS
+{
+    settingPreview = (selectedBooleans & 1) ? 1 : 0;
+}
+
+/***********************************************************************
+ *              MSG_NC_SET_ZOOM
+ ***********************************************************************
+ * ZWECK:       Ansicht vergroessern/verkleinern (50 .. 200 %).
+ ***********************************************************************/
+@method NProcessClass, MSG_NC_SET_ZOOM
+{
+    if (selection < 50 || selection > 200) return;
+    g_settingZoom = selection;
+    ApplyZoom();
+}
+
+/* Eingestellte Ansicht (g_settingZoom) an die echte, je Dokument
+ * duplizierte Ansicht schicken. Auch beim Anhaengen eines
+ * Dokuments, damit der Wert aus der GEOS.INI gleich gilt
+ * (beim Programmstart gibt es die Ansicht noch nicht). */
+void ApplyZoom(void)
+{
+    WWFixedAsDWord factor = ((dword) g_settingZoom << 16) / 100;
+
+    if (OptrToHandle(g_curView))
+        @send g_curView::MSG_GEN_VIEW_SET_SCALE_FACTOR(0, 0, SVT_AROUND_UPPER_LEFT, factor, factor);
+}
+
+/* Knopf Pause: eine Pause mit dem eingestellten Notenwert einfuegen. */
+@method NProcessClass, MSG_NC_REST
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    InsertEvent(TRUE, 0, 0);
+}
+
+/* Knopf Kreuz: die Note einen Halbton hoeher. */
+@method NProcessClass, MSG_NC_SHARP
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    ModifyTone(0, 1, FALSE);
+}
+
+/* Knopf b: die Note einen Halbton tiefer. */
+@method NProcessClass, MSG_NC_FLAT
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    ModifyTone(0, -1, FALSE);
+}
+
+/* Knopf Aufloesungszeichen: Vorzeichen der Note wegnehmen. */
+@method NProcessClass, MSG_NC_NATURAL
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    ModifyTone(0, 0, TRUE);
+}
+
+/* Knopf Haltebogen: die Note an die naechste binden (oder den Bogen
+ * wieder loesen). */
+@method NProcessClass, MSG_NC_TIE
+{
+    word target = Target();
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    if (target != 0xffff) SetEventFlags(target, 0xff, 0, 0, EF_TIE);
+}
+
+/* Menue Noten, Loeschen: markierte Note bzw. die Note rechts vom Cursor. */
+@method NProcessClass, MSG_NC_DELETE
+{
+    if (!DeleteSelection()) DeleteEvent(g_curPos);
+}
+
+#pragma code_seg()
+#pragma code_seg("ChangeCode")
+/* Bearbeiten, Rueckgaengig (Strg+Z). */
+@method NProcessClass, MSG_NC_UNDO
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    DoUndo();
+    Changed(TRUE);
+    UpdateTextMenus();
+}
+
+/* Bearbeiten, Wiederholen (Strg+Y). */
+@method NProcessClass, MSG_NC_REDO
+{
+    if (!GfxFinishDrawing()) return;
+    StopPlay();
+    FinishTextEdit();
+    DoRedo();
+    Changed(TRUE);
+    UpdateTextMenus();
+}
+
+#pragma code_seg()
+#pragma code_seg("UICode")
+/* Abspielen (F5): die ganze Partitur. */
+@method NProcessClass, MSG_NC_PLAY
+{
+    StartPlay(FALSE);
+}
+
+/* Ab Cursor abspielen (F6): ab dem Takt, in dem der Cursor steht. */
+@method NProcessClass, MSG_NC_PLAY_CURSOR
+{
+    StartPlay(TRUE);
+}
+
+/* Stopp (Esc): Wiedergabe anhalten. */
+@method NProcessClass, MSG_NC_STOP
+{
+    StopPlay();
+}
+
+/* Zeitgeber der Wiedergabe: naechste Noten starten, gruen faerben,
+ * Ansicht mitrollen (SequenceTick in nfile.goh). */
+@method NContentClass, MSG_NC_TICK
+{
+    SequenceTick();
+}
+
+/* Anspielen beendet: Toene aus */
+@method NContentClass, MSG_NC_PREVIEW_OFF
+{
+    word i;
+
+    if (previewTimer) {
+        TimerStop(previewTimer, previewTimerId);
+        previewTimer = NullHandle;
+    }
+    for (i = 0; i < previewNoteCount; i++) @send process::MSG_NP_NOTE(previewNotes[i], 0);
+    previewNoteCount = 0;
+}
+
+/***********************************************************************
+ *              MSG_NC_SET_TITLE_BAR
+ ***********************************************************************
+ * ZWECK:       (frueher Fenstertitel; jetzt Sache der Dokumentsteuerung)
+ ***********************************************************************/
+@method NContentClass, MSG_NC_SET_TITLE_BAR
+{
+    /* Fenstertitel wie bis 1.4: "Notensatz - <Dokumentname>".
+     * Die Dokumentsteuerung setzt ihn bei der grossen Ansicht
+     * nicht selbst, darum steht hier der Name aus der Datei
+     * (g_docName), sonst der Titel der Partitur, sonst "Unbenannt". */
+    char buf[FILE_LONGNAME_BUFFER_SIZE + 16];
+    const char *name = g_docName[0] ? g_docName :
+                       (g_scoreHeader.SH_title[0] ? g_scoreHeader.SH_title : STR(@StrUntitled));
+    strcpy(buf, "Notensatz - ");
+    strncat(buf, name, sizeof(buf) - 13);
+    buf[sizeof(buf) - 1] = 0;
+    @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(
+        buf, VUM_DELAYED_VIA_UI_QUEUE);
+}
+
+/* Schriftmenues verzoegert stellen (Timer nach dem Laden):
+ * Die grobj-Steuerungen melden ihre Vorgabe 12 Punkt erst,
+ * wenn der Body Ziel/Fokus bekommen hat; diese Meldung hier
+ * laeuft danach und stellt die Liedtext-Schrift wieder her. */
+@method NContentClass, MSG_NC_FONT_SYNC
+{
+    g_deferCleanSnapshot = FALSE;
+    if (g_gfxDirtyPending) CleanSnapshotRefresh();
+    g_activeTextElement = TE_LYRICS;
+    UpdateTextMenus();
+    GfxInvalidateAll();
+    /* Inhalt als Ganzes neu zeichnen lassen: Nach dem
+     * Wiedereroeffnen mit Grafik blieben die Linien sonst
+     * unsichtbar, bis man scrollte (21.12.2026 in Basebox);
+     * das Invalidieren der einzelnen Schichten genuegte
+     * nicht, weil die Ansicht da noch nicht offen war. */
+    { word tid;
+      TimerStart(TIMER_EVENT_ONE_SHOT, oself, 30, MSG_NC_GFX_REDRAW,
+                 30, &tid); }
+}
+
+/***********************************************************************
+ *              Ansicht (UI-Thread)
+ ***********************************************************************/
+
+/* ganze Partitur neu zeichnen lassen */
+/* Grosse Mausereignisse gehen an die aktive Grafikebene
+ * (Standard: erstes Kind = Blatt, das keine Maus nimmt).
+ * Der Body entscheidet selbst: Grafiktreffer oder Noten. */
+@method NContentClass, MSG_META_LARGE_START_SELECT
+{
+    MouseReturnParams mrp;
+    if ((g_mouseMode == MM_POINTER || IS_GFX_TOOL(g_mouseMode)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_START_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+
+/* Ziehen: bei Zeiger und Grafik-Werkzeugen an die aktive Ebene geben */
+@method NContentClass, MSG_META_LARGE_DRAG_SELECT
+{
+    MouseReturnParams mrp;
+    if ((g_mouseMode == MM_POINTER || IS_GFX_TOOL(g_mouseMode)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_DRAG_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+
+/* Loslassen: ebenso */
+@method NContentClass, MSG_META_LARGE_END_SELECT
+{
+    MouseReturnParams mrp;
+    if ((g_mouseMode == MM_POINTER || IS_GFX_TOOL(g_mouseMode)) && GfxIsOpen()) {
+        @call GfxActiveBody()::MSG_META_LARGE_END_SELECT(
+            &mrp, largeMouseDataStruct);
+        *retVal = mrp;
+        return;
+    }
+    @callsuper();
+}
+
+/* Alle Schichten uebereinander legen */
+@method NContentClass, MSG_VIS_POSITION_BRANCH
+{
+    /* Alle Schichten (Blatt, Ebenen, Noten) decken die ganze
+     * Dokumentflaeche ab und beginnen bei 0,0. Die Standard-
+     * Geometrie wuerde sie nebeneinander legen. */
+    @call GfxSheetOptr()::MSG_VIS_POSITION_BRANCH(0, 0);
+    @call NScore::MSG_VIS_POSITION_BRANCH(0, 0);
+    GfxPositionBodies();
+}
+
+/* So gross wie alle Seiten zusammen */
+@method NContentClass, MSG_VIS_RECALC_SIZE
+{
+    return MAKE_SIZE_DWORD(DocumentWidth(), DocumentHeight());
+}
+
+/* Ansicht ganz neu zeichnen */
+@method NContentClass, MSG_NC_REDRAW
+{
+    /* Alle Schichten neu zeichnen: Blatt, Ebene hinten, Noten,
+     * Ebene vorn. Invalidieren loescht nichts von Hand weiss;
+     * die Oberflaeche baut den Bereich in Reihenfolge neu auf. */
+    GfxInvalidateAll();
+    /* Die andere Ebene ueber den Head erreichen ist umstaendlich;
+     * die Grafikschicht invalidiert bei eigenen Aenderungen alle
+     * Schichten selbst. Hier genuegt: Blatt+Noten+aktive Ebene,
+     * die ruhende Ebene steht schon richtig. */
+}
+
+/* Tasten in der Partitur: Notennamen, Ziffern, Pfeile usw. erledigt
+ * HandleKey. Tasten mit Strg oder Alt gehen weiter an GEOS (Menues,
+ * Strg+X/C/V ueber die Bearbeiten-Steuerung). */
+@method NContentClass, MSG_NC_GFX_REDRAW
+{
+    /* Partitur-Zeichnen malt Blatt, Ebenen und Noten in der
+     * richtigen Reihenfolge; als Bild ungueltig markieren,
+     * einfaches Invalidieren der Schichten genuegte nach dem
+     * Wiedereroeffnen nicht (Linien erst nach Scrollen da). */
+    @call ScoreOptr()::MSG_VIS_MARK_INVALID(VOF_IMAGE_INVALID, VUM_NOW);
+    GfxInvalidateBodies();
+
+}
+
+/* Tasten verteilen: Textrahmen, Vieleck, Mausgeste, Noten - der Reihe nach,
+ * bis einer sie nimmt; der Rest geht an die Oberflaeche */
+@method NContentClass, MSG_META_KBD_CHAR
+{
+    if (GfxEditing()) {                 /* Schreibmarke in Textrahmen */
+        GfxTextKey(character, flags, state);
+        return;
+    }
+    if (flags & CF_STATE_KEY) ShiftedNavKey(&character, &flags);
+    if (!(flags & CF_STATE_KEY) &&
+        !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        if (GfxPolyKey(character, flags)) return;
+        if (GfxGestureKey(character, flags, state)) return;
+        if (HandleKey(character, flags)) return;
+    }
+    @callsuper();
+}
+
+/* Taste, die ein anderes Objekt an die Partitur weiterreicht. */
+@method NContentClass, MSG_NC_KEY
+{
+    HandleKey(character, flags);
+}
+
+/***********************************************************************
+ *              MSG_META_KBD_CHAR fuer NTextClass
+ ***********************************************************************
+ * ZWECK:       Strg+X/C/V/A in den Eingabefeldern der Dialoge: das
+ *              Textobjekt selbst schneidet aus, kopiert, fuegt ein,
+ *              markiert alles (GEOS-Zwischenablage).
+ ***********************************************************************/
+/***********************************************************************
+ *              NAttrProxyClass
+ ***********************************************************************
+ * ZWECK:       Befehle der GEOS-Farbsteuerungen fuer die Grafik: Farbe
+ *              (nur GEOS-Farbnummern) und Raster der Linie bzw. Flaeche.
+ ***********************************************************************/
+@method NTextClass, MSG_META_KBD_CHAR
+{
+    byte shifts = (byte) (flags >> 8);
+
+    if ((flags & CF_FIRST_PRESS) && (shifts & (SS_LCTRL | SS_RCTRL)) &&
+        !(shifts & (SS_LALT | SS_RALT)) && (character >> 8) == CS_BSW) {
+        switch ((byte) character | 0x20) {     /* klein und gross */
+        case 'x':
+            @call self::MSG_META_CLIPBOARD_CUT();
+            return;
+        case 'c':
+            @call self::MSG_META_CLIPBOARD_COPY();
+            return;
+        case 'v':
+            @call self::MSG_META_CLIPBOARD_PASTE();
+            return;
+        case 'a':
+            @call self::MSG_META_SELECT_ALL();
+            return;
+        }
+    }
+    @callsuper();
+}
+
+/* Groesse der Partitur = alle Seiten untereinander */
+@method NScoreClass, MSG_VIS_RECALC_SIZE
+{
+    return MAKE_SIZE_DWORD(DocumentWidth(), DocumentHeight());
+}
+
+/* Bildschirm-Abstand zur Seitenoberkante (Punkte) in interne Einheiten,
+ * auf 16 Bit begrenzt (weit entfernte Seiten wuerden sonst ueberlaufen) */
+static sword ClipY(sword docY)
+{
+    if (docY < -3000) return -24000;
+    if (docY > 3000) return 24000;
+    return docY * UNITS_PER_POINT;
+}
+
+/***********************************************************************
+ *              MSG_VIS_DRAW (NScoreClass)
+ ***********************************************************************
+ * ZWECK:       Zeichnet die sichtbaren Seiten.
+ * VORGEHEN:    Grauer Grund; je Seite, die den Zeichenbereich (Maske)
+ *              beruehrt: weisses Blatt mit Schatten, dann DrawPage in
+ *              internen Einheiten (GrApplyScale 1/8).
+ ***********************************************************************/
+/* Grauer Grund und weisse Blaetter mit Schatten, im
+ * Zeichenbereich rect (Fensterkoordinaten), Ursprung originX/oy.
+ * Liegt hier statt in NSheet, weil das Blatt-Objekt in der
+ * Ansicht nicht geoeffnet wird (siehe ARCHITEKTUR.md). */
+static void DrawSheetHere(GStateHandle gstate, Rectangle *rect,
+                          sword originX, sword originY)
+{
+    Rectangle mask = *rect;
+    word p;
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    mask.R_left -= originX; mask.R_right -= originX;
+    mask.R_top -= originY;  mask.R_bottom -= originY;
+    GrSetAreaColor(gstate, CF_INDEX, C_LIGHT_GRAY, 0, 0);
+    GrFillRect(gstate, mask.R_left, mask.R_top, mask.R_right, mask.R_bottom);
+    for (p = 0; p < g_pageCount; p++) {
+        sword left = PageLeft(p), top = PageTop(p), fx0, fy0, fx1, fy1;
+        if (!PageInRect(p, mask.R_left, mask.R_top, mask.R_right, mask.R_bottom))
+            continue;
+        fx0 = left + 3; fy0 = top + 3;
+        fx1 = left + PageWidthPt() + 3; fy1 = top + PageHeightPt() + 3;
+        if (fx0 < mask.R_left) fx0 = mask.R_left;
+        if (fy0 < mask.R_top) fy0 = mask.R_top;
+        if (fx1 > mask.R_right) fx1 = mask.R_right;
+        if (fy1 > mask.R_bottom) fy1 = mask.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_DARK_GRAY, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
+        fx0 = left; fy0 = top;
+        fx1 = left + PageWidthPt(); fy1 = top + PageHeightPt();
+        if (fx0 < mask.R_left) fx0 = mask.R_left;
+        if (fy0 < mask.R_top) fy0 = mask.R_top;
+        if (fx1 > mask.R_right) fx1 = mask.R_right;
+        if (fy1 > mask.R_bottom) fy1 = mask.R_bottom;
+        if (fx1 > fx0 && fy1 > fy0) {
+            GrSetAreaColor(gstate, CF_INDEX, C_WHITE, 0, 0);
+            GrFillRect(gstate, fx0, fy0, fx1, fy1);
+        }
+    }
+    GrRestoreState(gstate);
+}
+
+/* Notenschicht zeichnen: Blatt, Ebene hinten, Noten, Ebene vorn - nur die
+ * Seiten, die den Ausschnitt beruehren */
+@method NScoreClass, MSG_VIS_DRAW
+{
+    Rectangle rect;
+    word      p;
+    sword     top, originX = pself->VI_bounds.R_left, originY = pself->VI_bounds.R_top;
+
+    GrGetMaskBounds(gstate, &rect);
+    DrawSheetHere(gstate, &rect, originX, originY);
+    /* Ebenen in Dokumentpunkten malen, nicht aus der
+     * Seiten-Transformation heraus: Die Umkehrung in
+     * DrawLayerHere legte die Objekte ausserhalb der Maske,
+     * neue Linien blieben unsichtbar (21.12.2026). Hinten
+     * vor den Noten, vorn danach, je Seite beschnitten. */
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    /* Zeichenbereich (Maske) in Dokumentpunkten mitgeben:
+     * Ebenen ohne Objekt darin werden gar nicht gezeichnet
+     * (Abspiel-Reparatur, siehe GfxDrawLayer). */
+    for (p = 0; p < g_pageCount; p++) {
+        if (!PageInRect(p, rect.R_left - originX, rect.R_top - originY,
+                        rect.R_right - originX, rect.R_bottom - originY))
+            continue;                   /* Seite nicht sichtbar */
+        LoopDraw(gstate, p);            /* markierte Takte */
+        GfxDrawLayer(gstate, p, TRUE, FALSE,
+                     rect.R_left - originX, rect.R_top - originY,
+                     rect.R_right - originX, rect.R_bottom - originY);
+    }
+    GrRestoreState(gstate);
+    g_drawGfxLayers = FALSE;
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    rect.R_top -= originY;
+    rect.R_bottom -= originY;
+    /* Auch die waagrechten Grenzen in Dokumentkoordinaten umrechnen:
+     * Sie begrenzen Blatt-Fuellung und Zeichenbereich, damit beim
+     * Abspielen nur der Ausschnitt um die Note neu entsteht. */
+    rect.R_left -= originX;
+    rect.R_right -= originX;
+    for (p = 0; p < g_pageCount; p++) {
+        sword left = PageLeft(p);
+        top = PageTop(p);
+        if (!PageInRect(p, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom))
+            continue;
+        /* Kein Blatt fuellen: Das macht NSheet unter den Ebenen.
+         * NScore malt nur Noten/Kopf/Cursor transparent darueber,
+         * sonst wuerde die Ebene hinter den Noten zugedeckt. */
+        GrSaveState(gstate);
+        GrApplyTranslation(gstate, MakeWWFixed(left), MakeWWFixed(top));
+        GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
+        DrawPage(gstate, p, TRUE, ClipY(rect.R_top - top),
+                 ClipY(rect.R_bottom - top + 1),
+                 ClipY(rect.R_left - left), ClipY(rect.R_right - left + 1));
+        GrRestoreState(gstate);
+    }
+    GrRestoreState(gstate);
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(originX), MakeWWFixed(originY));
+    /* rect steht hier schon in Dokumentkoordinaten (oben
+     * umgerechnet), also unveraendert als Ausschnitt geben. */
+    for (p = 0; p < g_pageCount; p++) {
+        if (!PageInRect(p, rect.R_left, rect.R_top, rect.R_right, rect.R_bottom))
+            continue;                   /* Seite nicht sichtbar */
+        GfxDrawLayer(gstate, p, FALSE, FALSE,
+                     rect.R_left, rect.R_top, rect.R_right, rect.R_bottom);
+    }
+    GfxDrawBackHandles(gstate);
+    GrRestoreState(gstate);
+}
+
+/***********************************************************************
+ *              MSG_META_START_SELECT (NScoreClass)
+ ***********************************************************************
+ * ZWECK:       Mausklick in die Partitur.
+ * VORGEHEN:    Zeiger:        Klick auf eine Note markiert sie, sonst
+ *                             setzt er den Cursor.
+ *              Noten setzen:  Klick setzt eine Note der angeklickten
+ *                             Hoehe an die Stelle (bzw. einen Ton in
+ *                             den angeklickten Akkord).
+ ***********************************************************************/
+/* Zeiger-Klick ohne Grafiktreffer (aus der Grafikschicht) und
+ * Klicks im Noten-/Text-Werkzeug: Cursor setzen, Note markieren
+ * oder setzen, Schreibmarke in Text. Koordinaten Dokumentpunkte. */
+Boolean NoteMouseDown(sword x, sword y, word uiFunctions)
+{
+    HitInfo hit;
+    CursorState old;
+
+    CursorSave(&old);
+    ViewFocus();
+    if (g_mouseMode == MM_TEXT) {
+        StopPlay();
+        SelectNone();
+        if (!TextClick(x, y)) g_textEditingActive = FALSE;
+        Relayout();
+        @send g_curDoc::MSG_NC_REDRAW();
+        if (g_textEditingActive) ShowCursor();
+        UpdateStatus();
+        return TRUE;
+    }
+    LoopClear();                        /* Klick hebt die Schleife auf */
+    if (!HitTest(x, y, &hit)) return FALSE;
+    StopPlay();
+    if (g_mouseMode == MM_POINTER && (uiFunctions & UIFA_EXTEND) &&
+        hit.part == g_curPart && g_staffEventCount[g_curPart]) {
+        /* Klick mit Umschalt: bis zu dieser Note markieren */
+        SelectTo(hit.eventIndex != 0xffff ? hit.eventIndex : hit.pos ? hit.pos - 1 : 0);
+        CursorChanged(&old);
+        return TRUE;
+    }
+    g_curPart = hit.part;
+    if (g_mouseMode == MM_NOTE) {
+        if (hit.eventIndex != 0xffff && hit.isNote) {
+            SelectNote(hit.eventIndex);
+            g_curPos = hit.eventIndex + 1;
+            AddChordTone(hit.step, KeyAlter(StepDegree(hit.step), KeyAt(ChordTime())));
+            SelectNone();
+            return TRUE;
+        }
+        g_curPos = hit.pos;
+        VoiceSetFill(hit.time);
+        SelectNone();
+        InsertEvent(FALSE, hit.step, KeyAlter(StepDegree(hit.step), KeyAt(VoiceCursorTime())));
+        return TRUE;
+    }
+    if (hit.eventIndex != 0xffff) {
+        SelectNote(hit.eventIndex);
+        g_curPos = hit.eventIndex + 1;
+        if (hit.isNote) Preview(g_curPart, hit.eventIndex);
+    } else {
+        SelectNone();
+        g_curPos = hit.pos;
+        VoiceSetFill(hit.time);
+    }
+    CursorChanged(&old);
+    return TRUE;
+}
+
+/***********************************************************************
+ *              NoteDrag
+ ***********************************************************************
+ * ZWECK:       Mit Umschalt ueberstrichene Noten markieren.
+ * AUFGERUFEN:  Ende des Auswahlrahmens (ngrobj.goc)
+ * PARAMETER:   Anfang und Ende des Zugs in Dokumentpunkten
+ * RUECKGABE:   FALSE, wenn der Zug nicht auf den Noten einer Zeile beginnt
+ * VORGEHEN:    Es gilt die Notenzeile am Anfang. Endet der Zug in einer
+ *              anderen, zaehlt die Zeit an dieser Stelle.
+ ***********************************************************************/
+Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
+{
+    HitInfo from, to;
+    CursorState old;
+    word    first, last, swap;
+
+    if (!HitTest(x0, y0, &from) || !HitTest(x1, y1, &to)) return FALSE;
+    if (!g_staffEventCount[from.part]) return FALSE;
+    if (to.part != from.part) {
+        to.pos = EventAtTime(from.part, EventOnset(to.part, to.pos));
+        to.eventIndex = 0xffff;
+    }
+    first = (from.eventIndex != 0xffff) ? from.eventIndex : from.pos;
+    last = (to.eventIndex != 0xffff) ? to.eventIndex : to.pos;
+    if (first > last) {
+        swap = first; first = last; last = swap;
+        to.eventIndex = from.eventIndex;
+    }
+    if (to.eventIndex == 0xffff) {      /* Ende neben einer Note: davor */
+        if (last == first) return FALSE;
+        last--;
+    }
+    ViewFocus();
+    CursorSave(&old);
+    StopPlay();
+    LoopClear();
+    g_curPart = from.part;
+    SelectNote(first);
+    SelectTo(last);
+    CursorChanged(&old);
+    return TRUE;
+}
+
+/* Mausklick in die Noten */
+@method NScoreClass, MSG_META_START_SELECT
+{
+    sword x = (sword) xPosition - pself->VI_bounds.R_left;
+    sword y = (sword) yPosition - pself->VI_bounds.R_top;
+    retVal->flags = MRF_PROCESSED;
+    /* Im Zeiger-Werkzeug nimmt die aktive grobj-Ebene die Maus
+     * und reicht Klicks ohne Grafiktreffer an NoteMouseDown
+     * weiter. Hier landen nur Noten-/Text-Werkzeug. */
+    NoteMouseDown(x, y, inputState >> 8);
+}
+
+/* Bewegen und Loslassen ohne Wirkung, aber als erledigt melden */
+@method NScoreClass, MSG_META_PTR
+{
+    retVal->flags = MRF_PROCESSED;
+}
+
+/* (siehe oben) */
+@method NScoreClass, MSG_META_END_SELECT
+{
+    retVal->flags = MRF_PROCESSED;
+}
+
+/***********************************************************************
+ *              Drucken (UI-Thread)
+ ***********************************************************************/
+
+/***********************************************************************
+ *              MSG_PRINT_START_PRINTING
+ ***********************************************************************
+ * ZWECK:       Die Druck-Steuerung hat eine Druckdatei angelegt: alle
+ *              gewuenschten Seiten hineinzeichnen.
+ * VORGEHEN:    Wie am Bildschirm, nur ohne Cursor/Markierung und ohne
+ *              Farben; nach jeder Seite GrNewPage.
+ ***********************************************************************/
+@method NProcessClass, MSG_PRINT_START_PRINTING
+{
+    PCPageRange range;
+    dword       rng;
+    word        p;
+    Boolean     proceed = TRUE;
+
+
+    StopPlay();
+    /* ohne Platzhalter und Schreibmarke setzen (nur mit dem Text-Werkzeug
+     * noetig) */
+    g_printing = TRUE;
+    if (g_mouseMode == MM_TEXT) Relayout();
+    /* Format der Partitur (Groesse und Ausrichtung) melden; Relayout
+     * hat es schon gemeldet, hier noch einmal zur Sicherheit, falls
+     * der Druckdialog die Groesse zwischendurch veraendert hat. Was
+     * der Drucker selbst kann (Papier im Schacht), bleibt Sache des
+     * Druckdialogs. */
+    {
+        PageSizeReport psr;
+
+        memset(&psr, 0, sizeof(psr));
+        psr.PSR_width = PageWidthPt();
+        psr.PSR_height = PageHeightPt();
+        psr.PSR_layout.PL_paper =
+            (g_scoreHeader.SH_pageFormat == PF_A4L || g_scoreHeader.SH_pageFormat == PF_A3L) ?
+            (PO_LANDSCAPE << 3) : (PO_PORTRAIT << 3);
+        @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_SIZE_INFO(&psr);
+    }
+    /* Seitenbereich: die Nachricht liefert PCPageRange in cx.dx. Als
+     * Struktur zurueckgegeben kam beim C-Aufruf nur Unsinn an (z.B.
+     * "von 16235 bis 12392", es wurde gar nichts gedruckt) - darum als
+     * dword holen: obere Haelfte cx = erste, untere dx = letzte Seite. */
+    rng = @call {NC_PAGE_RANGE_PROTO} printCtrlOD::MSG_PRINT_CONTROL_GET_SELECTED_PAGE_RANGE();
+    range.PCPR_firstPage = (word) (rng >> 16);
+    range.PCPR_lastPage = (word) rng;
+    /* sicherheitshalber: unsinniger Bereich = alle Seiten */
+    if (range.PCPR_firstPage < 1 || range.PCPR_firstPage > g_pageCount ||
+        range.PCPR_lastPage < range.PCPR_firstPage) {
+        range.PCPR_firstPage = 1;
+        range.PCPR_lastPage = g_pageCount;
+    }
+    for (p = range.PCPR_firstPage; p <= range.PCPR_lastPage && p <= g_pageCount; p++) {
+        if (p < 1) continue;
+        proceed = @call printCtrlOD::MSG_PRINT_CONTROL_REPORT_PROGRESS(PCPT_PAGE, p);
+        if (!proceed) break;
+        GrSaveState(gstate);
+        /* Druck-Ursprung ist die Seitenecke: erst um die
+         * Bildschirm-Lage der Seite (PageLeft/PageTop, bei
+         * langen Partituren auch in der zweiten Spalte)
+         * verschieben, damit die Grafik-Ebenen in
+         * Dokumentpunkten auf der Seite landen
+         * (DrawLayerHere rechnet umgekehrt). */
+        GrApplyTranslation(gstate, MakeWWFixed(PageLeft(p - 1)),
+                           MakeWWFixed(PageTop(p - 1)));
+        GrApplyScale(gstate, MakeWWFixed(1) / UNITS_PER_POINT, MakeWWFixed(1) / UNITS_PER_POINT);
+        g_drawGfxLayers = TRUE;
+        DrawPage(gstate, p - 1, FALSE, 0, PG_H, 0, PG_W);
+        g_drawGfxLayers = FALSE;
+        GrRestoreState(gstate);
+        GrNewPage(gstate, PEC_FORM_FEED);
+    }
+    g_printing = FALSE;
+    if (g_mouseMode == MM_TEXT) Relayout();
+    if (proceed) @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_COMPLETED();
+    else @send printCtrlOD::MSG_PRINT_CONTROL_PRINTING_CANCELLED();
+}
+
+/* Name des Druckauftrags */
+@method NProcessClass, MSG_PRINT_GET_DOC_NAME
+{
+    @call printCtrlOD::MSG_PRINT_CONTROL_SET_DOC_NAME(
+        g_scoreHeader.SH_title[0] ? g_scoreHeader.SH_title : (g_docName[0] ? g_docName : STR(@StrUntitled)));
+}
+
+/* ---- Menue Grafik und Bedienleiste Grafik ---- */
+
+@method NProcessClass, MSG_NC_G_SELALL
+{
+    StopPlay();
+    GfxArrange(GC_SELALL);
+}
+
+/* Menue Grafik, Duplizieren (Strg+D): Kopie der Markierung, etwas versetzt. */
+@method NProcessClass, MSG_NC_G_DUP
+{
+    StopPlay();
+    GfxArrange(GC_DUP);
+}
+
+/* Menue Grafik, Grafik loeschen. */
+@method NProcessClass, MSG_NC_G_DEL
+{
+    StopPlay();
+    GfxDeleteSel();
+}
+
+/* Menue Grafik: eine Ebene nach vorn. */
+@method NProcessClass, MSG_NC_G_FRONT
+{
+    StopPlay();
+    GfxArrange(GC_FRONT);
+}
+
+/* Menue Grafik: eine Ebene nach hinten. */
+@method NProcessClass, MSG_NC_G_BACK
+{
+    StopPlay();
+    GfxArrange(GC_BACK);
+}
+
+/* Menue Grafik: ganz nach vorn. */
+@method NProcessClass, MSG_NC_G_TOFRONT
+{
+    StopPlay();
+    GfxArrange(GC_TOFRONT);
+}
+
+/* Menue Grafik: ganz nach hinten. */
+@method NProcessClass, MSG_NC_G_TOBACK
+{
+    StopPlay();
+    GfxArrange(GC_TOBACK);
+}
+
+/* Menue Grafik: hinter die Noten legen (z. B. farbige Flaechen). */
+@method NProcessClass, MSG_NC_G_BEHIND
+{
+    StopPlay();
+    GfxArrange(GC_BEHIND);
+}
+
+/* Menue Grafik: wieder vor die Noten holen. */
+@method NProcessClass, MSG_NC_G_BEFORE
+{
+    StopPlay();
+    GfxArrange(GC_BEFORE);
+}
+
+/* Menue Grafik: Markierte zu einer Gruppe verbinden. */
+@method NProcessClass, MSG_NC_G_GROUP
+{
+    StopPlay();
+    GfxArrange(GC_GROUP);
+}
+
+/* Menue Grafik: Gruppe wieder aufloesen. */
+@method NProcessClass, MSG_NC_G_UNGROUP
+{
+    StopPlay();
+    GfxArrange(GC_UNGROUP);
+}
+
+/* Menue Grafik, Ausrichten: linke Kanten buendig. */
+@method NProcessClass, MSG_NC_G_AL_LEFT
+{
+    StopPlay();
+    GfxArrange(GC_AL_LEFT);
+}
+
+/* Menue Grafik, Ausrichten: waagrecht auf eine Mitte. */
+@method NProcessClass, MSG_NC_G_AL_HCENTER
+{
+    StopPlay();
+    GfxArrange(GC_AL_HCENTER);
+}
+
+/* Menue Grafik, Ausrichten: rechte Kanten buendig. */
+@method NProcessClass, MSG_NC_G_AL_RIGHT
+{
+    StopPlay();
+    GfxArrange(GC_AL_RIGHT);
+}
+
+/* Menue Grafik, Ausrichten: Oberkanten buendig. */
+@method NProcessClass, MSG_NC_G_AL_TOP
+{
+    StopPlay();
+    GfxArrange(GC_AL_TOP);
+}
+
+/* Menue Grafik, Ausrichten: senkrecht auf eine Mitte. */
+@method NProcessClass, MSG_NC_G_AL_VCENTER
+{
+    StopPlay();
+    GfxArrange(GC_AL_VCENTER);
+}
+
+/* Menue Grafik, Ausrichten: Unterkanten buendig. */
+@method NProcessClass, MSG_NC_G_AL_BOTTOM
+{
+    StopPlay();
+    GfxArrange(GC_AL_BOTTOM);
+}
+
+/* Menue Grafik: Auswahl um 15 Grad nach links drehen */
+@method NProcessClass, MSG_NC_G_ROT_LEFT
+{
+    GfxArrange(GC_ROT_LEFT);
+}
+
+/* Menue Grafik: Auswahl um 15 Grad nach rechts drehen */
+@method NProcessClass, MSG_NC_G_ROT_RIGHT
+{
+    GfxArrange(GC_ROT_RIGHT);
+}
+
+/* Grafikleiste: Linienstaerke (Wert in 1/4 Punkt, 0 = keine Linie). */
+@method NProcessClass, MSG_NC_G_LINEW
+{
+    optr object;
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    GfxLineWidth(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    object = NoteToolObj(@NLineControl, @NLineWList, NFEAT_LINEW);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+}
+
+/* Grafikleiste: Linienart (durchgezogen, gestrichelt, gepunktet). */
+@method NProcessClass, MSG_NC_G_DASH
+{
+    optr object;
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    GfxLineStyle(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    object = NoteToolObj(@NLineControl, @NDashList, NFEAT_DASH);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+}
+
+/* Linienfarbe als Farbnummer (heute ueber die GEOS-Farbsteuerung;
+ * bleibt fuer den Pruefstand und aeltere Aufrufe). */
+@method NProcessClass, MSG_NC_G_LINECOL
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    (void)selection;  /* Attribute: grobj-Steuerungen */
+}
+
+/* Flaechenfarbe als Farbnummer, FILL_NONE = keine Flaeche (wie oben). */
+@method NProcessClass, MSG_NC_G_FILLCOL
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    (void)selection;  /* Attribute: grobj-Steuerungen */
+}
+
+/* Raster der Flaeche als GP_-Wert (wie oben). */
+@method NProcessClass, MSG_NC_G_PAT
+{
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    (void)selection;  /* Attribute: grobj-Steuerungen */
+}
+
+/* Grafikleiste: Pfeilspitzen (keine, am Ende, am Anfang, beide). */
+@method NProcessClass, MSG_NC_G_ARROWS
+{
+    optr object;
+
+    ViewFocus();                        /* Tasten wieder in die Partitur */
+    GfxLineArrows(selection);
+    /* nichts angewaehlt lassen: Die Liste meldet nur Wechsel, derselbe
+     * Wert fuer das naechste Objekt bliebe sonst ohne Wirkung */
+    object = NoteToolObj(@NLineControl, @NArrowList, NFEAT_ARROW);
+    if (object) @call object::MSG_GEN_ITEM_GROUP_SET_NONE_SELECTED(FALSE);
+}
+
+#pragma code_seg()
+
+/***********************************************************************
+ *              Methoden der Dokument-/Prozess-Klasse (Datei/MIDI)
+ ***********************************************************************
+ * ZWECK:       Alle @method-Eintraege einer Klasse muessen in
+ *              einer Uebersetzungseinheit stehen. Stehen sie in
+ *              mehreren, gewinnt eine ClassStruct-Kopie beim
+ *              Binden und die Methoden der anderen Kopie werden
+ *              nie gerufen (Musterumbau 2.0.1: Dokument blieb
+ *              grau, weil MSG_NC_DOC_LOAD_UI aus nfile.goc nie
+ *              ankam). Darum stehen die Eintraege hier im
+ *              Hauptmodul und rufen die Koerper als normale
+ *              Funktionen in nfile.goc/nmidi.goc (File- und Midi-Funktionen).
+ *              Die fuenf Methoden mit @callsuper stehen mit
+ *              ihrem Koerper hier, weil @callsuper nur in
+ *              einer Methode geht.
+ ***********************************************************************/
+#pragma code_seg("DocCode")
+
+/* Weiterleitung an nfile.goc und nmidi.goc. Alle Methoden einer Klasse
+ * muessen in dieser Uebersetzungseinheit stehen (Grund in nfile.goh), die
+ * Arbeit machen dort Funktionen mit dem Namen der Nachricht: FileNC_... fuer
+ * das Dokument, FileNP_... fuer den Prozess, MidiNC_... fuer den Import. */
+@method NContentClass, MSG_NC_NEW
+{
+    FileNC_NEW(pself, oself, message);
+}
+@method NContentClass, MSG_NC_IS_MODIFIED
+{
+    return FileNC_IS_MODIFIED(pself, oself, message);
+}
+@method NContentClass, MSG_NC_WRITE_FILE
+{
+    return FileNC_WRITE_FILE(pself, oself, message, fh);
+}
+@method NContentClass, MSG_NC_READ_FILE
+{
+    return FileNC_READ_FILE(pself, oself, message, fh);
+}
+@method NContentClass, MSG_NC_DOC_PACK
+{
+    return FileNC_DOC_PACK(pself, oself, message, file);
+}
+@method NContentClass, MSG_NC_DOC_ATTACH
+{
+    return FileNC_DOC_ATTACH(pself, oself, message, file, bodyBlock);
+}
+@method NContentClass, MSG_NC_DOC_DETACH
+{
+    FileNC_DOC_DETACH(pself, oself, message);
+}
+@method NContentClass, MSG_NC_DOC_UNPACK
+{
+    return FileNC_DOC_UNPACK(pself, oself, message, h);
+}
+@method NContentClass, MSG_NC_DOC_LOAD_UI
+{
+    FileNC_DOC_LOAD_UI(pself, oself, message);
+}
+@method NContentClass, MSG_NC_IMPORT_FILE
+{
+    return FileNC_IMPORT_FILE(pself, oself, message, fh);
+}
+@method NContentClass, MSG_NC_WRITE_MIDI
+{
+    return FileNC_WRITE_MIDI(pself, oself, message, fh);
+}
+@method NContentClass, MSG_NC_IMPORT_MIDI
+{
+    return MidiNC_IMPORT_MIDI(pself, oself, message, fh);
+}
+@method NContentClass, MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE
+{
+    FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(pself, oself, message, isSave);
+}
+@method NContentClass, MSG_GEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE
+{
+    FileGEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE(pself, oself, message);
+}
+@method NProcessClass, MSG_NP_OPEN
+{
+    FileNP_OPEN(oself, message);
+}
+@method NProcessClass, MSG_NP_OPEN_SELECTED
+{
+    FileNP_OPEN_SELECTED(oself, message, entryNum, entryFlags);
+}
+@method NProcessClass, MSG_NP_MIDI_OPEN
+{
+    FileNP_MIDI_OPEN(oself, message);
+}
+@method NProcessClass, MSG_NP_MIDI_OPEN_SELECTED
+{
+    FileNP_MIDI_OPEN_SELECTED(oself, message, entryNum, entryFlags);
+}
+@method NProcessClass, MSG_NP_INIT_SAVE_AS
+{
+    FileNP_INIT_SAVE_AS(oself, message);
+}
+@method NProcessClass, MSG_NP_SAVE_AS
+{
+    FileNP_SAVE_AS(oself, message);
+}
+@method NProcessClass, MSG_NP_INIT_SAVE_MIDI
+{
+    FileNP_INIT_SAVE_MIDI(oself, message);
+}
+@method NProcessClass, MSG_NP_SAVE_MIDI
+{
+    FileNP_SAVE_MIDI(oself, message);
+}
+@method NProcessClass, MSG_NP_NOTIFY
+{
+    FileNP_NOTIFY(oself, message, text);
+}
+@method NProcessClass, MSG_NP_DOC_SAVE
+{
+    FileNP_DOC_SAVE(oself, message, file);
+}
+
+/* Neues Dokument: noch nichts schreiben; Attach laedt leer
+ * und meldet sich zum Speichern (DocLoad ohne Score). */
+@method NContentClass, MSG_GEN_DOCUMENT_INITIALIZE_DOCUMENT_FILE
+{
+    if (@callsuper()) return TRUE;
+    g_curMapValid = FALSE;
+    return FALSE;
+}
+
+/* Dokument geoeffnet (auch neu, aus Vorlage, nach Neustart):
+ * erst Oberklasse (Ansicht verbinden, grosses Modell), dann
+ * Partitur und Grafikebenen laden. */
+@method NContentClass, MSG_GEN_DOCUMENT_ATTACH_UI_TO_DOCUMENT
+{
+    /* Wie GeoDraw: grosses Dokumentmodell, Maus in Fenster-
+     * koordinaten, Kinder-Geometrie selbst verwalten. Ohne
+     * diese Bits oeffnet die Ansicht die Kinder (Blatt,
+     * Grafikebenen, Noten) nicht und die Maus erreicht die
+     * Bodies nie. */
+    @call oself::MSG_VIS_CONTENT_SET_ATTRS(
+        VCNA_LARGE_DOCUMENT_MODEL |
+        VCNA_WINDOW_COORDINATE_MOUSE_EVENTS |
+        VCNA_VIEW_DOC_BOUNDS_SET_MANUALLY, 0);
+    /* Wie GeoDraw: Inhalt ist nicht "managed" und verwaltet
+     * seine Kinder-Geometrie selbst (alle Schichten decken
+     * die ganze Dokumentflaeche ab, MSG_VIS_POSITION_BRANCH
+     * unten). Sonst legt die Geometrie die Schichten
+     * nebeneinander und die Ansicht bleibt grau. */
+    @call oself::MSG_VIS_SET_ATTRS(0, VA_MANAGED, VUM_MANUAL);
+    { GeoAndDimensionAttrs set, clear;
+      set.GADA_geoAttrs = VCGA_CUSTOM_MANAGE_CHILDREN;
+      set.GADA_geoDimensionAttrs = 0;
+      clear.GADA_geoAttrs = 0;
+      clear.GADA_geoDimensionAttrs = 0;
+      @call oself::MSG_VIS_COMP_SET_GEO_ATTRS(set, clear); }
+    @callsuper();
+    pself = ObjDerefGen(oself);
+    g_curDoc = oself;
+    /* Zwischenablage-Aenderungen an dieses Dokument melden
+     * ("Einfuegen" neu pruefen). Frueher stand das beim
+     * Programmstart mit noch leerem g_curDoc und wurde nie
+     * abgemeldet. */
+    ClipboardAddToNotificationList(oself);
+    /* Echte (duplizierte) Ansicht merken, nicht die Vorlage
+     * @NView: Zoom, Rollbalken-Grenzen und Sichtbarmachen
+     * muessen an dieses Objekt gehen. */
+    g_curView = @call NDocGroup::MSG_GEN_DOCUMENT_GROUP_GET_VIEW();
+    pself = ObjDerefGen(oself);
+    if (pself->GDI_display)
+        g_curView = ConstructOptr(pself->GDI_display,
+                                OptrToChunk(g_curView));
+    @call oself::MSG_GEN_DOCUMENT_GET_FILE_NAME(g_docName);
+    g_docRepaired = FALSE;
+    g_loopActive = FALSE;               /* Schleife gehoert zum alten Stueck */
+    if (!DocLoad(pself->GDI_fileHandle, FALSE))
+        KMessage(@StrErrFormat, CDT_ERROR);
+    ApplyZoom();                        /* Ansicht aus der GEOS.INI */
+}
+
+/* Dokument geschlossen: Bodies aus dem Baum, leere Partitur.
+ * Keinen Dokument-Speicher von Hand freigeben (KR-09). */
+@method NContentClass, MSG_GEN_DOCUMENT_DETACH_UI_FROM_DOCUMENT
+{
+    StopPlay();
+    ClipboardRemoveFromNotificationList(oself);
+    GfxDocDetach();
+    g_docName[0] = 0;
+    g_curMapValid = FALSE;
+    @callsuper();
+    if (g_curDoc == oself) {
+        g_curDoc = NullOptr;
+        g_curView = NullOptr;
+        g_scoreDirty = g_docTouched = FALSE;
+        /* kein Dokument offen: nur der Programmname im Titel */
+        @call NPrimary::MSG_GEN_REPLACE_VIS_MONIKER_TEXT(
+            "Notensatz", VUM_DELAYED_VIA_UI_QUEUE);
+        UpdateStatus();
+    }
+}
+
+/* Speichern, automatisch Sichern */
+void FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(NContentInstance *pself, optr oself, word message, Boolean isSave)
+{
+    pself = ObjDerefGen(oself);
+    DocSave(pself->GDI_fileHandle);
+    UpdateStatus();                     /* "geaendert" ist weg */
+}
+
+/* UI ist mit dem neuen Dokument fertig: jetzt schreiben */
+void FileNP_DOC_SAVE(optr oself, word message, FileHandle file)
+{
+    DocSave(file);
+}
+
+/* "Zurueck zur gespeicherten Fassung" */
+void FileGEN_DOCUMENT_READ_CACHED_DATA_FROM_FILE(NContentInstance *pself, optr oself, word message)
+{
+    pself = ObjDerefGen(oself);
+    DocLoad(pself->GDI_fileHandle, TRUE);
+}
+
+/* Schon das Laden legt die Grafik-Ebenen in der Datei an. GEOS sieht
+ * die Datei dadurch als geaendert an, und beim Schliessen kam die
+ * Frage nach dem Speichern, obwohl der Benutzer nichts getan hatte
+ * (23.12.2026). Darum zaehlt die Meldung nur nach einer echten
+ * Aenderung; Changed und GfxTouch schicken sie dann selbst. */
+@method NContentClass, MSG_GEN_DOCUMENT_MARK_DIRTY
+{
+    if (g_docTouched) @callsuper();
+}
+
+/* Unveraendertes Dokument: die beim Laden angelegten Bloecke vor dem
+ * Schliessen verwerfen, sonst wuechse die Datei bei jedem Ansehen. */
+@method NContentClass, MSG_GEN_DOCUMENT_PHYSICAL_CLOSE
+{
+    word err;
+
+    pself = ObjDerefGen(oself);
+    if (pself->GDI_fileHandle && !(pself->GDI_attrs &
+            (GDA_DIRTY | GDA_UNTITLED | GDA_READ_ONLY | GDA_SAVE_FAILED)))
+        @call self::MSG_GEN_DOCUMENT_PHYSICAL_REVERT(&err);
+    @callsuper();
+}
+
+/* "Speichern unter": neuer Name */
+@method NContentClass, MSG_GEN_DOCUMENT_SAVE_AS_COMPLETED
+{
+    @call oself::MSG_GEN_DOCUMENT_GET_FILE_NAME(g_docName);
+    @callsuper();
+    @send oself::MSG_NC_SET_TITLE_BAR();
+}
+
+/***********************************************************************
+ *              MSG_GEN_PROCESS_INSTALL_TOKEN
+ ***********************************************************************
+ * ZWECK:       Symbol der Partitur-Dokumente (Kennung NOTD) in die
+ *              Token-Datenbank, damit der GeoManager sie mit Bild zeigt.
+ ***********************************************************************/
+@method NProcessClass, MSG_GEN_PROCESS_INSTALL_TOKEN
+{
+    @callsuper();
+    DocTokenInstall();
+}
+
+#pragma code_seg()

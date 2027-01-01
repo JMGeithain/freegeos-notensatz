@@ -40,8 +40,8 @@ jobs:
       - name: Notensatz bauen
         run: |
           mkdir -p $LOCAL_ROOT/Appl
-          cp -r Notensatz $LOCAL_ROOT/Appl/Notensatz
-          cd $LOCAL_ROOT/Appl/Notensatz
+          cp -r Notensat $LOCAL_ROOT/Appl/Notensat
+          cd $LOCAL_ROOT/Appl/Notensat
           mkmf
           pmake depend
           pmake notensatec.geo | tee build-ec.log
@@ -51,11 +51,11 @@ jobs:
 
       - name: Englische Fassung bauen (notensen.geo)
         run: |
-          mkdir -p $LOCAL_ROOT/Appl/NotensatzEN
-          cp -r Notensatz/. $LOCAL_ROOT/Appl/NotensatzEN/
-          rm $LOCAL_ROOT/Appl/NotensatzEN/notensat.gp $LOCAL_ROOT/Appl/NotensatzEN/notensat.rev
-          cp NotensatzEN/* $LOCAL_ROOT/Appl/NotensatzEN/
-          cd $LOCAL_ROOT/Appl/NotensatzEN
+          mkdir -p $LOCAL_ROOT/Appl/Notensen
+          cp -r Notensat/. $LOCAL_ROOT/Appl/Notensen/
+          rm $LOCAL_ROOT/Appl/Notensen/notensat.gp $LOCAL_ROOT/Appl/Notensen/notensat.rev
+          cp Notensen/* $LOCAL_ROOT/Appl/Notensen/
+          cd $LOCAL_ROOT/Appl/Notensen
           mkmf
           pmake depend
           pmake notensenec.geo | tee build-en-ec.log
@@ -81,10 +81,10 @@ jobs:
         with:
           name: notensatz-geo
           path: |
-            ${{ env.LOCAL_ROOT }}/Appl/Notensatz/notensat.geo
-            ${{ env.LOCAL_ROOT }}/Appl/Notensatz/notensatec.geo
-            ${{ env.LOCAL_ROOT }}/Appl/NotensatzEN/notensen.geo
-            ${{ env.LOCAL_ROOT }}/Appl/NotensatzEN/notensenec.geo
+            ${{ env.LOCAL_ROOT }}/Appl/Notensat/notensat.geo
+            ${{ env.LOCAL_ROOT }}/Appl/Notensat/notensatec.geo
+            ${{ env.LOCAL_ROOT }}/Appl/Notensen/notensen.geo
+            ${{ env.LOCAL_ROOT }}/Appl/Notensen/notensenec.geo
 
       - uses: actions/upload-artifact@v4
         with:

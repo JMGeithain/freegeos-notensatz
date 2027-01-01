@@ -1,0 +1,168 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nverse.goc - weitere Strophen unter den Noten
+ *
+ *  Der Liedtext (nlayout.goc) haengt Silbe fuer Silbe an den Noten.
+ *  Liederbuecher setzen die uebrigen Strophen dagegen als Textblock
+ *  darunter. Genau das macht dieses Modul: Jede Strophe wird ein
+ *  eigener Textrahmen der Grafikschicht. Damit laesst sie sich mit dem
+ *  Zeiger frei verschieben, bearbeiten, drucken und rueckgaengig
+ *  machen, ohne dass die Datei ein neues Format braucht.
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+#pragma code_seg("VerseCode")
+
+#define VERSE_GAP_X (18 * UNITS_PER_POINT)  /* Abstand nebeneinander */
+#define VERSE_GAP_Y (10 * UNITS_PER_POINT)  /* Abstand untereinander und zu den Noten */
+#define VERSE_INSET (12 * UNITS_PER_POINT)  /* Luft im Rahmen, damit nichts umbricht */
+
+/***********************************************************************
+ *              VersesSplit
+ ***********************************************************************
+ * ZWECK:       Text in Strophen zerlegen; eine Leerzeile trennt.
+ * PARAMETER:   text, len  Text, Zeilenende ist C_CR
+ *              boxes      Platz fuer VERSE_FRAMES Rahmen
+ * RUECKGABE:   Zahl der Strophen (VB_start, VB_len gesetzt)
+ * VORGEHEN:    Zeile fuer Zeile. Passt eine Strophe nicht in einen
+ *              Rahmen (GTEXT_MAX), geht sie am Zeilenende im naechsten
+ *              weiter, es faellt also kein Text weg.
+ ***********************************************************************/
+word VersesSplit(const char *text, word len, VerseBox *boxes)
+{
+    word    n = 0, pos = 0, end, i;
+    Boolean open = FALSE, blank;
+
+    while (pos < len) {
+        for (end = pos, blank = TRUE; end < len && text[end] != '\r'; end++)
+            if (text[end] != ' ' && text[end] != '\t') blank = FALSE;
+        if (blank) {
+            open = FALSE;
+        } else {
+            i = end;                    /* ueberlange Zeile: Stuecke */
+            if (i - pos > GTEXT_MAX) i = pos + GTEXT_MAX;
+            if (open && i - boxes[n - 1].VB_start > GTEXT_MAX) open = FALSE;
+            if (!open) {
+                if (n >= VERSE_FRAMES) break;
+                boxes[n++].VB_start = pos;
+                open = TRUE;
+            }
+            boxes[n - 1].VB_len = i - boxes[n - 1].VB_start;
+            if (i < end) {
+                pos = i;
+                open = FALSE;
+                continue;
+            }
+        }
+        pos = end + 1;
+    }
+    return n;
+}
+
+/***********************************************************************
+ *              VersesArrange
+ ***********************************************************************
+ * ZWECK:       Rahmen nebeneinander legen, solange die Seite breit
+ *              genug ist, sonst in die naechste Reihe.
+ * RUECKGABE:   Hoehe des ganzen Blocks (intern)
+ ***********************************************************************/
+sword VersesArrange(const char *text, VerseBox *boxes, word n)
+{
+    GStateHandle gstate = GrCreateState(NullHandle);
+    sword        full = PG_W - 2 * MG_L, line, x = 0, y = 0, row = 0, width;
+    word         i, first, last, end, lines;
+
+    line = (sword) (TextElementPointSize(TE_LYRICS) * UNITS_PER_POINT * 13 / 10);
+    for (i = 0; i < n; i++) {
+        boxes[i].VB_w = 0;
+        lines = 0;
+        end = boxes[i].VB_start + boxes[i].VB_len;
+        for (first = boxes[i].VB_start; first < end; first = last + 1) {
+            for (last = first; last < end && text[last] != '\r'; last++) ;
+            width = TextWidth(gstate, TE_LYRICS, text + first, last - first) + VERSE_INSET;
+            lines += (width > full) ? width / (full - VERSE_INSET) + 1 : 1;
+            if (width > full) width = full;
+            if (width > boxes[i].VB_w) boxes[i].VB_w = width;
+        }
+        boxes[i].VB_h = (sword) lines * line + 6 * UNITS_PER_POINT;
+        if (x && x + boxes[i].VB_w > full) {        /* neue Reihe */
+            x = 0;
+            y += row + VERSE_GAP_Y;
+            row = 0;
+        }
+        boxes[i].VB_x = x;
+        boxes[i].VB_y = y;
+        x += boxes[i].VB_w + VERSE_GAP_X;
+        if (boxes[i].VB_h > row) row = boxes[i].VB_h;
+    }
+    if (gstate) GrDestroyState(gstate);
+    return y + row;
+}
+
+/***********************************************************************
+ *              VersesPlace
+ ***********************************************************************
+ * ZWECK:       Strophen als Textrahmen unter das letzte System legen.
+ * AUFGERUFEN:  Dialog "Weitere Strophen" (der Aufrufer sichert vorher
+ *              den Stand fuer Rueckgaengig und meldet Changed)
+ * VORGEHEN:    Unter den Noten steht vielleicht schon Grafik, zum
+ *              Beispiel frueher eingefuegte Strophen: darunter
+ *              anfangen. Reicht die Seite nicht, rueckt der Block nach
+ *              oben, damit er auf dem Papier bleibt.
+ ***********************************************************************/
+byte VersesPlace(char *text, word len)
+{
+    VerseBox  boxes[VERSE_FRAMES];
+    TextFmt   format;
+    FontID    font;
+    sword     pointSize, lineHeight, top, low;
+    TextStyle style;
+    word      n, i, page;
+    sdword    used;
+    byte      result = VP_OK;
+
+    n = VersesSplit(text, len, boxes);
+    if (!n) return VP_NONE;
+    lineHeight = VersesArrange(text, boxes, n);
+
+    page = 0;
+    top = MG_T;
+    if (g_layoutSystemCount) {
+        LockAll();
+        page = g_layoutSystems[g_layoutSystemCount - 1].SY_page;
+        top = g_layoutSystems[g_layoutSystemCount - 1].SY_bottom;
+        UnlockAll();
+    }
+    used = GfxLowest(PageLeft(page), PageTop(page) + top / UNITS_PER_POINT,
+                     PageLeft(page) + PG_W / UNITS_PER_POINT, PageTop(page) + PG_H / UNITS_PER_POINT);
+    if (used) top = (sword) (used - PageTop(page)) * UNITS_PER_POINT;
+    top += VERSE_GAP_Y;
+    low = PG_H - MG_B;
+    if (top + lineHeight > low) {
+        top = (lineHeight < low - MG_T) ? low - lineHeight : MG_T;
+        result = VP_FULL;
+    }
+
+    TextElementFormat(TE_LYRICS, &font, &pointSize, &style);
+    memset(&format, 0, sizeof(format));
+    format.fid = font;
+    format.size = (byte) pointSize;
+    format.style = (byte) style;
+    for (i = 0; i < n; i++)
+        GfxAddVerse(page, MG_L + boxes[i].VB_x, top + boxes[i].VB_y, boxes[i].VB_w,
+                    boxes[i].VB_h, text + boxes[i].VB_start, boxes[i].VB_len, &format);
+
+    /* Ansicht zu den neuen Rahmen, sie sollen ja verschoben werden */
+    @send g_curView::MSG_GEN_VIEW_MAKE_RECT_VISIBLE(0, MRVM_50_PERCENT,
+                0, MRVM_0_PERCENT,
+                PageTop(page) + (top + lineHeight) / UNITS_PER_POINT,
+                PageLeft(page) + (MG_L + boxes[0].VB_w) / UNITS_PER_POINT,
+                PageTop(page) + top / UNITS_PER_POINT, PageLeft(page) + MG_L / UNITS_PER_POINT);
+    return result;
+}
+
+#pragma code_seg()

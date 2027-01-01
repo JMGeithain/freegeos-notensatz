@@ -1,0 +1,316 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nselect.goc - Mehrere markierte Noten bearbeiten
+ *
+ *  Markiert sind immer aufeinander folgende Noten und Pausen einer
+ *  Notenzeile. Dieses Modul kennt keine Oberflaeche: Tasten und Maus
+ *  stehen in notensat.goc, die Zwischenablage in nclip.goc.
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+/* Das feste Ende der Markierung; das bewegliche ist g_selectedEvent */
+static word selectionAnchor = 0xffff;
+
+#pragma code_seg("SelectCode")
+
+/* Markierung aufheben */
+void SelectNone(void)
+{
+    g_selectedEvent = selectionAnchor = NO_EVENT;
+}
+
+/* Genau dieses Ereignis markieren */
+void SelectNote(word event)
+{
+    g_selectedEvent = selectionAnchor = event;
+}
+
+/***********************************************************************
+ *              SelectTo
+ ***********************************************************************
+ * ZWECK:       Markierung bis zum Ereignis event erweitern oder
+ *              verkleinern.
+ * VORGEHEN:    Der Anker bleibt. Ist noch nichts markiert, beginnt die
+ *              Markierung am Cursor: rechts davon bei einem Ziel weiter
+ *              hinten, links davon bei einem Ziel weiter vorn. Der Cursor
+ *              geht mit, damit die Ansicht dem Ziel folgt.
+ ***********************************************************************/
+void SelectTo(word event)
+{
+    word n = g_staffEventCount[g_curPart];
+
+    if (!n) return;
+    if (event >= n) event = n - 1;
+    if (g_selectedEvent == NO_EVENT || selectionAnchor == NO_EVENT) {
+        selectionAnchor = (event >= g_curPos) ? g_curPos : g_curPos - 1;
+    }
+    g_selectedEvent = event;
+    g_curPos = event + 1;
+}
+
+/***********************************************************************
+ *              SelectionGet
+ ***********************************************************************
+ * ZWECK:       Welche Ereignisse der Notenzeile g_curPart sind markiert?
+ * PARAMETER:   first  Rueckgabe: das erste (nur gueltig, wenn > 0)
+ * RUECKGABE:   Anzahl, 0 = nichts markiert
+ ***********************************************************************/
+word SelectionGet(word *first)
+{
+    word from = selectionAnchor, to = g_selectedEvent, n = g_staffEventCount[g_curPart];
+
+    if (to >= n) return 0;                       /* auch NO_EVENT */
+    if (from >= n) from = to;
+    *first = (from < to) ? from : to;
+    return ((from < to) ? to - from : from - to) + 1;
+}
+
+/***********************************************************************
+ *              EventsDelete
+ ***********************************************************************
+ * ZWECK:       Loescht count Ereignisse ab first.
+ * VORGEHEN:    Von hinten. Ein Ereignis mit Zeichen wird einzeln
+ *              geloescht, damit MarkKeepBar Wiederholungen und Boegen an
+ *              die Nachbarn geben kann; vorher muss weg sein, was in der
+ *              Markierung dahinter steht. Der Rest geht in einem Zug.
+ ***********************************************************************/
+/* Ereignisse first .. end - 1 herausnehmen, ohne auf Zeichen zu achten */
+static void EventsRemove(word staff, word first, word end)
+{
+    dword time = ChangesFollowStart(staff, first), ticks = 0;
+    word  i;
+    NEvent *events = (NEvent *) MemLock(g_staffEventsHandle[staff]);
+
+    if (time != NO_FOLLOW) {               /* Wechsel dahinter wandern mit */
+        for (i = first; i < end; i++) ticks += EventTicks(&events[i]);
+        ChangesFollow(time, ticks, 0);
+    }
+    memmove(events + first, events + end, (g_staffEventCount[staff] - end) * sizeof(NEvent));
+    MemUnlock(g_staffEventsHandle[staff]);
+    g_staffEventCount[staff] -= end - first;
+}
+
+/* count Ereignisse ab first loeschen. Traegt eines ein Zeichen, zieht
+ * MarkKeepBar dessen Wiederholungen, Boegen und Lautstaerke vorher auf ein
+ * Nachbar-Ereignis um; darum werden sie von hinten her einzeln behandelt. */
+void EventsDelete(word staff, word first, word count)
+{
+    word index, end = first + count;
+    byte mark;
+
+    for (index = end; index-- > first; ) {
+        mark = ((NEvent *) MemLock(g_staffEventsHandle[staff]))[index].NE_mark;
+        MemUnlock(g_staffEventsHandle[staff]);
+        if (!mark) continue;
+        EventsRemove(staff, index + 1, end);
+        MarkKeepBar(staff, index);
+        EventsRemove(staff, index, index + 1);
+        end = index;
+    }
+    EventsRemove(staff, first, end);
+}
+
+/***********************************************************************
+ *              PasteExpr
+ ***********************************************************************
+ * ZWECK:       Vortragszeichen der eingefuegten Noten in Ordnung bringen.
+ * PARAMETER:   first, count  die eingefuegten Ereignisse
+ *              insideSlur    dort laeuft schon ein Bogen
+ * VORGEHEN:    Von einem Bogen oder einer Gabel kann nur ein Ende kopiert
+ *              worden sein. So ein einzelnes Ende faellt weg, sonst
+ *              verbaende es sich mit den Noten daneben. Innerhalb eines
+ *              Bogens fallen alle eingefuegten Boegen weg.
+ ***********************************************************************/
+static void PasteExpr(word staff, word first, word count, Boolean insideSlur)
+{
+    Mark    mark;
+    word    index, slurStart = NO_EVENT;
+    byte    flags, hair;
+    Boolean inHair = FALSE;
+
+    for (index = first; index < first + count; index++) {
+        MarkGet(staff, index, &mark);
+        flags = mark.MK_expr;
+        if (!flags) continue;
+        if ((flags & MX_SLUREND) && (insideSlur || slurStart == NO_EVENT)) flags &= ~MX_SLUREND;
+        if (flags & MX_SLUREND) slurStart = NO_EVENT;
+        if (insideSlur) flags &= ~MX_SLUR;
+        if (flags & MX_SLUR) slurStart = index;
+        hair = flags & MX_HAIR;
+        if (hair == MX_HAIREND && !inHair) flags &= ~MX_HAIR;
+        if (flags & (MX_DYN | MX_HAIR)) inHair = (Boolean) (hair == MX_CRESC || hair == MX_DIM);
+        if (flags == mark.MK_expr) continue;
+        mark.MK_expr = flags;
+        (void) MarkPut(staff, index, &mark);
+    }
+    if (slurStart != NO_EVENT) {                /* Bogen ohne Ende */
+        MarkGet(staff, slurStart, &mark);
+        mark.MK_expr &= ~MX_SLUR;
+        (void) MarkPut(staff, slurStart, &mark);
+    }
+}
+
+/***********************************************************************
+ *              EventsInsert
+ ***********************************************************************
+ * ZWECK:       Fuegt count Ereignisse vor dem Ereignis pos ein.
+ * PARAMETER:   source            die Ereignisse; ihr Feld res verweist auf marks
+ *              marks, markCount  Tabelle der Zeichen dazu
+ * RUECKGABE:   FALSE, wenn die Tabelle der Zeichen voll wurde (dann
+ *              fehlen Akkorde oder Vortragszeichen)
+ * VORAUSSETZUNG: StaffEnsure() hat Platz geschaffen; source liegt nicht
+ *              in der Partitur
+ ***********************************************************************/
+Boolean EventsInsert(word staff, word pos, const NEvent *source, word count,
+                     const Mark *marks, word markCount)
+{
+    NEvent *events;
+    word    i, slurStart, slurEnd = NO_EVENT;
+    byte    number;
+    dword   time;
+    Mark    mark;
+    Boolean insideSlur = FALSE, ok = TRUE;
+
+    if (g_markCount) {
+        LockAll();
+        slurStart = SlurBefore(staff, pos);
+        if (slurStart != NO_EVENT) {
+            slurEnd = SlurEnd(staff, slurStart);
+            insideSlur = (Boolean) (slurEnd == NO_EVENT || slurEnd >= pos);
+        }
+        UnlockAll();
+    }
+    time = ChangesFollowStart(staff, pos);
+    if (time != NO_FOLLOW) {
+        dword ticks = 0;
+
+        for (i = 0; i < count; i++) ticks += EventTicks(&source[i]);
+        ChangesFollow(time, 0, ticks);
+    }
+    events = (NEvent *) MemLock(g_staffEventsHandle[staff]) + pos;
+    memmove(events + count, events, (g_staffEventCount[staff] - pos) * sizeof(NEvent));
+    memcpy(events, source, count * sizeof(NEvent));
+    for (i = 0; i < count; i++) {
+        events[i].NE_mark = 0;
+        /* unsichtbare Pausen gibt es nur in der zweiten Stimme */
+        if (!PART_VOICE(staff)) events[i].NE_flags &= ~EF_HIDDEN;
+    }
+    MemUnlock(g_staffEventsHandle[staff]);
+    g_staffEventCount[staff] += count;
+    for (i = 0; i < count; i++) {
+        number = source[i].NE_mark;
+        if (!number || number > markCount) continue;
+        mark = marks[number - 1];
+        mark.MK_bar = 0;                   /* Wiederholung gehoert zum Takt */
+        if (!MarkPut(staff, pos + i, &mark)) ok = FALSE;
+    }
+    PasteExpr(staff, pos, count, insideSlur);
+    return ok;
+}
+
+/***********************************************************************
+ *              EventsShift
+ ***********************************************************************
+ * ZWECK:       Alle Toene von count Ereignissen um steps Stufen
+ *              verschieben (in der Tonart) und ihre Alteration aendern -
+ *              dasselbe, was Pfeil hoch, # und - mit einer Note tun.
+ * PARAMETER:   steps       Stufen, + nach oben
+ *              alteration  +1 Kreuz, -1 Be
+ *              natural     TRUE: Aufloesungszeichen
+ *              write       FALSE: nur pruefen
+ * RUECKGABE:   FALSE, wenn ein Ton den Tonumfang verliesse
+ ***********************************************************************/
+Boolean EventsShift(word staff, word first, word count, sword steps,
+                    sword alteration, Boolean natural, Boolean write)
+{
+    NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
+    word    i, k;
+    sword   step, alter;
+    Boolean ok = TRUE;
+
+    for (i = 0; i < count && ok; i++, event++) {
+        if (event->NE_flags & EF_REST) continue;
+        for (k = 0; k < event->NE_count; k++) {
+            step = event->NE_step[k] + steps;
+            if (step < ST_MIN || step > ST_MAX) {
+                ok = FALSE;
+                break;
+            }
+            if (!write) continue;
+            alter = steps ? KeyAlter(StepDegree(step), KeyAt(EventOnset(staff, first + i))) : event->NE_alter[k];
+            alter += alteration;
+            if (alter > 2) alter = 2;
+            if (alter < -2) alter = -2;
+            event->NE_step[k] = (sbyte) step;
+            event->NE_alter[k] = (sbyte) (natural ? 0 : alter);
+        }
+    }
+    MemUnlock(g_staffEventsHandle[staff]);
+    return ok;
+}
+
+/* Haben a und b einen Ton gemeinsam (Haltebogen moeglich)? */
+static Boolean SharesTone(const NEvent *a, const NEvent *b)
+{
+    word i, k;
+
+    if ((a->NE_flags | b->NE_flags) & EF_REST) return FALSE;
+    for (i = 0; i < a->NE_count; i++)
+        for (k = 0; k < b->NE_count; k++)
+            if (a->NE_step[i] == b->NE_step[k] && a->NE_alter[i] == b->NE_alter[k]) return TRUE;
+    return FALSE;
+}
+
+/***********************************************************************
+ *              EventsSetFlags
+ ***********************************************************************
+ * ZWECK:       Notenwert und Merkmale von count Ereignissen aendern.
+ * PARAMETER:   duration    neuer Notenwert oder 0xff (unveraendert)
+ *              set, clear  Merkmale setzen, loeschen (EF_...)
+ *              toggle      Merkmal umschalten: Haben es schon alle,
+ *                          nehmen, sonst allen geben
+ * VORGEHEN:    Haltebogen bei mehreren Noten nur zwischen gleichen
+ *              Toenen und nicht ueber die Markierung hinaus.
+ ***********************************************************************/
+void EventsSetFlags(word staff, word first, word count, byte duration,
+                    byte set, byte clear, byte toggle)
+{
+    NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[staff]) + first;
+    word    i, pass;
+    Boolean all = TRUE, fits;
+    dword   time = ChangesFollowStart(staff, first), ticks;
+
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < count; i++) {
+            fits = TRUE;
+            if (toggle & EF_TIE) {
+                if (count > 1) fits = (Boolean) (i + 1 < count && SharesTone(event + i, event + i + 1));
+                else fits = (Boolean) !(event[i].NE_flags & EF_REST);
+            }
+            /* unsichtbar koennen nur Pausen sein */
+            if ((toggle & EF_HIDDEN) && !(event[i].NE_flags & EF_REST)) fits = FALSE;
+            /* Pausen haben weder Punkt noch Akzent */
+            if ((toggle & EF_ARTIC) && (event[i].NE_flags & EF_REST)) fits = FALSE;
+            if (!pass) {
+                if (fits && !(event[i].NE_flags & toggle)) all = FALSE;
+                continue;
+            }
+            ticks = EventTicks(&event[i]);
+            if (duration != 0xff) event[i].NE_duration = duration;
+            event[i].NE_flags = (byte) ((event[i].NE_flags | set) & ~clear);
+            if (all) event[i].NE_flags &= ~toggle;
+            else if (fits) event[i].NE_flags |= toggle;
+            if (event[i].NE_flags & EF_REST) event[i].NE_flags &= ~(EF_TIE | EF_ARTIC);
+            if (time == NO_FOLLOW) continue;
+            ChangesFollow(time, ticks, EventTicks(&event[i]));
+            time += EventTicks(&event[i]);
+        }
+    }
+    MemUnlock(g_staffEventsHandle[staff]);
+}
+
+#pragma code_seg()

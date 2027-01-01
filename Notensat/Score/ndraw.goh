@@ -1,0 +1,23 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     ndraw.goh - Schnittstelle: Zeichnen der Partitur (UI-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in ndraw.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen stehen
+ *  in nstate.goh.
+ ***********************************************************************/
+
+#ifndef NDRAW_GOH
+#define NDRAW_GOH
+
+/* Dienste dieses Moduls */
+void DrawPage(GStateHandle gstate, word page, Boolean screen, sword cy0, sword cy1, sword cx0, sword cx1);
+
+/* Segmentuebergreifend (LyricCode -> PageCode): nicht static,
+ * sonst findet der Linker das Ziel in der anderen Resource nicht. */
+void DrawSyllableText(sword x, sword y, const char *p, word len);
+sword SyllableTextWidth(const char *p, word len);
+void DrawLyrics(word sysIndex, word part);
+
+#endif

@@ -1,0 +1,24 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nloop.goh - Schnittstelle des Moduls nloop.goc
+ *
+ *  Schleife: markierte Takte, die F5 wiederholt abspielt.
+ ***********************************************************************/
+
+#ifndef NLOOP_GOH
+#define NLOOP_GOH
+
+/* Hellblau; bei 16 Farben nimmt GEOS dafuer Hellgrau. Angabe fuer
+ * GrSetAreaColor hinter dem GState */
+#define LOOP_COLOR    CF_RGB, 180, 205, 255
+#define LOOP_DRAG_MIN 12        /* kuerzere Zuege markieren nichts (Punkte) */
+
+void     LoopClear(void);                       /* Markierung aufheben */
+Boolean  LoopSet(dword from, dword to);             /* Takte mit a und b und alle dazwischen */
+void     LoopToggle(dword time);                   /* Taste L beim Takt mit t */
+Boolean  LoopDrag(sword x0, sword y0, sword x1, sword y1);
+void     LoopCheck(void);                       /* nach einer Aenderung der Noten */
+Boolean  LoopCovers(word i, sword x);           /* liegt x im System i darin? */
+void     LoopDraw(GStateHandle gstate, word page);  /* Markierung malen */
+
+#endif

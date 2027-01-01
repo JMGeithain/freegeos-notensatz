@@ -107,7 +107,7 @@ static void run(dword ticks)
     for (i = 0; i < ticks; i++) {
         mockTime++;
         if (g_soundTimerPending) NProcessClass_MSG_NP_PUMP();
-        if (g_sequenceTimer) NContentClass_MSG_NC_TICK();
+        if (sequenceTimer) NContentClass_MSG_NC_TICK();
     }
 }
 
@@ -199,7 +199,7 @@ int main(void)
 
     LOG = fopen("/dev/null", "w");
     NProcessClass_MSG_GEN_PROCESS_OPEN_APPLICATION();
-    g_settingPreview = 0;
+    settingPreview = 0;
     mockMove = getenv("NS_MOVE") != 0;
     if (getenv("NS_SNAP")) {            /* Dokument-Inhalt laden (Fehlersuche) */
         FILE *f = fopen(getenv("NS_SNAP"), "rb");
@@ -295,17 +295,17 @@ int main(void)
               "Geladene Partitur weicht ab");
     }
     /* Abspielen mit Klang */
-    g_settingPreview = 0;
+    settingPreview = 0;
     c0 = capN;
     StartPlay(FALSE);
-    CHECK(g_playing && g_playEventCount > 50, "Abspielen startet nicht (%d Ereignisse)", g_playEventCount);
+    CHECK(g_playing && playEventCount > 50, "Abspielen startet nicht (%d Ereignisse)", playEventCount);
     run(60 * 3);
     snap("02c-menuett-wiedergabe", 0, 1.5, TRUE);
     run(60 * 30);
     CHECK(!g_playing, "Wiedergabe endet nicht");
     wav("menuett", c0, capN);
     printf("Menuett: %ld Abtastwerte Klang (%.1f s), %d Abspiel-Ereignisse\n",
-           capN - c0, (capN - c0) / 11025.0, g_playEventCount);
+           capN - c0, (capN - c0) / 11025.0, playEventCount);
 
     /* ---------- 2b. Schleife (2.4, nloop.goc) ---------- */
     {
@@ -336,7 +336,7 @@ int main(void)
             CHECK(LoopDrag(x1, y + 20, x0, y) && g_loopFrom == 192 && g_loopTo == 576, "Schleife: Zug zurueck");
         }
         StartPlay(FALSE);
-        CHECK(g_playing && g_playEventCount == 16, "Schleife: %d Eintraege", g_playEventCount);
+        CHECK(g_playing && playEventCount == 16, "Schleife: %d Eintraege", playEventCount);
         for (i = 0; i < 60 * 60 && n < 40; i++) {
             run(1);
             if (g_playingEventPerPart[0] != last) {
@@ -355,7 +355,7 @@ int main(void)
         /* F6 spielt normal bis zum Schluss */
         g_curPos = 0;
         StartPlay(TRUE);
-        CHECK(g_playEventCount == 32, "Schleife: F6 spielt %d Eintraege", g_playEventCount);
+        CHECK(playEventCount == 32, "Schleife: F6 spielt %d Eintraege", playEventCount);
         StopPlay();
         /* Takte loeschen, auf die sie zeigt */
         g_staffEventCount[0] = 6;
@@ -418,9 +418,9 @@ int main(void)
         UnlockAll();
         /* Abspielliste und MIDI tragen die Staerke; Rundreise */
         BuildPlay(0, 0);
-        { PEvent *p = (PEvent *) MemLock(g_playListHandle); word on = 0; byte v[16];
-          for (i = 0; i < g_playEventCount; i++) if (p[i].PE_status == EV_ON && on < 16) v[on++] = p[i].PE_velocity;
-          MemUnlock(g_playListHandle);
+        { PEvent *p = (PEvent *) MemLock(playListHandle); word on = 0; byte v[16];
+          for (i = 0; i < playEventCount; i++) if (p[i].PE_status == EV_ON && on < 16) v[on++] = p[i].PE_velocity;
+          MemUnlock(playListHandle);
           CHECK(on == 16 && v[0] == 90 && v[2] == 54 && v[8] == 98 && v[10] == 118, "Abspielliste: Staerke"); }
         { FileHandle fh; char before[8000], after[8000];
           DumpScore(before, sizeof(before));
@@ -1300,7 +1300,7 @@ int main(void)
               "Dokumentgrenzen staendig neu gemeldet (%d)",
               mockSetDocBounds - bounds0);
         /* Kein Rollen zum Cursor bei Grafik: markiert,
-         * Grafik-Aenderung (g_inGfxNotify) und Grafik-Werkzeug
+         * Grafik-Aenderung (inGfxNotify) und Grafik-Werkzeug
          * lassen die Ansicht stehen, Notenarbeit rollt. */
         mockMakeVisible = 0;
         mockGfxSel = 1;
@@ -1309,9 +1309,9 @@ int main(void)
               "Ansicht rollt trotz Grafik-Markierung (%d)",
               mockMakeVisible);
         mockGfxSel = 0;
-        g_inGfxNotify = TRUE;
+        inGfxNotify = TRUE;
         Changed(TRUE);              /* Objekt angelegt/geloescht */
-        g_inGfxNotify = FALSE;
+        inGfxNotify = FALSE;
         CHECK(mockMakeVisible == 0,
               "Ansicht springt nach Grafik-Aenderung (%d)",
               mockMakeVisible);
@@ -1599,14 +1599,14 @@ int main(void)
         /* Abspielen: Liste exakt, nach Stopp frei */
         StartPlay(FALSE);
         printf("   Abspielen: %d Eintraege, Block %d Byte\n",
-               g_playEventCount, g_playListHandle ? memSize[g_playListHandle] : 0);
-        CHECK(g_playing && g_playEventCount > 1000 &&
-              memSize[g_playListHandle] == g_playEventCount * (int) sizeof(PEvent) &&
-              memSize[g_playListHandle] < 56000,
+               playEventCount, playListHandle ? memSize[playListHandle] : 0);
+        CHECK(g_playing && playEventCount > 1000 &&
+              memSize[playListHandle] == playEventCount * (int) sizeof(PEvent) &&
+              memSize[playListHandle] < 56000,
               "KR-16: Abspielblock %d Byte bei %d Eintraegen",
-              g_playListHandle ? memSize[g_playListHandle] : 0, g_playEventCount);
+              playListHandle ? memSize[playListHandle] : 0, playEventCount);
         StopPlay();
-        CHECK(!g_playListHandle && !g_playEventCount,
+        CHECK(!playListHandle && !playEventCount,
               "KR-16: Abspielliste nach Stopp nicht frei");
         /* Satz-Bloecke auf Ist-Groesse geschrumpft */
         printf("   Satz: %d Spalten (Block %d), %d Systeme (Block %d)\n",
@@ -1691,23 +1691,23 @@ int main(void)
         StartPlay(FALSE);
         fullBytes = mockAllocBytes;
         printf("   Abspielen: %d Eintraege, %d Belegung(en), "
-               "%ld Byte\n", g_playEventCount, mockAllocCalls, fullBytes);
+               "%ld Byte\n", playEventCount, mockAllocCalls, fullBytes);
         CHECK(g_playing && mockAllocCalls == 1,
               "KR-16: Abspielen %d Belegungen statt 1 (zweiter Block?)",
               mockAllocCalls);
-        CHECK(fullBytes == (long) g_playEventCount * (long) sizeof(PEvent),
+        CHECK(fullBytes == (long) playEventCount * (long) sizeof(PEvent),
               "KR-16: Abspielblock %ld Byte bei %d Eintraegen",
-              fullBytes, g_playEventCount);
+              fullBytes, playEventCount);
         sorted = 1;
         {
-            PEvent *pp = (PEvent *) MemLock(g_playListHandle);
-            for (i = 1; i < g_playEventCount; i++) {
+            PEvent *pp = (PEvent *) MemLock(playListHandle);
+            for (i = 1; i < playEventCount; i++) {
                 if (pp[i].PE_time < pp[i - 1].PE_time) sorted = 0;
                 if (pp[i].PE_time == pp[i - 1].PE_time &&
                     pp[i - 1].PE_status == EV_ON && pp[i].PE_status == EV_OFF)
                     sorted = 0;     /* aus muss vor an kommen */
             }
-            MemUnlock(g_playListHandle);
+            MemUnlock(playListHandle);
         }
         CHECK(sorted, "Abspielliste nicht geordnet (aus vor an)");
         /* 3. Einmal-Zeitgeber mit Wiederanlauf */
@@ -1730,7 +1730,7 @@ int main(void)
         mockAllocCalls = 0; mockAllocBytes = 0;
         StartPlay(TRUE);
         printf("   F6 bei 90/100: %d Eintraege, %ld Byte "
-               "(voll %ld)\n", g_playEventCount, mockAllocBytes, fullBytes);
+               "(voll %ld)\n", playEventCount, mockAllocBytes, fullBytes);
         CHECK(g_playing && mockAllocCalls == 1 &&
               mockAllocBytes < fullBytes / 2,
               "KR-16: F6-Liste %ld Byte, nicht nur der Rest",
@@ -1997,7 +1997,7 @@ int main(void)
         }
 
         /* 5. Klick auf Note: nur die alte und neue Stelle */
-        g_settingPreview = 0;
+        settingPreview = 0;
         mockGfxChild[0] = mockGfxChild[1] = 0;
         mockInvalidateAll = 0;
         LockAll();
@@ -2111,12 +2111,12 @@ int main(void)
         snap("23-letzte-seite", g_pageCount - 1, 1.0, TRUE);
         /* Abspielen: Stimme 1 vollstaendig bis ans Ende */
         BuildPlay(0, 0);
-        printf("   Abspielliste: %d Eintraege\n", g_playEventCount);
-        CHECK(g_playEventCount == 2800,
-              "Lang: Abspielliste %d statt 2800 Eintraege", g_playEventCount);
-        if (g_playListHandle) MemFree(g_playListHandle);
-        g_playListHandle = NullHandle;
-        g_playEventCount = 0;
+        printf("   Abspielliste: %d Eintraege\n", playEventCount);
+        CHECK(playEventCount == 2800,
+              "Lang: Abspielliste %d statt 2800 Eintraege", playEventCount);
+        if (playListHandle) MemFree(playListHandle);
+        playListHandle = NullHandle;
+        playEventCount = 0;
         /* Speichern und wieder oeffnen: alles noch da */
         fh = FileCreate("LANG.NOT", 0, 0);
         CHECK(NContentClass_MSG_NC_WRITE_FILE(fh),
@@ -2167,12 +2167,12 @@ int main(void)
         BuildPlay(0, 0);
         printf("   Akkorde: Abspielliste %d Eintraege, "
                "Block %d Byte\n",
-               g_playEventCount, g_playListHandle ? memSize[g_playListHandle] : 0);
-        CHECK(g_playEventCount == 7800 && MAXPEV >= 7800,
-              "Akkorde: Abspielliste %d statt 7800", g_playEventCount);
-        if (g_playListHandle) MemFree(g_playListHandle);
-        g_playListHandle = NullHandle;
-        g_playEventCount = 0;
+               playEventCount, playListHandle ? memSize[playListHandle] : 0);
+        CHECK(playEventCount == 7800 && MAXPEV >= 7800,
+              "Akkorde: Abspielliste %d statt 7800", playEventCount);
+        if (playListHandle) MemFree(playListHandle);
+        playListHandle = NullHandle;
+        playEventCount = 0;
     }
 
     /* ---- 24. Kleine Werkzeug-Gruppen + Werkzeuge zeigen ----
@@ -2909,12 +2909,12 @@ AccidentalReset(0);
         type("4c"); key('i'); key('y'); type("def");
         memset(&m, 0, sizeof m); m.MK_expr = MX_FERMATA; MarkPut(0, 2, &m); Changed(TRUE);
         BuildPlay(0, 0);
-        p = (PEvent *) MemLock(g_playListHandle);
-        CHECK(g_playEventCount == 8, "Eintraege %d", g_playEventCount);
+        p = (PEvent *) MemLock(playListHandle);
+        CHECK(playEventCount == 8, "Eintraege %d", playEventCount);
         CHECK(p[0].PE_time == 0 && p[1].PE_time == 300 && p[2].PE_time == 600, "Staccato: %ld %ld %ld", (long) p[0].PE_time, (long) p[1].PE_time, (long) p[2].PE_time);
         CHECK(p[0].PE_velocity == p[2].PE_velocity + 18, "Akzent: %d %d", p[0].PE_velocity, p[2].PE_velocity);
         CHECK(p[4].PE_time == 1200 && p[5].PE_time == 2400 && p[6].PE_time == 2400 && p[7].PE_time == 3000, "Fermate: %ld %ld %ld", (long) p[4].PE_time, (long) p[5].PE_time, (long) p[7].PE_time);
-        MemUnlock(g_playListHandle);
+        MemUnlock(playListHandle);
         CHECK(HoldUnshift(100) == 100 && HoldUnshift(143) == 143 && HoldUnshift(144) == 143 &&
               HoldUnshift(191) == 143 && HoldUnshift(192) == 144, "Zeit zurueck");
         for (i = 0; i < 400; i++) if (HoldUnshift(HoldShift(i)) != i) { CHECK(0, "Hin und zurueck bei %d", i); break; }
@@ -3140,8 +3140,8 @@ AccidentalReset(0);
         CHECK(CM(0) == 2 && CM(1) > 2, "nie auf Takt 1: %d %d", CM(0), CM(1));
         g_curPos = 0; type("4cdefcdefcdef"); CHK(4, 6);
         /* Notenwert aendern: zwei Viertel werden Halbe, dann noch zwei */
-        PIECE(); g_selectionAnchor = 0; g_selectedEvent = 1; g_curPos = 2; key('2'); CHK(4, 6);
-        g_selectionAnchor = 2; g_selectedEvent = 3; g_curPos = 4; key('2'); CHK(5, 7);
+        PIECE(); selectionAnchor = 0; g_selectedEvent = 1; g_curPos = 2; key('2'); CHK(4, 6);
+        selectionAnchor = 2; g_selectedEvent = 3; g_curPos = 4; key('2'); CHK(5, 7);
         /* andere Notenzeile ohne Einfluss; am Ende stehender Wechsel */
         newScore(PR_PIANO, 0, 4, 4, 0, "", ""); type("1ccc"); ChangePut(4, 1, 4, 4); Changed(TRUE);
         type(">"); g_curPos = 0; SelectNone(); type("1ccccc"); CHECK(CM(0) == 4, "linke Hand: %d", CM(0));
@@ -3175,7 +3175,7 @@ AccidentalReset(0);
 
         /* Gabeln */
 #define EXPR(e) (LockAll(), m0 = ExprOf(0, e), UnlockAll(), m0)
-#define MARK(x, y) do { g_selectionAnchor = x; g_selectedEvent = y; g_curPos = (y) + 1; } while (0)
+#define MARK(x, y) do { selectionAnchor = x; g_selectedEvent = y; g_curPos = (y) + 1; } while (0)
         newScore(PR_TREBLE, 0, 4, 4, 0, "Gabeln", ""); type("4cdefgagfcdefgagf");
         MARK(0, 3); key('<');
         CHECK(EXPR(0) == MX_CRESC && EXPR(3) == MX_HAIREND, "cresc %x %x", EXPR(0), EXPR(3));

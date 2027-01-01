@@ -1,0 +1,724 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
+ *
+ *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.NE_mark), das in allen
+ *  frueheren Fassungen 0 war. Es ist jetzt die Nummer eines Eintrags in
+ *  einer kleinen Tabelle mit Akkord und Taktzeichen. Gleiche Eintraege
+ *  gibt es nur einmal; ein Lied kommt meist mit unter zehn aus. Weil
+ *  der Verweis in der Note steckt, wandern die Zeichen beim Einfuegen,
+ *  Loeschen und Rueckgaengig von selbst mit.
+ *
+ *  Aeltere Fassungen lesen die Dateien weiter: Sie uebergehen Byte und
+ *  Tabelle und zeigen nur die Zeichen nicht.
+ *
+ *  2026 (c) Johannes Moeller, Syhra
+ *  SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+#pragma code_seg("MarkCode")
+
+/* Programmstart: kleiner Block, waechst bei Bedarf (MarkPut) */
+void MarksAlloc(void)
+{
+    g_marksHandle = MemAlloc(sizeof(Mark), HF_SWAPABLE, HAF_ZERO_INIT);
+    g_markCount = 0;
+}
+
+/* Neue Partitur: Tabelle leeren (die Noten leert der Aufrufer) */
+void MarksClear(void)
+{
+    g_markCount = 0;
+}
+
+/* Tabelle ersetzen (Datei, MIDI); FALSE: kein Speicher, Tabelle leer */
+Boolean MarksSet(const Mark *mark, word n)
+{
+    Mark *p;
+    word  i;
+
+    g_markCount = 0;
+    if (!g_marksHandle || n > MAXMARK) return FALSE;
+    if (!n) return TRUE;
+    if (!MemReAlloc(g_marksHandle, n * sizeof(Mark), 0)) return FALSE;
+    p = (Mark *) MemLock(g_marksHandle);
+    memcpy(p, mark, n * sizeof(Mark));
+    for (i = 0; i < n; i++) {           /* fremde Daten in Ordnung bringen */
+        p[i].MK_chord[CHORD_MAX] = 0;
+        p[i].MK_bar &= MB_ALL;
+    }
+    MemUnlock(g_marksHandle);
+    g_markCount = n;
+    return TRUE;
+}
+
+/* Verweise, zu denen es keinen Eintrag gibt, loeschen (nach dem Lesen;
+ * eine aeltere Fassung kann die Tabelle weggelassen haben) */
+void MarksCheck(void)
+{
+    NEvent *event;
+    word    part, i;
+
+    for (part = 0; part < MAX_PARTS; part++) {
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        for (i = 0; i < g_staffEventCount[part]; i++)
+            if (event[i].NE_mark > g_markCount) event[i].NE_mark = 0;
+        MemUnlock(g_staffEventsHandle[part]);
+    }
+}
+
+/***********************************************************************
+ *              MarksCompact
+ ***********************************************************************
+ * ZWECK:       Eintraege entfernen, auf die keine Note mehr zeigt.
+ * AUFGERUFEN:  MarkPut, wenn die Tabelle voll ist
+ * VORGEHEN:    Benutzte Eintraege nach vorn schieben und die Verweise
+ *              der Noten umschreiben (map: alte -> neue Nummer).
+ ***********************************************************************/
+static void MarksCompact(void)
+{
+    byte    map[MAXMARK + 1];
+    NEvent *event;
+    Mark   *mark;
+    word    part, i, n = 0;
+
+    memset(map, 0, sizeof(map));
+    for (part = 0; part < MAX_PARTS; part++) {
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        for (i = 0; i < g_staffEventCount[part]; i++) map[event[i].NE_mark] = 1;
+        MemUnlock(g_staffEventsHandle[part]);
+    }
+    map[0] = 0;
+    mark = (Mark *) MemLock(g_marksHandle);
+    for (i = 1; i <= g_markCount; i++) {
+        if (!map[i]) continue;
+        mark[n++] = mark[i - 1];
+        map[i] = (byte) n;
+    }
+    MemUnlock(g_marksHandle);
+    g_markCount = n;
+    for (part = 0; part < MAX_PARTS; part++) {
+        event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        for (i = 0; i < g_staffEventCount[part]; i++) event[i].NE_mark = map[event[i].NE_mark];
+        MemUnlock(g_staffEventsHandle[part]);
+    }
+}
+
+/* Zeichen von Ereignis index der Notenzeile part nach mark (leer, wenn keine) */
+void MarkGet(word part, word index, Mark *mark)
+{
+    byte number;
+
+    memset(mark, 0, sizeof(*mark));
+    if (index >= g_staffEventCount[part]) return;
+    number = ((NEvent *) MemLock(g_staffEventsHandle[part]))[index].NE_mark;
+    MemUnlock(g_staffEventsHandle[part]);
+    if (!number || number > g_markCount) return;
+    *mark = ((Mark *) MemLock(g_marksHandle))[number - 1];
+    MemUnlock(g_marksHandle);
+}
+
+/***********************************************************************
+ *              MarkPut
+ ***********************************************************************
+ * ZWECK:       Zeichen von Ereignis index setzen (leer = keine).
+ * RUECKGABE:   FALSE, wenn die Tabelle voll oder kein Speicher da ist
+ * VORGEHEN:    Gleichen Eintrag suchen, sonst einen neuen anhaengen.
+ * VORAUSSETZUNG: Bloecke nicht gelockt (MemReAlloc)
+ ***********************************************************************/
+Boolean MarkPut(word part, word index, const Mark *mark)
+{
+    Mark  x, *p;
+    word  i, k = 0;
+
+    if (index >= g_staffEventCount[part]) return FALSE;
+    memset(&x, 0, sizeof(x));           /* hinter der 0 kein Muell: memcmp */
+    x.MK_bar = mark->MK_bar & MB_ALL;
+    x.MK_expr = mark->MK_expr;
+    for (i = 0; i < CHORD_MAX && mark->MK_chord[i]; i++) x.MK_chord[i] = mark->MK_chord[i];
+    if (x.MK_bar || x.MK_expr || x.MK_chord[0]) {
+        p = (Mark *) MemLock(g_marksHandle);
+        for (i = 0; i < g_markCount && !k; i++)
+            if (!memcmp(p + i, &x, sizeof(x))) k = i + 1;
+        MemUnlock(g_marksHandle);
+        if (!k) {
+            if (g_markCount >= MAXMARK) MarksCompact();
+            if (g_markCount >= MAXMARK ||
+                !MemReAlloc(g_marksHandle, (g_markCount + 1) * sizeof(Mark), 0)) return FALSE;
+            p = (Mark *) MemLock(g_marksHandle);
+            p[g_markCount++] = x;
+            MemUnlock(g_marksHandle);
+            k = g_markCount;
+        }
+    }
+    ((NEvent *) MemLock(g_staffEventsHandle[part]))[index].NE_mark = (byte) k;
+    MemUnlock(g_staffEventsHandle[part]);
+    return TRUE;
+}
+
+/* Ereignis index wird gleich geloescht: seine Taktzeichen an die Nachbarnote
+ * geben, damit eine Wiederholung nicht mit einer Note verschwindet. Der
+ * Akkord geht mit der Note. */
+void MarkKeepBar(word part, word index)
+{
+    Mark mark, target;
+    word targetIndex;
+
+    MarkGet(part, index, &mark);
+    if (g_staffEventCount[part] < 2) return;
+    if (mark.MK_expr) ExprKeep(part, index, mark.MK_expr);   /* Bogen, Lautstaerke */
+    if (!mark.MK_bar) return;
+    targetIndex = (index + 1 < g_staffEventCount[part]) ? index + 1 : index - 1;
+    MarkGet(part, targetIndex, &target);
+    target.MK_bar |= mark.MK_bar;
+    (void) MarkPut(part, targetIndex, &target);
+}
+
+/* ---- Zeichen eines Takts (alle Notenzeilen zusammen) ---- */
+
+/* Zeichen der Noten, die in [startTime, endTime) beginnen */
+byte BarMarksGet(dword startTime, dword endTime)
+{
+    word part, index;
+    byte flags = 0, number;
+
+    LockAll();
+    FOR_EACH_PART(part)
+        for (index = 0; index < g_staffEventCount[part] && ONSET(part, index) < endTime; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (number && number <= g_markCount && ONSET(part, index) >= startTime) flags |= g_lockedMarks[number - 1].MK_bar;
+        }
+    UnlockAll();
+    return flags;
+}
+
+/***********************************************************************
+ *              BarMarksPut
+ ***********************************************************************
+ * ZWECK:       Zeichen des Takts [startTime, endTime) setzen.
+ * RUECKGABE:   FALSE, wenn darin keine Note beginnt oder die Tabelle
+ *              voll ist
+ * VORGEHEN:    Alte Zeichen von allen Noten des Takts nehmen, neue an
+ *              die erste Note der obersten Zeile, die dort eine hat.
+ *              Akkorde bleiben, wo sie sind.
+ ***********************************************************************/
+Boolean BarMarksPut(dword startTime, dword endTime, byte flags)
+{
+    Mark    mark;
+    word    part, index, first;
+    Boolean put = FALSE, ok = TRUE;
+
+    FOR_EACH_PART(part) {
+        first = EventAtTime(part, startTime);
+        for (index = first; index < g_staffEventCount[part] && EventOnset(part, index) < endTime; index++) {
+            MarkGet(part, index, &mark);
+            if (!put) {
+                mark.MK_bar = flags;
+                put = TRUE;
+            } else if (mark.MK_bar) {
+                mark.MK_bar = 0;
+            } else {
+                continue;
+            }
+            if (!MarkPut(part, index, &mark)) ok = FALSE;
+        }
+    }
+    return (Boolean) (put && ok);
+}
+
+/* Benutzt irgendeine Note eines dieser Zeichen? (LockAll) */
+Boolean MarksAny(byte flags)
+{
+    word part, index;
+    byte number;
+
+    if (!g_markCount) return FALSE;
+    FOR_EACH_PART(part)
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (number && number <= g_markCount && (g_lockedMarks[number - 1].MK_bar & flags)) return TRUE;
+        }
+    return FALSE;
+}
+
+/* ---- Satz (aus Layout, alles gelockt) ---- */
+
+/* Schriftgroesse der Akkordsymbole: etwas groesser als der Liedtext */
+sword ChordPt(void)
+{
+    return TextElementPointSize(TE_LYRICS) + 1;
+}
+
+/***********************************************************************
+ *              MarksToColumns
+ ***********************************************************************
+ * ZWECK:       Zeichen jedes Takts in die Spalte seines Taktstrichs
+ *              (des Strichs am Ende) schreiben. Bei Notenspalten heisst
+ *              Col.CO_flags CF_..., bei Strichen MB_...
+ ***********************************************************************/
+void MarksToColumns(void)
+{
+    word part, index, column;
+    byte number;
+
+    if (!g_markCount) return;
+    FOR_EACH_PART(part) {
+        column = 0;
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (!number || number > g_markCount || !g_lockedMarks[number - 1].MK_bar) continue;
+            while (column < g_layoutColumnCount && (g_layoutColumns[column].CO_kind == COL_NOTE ||
+                   g_layoutColumns[column].CO_time <= ONSET(part, index))) column++;
+            if (column >= g_layoutColumnCount) break;
+            g_layoutColumns[column].CO_flags |= g_lockedMarks[number - 1].MK_bar;
+        }
+    }
+}
+
+/***********************************************************************
+ *              ChordSpacing
+ ***********************************************************************
+ * ZWECK:       Spalten so weit auseinander, dass zwei Akkordsymbole
+ *              nicht ineinander laufen.
+ * AUFGERUFEN:  Layout nach Schritt 3c (Col.CO_x = vorlaeufige Breite)
+ * VORGEHEN:    Je Notenzeile von Akkord zu Akkord: Reichen die Breiten
+ *              dazwischen nicht, bekommt die Spalte des ersten den Rest.
+ ***********************************************************************/
+void ChordSpacing(GStateHandle gstate)
+{
+    word  part, index, column, from, k;
+    sword need, have;
+    byte  number;
+    const char *chord;
+
+    if (!g_markCount) return;
+    if (gstate) {
+        GrSetFont(gstate, FID_DTC_URW_SANS, MakeWWFixed(ChordPt()));
+        GrSetTextStyle(gstate, 0, TS_BOLD | TS_ITALIC | TS_UNDERLINE);
+    }
+    FOR_EACH_PART(part) {
+        column = 0;
+        from = 0xffff;
+        need = 0;
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (!number || number > g_markCount) continue;
+            chord = g_lockedMarks[number - 1].MK_chord;
+            if (!*chord) continue;
+            while (column < g_layoutColumnCount && (g_layoutColumns[column].CO_kind != COL_NOTE ||
+                   g_layoutColumns[column].CO_time < ONSET(part, index))) column++;
+            if (column >= g_layoutColumnCount) break;
+            if (from != 0xffff) {
+                have = 0;
+                for (k = from; k < column && have < need; k++) have += g_layoutColumns[k].CO_x;
+                if (have < need) g_layoutColumns[from].CO_x += need - have;
+            }
+            from = column;
+            k = strlen(chord);
+            need = (sword) (gstate ? GrTextWidth(gstate, chord, k) * UNITS_PER_POINT : SyllableWidth(chord, k, ChordPt())) +
+                   g_staffLineSpacing;
+        }
+    }
+}
+
+/***********************************************************************
+ *              MarksRoom
+ ***********************************************************************
+ * ZWECK:       Platz ueber den Notenzeilen von System sys fuer Akkorde
+ *              und (oberste Zeile) Klammern der Schluesse, Fine, D.C.
+ * PARAMETER:   above  Hoehe der Noten je Zeile; waechst entsprechend
+ *              Ergebnis in SY_chordY (Grundlinie der Akkorde ueber der
+ *              obersten Notenlinie) und SY_voltaY (Klammer), 0 = nichts
+ ***********************************************************************/
+void MarksRoom(Sys *sys, sword *above)
+{
+    word part, index, column, staff;
+    byte number;
+
+    sys->SY_voltaY = 0;
+    for (part = 0; part < g_scoreHeader.SH_staffCount; part++) sys->SY_chordY[part] = 0;
+    FOR_EACH_PART(part) {
+        staff = PART_STAFF(part);
+        if (!g_markCount || sys->SY_chordY[staff]) continue;
+        for (index = sys->SY_firstEvent[part]; index < g_staffEventCount[part] && ONSET(part, index) < sys->SY_end; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (number && number <= g_markCount && g_lockedMarks[number - 1].MK_chord[0]) {
+                if (above[staff] < g_staffLineSpacing) above[staff] = g_staffLineSpacing;
+                sys->SY_chordY[staff] = above[staff] + g_staffLineSpacing / 2;
+                above[staff] = sys->SY_chordY[staff] + ChordPt() * UNITS_PER_POINT;
+                break;
+            }
+        }
+    }
+    if (!g_markCount) return;
+    for (column = sys->SY_firstColumn; column <= sys->SY_lastColumn; column++) {
+        if (g_layoutColumns[column].CO_kind == COL_NOTE || !(g_layoutColumns[column].CO_flags & MB_TOP)) continue;
+        if (above[0] < g_staffLineSpacing) above[0] = g_staffLineSpacing;
+        above[0] += g_staffLineSpacing * 5 / 2;
+        sys->SY_voltaY = above[0];
+        break;
+    }
+}
+
+#pragma code_seg()
+#pragma code_seg("ChordCode")
+
+/***********************************************************************
+ *              ChordRoot
+ ***********************************************************************
+ * ZWECK:       Einen Grund- oder Basston am Anfang von source transponieren.
+ * PARAMETER:   source  Text ("Fis7", "Bb", "am")
+ *              out     Ergebnis (nur der Ton, mit 0)
+ *              german  B ist der Ton unter H (sonst: H gibt es nicht)
+ * RUECKGABE:   gelesene Zeichen; 0: das ist kein Ton
+ * VORGEHEN:    Schreibweise bleibt: Kleinbuchstabe (Moll) bleibt klein,
+ *              "is"/"es" bleiben Silben, "#"/"b" bleiben Zeichen. Bei
+ *              "Es" und "As" darf kein "us" folgen ("Esus4" = E).
+ ***********************************************************************/
+static word ChordRoot(const char *source, char *out, sword steps, sword semis, Boolean german)
+{
+    static const char names[] = "CDEFGAH";
+    static const byte semi[7] = { 0, 2, 4, 5, 7, 9, 11 };
+    char    c = source[0], up;
+    Boolean low = FALSE, words = FALSE;
+    sword   deg, alter = 0, newDegree, newDeg, used2;
+    word    used = 1;
+
+    if (c >= 'a' && c <= 'z') {
+        low = TRUE;
+        up = (char) (c - 'a' + 'A');
+    } else {
+        up = c;
+    }
+    if (up == 'B') {
+        deg = 6;
+        if (german) alter = -1;
+    } else {
+        for (deg = 0; deg < 7 && names[deg] != up; deg++) ;
+        if (deg == 7) return 0;
+    }
+    /* Vorzeichen dahinter */
+    if (source[1] == '#') {
+        alter++;
+        used = 2;
+    } else if (source[1] == 'b') {
+        if (up != 'B' || !german) alter--;     /* "Bb" ist auch hier B */
+        used = 2;
+    } else if (source[1] == 'i' && source[2] == 's') {
+        alter++;
+        words = TRUE;
+        used = 3;
+    } else if (source[1] == 'e' && source[2] == 's') {
+        alter--;
+        words = TRUE;
+        used = 3;
+    } else if ((up == 'E' || up == 'A') && source[1] == 's' && source[2] != 'u') {
+        alter--;
+        words = TRUE;
+        used = 2;
+    }
+    /* neuer Stammton, dann die Alteration, die genau semis ergibt */
+    newDegree = deg + steps + 70;
+    newDeg = newDegree % 7;
+    alter = (semi[deg] + alter + semis) - (semi[newDeg] + (newDegree / 7 - 10) * 12);
+    if (alter > 1) {                       /* Doppelkreuz: Nachbarton */
+        used2 = (newDeg + 1) % 7;
+        alter -= semi[used2] + (used2 ? 0 : 12) - semi[newDeg];
+        newDeg = used2;
+    } else if (alter < -1) {
+        used2 = (newDeg + 6) % 7;
+        alter += semi[newDeg] + (newDeg ? 0 : 12) - semi[used2];
+        newDeg = used2;
+    }
+    /* schreiben */
+    used2 = 0;
+    c = names[newDeg];
+    if (newDeg == 6 && !german) c = 'B';
+    if (newDeg == 6 && german && alter < 0) {
+        c = 'B';
+        alter = 0;
+    }
+    out[used2++] = low ? (char) (c - 'A' + 'a') : c;
+    if (alter > 0) {
+        if (words) { out[used2++] = 'i'; out[used2++] = 's'; }
+        else out[used2++] = '#';
+    } else if (alter < 0) {
+        if (words) {
+            if (newDeg != 2 && newDeg != 5) out[used2++] = 'e';   /* Es, As ohne e */
+            out[used2++] = 's';
+        } else {
+            out[used2++] = 'b';
+        }
+    }
+    out[used2] = 0;
+    return used;
+}
+
+/***********************************************************************
+ *              ChordTranspose
+ ***********************************************************************
+ * ZWECK:       Akkordsymbol transponieren: Grundton und Basston hinter
+ *              dem Schraegstrich; alles andere (7, m, sus4) bleibt.
+ *              Was nicht mit einem Ton anfaengt, bleibt, wie es ist.
+ ***********************************************************************/
+void ChordTranspose(char *chord, sword steps, sword semis, Boolean german)
+{
+    char buf[CHORD_MAX * 2 + 8], root[8];
+    word i = 0, n = 0, k;
+
+    k = ChordRoot(chord, root, steps, semis, german);
+    if (!k) return;
+    strcpy(buf, root);
+    n = strlen(root);
+    i = k;
+    while (chord[i] && n < CHORD_MAX) {
+        buf[n++] = chord[i];
+        if (chord[i++] != '/') continue;
+        k = ChordRoot(chord + i, root, steps, semis, german);
+        if (!k) continue;
+        strcpy(buf + n, root);
+        n += strlen(root);
+        i += k;
+    }
+    if (n > CHORD_MAX) n = CHORD_MAX;
+    memcpy(chord, buf, n);
+    chord[n] = 0;
+}
+
+/* Alle Akkordsymbole der Partitur transponieren. Deutsche Schreibweise
+ * (B = b, H = h) gilt in der deutschen Ausgabe und immer dann, wenn ein
+ * H vorkommt. */
+void MarksTranspose(sword steps, sword semis)
+{
+    Mark   *mark;
+    word    i;
+    char    c;
+#ifdef NS_LANG_EN
+    Boolean german = FALSE;
+#else
+    Boolean german = TRUE;
+#endif
+
+    mark = (Mark *) MemLock(g_marksHandle);
+    for (i = 0; i < g_markCount; i++) {
+        c = mark[i].MK_chord[0];
+        if (c == 'H' || c == 'h') german = TRUE;
+    }
+    for (i = 0; i < g_markCount; i++) {
+        ChordTranspose(mark[i].MK_chord, steps, semis, german);
+        /* Rest leeren: MarkPut vergleicht ganze Eintraege */
+        c = (char) strlen(mark[i].MK_chord);
+        memset(mark[i].MK_chord + c, 0, CHORD_MAX + 1 - c);
+    }
+    MemUnlock(g_marksHandle);
+}
+
+#pragma code_seg()
+#pragma code_seg("PlanCode")
+
+/***********************************************************************
+ *              Ablauf mit Wiederholungen
+ ***********************************************************************
+ * Die Partitur wird in Stuecke zerlegt, die nacheinander erklingen.
+ * Abspielen (BuildPlay) und MIDI (WriteMidi) gehen diese Liste durch;
+ * ohne Zeichen ist es ein einziges Stueck.
+ ***********************************************************************/
+static dword planLen;                   /* bisherige Laenge in Ticks */
+
+/* Beginn von Takt i, vom Anfang an gezaehlt (mit Auftakt ist Takt 0 der
+ * Auftakt, sonst Takt 1) */
+/* Anfang des i-ten Takts, von 0 gezaehlt (ein Auftakt zaehlt mit) */
+#define PlanBar(i)  MeasureTime((i) + MeasureNumber(0))
+
+/* Stueck anhaengen; FALSE: Liste voll */
+static Boolean PlanAdd(dword from, dword to, byte pass)
+{
+    PlaySeg *seg;
+
+    if (to <= from) return TRUE;
+    if (g_playSegCount >= MAX_PLAY_SEGMENTS) return FALSE;
+    seg = &g_playSegs[g_playSegCount++];
+    seg->PS_from = from;
+    seg->PS_to = to;
+    seg->PS_at = planLen;
+    seg->PS_pass = pass;
+    planLen += to - from;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              PlanWalk
+ ***********************************************************************
+ * ZWECK:       Takte in der Reihenfolge durchgehen, in der sie gespielt
+ *              werden.
+ * PARAMETER:   barFlags  Zeichen je Takt, barCount Takte
+ *              end       Ende der Musik
+ * VORGEHEN:    second: Dieser Abschnitt laeuft zum zweiten Mal. Dann
+ *              wird der 1. Schluss uebersprungen, und am Ende geht es
+ *              weiter statt zurueck. Fehlt der Anfang, gilt der Anfang
+ *              des Stuecks bzw. die Stelle hinter der letzten
+ *              Wiederholung. Nach D.C. laeuft alles ohne
+ *              Wiederholungen bis Fine (oder zum Schluss).
+ *              Jeder Ruecksprung kommt nur einmal vor, die Schleife
+ *              endet also immer.
+ ***********************************************************************/
+static void PlanWalk(const byte *barFlags, word barCount, dword end)
+{
+    word    i = 0, start = 0, seg = 0;
+    Boolean second = FALSE, daCapo = FALSE;
+
+#define BarEnd(k)   (((k) + 1 < barCount) ? PlanBar((k) + 1) : end)
+#define Pass()      ((byte) ((second && !daCapo) ? 1 : 0))
+    while (i < barCount) {
+        if ((barFlags[i] & MB_START) && i != start && !daCapo) {
+            /* neue Wiederholung: Stueck teilen, der Durchgang wechselt */
+            if (second && !PlanAdd(PlanBar(seg), PlanBar(i), Pass())) return;
+            if (second) seg = i;
+            start = i;
+            second = FALSE;
+        }
+        if ((barFlags[i] & MB_VOLTA) == MB_VOLTA1 && (second || daCapo)) {
+            if (!PlanAdd(PlanBar(seg), PlanBar(i), Pass())) return;
+            while (i < barCount && (barFlags[i] & MB_VOLTA) == MB_VOLTA1) i++;
+            seg = i;
+            continue;
+        }
+        if ((barFlags[i] & MB_FINE) && daCapo) {
+            (void) PlanAdd(PlanBar(seg), BarEnd(i), Pass());
+            return;
+        }
+        if ((barFlags[i] & MB_END) && !daCapo) {
+            if (!PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
+            if (!second) {
+                second = TRUE;
+                seg = i = start;
+                continue;
+            }
+            second = FALSE;
+            seg = start = i + 1;
+        } else if (second && (barFlags[i] & MB_VOLTA) == MB_VOLTA2 &&
+                   (i + 1 >= barCount || !(barFlags[i + 1] & MB_VOLTA2))) {
+            /* 2. Schluss zu Ende: die Wiederholung ist vorbei */
+            if (!PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
+            second = FALSE;
+            seg = start = i + 1;
+        }
+        if ((barFlags[i] & MB_DC) && !daCapo) {
+            if (seg <= i && !PlanAdd(PlanBar(seg), BarEnd(i), Pass())) return;
+            daCapo = TRUE;
+            second = FALSE;
+            seg = start = i = 0;
+            continue;
+        }
+        i++;
+    }
+    if (seg < barCount) (void) PlanAdd(PlanBar(seg), end, Pass());
+#undef BarEnd
+#undef Pass
+}
+
+/***********************************************************************
+ *              PlanBuild
+ ***********************************************************************
+ * ZWECK:       g_playSegs fuellen: Ablauf ab Partiturzeit from.
+ * AUFGERUFEN:  BuildPlay (F5, F6), WriteMidi
+ * VORGEHEN:    Zeichen je Takt sammeln, Takte durchgehen (PlanWalk).
+ *              Mit from > 0 beginnt der Ablauf dort, wo diese Stelle
+ *              zum ersten Mal erklingt.
+ *              Der letzte Takt gilt als voll, auch wenn Noten fehlen;
+ *              mit Auftakt endet er mit der letzten Note, denn der
+ *              Auftakt fuellt ihn beim Zurueckspringen auf.
+ ***********************************************************************/
+void PlanBuild(dword from)
+{
+    dword     total = 0, end, cut;
+    word      part, index, barCount, i, k;
+    MemHandle block = NullHandle;
+    byte     *barFlags, number;
+
+    g_playSegCount = 0;
+    planLen = 0;
+    LockAll();
+    FOR_EACH_PART(part)
+        if (ONSET(part, g_staffEventCount[part]) > total) total = ONSET(part, g_staffEventCount[part]);
+    if (total && MarksAny(MB_ALL)) {
+        barCount = MeasureNumber(total - 1) - MeasureNumber(0) + 1;
+        block = MemAlloc(barCount, HF_SWAPABLE, HAF_ZERO_INIT);
+        if (block) {
+            barFlags = (byte *) MemLock(block);
+            FOR_EACH_PART(part)
+                for (index = 0; index < g_staffEventCount[part]; index++) {
+                    number = g_lockedStaffEvents[part][index].NE_mark;
+                    if (!number || number > g_markCount) continue;
+                    i = MeasureNumber(ONSET(part, index)) - MeasureNumber(0);
+                    if (i < barCount) barFlags[i] |= g_lockedMarks[number - 1].MK_bar;
+                }
+            end = PickupTicks() ? total : PlanBar(barCount);
+            PlanWalk(barFlags, barCount, end);
+            MemUnlock(block);
+            MemFree(block);
+        }
+    }
+    if (!g_playSegCount) (void) PlanAdd(0, total ? total : 1, 0);
+    UnlockAll();
+    if (!from) return;
+    /* vorn abschneiden */
+    for (k = 0; k < g_playSegCount; k++)
+        if (from >= g_playSegs[k].PS_from && from < g_playSegs[k].PS_to) break;
+    if (k >= g_playSegCount) {            /* Stelle erklingt nie: allein */
+        g_playSegCount = 0;
+        planLen = 0;
+        (void) PlanAdd(from, (total > from) ? total : from + 1, 0);
+        return;
+    }
+    cut = g_playSegs[k].PS_at + (from - g_playSegs[k].PS_from);
+    for (i = 0; i + k < g_playSegCount; i++) {
+        g_playSegs[i] = g_playSegs[i + k];
+        if (!i) {
+            g_playSegs[0].PS_from = from;
+            g_playSegs[0].PS_at = 0;
+        } else {
+            g_playSegs[i].PS_at -= cut;
+        }
+    }
+    g_playSegCount -= k;
+}
+
+/* Nur ein Stueck, ohne auf Wiederholungszeichen zu achten: ein
+ * Durchgang der Schleife (nloop.goc) */
+void PlanRange(dword from, dword to)
+{
+    g_playSegCount = 0;
+    planLen = 0;
+    (void) PlanAdd(from, to, 0);
+}
+
+/* Partiturzeit zu einer Zeit seit Beginn des Abspielens */
+dword PlanScoreTime(dword at)
+{
+    word i;
+
+    for (i = 0; i + 1 < g_playSegCount; i++) if (at < g_playSegs[i + 1].PS_at) break;
+    return g_playSegs[i].PS_from + (at - g_playSegs[i].PS_at);
+}
+
+/* Kommt jede Note mindestens einmal vor? Hinter einem D.C. mitten im
+ * Stueck nicht; die MIDI-Datei braucht sie aber fuer den Import. */
+Boolean PlanComplete(void)
+{
+    word  part, index, i;
+    dword time;
+
+    FOR_EACH_PART(part)
+        for (index = 0; index < g_staffEventCount[part]; index++) {
+            time = EventOnset(part, index);
+            for (i = 0; i < g_playSegCount; i++)
+                if (time >= g_playSegs[i].PS_from && time < g_playSegs[i].PS_to) break;
+            if (i >= g_playSegCount) return FALSE;
+        }
+    return TRUE;
+}
+
+#pragma code_seg()

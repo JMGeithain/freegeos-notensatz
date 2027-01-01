@@ -1,0 +1,99 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nlayout.goh - Schnittstelle: Satz: Takte, Spalten, Zeilen- und Seitenumbruch (UI-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in nlayout.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen stehen
+ *  in nstate.goh.
+ ***********************************************************************/
+
+#ifndef NLAYOUT_GOH
+#define NLAYOUT_GOH
+
+#define ONSET(s, e)   (g_onsetTimes[g_onsetOffsets[s] + (e)])
+#define SY_HYPH     1           /* Silbe mit Bindestrich zur naechsten */
+#define SY_SKIP     2           /* "_": diese Note bekommt keine Silbe */
+#define SlotCount(s)    SlotIndex(s, g_staffEventCount[s])
+/* Liedtext: Schriftgroesse (Punkte) und Zeilenhoehe (intern) */
+#define LyricsPointSize()   TextElementPointSize(TE_LYRICS)
+#define LyricsLineHeight()  ((sword) (LyricsPointSize() * UNITS_PER_POINT * 13 / 10))
+/* Kopfzeilen: Beim Schreiben erscheinen auch die leeren (Platzhalter) */
+#define HeaderShowAll() (g_mouseMode == MM_TEXT && !g_printing)
+#define HeaderShown(t)   ((t)[0] || HeaderShowAll())
+#define RIGHTS_Y    (PG_H - 30 * UNITS_PER_POINT)   /* Grundlinie der Rechte-Zeile */
+
+typedef struct {
+    byte    part;                   /* Notenzeile und Stimme */
+    dword   time;                   /* Zeit unter dem Mauszeiger */
+    word    eventIndex;                     /* getroffenes Ereignis oder 0xffff */
+    word    pos;                    /* Einfuegestelle */
+    sword   step;                   /* Stufe unter dem Mauszeiger */
+    Boolean isNote;                 /* getroffenes Ereignis ist eine Note */
+} HitInfo;
+
+/* Strophen unter Notenzeile s, beide Stimmen zusammen (0: kein Liedtext) */
+#define STAFF_LYRICS(s) (g_verseCount[s] + g_verseCount[VOICE2(s)])
+
+/* Dienste dieses Moduls */
+char * AppendStringField(char *buf, optr object, word n);
+char * AppendNumber(char *p, word value, word digits);
+word PageWidthPt(void);
+word PageHeightPt(void);
+word PageColumns(void);
+void LayoutAlloc(void);
+void LockAll(void);
+void UnlockAll(void);
+dword PickupTicks(void);
+dword MeasureStart(dword time);
+dword NextBar(dword time);
+word MeasureNumber(dword time);
+Boolean BeamedWithNext(word part, word index);
+void AccidentalReset(dword time);
+byte AccidentalShow(sword step, sword alter, Boolean tied);
+Boolean TiedFromPrevious(word part, word index, sword step);
+void TextElementFormat(byte element, FontID *fid, sword *pointSize, TextStyle *style);
+sword TextElementPointSize(byte element);
+char * TextElementText(byte element, word *max);
+sword TextWidth(GStateHandle gstate, byte element, const char *p, word len);
+const char * VerseStart(word staff, word verse);
+const char * NextSyllable(const char **source, word *len, byte *flags);
+Boolean LyricSlot(word part, word index);
+sword TitleRows(sword *yTitle, sword *ySub, sword *yNames, sword *yTempo);
+word SlotEvent(word part, word k);
+word SlotIndex(word part, word index);
+void Layout(void);
+sword DocumentWidth(void);
+sword DocumentHeight(void);
+sword PageLeft(word p);
+sword PageTop(word p);
+word PageAt(sword x, sword y, sword *pageX, sword *pageY);
+Boolean PageInRect(word p, sword areaLeft, sword areaTop, sword right, sword bottom);
+void Relayout(void);
+dword EventOnset(word part, word index);
+word EventAtTime(word part, dword time);
+sword ColumnX(word i, dword time);
+word SystemAt(dword time);
+sword CursorX(word *sysIndex);
+void ShowCursor(void);
+void CursorInvalidate(void);
+void EventsInvalidate(word staff, word first, word end);
+void MeasureInvalidate(void);
+dword LayoutChecksum(void);
+Boolean HitTest(sword x, sword y, HitInfo *hit);
+void UpdateStatus(void);
+void LayerMenuUpdate(void);         /* Haken "Aktive Ebene", notensat.goc */
+
+byte BarFlagsAfter(word column);         /* Zeichen des Takts hinter Spalte c */
+sword HeaderWidth(word column);
+Boolean HeaderMeter(word column);
+dword ColumnStart(word column);
+sword KeyChangeSigns(word regionIndex);
+sword ChangeWidth(dword time);
+
+/* Segmentuebergreifend (LyricCode -> LayoutCode): nicht static. */
+word VerseCount(word staff);
+sword LyricWidth(GStateHandle gstate, const char *p, word len);
+sword SyllableWidth(const char *p, word len, sword pointSize);
+
+#endif

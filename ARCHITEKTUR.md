@@ -1,6 +1,6 @@
-# Notensatz 2.12 – Architektur (1. Januar 2027)
+# Notensatz 2.13 – Architektur (1. Januar 2027)
 
-> **Stand:** Version 2.12 (Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.13 (Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -35,8 +35,8 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 
 | Ordner | Inhalt |
 |---|---|
-| `Notensatz/` | `.gp`, `.rev`, `local.mk`, gemeinsame Typen (`ntypes.goh`) und Variablen (`nstate.goh`) |
-| `Main/` | `notensat.goc` (Hauptprogramm), `nclasses.goh` |
+| `Notensat/` | `notensat.goh` (**Haupt-Header, hier anfangen**), `ntypes.goh` (Typen), `nstate.goh` (gemeinsame Variablen), `.gp`, `.rev`, `local.mk` |
+| `Main/` | `notensat.goc` (Hauptprogramm), `nstate.goc` (Anfangswerte der gemeinsamen Variablen), `nclasses.goh` |
 | `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice`, `nmeter` |
 | `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
@@ -48,7 +48,12 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 - In Unterordnern liegender Code verträgt keine Code-Dateien im
   Hauptordner. `@include` nennt den Ordner mit (`"Score/nlayout.goh"`).
 - `pmake depend` meldet für `Bridge` „parse error“. Das ist ohne Folgen.
-- **`g_`** steht vor jeder Variablen, die mehrere Module benutzen.
+- **Ein Modul bindet nur `notensat.goh` ein**, dazu allenfalls seine
+  Datentabellen. Die Reihenfolge der Header steht allein dort.
+- **`g_`** steht vor jeder Variablen, die mehrere Module benutzen. Sie stehen
+  alle in `nstate.goh`, nach Themen, und in derselben Reihenfolge mit ihren
+  Anfangswerten in `Main/nstate.goc`. Was nur ein Modul braucht, ist dort
+  `static` und hat kein `g_`. In den Headern der Module stehen keine Variablen.
 - **Große Tabellen** (`kdata.goh`, `nglyph.goh`) sind Chunks in den
   LMem-Resourcen `SynthData` und `GlyphData`: `MemLock(OptrToHandle(@X))`,
   `LMemDeref(@X)`, danach `MemUnlock()`. Der Prüfstand meldet einen
@@ -80,14 +85,13 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
   `FileNC_…`/`FileNP_…` Körper der gleichnamigen Nachrichten.
 - **Kommentare:** größere Funktionen haben einen Kopf (ZWECK, PARAMETER,
   RÜCKGABE, VORGEHEN), kleine eine Zeile davor; gemeinsame Variablen sind
-  bei Definition und `extern` erklärt.
+  in `nstate.goh` erklärt.
 
 ## Module (Musterumbau 2.0.1, 25. Dezember 2026)
 
 Jede Implementierung ist eine eigene `.goc`-Übersetzungseinheit;
-die gleichnamige `.goh` enthält nur Deklarationen, Prototypen und
-`extern`-Zustände (Anmerkung von RainerB, Jirka Kunze und Wilfried:
-Code in `.goc` statt `.goh`, sprechende Variablennamen).
+die gleichnamige `.goh` enthält nur Konstanten, Typen und Prototypen
+(Anmerkung von RainerB, Jirka Kunze und Wilfried: Code in `.goc` statt `.goh`, sprechende Variablennamen).
 
 - `nlang.goh` (Texte), `nmenu.goh`, `ndialog.goh`, `nbar.goh` –
   Oberfläche, nur von `notensat.goc` eingebunden (2.0.2).
@@ -96,30 +100,31 @@ Code in `.goc` statt `.goh`, sprechende Variablennamen).
 - Jedes Modul braucht ein **eigenes Code-Segment**: Zwei Module im
   selben Segment (`DocCode`) ließen den Linker die `static`-Funktionen
   des zweiten nicht finden.
-- `Notensatz/Main/notensat.goc` – Hauptprogramm,
-  Eingabe, gemeinsamer Zustand, **alle `@method`-Einträge**.
-- `Notensatz/Main/nclasses.goh` – nur Klassendeklarationen (mit
+- `Notensat/Main/notensat.goc` – Hauptprogramm,
+  Eingabe, **alle `@method`-Einträge**.
+- `Notensat/Main/nclasses.goh` – nur Klassendeklarationen (mit
   `@ifndef`-Schutz; `#ifndef` macht Klassen für den
   GOC-Präprozessor unsichtbar).
-- `Notensatz/nstate.goh` – `extern`-Deklarationen des gemeinsamen
-  Zustands und Prototypen der Dienste des Hauptmoduls.
+- `Notensat/nstate.goh` – alle gemeinsamen Variablen (seit 2.13).
+- `Notensat/notensat.goh` – Haupt-Header (seit 2.13), am Ende die Dienste
+  des Hauptmoduls.
 - `nlayout.goc`, `ndraw.goc`, `nfile.goc`, `nmidi.goc`,
   `nclip.goc`, `nsound.goc` – Satz, Zeichnen, Dateien/Undo,
   MIDI, Zwischenablage, Klang. Schnittstellen in den gleichnamigen
   `.goh`. Exportiert wird nur, was ein anderes Modul ruft; der Rest
   bleibt `static`. Segmentübergreifend gerufene Funktionen dürfen
   nicht `static` sein (Linker meldet sonst „undefined“).
-- `Notensatz/Graphic/ngrobj.goc` / `ngrobj.goh` – Grafikschicht (Klassen,
+- `Notensat/Graphic/ngrobj.goc` / `ngrobj.goh` – Grafikschicht (Klassen,
   Bodies, Ebenen, Werkzeuge, Transfer), schon vorher eigenes Modul.
-- `Notensatz/Bridge/bridgeManager.asm` – kleine Assembler-Brücke für
+- `Notensat/Bridge/bridgeManager.asm` – kleine Assembler-Brücke für
   `MSG_GB_CREATE_GROBJ_TRANSFER_FORMAT` (falsche C-Signatur in
   `grobj.goh`), nach dem Muster von VConvert.
-- `Notensatz/ntypes.goh` – gemeinsame Typen, u. a. das alte
+- `Notensat/ntypes.goh` – gemeinsame Typen, u. a. das alte
   Grafikformat für den Konverter.
 - Daten-`.goh` bleiben Daten: `kdata.goh` (nur noch in `nsound.goc`
   bzw. `ndraw.goc` eingebunden, nicht doppelt), `nglyph.goh`,
   `ntool.goh`, `nicon.goh`, `klogo.goh`.
-- `NotensatzEN/` – englische Fassung, gleicher Token. **Nur eine
+- `Notensen/` – englische Fassung, gleicher Token. **Nur eine
   Sprachfassung darf in `WORLD` liegen.**
 - `platform geos201` in der `.gp`-Datei (Hinweis von RainerB zu
   BBX 4.13). Token `NOTS`/16506 und Code-Ressourcen unverändert.
@@ -128,15 +133,14 @@ Code in `.goc` statt `.goh`, sprechende Variablennamen).
 
 1. Klassen aus dem Hauptmodul in eine Deklarations-`.goh` ziehen
    (`@ifndef`-Schutz), Objekte bleiben im Hauptmodul.
-2. Gemeinsamen Zustand: Definitionen **einmal** im Hauptmodul,
-   Deklarationen `extern` in einer Zustands-`.goh`. Modul-private
-   Variablen bleiben `static` im Modul, Konstanten-Tabellen ebenso
-   (nur `extern`-Deklaration in der Schnittstelle).
-3. Jede Implementierungs-`.goh` wird `.goc` mit Modul-Prolog
-   (Sprachschalter, System-Includes, Typen, Klassen, Zustand, alle
-   Modul-Schnittstellen, `@extern object`/`@extern chunk` für die
-   benutzten Objekte und Texte) plus Schnittstellen-`.goh` mit
-   Guard, Makros, Typen, `extern`, Prototypen.
+2. Gemeinsamen Zustand: Deklarationen nach Themen in **einer** `.goh`,
+   Definitionen **einmal** in einer eigenen `.goc`. Modul-private
+   Variablen und Tabellen bleiben `static` im Modul.
+3. Jede Implementierungs-`.goh` wird `.goc`. Sie bindet nur den
+   Haupt-Header ein (`<name>.goh`: Sprachschalter, System-Includes, Typen,
+   Klassen, Modul-Schnittstellen, Zustand), dazu `@extern object` und
+   `@extern chunk` für die benutzten Objekte und Texte. Ihre
+   Schnittstellen-`.goh` enthält Guard, Makros, Typen, Prototypen.
 4. **Methoden einer Klasse nur in einer Übersetzungseinheit.**
    Stehen `@method`-Einträge derselben Klasse in mehreren `.goc`,
    erzeugt jede eine eigene `ClassStruct`-Kopie; beim Binden
@@ -322,7 +326,7 @@ auf 1.4-Basis, auf Johannes' ausdrückliche Freigabe geholt, gebaut,
 in Basebox geprüft und auf `grobj-2.0` portiert. Kein Upload/Push/
 Merge, `main` unverändert.
 
-- `Notensatz/nmidi.goh` ist die 1084-zeilige `.goh`-Implementierung
+- `Notensat/nmidi.goh` ist die 1084-zeilige `.goh`-Implementierung
   aus dem PR. Ehrlich: Sie bleibt `.goh` (RainerB/Jirka-Kritik) und
   wird nicht vermehrt; neue Logik gehört in eigene Module.
 - Menü/Dialog sind echte PC/GEOS-Elemente (GenTrigger,
@@ -797,7 +801,7 @@ hochgeladen, `main` unverändert, 1.4 ausgeliefert.
 
 ## Mehrere Noten markieren (2.6)
 
-- Markierung = `g_selectionAnchor` bis `g_selectedEvent` in `g_curPart`.
+- Markierung = `selectionAnchor` bis `g_selectedEvent` in `g_curPart`.
   Immer über `SelectNone`, `SelectNote`, `SelectTo` setzen und mit
   `SelectionGet` lesen (`nselect.goc`, Resource `SelectCode`).
 - Cursor bewegen: `CursorSave`, ändern, `CursorChanged`. Neu gezeichnet wird

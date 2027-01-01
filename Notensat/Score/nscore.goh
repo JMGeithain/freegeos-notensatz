@@ -1,0 +1,52 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nscore.goh - Schnittstelle des Moduls nscore.goc
+ *
+ *  Die Partitur im Speicher: Platz fuer Noten und Liedtext, Besetzung,
+ *  Tonhoehen, Rueckgaengig und Wiederholen.
+ ***********************************************************************/
+
+#ifndef NSCORE_GOH
+#define NSCORE_GOH
+
+/* Rueckgaengig: Vor jeder Aenderung wird ein Schnappschuss der ganzen
+ * Partitur (wie in der Datei) abgelegt. Der "saubere Stand" ist der
+ * Schnappschuss nach der letzten abgeschlossenen Aenderung: Noten-Aenderungen
+ * legen ihn vorher auf den Stapel (UndoPush), Grafik-Aenderungen meldet die
+ * Bibliothek erst hinterher (GfxChangedNotify) - dann ist er der Stand davor.
+ *
+ * SNAP_BYTES gilt fuer alle Schnappschuesse zusammen: sauberer Stand und
+ * beide Stapel. Reicht es nicht, geben die aeltesten Schritte ihren Platz
+ * her, bevor ein neuer belegt wird (CleanSnapshotRefresh). Ohne die Grenze
+ * endete ein grosses Stueck neben anderen Programmen in KR-16 (22.12.2026).
+ * Die Grafikketten liegen in der Zwischenablage-Datei und haben ihre eigene
+ * Grenze. */
+#define UNDO_MAX    50          /* Schritte je Stapel */
+#define SNAP_BYTES  96000UL     /* Grenze aller Schnappschuesse (Byte) */
+#define SNAP_GFX_KB 200         /* Grenze aller Grafikketten (KB) */
+
+/* Noten und Liedtext */
+void    ScoreInit(void);                        /* leere Partitur */
+void    ApplyPreset(byte preset);               /* Besetzung PR_... */
+Boolean StaffEnsure(word part, word need);      /* Platz fuer need Ereignisse */
+Boolean LyricsSet(word part, const char *text, word len);
+
+/* Tonhoehen */
+word    StepDegree(sword step);                 /* Stammton 0..6 (c..h) */
+sbyte   KeyAlter(word deg, sbyte key);          /* Vorzeichen der Tonart */
+byte    StepMidi(sword step, sword alter);      /* MIDI-Tonnummer */
+word    MeasureTicks(void);                     /* Takt am Anfang des Stuecks */
+
+/* Rueckgaengig */
+void    UndoPush(void);                         /* vor jeder Aenderung */
+void    UndoPut(MemHandle *stack, word *n, MemHandle block);
+void    UndoFree(MemHandle *stack, word *n);
+void    UndoClear(void);
+void    UndoUpdateUI(void);                     /* Menuepunkte schalten */
+void    DoUndo(void);
+void    DoRedo(void);
+void    CleanSnapshotRefresh(void);
+void    CleanSnapshotClear(void);
+void    SnapTrimStacks(void);
+
+#endif

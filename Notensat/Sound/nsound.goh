@@ -1,0 +1,45 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     nsound.goh - Schnittstelle: Klang: Synthesizer, FM, Wiedergabe-Steuerung (Prozess-Thread)
+ *
+ *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
+ *  Die Implementierung steht in nsound.goc als eigene
+ *  Uebersetzungseinheit. Gemeinsame Variablen stehen
+ *  in nstate.goh.
+ ***********************************************************************/
+
+#ifndef NSOUND_GOH
+#define NSOUND_GOH
+
+/* Eine klingende Stimme des Synthesizers. Phase und Schritt sind Lage und
+ * Vorschub in der Wellentabelle (obere 8 Bit = Index in 256 Werte). */
+typedef struct {
+    byte   VO_active;           /* 0 = frei */
+    byte   VO_note;             /* Taste (MIDI-Ton) */
+    byte   VO_keyDown;          /* Taste noch gedrueckt */
+    byte   VO_stage;            /* 1 Anstieg, 2 Halten, 3 Ausklang */
+    byte   VO_waveRange;        /* Tonlage: welche Wellentabelle */
+    byte   VO_velocity;         /* Anschlag 0 .. 127 */
+    dword  VO_phase, VO_step;   /* erste Welle */
+    dword  VO_phase2, VO_step2; /* zweite, leicht verstimmte Welle */
+    sdword VO_envelope;         /* Huellkurve, 0 .. ENV_MAX */
+    word   VO_fade;             /* langsames Verklingen, Q15 */
+    word   VO_morph;            /* Blende hell -> ruhig, Q15 */
+    word   VO_decayFactor;      /* je Schritt: Abfall nach dem Anschlag, */
+    word   VO_fadeFactor;       /* ... Verklingen beim Halten, */
+    word   VO_releaseFactor;    /* ... Ausklang nach dem Loslassen */
+    word   VO_age;              /* Nummer des Anschlags; die aelteste Stimme
+                                 * wird bei Bedarf frei gemacht */
+} Voice;
+
+/* Dienste dieses Moduls */
+void SilenceAll(void);
+void HallClear(void);
+void SetInstrument(word i);
+void Pump(void);
+void FmAllOff(void);
+void NoteEvent(word note, word vel);
+void SoundInit(void);
+void SoundExit(void);
+
+#endif

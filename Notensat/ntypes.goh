@@ -1,0 +1,399 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.13 fuer FreeGEOS
+ *  DATEI:     ntypes.goh - gemeinsame Konstanten und Datentypen
+ *
+ *  Nur Deklarationen, keine Implementierung (RainerB/Jirka Kunze:
+ *  Code gehoert in Module/Klassen, nicht in .goh-Dateien). Diese
+ *  Datei wird von notensat.goc und ngrobj.goc gemeinsam benutzt.
+ ***********************************************************************/
+
+/* ---- Klang (wie im Klavier) ---- */
+#ifndef NUM_INSTRUMENTS
+#define NUM_INSTRUMENTS 12              /* Klaenge (Tabellen in kdata.goh) */
+#define NUM_HARMONICS   24              /* Obertoene je Klang */
+#endif
+#define SAMPLE_RATE     11025           /* Abtastwerte je Sekunde */
+/* So viele Abtastwerte werden mit derselben Lautstaerke gemischt, dann
+ * rechnet VoiceControl die Huellkurven jeder Stimme weiter (alle 3 ms) */
+#define SAMPLES_PER_ENVELOPE_STEP 32
+/* So viele Abtastwerte gehen mit einem Aufruf an den Sample-Stream */
+#define SAMPLES_PER_STREAM_WRITE 256
+#define LOOKAHEAD_SAMPLES 768           /* Vorsprung vor der Uhr */
+#define NUM_VOICES      10              /* gleichzeitig klingende Toene */
+#define NUM_WAVE_RANGES 6               /* Tonlagen mit eigener Wellentabelle */
+#define ENV_MAX     (32767L << 16)      /* Huellkurve ganz offen (Festkomma 16.16) */
+#define REVERB_BUFFER_LEN    1900       /* Hall: Abtastwerte im Echospeicher */
+#define NUM_FM_VOICES         8           /* Stimmen auf dem FM-Synthesizer */
+#define NO_NOTE     0xff                /* kein Ton (MIDI-Tonnummern bis 127) */
+/* Klangausgabe (g_settingOutput) */
+#define OUT_DIGITAL 0                   /* eigener Synthesizer ueber den Sample-Stream */
+#define OUT_SYNTH   1                   /* FM-Synthesizer der Soundkarte */
+
+/* Obertonstaerken eines Klangs (AttackHarmonics, SustainHarmonics) */
+typedef struct {
+    byte HL_level[NUM_HARMONICS];       /* 1. bis 24. Teilton, 0 .. 255 */
+} HarmonicLevels;
+
+/* Punkt im Umriss eines Notenzeichens (nglyph.goh, kdata.goh) */
+typedef struct {
+    sbyte OP_x, OP_y;
+} OutlinePoint;
+
+/* ---- Partitur ---- */
+#define MAX_STAVES    4           /* Notenzeilen je System */
+/* Jede Notenzeile kann zwei Stimmen haben (2.7). Die Noten jeder Stimme
+ * sind eine eigene Folge von Ereignissen; gezaehlt wird ueber "Parts":
+ * 0 .. 3 die erste Stimme der Zeilen 0 .. 3, 4 .. 7 die zweite. Was mit
+ * Noten zu tun hat (g_staffEventsHandle, g_curPart, ONSET), rechnet in
+ * Parts, was mit der Lage auf dem Blatt zu tun hat (Sys.SY_staffY, SH_clef), in
+ * Notenzeilen. Liedtext hat seit 2.11 jede Stimme (g_lyricsHandle). */
+#define MAX_PARTS     (2 * MAX_STAVES)
+#define PART_STAFF(p) ((p) % MAX_STAVES)        /* Notenzeile */
+#define PART_VOICE(p) ((p) / MAX_STAVES)        /* 0 = erste, 1 = zweite Stimme */
+#define VOICE2(s)     ((s) + MAX_STAVES)        /* zweite Stimme der Zeile s */
+/* alle Parts der sichtbaren Notenzeilen */
+#define FOR_EACH_PART(p) \
+    for ((p) = 0; (p) < MAX_PARTS; (p)++) if (PART_STAFF(p) < g_scoreHeader.SH_staffCount)
+#define MAX_CHORD_TONES       6           /* Toene je Akkord */
+#define MAX_STAFF_EVENTS       1500        /* Noten/Pausen je Notenzeile */
+#define STAFF_GROW_EVENTS     128         /* so viele Ereignisse kommen je Vergroesserung dazu */
+#define TICKS_PER_QUARTER         48          /* Zeiteinheiten (Ticks) je Viertel */
+#define ST_MIN      (-35)       /* tiefste Stufe: C (2 Oktaven unter c) */
+#define ST_MAX      38          /* hoechste Stufe: h'''' */
+
+/* Notenwerte: Index in durationTicks[] */
+#define DU_1        0           /* ganze */
+#define DU_2        1           /* halbe */
+#define DU_4        2           /* Viertel */
+#define DU_8        3           /* Achtel */
+#define DU_16       4           /* Sechzehntel */
+#define DU_32       5           /* Zweiunddreissigstel */
+#define NUM_DURATIONS        6          /* Zahl der Notenwerte */
+
+/* Merkmale eines Ereignisses (NEvent.NE_flags) */
+#define EF_DOT      1           /* punktiert */
+#define EF_REST     2           /* Pause */
+#define EF_TIE      4           /* Haltebogen zum naechsten Ereignis */
+#define EF_TRI      8           /* Triole: klingt nur 2/3 so lang (ab 2.1;
+                                 * aeltere Versionen spielen den vollen Wert) */
+#define EF_HIDDEN   16          /* unsichtbare Pause: fuellt die zweite Stimme
+                                 * auf, wo sie noch nicht beginnt */
+#define EF_STACC    32          /* Staccato: klingt halb so lang (2.8) */
+#define EF_ACCENT   64          /* Akzent: etwas lauter (2.8) */
+#define EF_ARTIC    (EF_STACC | EF_ACCENT)      /* alle Artikulationszeichen */
+
+/* Schluessel */
+#define CLEF_G      0           /* Violinschluessel */
+#define CLEF_F      1           /* Bassschluessel */
+#define CLEF_C      2           /* Altschluessel (C auf der 3. Linie) */
+#define CLEF_G8     3           /* Tenorschluessel: Violinschluessel mit 8 */
+#define NUM_CLEFS       4       /* Zahl der Schluessel */
+
+/* Besetzungen (Vorlagen fuer Zahl und Schluessel der Notenzeilen) */
+#define PR_TREBLE   0           /* eine Zeile, Violinschluessel */
+#define PR_BASS     1           /* eine Zeile, Bassschluessel */
+#define PR_ALTO     2           /* eine Zeile, Altschluessel */
+#define PR_PIANO    3           /* Klavier */
+#define PR_DUO      4           /* zwei Stimmen */
+#define PR_CHOIR    5           /* Chor */
+#define PR_SOLO_PNO 6           /* Solostimme mit Klavier */
+#define NUM_PRESETS     7       /* Zahl der Besetzungen */
+
+/* ---- Seite und Satz ----
+ * Gezeichnet wird in 1/8 Punkt ("interne Einheit"), damit auch der
+ * Drucker genau genug angesteuert wird. Am Anfang jeder Seite wird mit
+ * GrApplyScale(1/8) auf Punkte zurueckgerechnet. */
+#define UNITS_PER_POINT         8           /* interne Einheiten je Punkt */
+/* Seitenformate (ScoreHdr.SH_pageFormat); alte Partituren haben dort 0, also
+ * DIN A4 hochkant wie bisher. Die Masse in Punkten stehen in den
+ * Tabellen pageWidthPtTable/pageHeightPtTable (nlayout.goc), PageWidthPt()/PageHeightPt() liefern sie. */
+#define PF_A4P      0           /* DIN A4 hochkant (Vorgabe) */
+#define PF_A4L      1           /* DIN A4 quer */
+#define PF_A3P      2           /* DIN A3 hochkant */
+#define PF_A3L      3           /* DIN A3 quer */
+#define NUM_PAGE_FORMATS         4       /* Zahl der Seitenformate */
+#define PG_W        (PageWidthPt() * UNITS_PER_POINT) /* Seitenbreite (intern) */
+#define PG_H        (PageHeightPt() * UNITS_PER_POINT) /* Seitenhoehe (intern) */
+#define MG_L        (54 * UNITS_PER_POINT)  /* Seitenraender: links, */
+#define MG_R        (40 * UNITS_PER_POINT)  /* ... rechts, */
+#define MG_T        (46 * UNITS_PER_POINT)  /* ... oben, */
+#define MG_B        (52 * UNITS_PER_POINT)  /* ... unten */
+#define DOC_M       16          /* Bildschirm: Rand um die Seiten (Punkte) */
+#define PAGE_GAP    16          /* Bildschirm: Abstand der Seiten (Punkte) */
+#define MAXPAGES    200         /* hoechstens gezeigte Seiten; am Bildschirm
+                                 * stehen sie bei Bedarf in mehreren Spalten
+                                 * nebeneinander (siehe PageLeft/PageTop in
+                                 * nlayout.goh), damit die Dokumenthoehe in
+                                 * 16 Bit bleibt. Frueher war bei 30 Seiten
+                                 * Schluss und der Rest der Partitur fehlte
+                                 * im Bild (MIDI-Import, 22.12.2026). */
+#define MAXCOL      7000        /* Spalten (Zeitpunkte und Taktstriche) */
+#define MAXSYS      300         /* Systeme (Zeilen) */
+#define MAXITEM     160         /* Ereignisse je Zeile und Notenzeile */
+#define MAXVERSE    6           /* Strophen je Notenzeile */
+#define LYR_MAX     3000        /* Zeichen Liedtext je Notenzeile */
+
+/* Spaltenarten */
+#define COL_NOTE    0           /* Zeitpunkt, an dem Noten oder Pausen beginnen */
+#define COL_BAR     1           /* Taktstrich */
+#define COL_END     2           /* Schlussstrich */
+
+/* Merkmale einer Spalte (Col.CO_flags): was braucht dort mehr Platz? */
+#define CF_ACCMASK  3           /* Zahl der Vorzeichen-Spalten 0..3 */
+#define CF_DOT      4           /* Punkt hinter der Note */
+#define CF_FLAG     8           /* Faehnchen am Hals */
+#define CF_SEC      16          /* Sekunde im Akkord: Kopf neben dem Hals */
+
+/* Vorzeichen vor einer Note */
+#define ACC_NONE    0           /* keins */
+#define ACC_SHARP   1           /* Kreuz */
+#define ACC_FLAT    2           /* b */
+#define ACC_NAT     3           /* Aufloesungszeichen */
+#define ACC_DSHARP  4           /* Doppelkreuz */
+#define ACC_DFLAT   5           /* Doppel-b */
+#define ACC_N       80          /* Stufen im Vorzeichengedaechtnis */
+#define ACC_OFS     40          /* Stufe step liegt bei [step + ACC_OFS] */
+
+/* Abspielen */
+#define MAXPEV      8000        /* Ereignisse der Abspielliste; 8000 x 8 Byte
+                                 * = 64000 Byte, noch ein Heap-Block unter
+                                 * 64 KB. Die Liste wird exakt so gross
+                                 * geholt, wie das Stueck sie braucht
+                                 * (BuildPlay), die Grenze kostet also bei
+                                 * kleinen Stuecken keinen Speicher. */
+#define EV_ON       0x90        /* Ton beginnt (wie MIDI Note On) */
+#define EV_OFF      0x80        /* Ton endet (wie MIDI Note Off) */
+
+/* Maus */
+#define MM_POINTER  0           /* Zeiger: markieren, Cursor setzen */
+#define MM_NOTE     1           /* Noten setzen */
+#define MM_TEXT     2           /* Text: Liedtext und Kopfzeilen schreiben */
+#define MM_G_LINE   3           /* Grafik-Werkzeuge wie in GeoDraw: Linie */
+#define MM_G_ARROW  4           /* Pfeil */
+#define MM_G_RECT   5           /* Rechteck */
+#define MM_G_RRECT  6           /* Rechteck mit runden Ecken */
+#define MM_G_ELLIPSE 7          /* Ellipse */
+#define MM_G_POLY   8           /* Vieleck */
+#define MM_G_FRAME  9           /* ... Textrahmen, */
+#define MM_G_ROTATE 10          /* ... Drehen, */
+#define MM_G_ARC    11          /* ... Bogen, */
+#define MM_G_CURVE  12          /* ... Kurve, */
+#define MM_G_SPLINE 13          /* ... Spline */
+#define MM_LAST     MM_G_SPLINE
+#define IS_GFX_TOOL(m)  ((m) >= MM_G_LINE)
+
+/* Tasten bei markierter Grafik (GfxKey in ngrobj.goc): Nur diese
+ * Tasten gehoeren der Grafik, alle anderen (F5, Notennamen, ...)
+ * gehen weiter an die Partitur. Frueher schluckte die Markierung
+ * jede Taste, ohne etwas zu tun - Entf loeschte nicht, F5 spielte
+ * nicht (Johannes, 22.12.2026). */
+#define GK_NONE     0           /* Taste nicht fuer die Grafik */
+#define GK_DELETE   1           /* Entf: Markierung loeschen */
+#define GK_LEFT     2           /* Pfeile: Markierung schieben */
+#define GK_RIGHT    3
+#define GK_UP       4
+#define GK_DOWN     5
+#define GK_ESCAPE   6           /* Esc: Markierung aufheben */
+
+/* Grafik (ngfx.goh) */
+#define MAXGOBJ     400         /* Grafik-Objekte je Partitur */
+#define GD_MAX      32000       /* Datenblock (Text, Punkte) */
+#define GTEXT_MAX   800         /* Zeichen je Textrahmen */
+#define MAXPOLY     64          /* Punkte je Vieleck */
+#define GO_LINE     1           /* Objektarten: Linie, */
+#define GO_ARROW    2           /* Pfeil, */
+#define GO_RECT     3           /* Rechteck, */
+#define GO_RRECT    4           /* Rechteck mit runden Ecken, */
+#define GO_ELLIPSE  5           /* Ellipse, */
+#define GO_POLY     6           /* Vieleck, */
+#define GO_TEXT     7           /* Textrahmen */
+#define GF_BACK     0x01        /* hinter den Noten */
+#define GF_ARR_END  0x02        /* Pfeilspitze am Ende */
+#define GF_ARR_START 0x04       /* ... am Anfang */
+#define GF_AL_CENTER 0x08       /* Text mittig */
+#define GF_AL_RIGHT 0x10        /* Text rechtsbuendig */
+#define GF_SEL      0x80        /* markiert */
+#define GD_SOLID    0           /* Strichart: durchgezogen, */
+#define GD_DASH     1           /* gestrichelt, */
+#define GD_DOT      2           /* gepunktet */
+#define FILL_NONE   0xff        /* keine Fuellung */
+#define GP_100      0           /* Fuellmuster: Raster */
+#define NPAT        5           /* ... Zahl der Fuellmuster (100 bis 12,5 %) */
+#define GA_LINEW    0           /* Eigenschaften (GfxSetAttr): Linienbreite, */
+#define GA_DASH     1           /* Strichart GD_..., */
+#define GA_LINECOL  2           /* Linienfarbe, */
+#define GA_FILLCOL  3           /* Fuellfarbe, */
+#define GA_PAT      4           /* Fuellmuster, */
+#define GA_ARROWS   5           /* Pfeilspitzen, */
+#define GA_LINEMASK 6               /* Raster der Linie (Linien-Farbsteuerung) */
+
+/* Raster (SystemDrawMask der GEOS-Farbsteuerung) im GObj: fillPat 0..4
+ * wie frueher (GP_...), sonst MASK_BASE + SDM_...; lineMask 0 = voll */
+#define MASK_BASE   16
+
+/* Befehle im Menue Grafik (GfxArrange) */
+#define GC_SELALL   0           /* alles markieren */
+#define GC_DUP      1           /* duplizieren */
+#define GC_FRONT    2           /* ein Objekt weiter nach vorn */
+#define GC_BACK     3           /* ein Objekt weiter nach hinten */
+#define GC_TOFRONT  4           /* ganz nach vorn */
+#define GC_TOBACK   5           /* ganz nach hinten */
+#define GC_BEHIND   6           /* in die Ebene hinter den Noten */
+#define GC_BEFORE   7           /* in die Ebene vor den Noten */
+#define GC_GROUP    8           /* gruppieren */
+#define GC_UNGROUP  9           /* Gruppe aufloesen */
+#define GC_AL_LEFT  10          /* ausrichten: links, */
+#define GC_AL_HCENTER 11        /* waagrecht mittig, */
+#define GC_AL_RIGHT 12          /* rechts, */
+#define GC_AL_TOP   13          /* oben, */
+#define GC_AL_VCENTER 14        /* senkrecht mittig, */
+#define GC_AL_BOTTOM 15         /* unten */
+#define GC_ROT_LEFT 16          /* Auswahl um 15 Grad nach links drehen */
+#define GC_ROT_RIGHT 17         /* ... nach rechts */
+
+/* Textarten (Elemente), je mit eigener Schrift, Groesse und Stil */
+#define TE_TITLE    0           /* Titel */
+#define TE_SUBTITLE 1           /* Untertitel */
+#define TE_LYRICIST 2           /* Texter */
+#define TE_COMPOSER 3           /* Komponist */
+#define TE_RIGHTS   4           /* Rechte */
+#define TE_LYRICS   5           /* Liedtext (alle Notenzeilen) */
+#define NUM_TEXT_ELEMENTS         6     /* Zahl der Textarten der Partitur */
+#define TE_GOBJ     6           /* Textrahmen der Grafik (eigene Schrift) */
+#define TE_NONE     0xff        /* keine */
+
+/* Dateien */
+#define NOT_MAGIC4  "NOTSATZ4"  /* 2.0: Grafik als grobj-Transferbloecke */
+#define NOT_MAGIC   "NOTSATZ3"  /* alt: Grafik als GObj-Saetze (Konverter) */
+#define NOT_MAGIC2  "NOTSATZ2"  /* mit Liedtext, ohne Grafik */
+#define NOT_MAGIC1  "NOTSATZ1"  /* aeltere Dateien ohne Liedtext */
+/* Ergebnis beim Lesen einer Datei */
+#define FERR_OK     0           /* gelesen */
+#define FERR_OPEN   1           /* laesst sich nicht oeffnen */
+#define FERR_FORMAT 2           /* kein bekanntes Format */
+#define MIW_PARTS   0x100       /* MIDI-Import: mehr als 4 Stimmen, nur 4 uebernommen */
+#define MIW_LONG    0x200       /* MIDI-Import: zu lang, Ende abgeschnitten */
+
+typedef struct {
+    dword ID_attack;            /* Anstieg je Huellkurvenschritt (Q16) */
+    word  ID_decay;             /* Abfall nach dem Anschlag */
+    byte  ID_decayLevel;        /* ... bis zu dieser Lautstaerke (%) */
+    word  ID_fade;              /* langsames Verklingen beim Halten */
+    word  ID_release;           /* Ausklang nach dem Loslassen */
+    word  ID_morph;             /* Blende von der hellen zur ruhigen Welle */
+    byte  ID_keyScale;          /* Tastenstaffel: hohe Toene klingen kuerzer */
+    byte  ID_velocityVolume;    /* Anschlag -> Lautstaerke (%) */
+    byte  ID_velocityBright;    /* Anschlag -> Helligkeit (%) */
+    byte  ID_detune;            /* Schwebung (zweite Welle, 1/4096) */
+    byte  ID_tremoloDepth;      /* Tremolo-Tiefe (%) */
+    word  ID_tremoloStep;       /* Tremolo-Schritt je Huellkurvenschritt (8.8) */
+    sbyte ID_octave;            /* Oktavlage (Halbtoene) */
+    byte  ID_gain;              /* Pegel */
+} InstrDef;
+
+/* Ein Ereignis einer Notenzeile: Note, Akkord oder Pause (16 Byte).
+ * Die Tonhoehe steht als Stufe (NE_step: 0 = c', 1 = d', -1 = h, 7 = c'')
+ * mit Alteration (NE_alter: +1 = Kreuz, -1 = b, +-2 = doppelt). Die Toene
+ * eines Akkords sind von tief nach hoch geordnet. */
+typedef struct {
+    byte  NE_duration;          /* Notenwert DU_... */
+    byte  NE_flags;             /* EF_... */
+    byte  NE_count;             /* Zahl der Toene (Pause: 0) */
+    byte  NE_mark;              /* Zeichen an der Note: Nummer in der
+                                 * Tabelle (nmarks.goh), 0 = keine */
+    sbyte NE_step[MAX_CHORD_TONES];     /* Stufen */
+    sbyte NE_alter[MAX_CHORD_TONES];    /* Alterationen */
+} NEvent;
+
+/* Kopf der Partitur; wird so in die Datei geschrieben (128 Byte) */
+typedef struct {
+    char  SH_title[64];         /* Titel (GEOS-Zeichensatz) */
+    char  SH_composer[40];      /* Komponist / Text */
+    word  SH_tempo;             /* Viertel je Minute */
+    sbyte SH_key;               /* Tonart: + Kreuze, - Be (-7 .. 7) */
+    byte  SH_meterNum;          /* Taktart: Zaehler */
+    byte  SH_meterDen;          /* ... Nenner (2, 4, 8) */
+    byte  SH_pickup;            /* Auftakt in Achteln (0 = keiner) */
+    byte  SH_instrument;        /* Klang 0 .. NUM_INSTRUMENTS-1 */
+    byte  SH_staffCount;        /* Zahl der Notenzeilen 1 .. MAX_STAVES */
+    byte  SH_preset;            /* Besetzung PR_... */
+    byte  SH_staffSize;         /* Linienabstand in Punkten (4 .. 8) */
+    byte  SH_clef[MAX_STAVES];  /* Schluessel je Notenzeile */
+    byte  SH_pageFormat;        /* Seitenformat PF_... (alt: 0 = A4 hoch) */
+    byte  SH_reserved[7];       /* frei (0) */
+} ScoreHdr;
+
+/* Schrift einer Textart; 0 = Vorgabe (siehe TextElementFormat) */
+typedef struct {
+    FontID fid;                 /* Schriftart */
+    byte   size;                /* Groesse in Punkten */
+    byte   style;               /* TS_BOLD | TS_ITALIC | TS_UNDERLINE */
+} TextFmt;
+
+/* Weitere Kopfzeilen; folgt in der Datei auf ScoreHdr (256 Byte) */
+typedef struct {
+    char    subtitle[64];       /* Untertitel (unter dem Titel) */
+    char    lyricist[64];       /* Texter (links ueber den Noten) */
+    char    rights[96];         /* Rechte (unten auf der ersten Seite) */
+    TextFmt fmt[NUM_TEXT_ELEMENTS];           /* Schrift je Textart (TE_...) */
+    byte    res[8];             /* frei (0) */
+} ScoreText;
+
+/* Ein Grafik-Objekt (28 Byte, so auch in der Datei) */
+typedef struct {
+    byte    type;               /* GO_... */
+    byte    page;               /* Seite 0.. */
+    byte    flags;              /* GF_... */
+    byte    lineW;              /* Linienstaerke in 1/4 Punkt (0 = keine) */
+    byte    dash;               /* GD_... */
+    byte    lineCol;            /* Linien- und Textfarbe (GEOS-Farbe) */
+    byte    fillCol;            /* Fuellfarbe, FILL_NONE = keine */
+    byte    fillPat;            /* Raster der Flaeche: GP_... oder MASK_BASE + SDM */
+    sword   x1, y1, x2, y2;     /* Rahmen bzw. Linienenden (intern) */
+    word    group;              /* Gruppe (0 = keine) */
+    word    dOfs, dLen;         /* Text bzw. Punkte im Datenblock */
+    TextFmt tf;                 /* Schrift (Textrahmen) */
+    byte    lineMask;           /* Raster der Linie: 0 = voll, sonst MASK_BASE + SDM */
+    byte    res;
+} GObj;
+
+/* Die Datei verlangt genau 256 Byte (sonst bricht hier das Uebersetzen ab) */
+typedef char ScoreTextSize[(sizeof(ScoreText) == 256) ? 1 : -1];
+typedef char GObjSize[(sizeof(GObj) == 28) ? 1 : -1];
+
+/* Eine Spalte des Satzes: ein Zeitpunkt, an dem in mindestens einer
+ * Notenzeile ein Ereignis beginnt, oder ein Taktstrich (8 Byte) */
+typedef struct {
+    dword CO_time;              /* Zeit in Ticks */
+    sword CO_x;                 /* waagrechte Lage auf der Seite (intern) */
+    byte  CO_kind;              /* COL_NOTE, COL_BAR, COL_END */
+    byte  CO_flags;             /* CF_..., bei Strichen MB_... */
+} Col;
+
+/* Ein System (eine Zeile mit allen Notenzeilen) */
+typedef struct {
+    word  SY_page;              /* Seite 0 .. */
+    word  SY_firstColumn, SY_lastColumn;    /* Spalten (letzte = Strich am Ende) */
+    word  SY_measure;           /* Nummer des ersten Takts */
+    sword SY_staffY[MAX_STAVES];    /* oberste Notenlinie je Notenzeile */
+    sword SY_top, SY_bottom;    /* belegter Bereich (fuer die Maus) */
+    sword SY_left;              /* linker Rand der Notenlinien */
+    word  SY_firstEvent[MAX_PARTS]; /* erstes Ereignis je Part */
+    sword SY_lyricsY[MAX_PARTS];    /* Oberkante des Liedtexts je Part */
+    dword SY_start, SY_end;     /* Zeitspanne: ab start, bis vor end (Ticks) */
+    sword SY_chordY[MAX_STAVES];    /* Akkorde: Grundlinie ueber der obersten
+                                 * Notenlinie, 0 = keine */
+    sword SY_voltaY;            /* Klammer der Schluesse, ebenso */
+    sword SY_dynamicsY[MAX_STAVES]; /* Lautstaerkezeichen: Grundlinie ab der
+                                 * obersten Notenlinie, 0 = keine */
+} Sys;
+
+/* Abspielliste: ein Ereignis */
+typedef struct {
+    dword PE_time;              /* Zeit in ms (beim Aufbau erst Ticks) */
+    byte  PE_status;            /* EV_ON, EV_OFF */
+    byte  PE_note;              /* MIDI-Ton */
+    byte  PE_part;              /* Part (Notenzeile und Stimme) */
+    byte  PE_velocity;          /* Anschlagstaerke (EV_ON) */
+} PEvent;
+

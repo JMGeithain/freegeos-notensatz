@@ -10,7 +10,7 @@ Ob vor LMemDeref() ein MemLock() steht, prueft der Pruefstand (mock.h).
 2026 (c) Johannes Moeller, Syhra - SPDX-License-Identifier: Apache-2.0
 """
 import os, re, sys
-src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Notensatz')
+src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Notensat')
 text = {}
 for d, _, fs in os.walk(src):
     for f in fs:
