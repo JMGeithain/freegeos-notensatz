@@ -1,6 +1,6 @@
-# Notensatz 2.16 – Architektur (2. Januar 2027)
+# Notensatz 2.17 – Architektur (2. Januar 2027)
 
-> **Stand:** Version 2.16 (MusicXML; Übersetzung mit ResEdit; Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.17 (Capella und MusicXML; Übersetzung mit ResEdit; Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -31,14 +31,16 @@
 
 ## MusicXML-Import (seit 2.15)
 
-- Drei Schichten: `nunzip` liefert den entpackten Text stückweise, `nxmlread`
-  daraus Element für Element, `nxml` baut die Partitur. Nichts wird auf die
+- Vier Schichten: `nunzip` liefert den entpackten Text stückweise, `nxmlread`
+  daraus Element für Element, `nxml` (MusicXML) oder `ncapx` (Capella, seit
+  2.17) die Noten, `nimport` baut die Partitur. `ImportRead` erkennt am ersten
+  Element, welcher Leser dran ist. Nichts wird auf die
   Platte entpackt, die ganze Datei steht nie im Speicher.
 - Die Datei wird zweimal gelesen: erst die Übersicht (Stimmen, Taktlängen;
   `MSG_NC_XML_SCAN`), dann die gewählten Stimmen (`MSG_NC_XML_IMPORT`).
 - Keine Bibliothek `minizip`: Sie gehört nicht zu jeder Ensemble-Fassung, und
   ohne sie startete Notensatz dort nicht.
-- Was wegfällt, sammelt `xmlWarning` (`XMW_...`); `XmlReport` nennt es am Ende.
+- Was wegfällt, sammelt `g_importWarning` (`IMW_...`); `ImportReport` nennt es am Ende.
 - Speichern (seit 2.16): `nxmlout` schreibt Stimme für Stimme, Takt für Takt
   direkt in die Datei. Lange Textstücke stehen in `XmlPieceTable` (`kxml.goh`),
   damit sie keinen festen Speicher belegen.
@@ -54,7 +56,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 | `Notensat/` | `notensat.goh` (**Haupt-Header, hier anfangen**), `ntypes.goh` (Typen), `nstate.goh` (gemeinsame Variablen), `.gp`, `.rev`, `local.mk` |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nstate.goc` (Anfangswerte der gemeinsamen Variablen), `nclasses.goh` |
 | `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice`, `nmeter` |
-| `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (MIDI-Import), `nxmlout` (MusicXML speichern), `nxml` (MusicXML-Import) mit `nxmlread` (XML lesen), `nunzip` (ZIP entpacken) und der Namenstabelle `kxml.goh`, `nclip` |
+| `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (MIDI-Import), `nxmlout` (MusicXML speichern), `nimport` (Import: baut die Partitur, Dialoge), `nxml` (MusicXML lesen), `ncapx` (Capella lesen) mit `nxmlread` (XML lesen), `nunzip` (ZIP entpacken) und der Namenstabelle `kxml.goh`, `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
 | `UI/` | Menüs, Dialoge, Leisten mit ihren Texten |

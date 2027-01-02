@@ -109,6 +109,12 @@
 [translated] {Diese Datei ist keine MusicXML-Datei, die Notensatz lesen kann, oder sie ist beschÑdigt.}
 [mnemonic  ] null	[shortcut  ] ,
 
+[chunk     ] StrErrCapella
+[original  ] {This is not a Capella file (*.capx) Notensatz can read. Open older files (*.cap) in Capella and save them as *.capx.}
+[localize  ]  0,0,Text
+[translated] {Diese Datei ist keine Capella-Datei (*.capx), die Notensatz lesen kann. éltere Dateien (*.cap) bitte in Capella îffnen und als *.capx speichern.}
+[mnemonic  ] null	[shortcut  ] ,
+
 [chunk     ] StrXmlDone
 [original  ] {The score has been imported. Left out or simplified:@1}
 [localize  ] {@1 is a list, one item per line, from the next text. It begins on a new line.} 0,0,Text
@@ -258,6 +264,12 @@
 [translated] {Als MusicXML-Datei speichern}
 [mnemonic  ] L	[shortcut  ] ,
 
+[chunk     ] _GI_visMoniker_NCapTrigger
+[original  ] {Import Capella file}
+[localize  ]  0,0,Text Moniker
+[translated] {Capella-Datei importieren}
+[mnemonic  ] p	[shortcut  ] ,
+
 [chunk     ] _GI_visMoniker_NImportTrigger
 [original  ] {Import *.NOT file}
 [localize  ]  0,0,Text Moniker
@@ -301,9 +313,9 @@
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine2
-[original  ] {Version 2.16}
-[localize  ] {the language in parentheses, for example: Version 2.16 (Deutsch)} 0,0,Text Moniker
-[translated] {Version 2.16 (Deutsch)}
+[original  ] {Version 2.17}
+[localize  ] {the language in parentheses, for example: Version 2.17 (Deutsch)} 0,0,Text Moniker
+[translated] {Version 2.17 (Deutsch)}
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine4
@@ -361,6 +373,18 @@
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NXmlOK
+[original  ] {Import}
+[localize  ]  0,0,Text Moniker
+[translated] {Importieren}
+[mnemonic  ] I	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NCapDialog
+[original  ] {Import Capella file}
+[localize  ]  0,0,Text Moniker
+[translated] {Capella-Datei importieren}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NCapOK
 [original  ] {Import}
 [localize  ]  0,0,Text Moniker
 [translated] {Importieren}
@@ -462,7 +486,7 @@
 [translated] {Ausschneiden}
 [mnemonic  ] A	[shortcut  ] ,
 
-[chunk     ] Chunk94
+[chunk     ] Chunk102
 [original  ] {(Physical Ctrl x)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl x)}
@@ -474,7 +498,7 @@
 [translated] {Kopieren}
 [mnemonic  ] K	[shortcut  ] ,
 
-[chunk     ] Chunk96
+[chunk     ] Chunk104
 [original  ] {(Physical Ctrl c)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl c)}
@@ -486,7 +510,7 @@
 [translated] {EinfÅgen}
 [mnemonic  ] E	[shortcut  ] ,
 
-[chunk     ] Chunk98
+[chunk     ] Chunk106
 [original  ] {(Physical Ctrl v)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl v)}
@@ -504,7 +528,7 @@
 [translated] {Alles markieren}
 [mnemonic  ] m	[shortcut  ] ,
 
-[chunk     ] Chunk102
+[chunk     ] Chunk110
 [original  ] {(Physical Ctrl a)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl a)}
@@ -516,7 +540,7 @@
 [translated] {RÅckgÑngig}
 [mnemonic  ] R	[shortcut  ] ,
 
-[chunk     ] Chunk104
+[chunk     ] Chunk112
 [original  ] {(Physical Ctrl z)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl z)}
@@ -528,7 +552,7 @@
 [translated] {Wiederholen}
 [mnemonic  ] W	[shortcut  ] ,
 
-[chunk     ] Chunk106
+[chunk     ] Chunk114
 [original  ] {(Physical Ctrl y)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl y)}

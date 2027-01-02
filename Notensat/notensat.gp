@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -98,8 +98,10 @@ resource MidiInCode code read-only shared
 resource UnzipCode code read-only shared
 resource XmlReadCode code read-only shared
 resource XmlScanCode code read-only shared
-resource XmlBuildCode code read-only shared
-resource XmlDialogCode code read-only shared
+resource ImportScanCode code read-only shared
+resource ImportCode code read-only shared
+resource ImportDialogCode code read-only shared
+resource CapellaCode code read-only shared
 resource XmlOutCode code read-only shared
 resource MidiBuildCode code read-only shared
 resource MidiTextCode code read-only shared

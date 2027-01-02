@@ -1,0 +1,1126 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
+ *  DATEI:     nimport.goc - Partituren anderer Programme importieren
+ *
+ *  Die Leser nxml.goc (MusicXML) und ncapx.goc (Capella) liefern eine Note
+ *  nach der anderen; hier entsteht daraus die Partitur, und hier stehen
+ *  die Dialoge.
+ *
+ *  ABLAUF: Jede Datei wird zweimal gelesen.
+ *    1. Uebersicht (ImportNC_SCAN): Stimmen, Takte. Danach kann der
+ *       Benutzer waehlen, welche Stimmen er will.
+ *    2. Noten (ImportNC_IMPORT): Jede Note geht gleich an ihren Platz.
+ *       Zeichen, die zu einer Zeit gehoeren und nicht zu einer Note
+ *       (Lautstaerke, Gabeln, Akkordsymbole, Silben), werden gesammelt
+ *       und am Schluss angehaengt.
+ *
+ *  WAS NICHT GEHT, wird gezaehlt (IMW_...) und am Ende gemeldet.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+@extern object NApp;
+@extern object NXmlDialog;
+@extern object NXmlSel;
+@extern object NXmlPartsDialog;
+@extern object NXmlPartList;
+@extern chunk StrErrOpen;
+@extern chunk StrNoteB;
+@extern chunk StrErrCapella;
+@extern object NCapDialog;
+@extern object NCapSel;
+@extern chunk StrErrXml;
+@extern chunk StrXmlDone;
+@extern chunk StrXmlLeft;
+@extern chunk StrXmlStaves;
+@extern chunk StrXmlTooMany;
+
+/***********************************************************************
+ *              Variablen dieses Moduls
+ ***********************************************************************/
+
+static MemHandle    overviewHandle;     /* g_importOverview */
+static MemHandle    workHandle;         /* g_importWork */
+static MemHandle    lyricHandle, poolHandle;
+static ImportLyric *lyrics;             /* gemerkte Silben */
+static char        *pool;               /* ... ihre Zeichen */
+static word         lyricCount, poolUsed;
+
+/* Dateiauswahl (Prozess-Thread) */
+static char       importPath[PATH_BUFFER_SIZE];
+static char       importName[FILE_LONGNAME_BUFFER_SIZE + 6];
+static DiskHandle importDisk;
+
+/* In einem anderen Codeblock gerufen, darum nicht static */
+void    VoicesChoose(ImportPart *part);
+void    MeasuresPlace(void);
+
+#pragma code_seg("ImportScanCode")
+
+/***********************************************************************
+ *              Dienste fuer die Leser
+ ***********************************************************************/
+
+/* text nach target kopieren, hoechstens size - 1 Zeichen */
+void CopyText(char *target, const char *text, word size)
+{
+    word i;
+
+    for (i = 0; i < size - 1 && text[i]; i++) target[i] = text[i];
+    target[i] = 0;
+}
+
+/* Stand der Uhr in Ticks ab Taktanfang, gerundet */
+dword ClockTicks(dword clock)
+{
+    return (clock * (2 * TICKS_PER_QUARTER) + g_importWork->XW_divisions) / (2UL * g_importWork->XW_divisions);
+}
+
+/* Takt- oder Tonart fuer Takt measure merken */
+ImportChange *ChangeNote(word measure)
+{
+    ImportChange *change = &g_importWork->XW_change[g_importWork->XW_changeCount];
+
+    if (g_importWork->XW_changeCount && change[-1].XC_measure == measure) return change - 1;
+    if (g_importWork->XW_changeCount >= XC_MAX) return change - 1;
+    memset(change, 0, sizeof(ImportChange));
+    change->XC_measure = measure;
+    g_importWork->XW_changeCount++;
+    return change;
+}
+
+/* Zeichen fuer spaeter merken */
+void SignAdd(byte staff, dword time, byte expr)
+{
+    ImportSign *sign;
+
+    if (staff == NO_STAFF) return;
+    if (g_importWork->XW_signCount >= XS_MAX) {
+        g_importWarning |= IMW_TEXT;
+        return;
+    }
+    sign = &g_importWork->XW_sign[g_importWork->XW_signCount++];
+    sign->XS_staff = staff;
+    sign->XS_time = time;
+    sign->XS_expr = expr;
+}
+
+/* Note fuer die Uebersicht: nur zaehlen, welche Stimme sie hat */
+void VoiceCount(const ImportNote *note)
+{
+    ImportPart *part = &g_importOverview->XO_part[g_importWork->XW_part];
+    word     i;
+
+    if (note->XN_staff >= part->XP_staves) part->XP_staves = note->XN_staff + 1;
+    if (note->XN_rest || note->XN_cue) return;
+    for (i = 0; i < XP_VOICES; i++) {
+        if (part->XP_voice[note->XN_staff][i] == 0xff) part->XP_voice[note->XN_staff][i] = note->XN_voice;
+        if (part->XP_voice[note->XN_staff][i] == note->XN_voice) {
+            part->XP_voiceNotes[note->XN_staff][i]++;
+            return;
+        }
+    }
+}
+
+/* Text an eine Silbe haengen. Leerzeichen werden zu '~' (zwei Woerter unter
+ * einer Note), ein '-' am Ende heisst: das Wort geht weiter. */
+void SyllableText(ImportSyllable *syllable, const char *text)
+{
+    char c;
+
+    if (syllable->XN_length && syllable->XN_length < XL_SYLLABLE) syllable->XN_text[syllable->XN_length++] = '~';
+    for (; *text && syllable->XN_length < XL_SYLLABLE; text++) {
+        c = *text;
+        if (c == ' ' || c == '_') c = '~';
+        if (c == '-') {                         /* trennt bei uns Silben */
+            if (!text[1]) syllable->XN_hyphen = TRUE;
+            continue;
+        }
+        syllable->XN_text[syllable->XN_length++] = c;
+    }
+}
+
+/* Akkordsymbol merken. Steht die Stimme part transponiert da, klingt auch
+ * der Akkord anders. */
+void ChordAdd(byte staff, dword time, const char *text, const ImportPart *part)
+{
+    ImportChord *chord;
+
+    if (g_importWork->XW_chordCount >= XH_MAX || strlen(text) > CHORD_MAX) g_importWarning |= IMW_TEXT;
+    if (g_importWork->XW_chordCount >= XH_MAX) return;
+    chord = &g_importWork->XW_chord[g_importWork->XW_chordCount++];
+    chord->XH_staff = staff;
+    chord->XH_time = time;
+    CopyText(chord->XH_chord, text, sizeof(chord->XH_chord));
+    if (g_importWork->XW_concert && part->XP_chromatic)
+        ChordTranspose(chord->XH_chord, part->XP_diatonic, part->XP_chromatic, (Boolean) (STR(@StrNoteB)[0] == 'H'));
+}
+
+/* ---- Uebersicht auswerten ---- */
+
+/***********************************************************************
+ *              VoicesChoose
+ ***********************************************************************
+ * ZWECK:       Je Notenzeile die zwei Stimmen mit den meisten Noten
+ *              nach vorn stellen, die mit der kleineren Nummer zuerst
+ *              (sie ist die obere).
+ ***********************************************************************/
+void VoicesChoose(ImportPart *part)
+{
+    word staff, i, k, best, count;
+    byte voice;
+
+    for (staff = 0; staff < MAX_STAVES; staff++) {
+        for (i = 0; i < 2; i++) {
+            best = i;
+            for (k = i + 1; k < XP_VOICES; k++) if (part->XP_voiceNotes[staff][k] > part->XP_voiceNotes[staff][best]) best = k;
+            voice = part->XP_voice[staff][best];
+            count = part->XP_voiceNotes[staff][best];
+            part->XP_voice[staff][best] = part->XP_voice[staff][i];
+            part->XP_voiceNotes[staff][best] = part->XP_voiceNotes[staff][i];
+            part->XP_voice[staff][i] = voice;
+            part->XP_voiceNotes[staff][i] = count;
+        }
+        if (part->XP_voice[staff][1] < part->XP_voice[staff][0]) {
+            voice = part->XP_voice[staff][0];
+            part->XP_voice[staff][0] = part->XP_voice[staff][1];
+            part->XP_voice[staff][1] = voice;
+        }
+        if (part->XP_clef[staff] == 0xff) part->XP_clef[staff] = (byte) (staff ? CLEF_F : CLEF_G);
+    }
+}
+
+/***********************************************************************
+ *              MeasuresPlace
+ ***********************************************************************
+ * ZWECK:       Beginn jedes Takts ausrechnen, Auftakt bestimmen.
+ * VORGEHEN:    Ein Takt ist so lang wie seine Taktart. Ausnahmen: der
+ *              erste (Auftakt), und ein Takt, den eine Wiederholung in
+ *              zwei Stuecke teilt - beide zusammen sind dann einer.
+ *              Unser Auftakt zaehlt in Achteln; ein Sechzehntel-Auftakt
+ *              bekommt vorn eine Pause.
+ ***********************************************************************/
+void MeasuresPlace(void)
+{
+    ImportMeasure *measure = g_importOverview->XO_measure;
+    word    i, length, count = g_importOverview->XO_measureCount;
+    dword   time = 0;
+    Boolean split = FALSE;      /* zweites Stueck eines geteilten Takts */
+
+    for (i = 0; i < count; i++) {
+        length = measure[i].XM_length;
+        if (!i) {
+            if (count == 1 || !length) length = measure[0].XM_nominal;
+            if (length < measure[0].XM_nominal && length % (TICKS_PER_QUARTER / 2))
+                time = TICKS_PER_QUARTER / 2 - length % (TICKS_PER_QUARTER / 2);
+        } else if (length < measure[i].XM_nominal && i + 1 < count) {
+            if (split) {
+                split = FALSE;
+            } else if (length && (measure[i].XM_implicit || measure[i + 1].XM_implicit ||
+                       length + measure[i + 1].XM_length == measure[i].XM_nominal)) {
+                split = (Boolean) (length + measure[i + 1].XM_length == measure[i].XM_nominal);
+            } else {                            /* Rest: Pausen (NoteBuild) */
+                if (length) g_importWarning |= IMW_METER;
+                length = measure[i].XM_nominal;
+            }
+        } else {
+            split = FALSE;
+        }
+        measure[i].XM_start = time;
+        measure[i].XM_length = length;
+        time += length;
+    }
+}
+
+#pragma code_seg()
+#pragma code_seg("ImportCode")
+
+/***********************************************************************
+ *              Noten bilden
+ ***********************************************************************/
+
+/* Notenwerte von lang nach kurz: Ticks, DU_..., Merkmale */
+static const struct { word XV_ticks; byte XV_duration, XV_flags; } noteValueTable[] = {
+    { 288, DU_1, EF_DOT }, { 192, DU_1, 0 }, { 144, DU_2, EF_DOT }, { 96, DU_2, 0 },
+    { 72, DU_4, EF_DOT }, { 48, DU_4, 0 }, { 36, DU_8, EF_DOT }, { 24, DU_8, 0 },
+    { 18, DU_16, EF_DOT }, { 12, DU_16, 0 }, { 6, DU_32, 0 }
+};
+
+/***********************************************************************
+ *              ValueFit
+ ***********************************************************************
+ * ZWECK:       Groesster Notenwert (auch punktiert), der in ticks passt.
+ * RUECKGABE:   seine Laenge in Ticks; 0: kuerzer als ein Zweiunddreissigstel
+ ***********************************************************************/
+word ValueFit(dword ticks, byte *duration, byte *flags)
+{
+    word i;
+
+    if (ticks < TICKS_PER_QUARTER / 8) return 0;
+    for (i = 0; noteValueTable[i].XV_ticks > ticks; i++) ;
+    *duration = noteValueTable[i].XV_duration;
+    *flags = noteValueTable[i].XV_flags;
+    return noteValueTable[i].XV_ticks;
+}
+
+/* Ereignis anhaengen; FALSE: Notenzeile voll. note = NULL: Pause */
+static Boolean EventAdd(word part, byte duration, byte flags, const ImportNote *note)
+{
+    NEvent *event;
+
+    if (!StaffEnsure(part, g_staffEventCount[part] + 1)) {
+        g_importWarning |= IMW_LONG;
+        return FALSE;
+    }
+    event = (NEvent *) MemLock(g_staffEventsHandle[part]) + g_staffEventCount[part];
+    memset(event, 0, sizeof(NEvent));
+    event->NE_duration = duration;
+    event->NE_flags = flags;
+    if (note) {
+        event->NE_count = 1;
+        event->NE_step[0] = note->XN_step;
+        event->NE_alter[0] = note->XN_alter;
+    } else {
+        event->NE_flags |= EF_REST;
+    }
+    g_importWork->XW_written[part] += EventTicks(event);
+    MemUnlock(g_staffEventsHandle[part]);
+    g_staffEventCount[part]++;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              SpanAdd
+ ***********************************************************************
+ * ZWECK:       Eine Note oder Pause von length Ticks anhaengen, wenn
+ *              noetig aus mehreren Werten mit Haltebogen.
+ * VORGEHEN:    Immer den groessten Wert, der passt. Was kein Vielfaches
+ *              eines Zweiunddreissigstels ist, enthaelt Triolen: dann
+ *              erst Triolenachtel (16) und -sechzehntel (8), bis der
+ *              Rest aufgeht.
+ ***********************************************************************/
+static Boolean SpanAdd(word part, dword length, byte flags, const ImportNote *note)
+{
+    word    i;
+    byte    duration, extra;
+    word    ticks;
+
+    while (length) {
+        if (length % 6 && length >= 8) {
+            extra = EF_TRI;
+            for (i = 0; i < 4 && (192UL >> i) / 3 * 2 != length; i++) ;
+            if (i < 4) {                        /* genau ein Triolenwert */
+                duration = (byte) i;
+                ticks = (word) length;
+            } else {
+                duration = (byte) ((length % 6 == 4 && length >= 16) ? DU_8 : DU_16);
+                ticks = (duration == DU_8) ? 16 : 8;
+            }
+        } else if (length < 6) {                /* kuerzer geht es nicht */
+            return TRUE;
+        } else {
+            ticks = ValueFit(length, &duration, &extra);
+        }
+        length -= ticks;
+        if (note && length >= 6) extra |= EF_TIE;
+        if (!EventAdd(part, duration, (byte) (flags | extra), note)) return FALSE;
+    }
+    return TRUE;
+}
+
+/* Bis time mit Pausen auffuellen; in der zweiten Stimme unsichtbar */
+static Boolean FillTo(word part, dword time)
+{
+    if (time <= g_importWork->XW_written[part]) return TRUE;
+    return SpanAdd(part, time - g_importWork->XW_written[part], (byte) (PART_VOICE(part) ? EF_HIDDEN : 0), NULL);
+}
+
+/* Bits an das Vortragszeichen eines Ereignisses setzen */
+static void ExprSet(word part, word event, byte clear, byte set)
+{
+    Mark mark;
+
+    MarkGet(part, event, &mark);
+    mark.MK_expr = (byte) ((mark.MK_expr & ~clear) | set);
+    if (!MarkPut(part, event, &mark)) g_importWarning |= IMW_TEXT;
+}
+
+/* Ton zu den Ereignissen first .. last dazu, von tief nach hoch geordnet */
+static void ToneAdd(word part, word first, word last, const ImportNote *note)
+{
+    NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[part]) + first;
+    word    i, k;
+
+    for (; first <= last; first++, event++) {
+        for (i = 0; i < event->NE_count && (event->NE_step[i] < note->XN_step ||
+             (event->NE_step[i] == note->XN_step && event->NE_alter[i] < note->XN_alter)); i++) ;
+        if (i < event->NE_count && event->NE_step[i] == note->XN_step && event->NE_alter[i] == note->XN_alter) continue;
+        if (event->NE_count >= MAX_CHORD_TONES) {
+            g_importWarning |= IMW_CHORD;
+            break;
+        }
+        for (k = event->NE_count++; k > i; k--) {
+            event->NE_step[k] = event->NE_step[k - 1];
+            event->NE_alter[k] = event->NE_alter[k - 1];
+        }
+        event->NE_step[i] = note->XN_step;
+        event->NE_alter[i] = note->XN_alter;
+    }
+    MemUnlock(g_staffEventsHandle[part]);
+}
+
+/* Ton in den Bereich holen, den wir schreiben koennen */
+static void PitchLimit(ImportNote *note)
+{
+    while (note->XN_step < ST_MIN) note->XN_step += 7;
+    while (note->XN_step > ST_MAX) note->XN_step -= 7;
+    if (note->XN_alter > 2) note->XN_alter = 2;
+    if (note->XN_alter < -2) note->XN_alter = -2;
+}
+
+/* Transponierendes Instrument: so schreiben, wie es klingt */
+static void PitchConcert(ImportNote *note, const ImportPart *part)
+{
+    sword midi = (sword) StepMidi(note->XN_step, note->XN_alter) + part->XP_chromatic;
+
+    note->XN_step += part->XP_diatonic;
+    note->XN_alter = (sbyte) (midi - (sword) StepMidi(note->XN_step, 0));
+}
+
+/***********************************************************************
+ *              PartFind
+ ***********************************************************************
+ * ZWECK:       In welchen unserer Parts gehoert die Note?
+ * RUECKGABE:   NO_PART: keinen Platz dafuer
+ * VORGEHEN:    Die beiden haeufigsten Stimmen haben ihren festen Platz.
+ *              Eine weitere darf in eine Stimme, die in diesem Takt noch
+ *              nichts hat: Manche Programme wechseln die Nummern.
+ ***********************************************************************/
+static byte PartFind(const ImportNote *note, byte staff)
+{
+    const byte *voice = g_importOverview->XO_part[g_importWork->XW_part].XP_voice[note->XN_staff];
+    word part, slot;
+
+    for (slot = 0; slot < 2; slot++) {
+        if (voice[slot] != note->XN_voice) continue;
+        part = slot ? VOICE2(staff) : staff;
+        g_importWork->XW_lastMeasure[part] = g_importWork->XW_measure + 1;
+        return (byte) part;
+    }
+    for (slot = 0; slot < 2; slot++) {
+        part = slot ? VOICE2(staff) : staff;
+        if (g_importWork->XW_lastMeasure[part] == g_importWork->XW_measure + 1) continue;
+        if (slot && note->XN_rest) break;
+        return (byte) part;
+    }
+    return NO_PART;
+}
+
+/* Silben der Note am Ereignis event merken */
+static void SyllablesKeep(const ImportNote *note, byte part, word event)
+{
+    const ImportSyllable *syllable = note->XN_syllables;
+    ImportLyric *lyric;
+    word      i;
+
+    for (i = 0; i < note->XN_syllableCount; i++, syllable++) {
+        if (lyricCount >= XL_MAX || poolUsed + syllable->XN_length > XL_POOL) {
+            g_importWarning |= IMW_TEXT;
+            return;
+        }
+        lyric = &lyrics[lyricCount++];
+        lyric->XL_event = event;
+        lyric->XL_part = part;
+        lyric->XL_verse = (byte) (syllable->XN_verse | (syllable->XN_hyphen ? 0x80 : 0));
+        lyric->XL_offset = poolUsed;
+        lyric->XL_length = syllable->XN_length;
+        memcpy(pool + poolUsed, syllable->XN_text, syllable->XN_length);
+        poolUsed += syllable->XN_length;
+    }
+}
+
+/***********************************************************************
+ *              NoteBuild
+ ***********************************************************************
+ * ZWECK:       Die gelesene Note (XW_note) in die Partitur setzen.
+ * PARAMETER:   start, length   Beginn und Dauer in Ticks (nicht bei weiteren
+ *                              Toenen eines Akkords)
+ * VORGEHEN:    Stimmt die Dauer mit dem angegebenen Notenwert ueberein,
+ *              bleibt er, wie er ist. Sonst (Doppelpunkt, Pause ohne
+ *              Wert, Quintole) wird er aus der Dauer gebildet; was nicht
+ *              ins Raster der Zweiunddreissigstel passt, wird gerundet.
+ ***********************************************************************/
+void NoteBuild(dword start, dword length)
+{
+    ImportNote *note = &g_importWork->XW_note;
+    ImportPart *source = &g_importOverview->XO_part[g_importWork->XW_part];
+    byte     staff = g_importWork->XW_staffMap[g_importWork->XW_part][note->XN_staff];
+    byte     part, flags = 0;
+    word     first, last, ticks;
+    Boolean  triplet;
+
+    if (staff == NO_STAFF) return;
+    if (note->XN_cue) {
+        g_importWarning |= IMW_GRACE;
+        return;
+    }
+    if (!note->XN_rest) {
+        PitchLimit(note);
+        if (g_importWork->XW_concert && source->XP_chromatic) {
+            PitchConcert(note, source);
+            PitchLimit(note);
+        }
+    }
+
+    if (note->XN_chord) {                       /* weiterer Ton der Note davor */
+        part = g_importWork->XW_chordPart;
+        if (part == NO_PART || note->XN_rest) return;
+        first = g_importWork->XW_chordFirst;
+        last = g_importWork->XW_chordLast;
+        ToneAdd(part, first, last, note);
+    } else {
+        g_importWork->XW_chordPart = NO_PART;
+        part = PartFind(note, staff);
+        if (part == NO_PART) {
+            if (!note->XN_rest) g_importWarning |= IMW_VOICES;
+            return;
+        }
+        triplet = (Boolean) (note->XN_actual * 2 == note->XN_normal * 3);
+        ticks = 0;
+        if (note->XN_type != 0xff && note->XN_dots <= 1 && (triplet || note->XN_actual == note->XN_normal)) {
+            ticks = (4 * TICKS_PER_QUARTER) >> note->XN_type;
+            if (note->XN_dots) ticks += ticks / 2;
+            if (triplet) ticks = ticks / 3 * 2;
+        }
+        if (ticks != length || !ticks) {
+            if (!triplet && (start % 6 || length % 6)) {        /* Quintole, 64stel */
+                length = (start + length + 3) / 6 * 6;
+                start = (start + 3) / 6 * 6;
+                length = (length > start) ? length - start : 6;
+                g_importWarning |= IMW_RHYTHM;
+            }
+            ticks = 0;
+        }
+        if (start < g_importWork->XW_written[part]) {           /* Platz ist schon belegt */
+            if (!note->XN_rest) g_importWarning |= IMW_RHYTHM;
+            return;
+        }
+        if (!length || !FillTo(part, start)) return;
+        if (note->XN_rest && note->XN_hidden && PART_VOICE(part)) flags = EF_HIDDEN;
+        first = g_staffEventCount[part];
+        if (ticks) {
+            if (note->XN_dots) flags |= EF_DOT;
+            if (triplet) flags |= EF_TRI;
+            if (!EventAdd(part, note->XN_type, flags, note->XN_rest ? NULL : note)) return;
+        } else if (!SpanAdd(part, length, flags, note->XN_rest ? NULL : note)) {
+            return;
+        }
+        last = g_staffEventCount[part];
+        if (last == first) return;
+        last--;
+        g_importWork->XW_chordPart = part;
+        g_importWork->XW_chordFirst = first;
+        g_importWork->XW_chordLast = last;
+    }
+
+    /* was an der Note haengt */
+    if (note->XN_tie || note->XN_artic) {
+        NEvent *event = (NEvent *) MemLock(g_staffEventsHandle[part]);
+        if (note->XN_tie) event[last].NE_flags |= EF_TIE;
+        event[first].NE_flags |= note->XN_artic;
+        MemUnlock(g_staffEventsHandle[part]);
+    }
+    if (note->XN_fermata) ExprSet(part, last, 0, MX_FERMATA);
+    if (note->XN_slurStop && note->XN_slurStop == g_importWork->XW_slur[part] && g_importWork->XW_slurEvent[part] < last) {
+        ExprSet(part, last, 0, MX_SLUREND);
+        g_importWork->XW_slur[part] = 0;
+    }
+    if (note->XN_slurStart && !g_importWork->XW_slur[part]) {   /* einer zur Zeit */
+        ExprSet(part, first, 0, MX_SLUR);
+        g_importWork->XW_slur[part] = note->XN_slurStart;
+        g_importWork->XW_slurEvent[part] = first;
+    }
+    SyllablesKeep(note, part, first);
+}
+
+/***********************************************************************
+ *              Zeichen zu einer Zeit
+ ***********************************************************************/
+
+/* Erstes Ereignis von part, das bei time oder spaeter beginnt; *onset: wann.
+ * NO_EVENT: keins */
+static word EventFrom(word part, dword time, dword *onset)
+{
+    const NEvent *event = (const NEvent *) MemLock(g_staffEventsHandle[part]);
+    word  i;
+    dword t = 0;
+
+    for (i = 0; i < g_staffEventCount[part] && t < time; i++) t += EventTicks(&event[i]);
+    MemUnlock(g_staffEventsHandle[part]);
+    *onset = t;
+    return (i < g_staffEventCount[part]) ? i : NO_EVENT;
+}
+
+/* Lautstaerke und Gabeln an die Note, die dort beginnt (oder die naechste) */
+static void SignsApply(void)
+{
+    const ImportSign *sign = g_importWork->XW_sign;
+    word  i, event, part;
+    dword onset;
+    Mark  mark;
+    byte  clear;
+
+    for (i = 0; i < g_importWork->XW_signCount; i++, sign++) {
+        part = sign->XS_staff;
+        if (!g_staffEventCount[part]) part = VOICE2(part);
+        event = EventFrom(part, sign->XS_time, &onset);
+        if (event == NO_EVENT) continue;
+        MarkGet(part, event, &mark);
+        /* Beginnt dort schon die naechste Gabel, endet die alte von selbst */
+        clear = (byte) ((sign->XS_expr & MX_DYN) ? MX_DYN : 0);
+        if ((sign->XS_expr & MX_HAIR) == MX_HAIREND) {
+            if (mark.MK_expr & MX_HAIR) continue;
+        } else if (sign->XS_expr & MX_HAIR) {
+            clear |= MX_HAIR;
+        }
+        ExprSet(part, event, clear, sign->XS_expr);
+    }
+}
+
+/* Akkordsymbol an ein Ereignis */
+static void ChordSet(word part, word event, const char *chord)
+{
+    Mark mark;
+
+    MarkGet(part, event, &mark);
+    CopyText(mark.MK_chord, chord, sizeof(mark.MK_chord));
+    if (!MarkPut(part, event, &mark)) g_importWarning |= IMW_TEXT;
+}
+
+/***********************************************************************
+ *              ChordsApply
+ ***********************************************************************
+ * ZWECK:       Akkordsymbole an die Noten haengen.
+ * VORGEHEN:    Wechselt der Akkord, waehrend eine Note gehalten wird,
+ *              beginnt dort keine. Hat die Zeile keine zweite Stimme,
+ *              bekommt diese unsichtbare Pausen, an denen das Symbol
+ *              haengen kann; sonst nimmt es die naechste Note.
+ ***********************************************************************/
+static void ChordsApply(word staff)
+{
+    const ImportChord *chord = g_importWork->XW_chord;
+    word    i, event, voice2 = VOICE2(staff), waiting = NO_EVENT, waitingEvent = 0;
+    dword   onset, time;
+    Boolean free = (Boolean) !g_staffEventCount[voice2];
+
+    for (i = 0; i < g_importWork->XW_chordCount; i++) {
+        if (chord[i].XH_staff != staff) continue;
+        time = chord[i].XH_time;
+        event = EventFrom(staff, time, &onset);
+        if (event != NO_EVENT && onset == time) {
+            ChordSet(staff, event, chord[i].XH_chord);
+            continue;
+        }
+        if (free) {
+            if (!FillTo(voice2, time)) break;
+            if (waiting != NO_EVENT) ChordSet(voice2, waitingEvent, chord[waiting].XH_chord);
+            waiting = i;
+            waitingEvent = g_staffEventCount[voice2];
+            continue;
+        }
+        event = EventFrom(voice2, time, &onset);
+        if (event != NO_EVENT && onset == time) ChordSet(voice2, event, chord[i].XH_chord);
+        else g_importWarning |= IMW_TEXT;
+    }
+    if (waiting == NO_EVENT) return;
+    if (g_importWork->XW_written[staff] > g_importWork->XW_written[voice2] && FillTo(voice2, g_importWork->XW_written[staff]))
+        ChordSet(voice2, waitingEvent, chord[waiting].XH_chord);
+}
+
+/***********************************************************************
+ *              LyricsBuild
+ ***********************************************************************
+ * ZWECK:       Liedtext eines Parts aus den gemerkten Silben schreiben:
+ *              "Al-le mei-ne", je Strophe eine Zeile, "_" fuer Noten
+ *              ohne Silbe (wie MiLyrics, nmidi.goc).
+ * PARAMETER:   usedVerses   Bit n: Strophe n kommt in der Partitur vor.
+ *              Manche Dateien beginnen mit Nummer 2; solche leeren
+ *              Zeilen fallen weg.
+ ***********************************************************************/
+static void LyricsBuild(word part, byte usedVerses)
+{
+    MemHandle block;
+    char     *out;
+    const ImportLyric *lyric;
+    const NEvent   *events;
+    word      verse, verses = 0, i, event, used = 0, end;
+    Boolean   tied, first = TRUE;       /* erste Zeile */
+
+    for (i = 0; i < lyricCount; i++)
+        if (lyrics[i].XL_part == part && (lyrics[i].XL_verse & 0x7f) >= verses) verses = (lyrics[i].XL_verse & 0x7f) + 1;
+    if (!verses) return;
+    block = MemAlloc(LYR_MAX + XL_SYLLABLE + 4, HF_SWAPABLE, 0);
+    if (!block) return;
+    out = (char *) MemLock(block);
+    events = (const NEvent *) MemLock(g_staffEventsHandle[part]);
+    for (verse = 0; verse < verses; verse++) {
+        if (!(usedVerses & (1 << verse))) continue;
+        if (!first) out[used++] = '\r';
+        first = FALSE;
+        end = used;
+        event = 0;
+        tied = FALSE;
+        for (i = 0, lyric = lyrics; i < lyricCount && used < LYR_MAX; i++, lyric++) {
+            if (lyric->XL_part != part || (lyric->XL_verse & 0x7f) != verse || lyric->XL_event < event) continue;
+            /* Noten davor ohne Silbe */
+            for (; event < lyric->XL_event; event++) {
+                if (!tied && !(events[event].NE_flags & EF_REST) && used < LYR_MAX) {
+                    out[used++] = '_';
+                    out[used++] = ' ';
+                }
+                tied = (Boolean) ((events[event].NE_flags & EF_TIE) != 0);
+            }
+            if (!tied) {                        /* angebundene Noten haben keine */
+                memcpy(out + used, pool + lyric->XL_offset, lyric->XL_length);
+                used += lyric->XL_length;
+                out[used++] = (char) ((lyric->XL_verse & 0x80) ? '-' : ' ');
+                end = used;
+            }
+            tied = (Boolean) ((events[event].NE_flags & EF_TIE) != 0);
+            event++;
+        }
+        if (used >= LYR_MAX) {
+            g_importWarning |= IMW_TEXT;
+            break;
+        }
+        used = end;                             /* "_" nach der letzten Silbe weg */
+        while (used && out[used - 1] == ' ') used--;
+    }
+    MemUnlock(g_staffEventsHandle[part]);
+    (void) LyricsSet(part, out, (used > LYR_MAX) ? LYR_MAX : used);
+    MemUnlock(block);
+    MemFree(block);
+}
+
+/* Zeichen des Takts start .. end an seine erste Note, oberste Zeile zuerst.
+ * (BarMarksPut geht hier noch nicht: Gesetzt wird erst nach dem Import.) */
+static void BarSet(dword start, dword end, byte flags)
+{
+    word  part, event;
+    dword onset;
+    Mark  mark;
+
+    FOR_EACH_PART(part) {
+        event = EventFrom(part, start, &onset);
+        if (event == NO_EVENT || onset >= end) continue;
+        MarkGet(part, event, &mark);
+        mark.MK_bar = flags;
+        (void) MarkPut(part, event, &mark);
+        return;
+    }
+}
+
+/***********************************************************************
+ *              BarsApply
+ ***********************************************************************
+ * ZWECK:       Takt- und Tonartwechsel, dann Wiederholungszeichen.
+ * VORGEHEN:    Erst der Kopf mit Auftakt, damit die Taktnummern stimmen.
+ *              Zwei Takte der Datei koennen bei uns einer sein
+ *              (MeasuresPlace); ihre Zeichen kommen zusammen.
+ ***********************************************************************/
+static void BarsApply(void)
+{
+    const ImportChange   *change = g_importWork->XW_change;
+    const ImportMeasure  *measure = g_importOverview->XO_measure;
+    const MeterRegion *region;
+    word  i;
+    dword time, bar = 0xffffffffUL;
+    byte  flags = 0;
+
+    for (i = 0; i < g_importWork->XW_changeCount && !change[i].XC_measure; i++) {
+        if (change[i].XC_flags & CHF_KEY) g_scoreHeader.SH_key = change[i].XC_key;
+        if (change[i].XC_flags & CHF_METER) {
+            g_scoreHeader.SH_meterNum = change[i].XC_num;
+            g_scoreHeader.SH_meterDen = change[i].XC_den;
+        }
+    }
+    time = measure[0].XM_start + measure[0].XM_length;
+    if (time < MeasureTicks()) g_scoreHeader.SH_pickup = (byte) (time / (TICKS_PER_QUARTER / 2));
+    ChangesResolve();
+    for (; i < g_importWork->XW_changeCount; i++) {
+        time = measure[change[i].XC_measure].XM_start;
+        region = &g_regions[RegionAt(time)];
+        if (!ChangePut(MeasureNumber(time), (change[i].XC_flags & CHF_KEY) ? change[i].XC_key : region->RG_key,
+                       (change[i].XC_flags & CHF_METER) ? change[i].XC_num : region->RG_num,
+                       (change[i].XC_flags & CHF_METER) ? change[i].XC_den : region->RG_den)) g_importWarning |= IMW_METER;
+    }
+    for (i = 0; i <= g_importOverview->XO_measureCount; i++) {
+        time = (i < g_importOverview->XO_measureCount) ? MeasureStart(measure[i].XM_start) : 0xfffffffeUL;
+        if (time != bar) {
+            if (flags) BarSet(bar, NextBar(bar), flags);
+            bar = time;
+            flags = 0;
+        }
+        if (i < g_importOverview->XO_measureCount) flags |= measure[i].XM_bar;
+    }
+}
+
+/* ---- Auswahl ---- */
+
+/***********************************************************************
+ *              PartsMap
+ ***********************************************************************
+ * ZWECK:       Die gewaehlten Stimmen (Bit n = Stimme n) der Reihe nach
+ *              auf unsere Notenzeilen verteilen, den Kopf einrichten.
+ ***********************************************************************/
+static void PartsMap(dword parts)
+{
+    ImportPart *part = g_importOverview->XO_part;
+    word     i, k, staff = 0, chosen = 0;
+
+    memset(g_importWork->XW_staffMap, NO_STAFF, sizeof(g_importWork->XW_staffMap));
+    g_importWork->XW_mainPart = NO_PART;
+    for (i = 0; i < g_importOverview->XO_partCount; i++, part++) {
+        if (i < 32 && !(parts & (1UL << i))) continue;
+        if (i >= 32 || staff + part->XP_staves > MAX_STAVES) continue;
+        if (!chosen) g_scoreHeader.SH_instrument = MiInstrument(part->XP_program);
+        chosen++;
+        for (k = 0; k < part->XP_staves; k++) {
+            g_scoreHeader.SH_clef[staff] = part->XP_clef[k];
+            g_importWork->XW_staffMap[i][k] = (byte) staff++;
+        }
+        if (g_importWork->XW_mainPart == NO_PART || (g_importOverview->XO_part[g_importWork->XW_mainPart].XP_chromatic % 12 && !(part->XP_chromatic % 12)))
+            g_importWork->XW_mainPart = (byte) i;
+    }
+    /* Allein steht eine Trompete, wie ihr Spieler sie liest; zusammen
+     * mit anderen muessen alle in derselben Tonart stehen. */
+    g_importWork->XW_concert = (Boolean) (chosen > 1);
+    g_scoreHeader.SH_staffCount = (byte) (staff ? staff : 1);
+    g_scoreHeader.SH_preset = (byte) ((staff <= 1) ? ((g_scoreHeader.SH_clef[0] == CLEF_F) ? PR_BASS : PR_TREBLE) :
+                     (staff == 2) ? ((g_scoreHeader.SH_clef[1] == CLEF_F) ? PR_PIANO : PR_DUO) :
+                     (staff == 3) ? PR_SOLO_PNO : PR_CHOIR);
+}
+
+/* Datei lesen; am ersten Element ist zu sehen, von welchem Programm */
+static word ImportRead(FileHandle file)
+{
+    byte token;
+    word err = FERR_FORMAT;
+
+    if (XmlOpen(file)) {
+        do token = XmlNext(); while (token == XT_CLOSE);
+        if (token == XT_OPEN) err = (g_xmlElement == XE_SCORE) ? CapReadScore() : XmlReadScore();
+    }
+    XmlClose();
+    return err;
+}
+
+/***********************************************************************
+ *              Nachrichten an das Dokument (UI-Thread)
+ ***********************************************************************/
+
+/* Arbeitsblock holen; FALSE: kein Speicher */
+static Boolean WorkOpen(void)
+{
+    g_importWarning = 0;
+    workHandle = MemAlloc(sizeof(ImportWork), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!workHandle) return FALSE;
+    g_importWork = (ImportWork *) MemLock(workHandle);
+    return TRUE;
+}
+
+static void WorkClose(void)
+{
+    MemUnlock(workHandle);
+    MemFree(workHandle);
+    workHandle = NullHandle;
+}
+
+/***********************************************************************
+ *              ImportNC_SCAN
+ ***********************************************************************
+ * ZWECK:       Erster Durchgang: Uebersicht der Datei anlegen.
+ * PARAMETER:   *staves   Zahl aller Notenzeilen
+ * RUECKGABE:   FERR_OK, FERR_FORMAT
+ ***********************************************************************/
+word ImportNC_SCAN(FileHandle file, word *staves)
+{
+    word i, err;
+
+    *staves = 0;
+    if (overviewHandle) MemFree(overviewHandle);
+    overviewHandle = MemAlloc(sizeof(ImportOverview), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!overviewHandle) return FERR_FORMAT;
+    if (!WorkOpen()) return FERR_FORMAT;
+    g_importOverview = (ImportOverview *) MemLock(overviewHandle);
+    for (i = 0; i < XP_MAX; i++) {
+        g_importOverview->XO_part[i].XP_staves = 1;
+        g_importOverview->XO_part[i].XP_program = 0xff;
+        memset(g_importOverview->XO_part[i].XP_clef, 0xff, MAX_STAVES);
+        memset(g_importOverview->XO_part[i].XP_voice, 0xff, sizeof(g_importOverview->XO_part[i].XP_voice));
+    }
+    err = ImportRead(file);
+    if (!err) {
+        for (i = 0; i < g_importOverview->XO_partCount; i++) {
+            VoicesChoose(&g_importOverview->XO_part[i]);
+            *staves += g_importOverview->XO_part[i].XP_staves;
+        }
+        MeasuresPlace();
+    }
+    MemUnlock(overviewHandle);
+    WorkClose();
+    return err;
+}
+
+/***********************************************************************
+ *              ImportNC_IMPORT
+ ***********************************************************************
+ * ZWECK:       Zweiter Durchgang: Die gewaehlten Stimmen ersetzen die
+ *              Partitur. Rueckgaengig holt die alte zurueck.
+ * RUECKGABE:   FERR_... und Hinweise IMW_...
+ ***********************************************************************/
+word ImportNC_IMPORT(FileHandle file, dword parts)
+{
+    word err = FERR_FORMAT, i;
+    byte verses = 0;            /* Strophen, die vorkommen */
+
+    if (!overviewHandle) return FERR_FORMAT;
+    StopPlay();
+    UndoPush();
+    lyricHandle = MemAlloc(XL_MAX * sizeof(ImportLyric), HF_SWAPABLE, 0);
+    poolHandle = MemAlloc(XL_POOL, HF_SWAPABLE, 0);
+    lyricCount = poolUsed = 0;
+    if (lyricHandle && poolHandle && WorkOpen()) {
+        g_importOverview = (ImportOverview *) MemLock(overviewHandle);
+        lyrics = (ImportLyric *) MemLock(lyricHandle);
+        pool = (char *) MemLock(poolHandle);
+        g_importWork->XW_build = TRUE;
+        ScoreInit();
+        PartsMap(parts);
+        err = ImportRead(file);
+        if (!err) {
+            if (!g_scoreHeader.SH_title[0]) CopyText(g_scoreHeader.SH_title, g_importWork->XW_movement[0] ? g_importWork->XW_movement : g_importWork->XW_creditTitle, sizeof(g_scoreHeader.SH_title));
+            else if (!g_scoreText.subtitle[0] && strcmp(g_importWork->XW_movement, g_scoreHeader.SH_title)) CopyText(g_scoreText.subtitle, g_importWork->XW_movement, sizeof(g_scoreText.subtitle));
+            for (i = 0; i < MAX_PARTS; i++)     /* Bogen ohne Ende */
+                if (g_importWork->XW_slur[i]) ExprSet(i, g_importWork->XW_slurEvent[i], MX_SLUR, 0);
+            SignsApply();
+            for (i = 0; i < g_scoreHeader.SH_staffCount; i++) ChordsApply(i);
+            for (i = 0; i < lyricCount; i++) verses |= (byte) (1 << (lyrics[i].XL_verse & 0x7f));
+            for (i = 0; i < MAX_PARTS; i++) LyricsBuild(i, verses);
+            BarsApply();
+        }
+        MemUnlock(poolHandle);
+        MemUnlock(lyricHandle);
+        MemUnlock(overviewHandle);
+        WorkClose();
+    }
+    if (lyricHandle) MemFree(lyricHandle);
+    if (poolHandle) MemFree(poolHandle);
+    lyricHandle = poolHandle = NullHandle;
+    MemFree(overviewHandle);
+    overviewHandle = NullHandle;
+
+    if (err) {
+        DoUndo();                       /* alte Partitur zurueck */
+        UndoFree(g_redoStack, &g_redoCount);
+        UndoUpdateUI();
+    }
+    g_curPart = 0;
+    g_curPos = 0;
+    SelectNone();
+    g_textEditingActive = FALSE;
+    @send process::MSG_NP_SET_INSTR(g_scoreHeader.SH_instrument);
+    Changed(TRUE);                      /* geaendert melden, neu setzen */
+    UpdateTextMenus();
+    return err | g_importWarning;
+}
+
+#pragma code_seg()
+#pragma code_seg("ImportDialogCode")
+
+/***********************************************************************
+ *              Dialoge (Prozess-Thread)
+ ***********************************************************************/
+
+/* Gewaehlte Datei oeffnen; 0: geht nicht (gemeldet) */
+static FileHandle ImportFileOpen(void)
+{
+    FileHandle file;
+
+    FilePushDir();
+    FileSetCurrentPath(importDisk, importPath);
+    file = FileOpen(importName, FILE_ACCESS_R | FILE_DENY_W);
+    FilePopDir();
+    if (!file) KMessage(@StrErrOpen, CDT_ERROR);
+    return file;
+}
+
+/* Was wegfiel, in einem Satz melden */
+static void ImportReport(word warning)
+{
+    MemHandle block = MemAlloc(600, HF_SWAPABLE, HAF_ZERO_INIT);
+    char     *text, *p;
+    word      i;
+
+    if (!block) return;
+    text = p = (char *) MemLock(block);
+    *p++ = '\r';                        /* Leerzeile vor der Liste */
+    *p++ = '\r';
+    for (i = 0; i < IMW_COUNT; i++) {
+        if (!(warning & (1 << (IMW_FIRST + i)))) continue;
+        *p++ = '-';
+        *p++ = ' ';
+        p = AppendStringField(p, @StrXmlLeft, i);
+        *p++ = '\r';
+        *p = 0;
+    }
+    UserStandardDialog(0, 0, 0, text, STR(@StrXmlDone),
+                       (CDT_NOTIFICATION << CDBF_DIALOG_TYPE_OFFSET) | (GIT_NOTIFICATION << CDBF_INTERACTION_TYPE_OFFSET));
+    MemUnlock(block);
+    MemFree(block);
+}
+
+/* Die gewaehlten Stimmen einlesen und melden, was nicht ging */
+static void ImportParts(dword parts)
+{
+    FileHandle file = ImportFileOpen();
+    word       err;
+
+    if (!file) return;
+    @call NApp::MSG_GEN_APPLICATION_MARK_BUSY();
+    err = @call g_curDoc::MSG_NC_XML_IMPORT(file, parts);
+    @call NApp::MSG_GEN_APPLICATION_MARK_NOT_BUSY();
+    FileClose(file, FALSE);
+    if (err & 0xff) KMessage(@StrErrXml, CDT_ERROR);
+    else if (err) ImportReport(err);
+}
+
+/***********************************************************************
+ *              ImportOpenSelected
+ ***********************************************************************
+ * ZWECK:       Die in selector gewaehlte Datei: Uebersicht lesen.
+ *              error: Meldung, wenn sie nicht lesbar ist. Passen alle Stimmen, gleich einlesen; sonst fragen,
+ *              welche es sein sollen.
+ ***********************************************************************/
+static void ImportOpenSelected(optr selector, optr error)
+{
+    dword        flags, chosen = 0;
+    FileHandle   file;
+    ImportOverview *view;
+    word         err, staves, i, sum = 0;
+    word         count;
+
+    if (!OptrToHandle(g_curDoc)) return;        /* kein Dokument offen */
+    flags = @call selector::MSG_GEN_FILE_SELECTOR_GET_SELECTION(importName);
+    if (GFS_GET_ENTRY_TYPE((word) flags) != GFSET_FILE) return;
+    @call selector::MSG_GEN_PATH_GET(importPath, sizeof(importPath));
+    importDisk = @call selector::MSG_GEN_PATH_GET_DISK_HANDLE();
+    file = ImportFileOpen();
+    if (!file) return;
+    @call NApp::MSG_GEN_APPLICATION_MARK_BUSY();
+    flags = @call g_curDoc::MSG_NC_XML_SCAN(file);
+    @call NApp::MSG_GEN_APPLICATION_MARK_NOT_BUSY();
+    FileClose(file, FALSE);
+    err = (word) flags;
+    staves = (word) (flags >> 16);
+    if (err) {
+        KMessage(error, CDT_ERROR);
+        return;
+    }
+    /* Vorschlag: die ersten Stimmen, solange sie auf vier Zeilen passen */
+    view = (ImportOverview *) MemLock(overviewHandle);
+    count = (view->XO_partCount > 32) ? 32 : view->XO_partCount;
+    for (i = 0; i < count; i++) {
+        if (sum + view->XO_part[i].XP_staves > MAX_STAVES) continue;
+        sum += view->XO_part[i].XP_staves;
+        chosen |= 1UL << i;
+    }
+    MemUnlock(overviewHandle);
+    if (staves <= MAX_STAVES) {
+        ImportParts(chosen);
+        return;
+    }
+    @call NXmlPartList::MSG_GEN_DYNAMIC_LIST_INITIALIZE(count);
+    for (i = 0; i < count; i++)
+        @call NXmlPartList::MSG_GEN_ITEM_GROUP_SET_ITEM_STATE(i, (Boolean) (chosen >> i & 1));
+    @call NXmlPartsDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* Knopf "Importieren"; capella: im Dialog fuer Capella-Dateien */
+void ImportNP_OPEN(Boolean capella)
+{
+    if (capella) ImportOpenSelected(@NCapSel, @StrErrCapella);
+    else ImportOpenSelected(@NXmlSel, @StrErrXml);
+}
+
+/* Doppelklick auf eine Datei */
+void ImportNP_OPEN_SELECTED(GenFileSelectorEntryFlags entryFlags, Boolean capella)
+{
+    optr dialog = @NXmlDialog;
+
+    if (capella) dialog = @NCapDialog;
+    if ((entryFlags & GFSEF_OPEN) && !(entryFlags & (GFSEF_ERROR | GFSEF_NO_ENTRIES)) &&
+        GFS_GET_ENTRY_TYPE(entryFlags) == GFSET_FILE) {
+        @call dialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+        ImportNP_OPEN(capella);
+    }
+}
+
+/* Die Liste fragt nach der Zeile item: Name der Stimme, Notenzeilen */
+void ImportNP_PART_QUERY(optr list, word item)
+{
+    ImportOverview *view;
+    char         text[60], *p;
+    word         number;
+
+    if (!overviewHandle) return;
+    view = (ImportOverview *) MemLock(overviewHandle);
+    if (item < view->XO_partCount) {
+        p = text;
+        if (!view->XO_part[item].XP_name[0]) p = AppendNumber(p, item + 1, 1);
+        else {
+            CopyText(text, view->XO_part[item].XP_name, sizeof(view->XO_part[item].XP_name));
+            p += strlen(text);
+        }
+        number = view->XO_part[item].XP_staves;
+        if (number > 1) {
+            *p++ = ' ';
+            *p++ = '(';
+            p = AppendNumber(p, number, 1);
+            *p++ = ' ';
+            p = AppendStringField(p, @StrXmlStaves, 0);
+            *p++ = ')';
+            *p = 0;
+        }
+        @call list::MSG_GEN_DYNAMIC_LIST_REPLACE_ITEM_TEXT(item, text);
+    }
+    MemUnlock(overviewHandle);
+}
+
+/* "OK" in der Auswahl der Stimmen */
+void ImportNP_PARTS_OK(void)
+{
+    ImportOverview *view;
+    dword parts = 0;
+    word  i, staves = 0;
+
+    if (!overviewHandle) return;
+    view = (ImportOverview *) MemLock(overviewHandle);
+    for (i = 0; i < 32 && i < view->XO_partCount; i++) {
+        if (!@call NXmlPartList::MSG_GEN_ITEM_GROUP_IS_ITEM_SELECTED(i)) continue;
+        parts |= 1UL << i;
+        staves += view->XO_part[i].XP_staves;
+    }
+    MemUnlock(overviewHandle);
+    if (staves > MAX_STAVES) {                  /* noch einmal waehlen */
+        KMessage(@StrXmlTooMany, CDT_ERROR);
+        @call NXmlPartsDialog::MSG_GEN_INTERACTION_INITIATE();
+    } else if (parts) {
+        ImportParts(parts);
+    }
+}
+
+#pragma code_seg()

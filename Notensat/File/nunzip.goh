@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     nunzip.goh - Schnittstelle des Moduls nunzip.goc
  *
  *  Eine Datei aus einem ZIP-Archiv lesen, Stueck fuer Stueck.

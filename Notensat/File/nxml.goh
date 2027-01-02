@@ -1,37 +1,17 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     nxml.goh - Schnittstelle des Moduls nxml.goc
  *
- *  MusicXML-Dateien (*.musicxml, *.xml, *.mxl) als Partitur oeffnen.
+ *  MusicXML-Dateien lesen.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
  ***********************************************************************/
 
 #ifndef NXML_GOH
 #define NXML_GOH
 
-/* Ergebnis von MSG_NC_XML_IMPORT: FERR_... und was wegfiel oder
- * vereinfacht wurde. Die Folge ist die der Texte in StrXmlLeft. */
-#define XMW_VOICES  0x0100      /* mehr als zwei Stimmen je Notenzeile */
-#define XMW_LONG    0x0200      /* Stueck zu lang, Ende abgeschnitten */
-#define XMW_RHYTHM  0x0400      /* Rhythmus vereinfacht */
-#define XMW_GRACE   0x0800      /* Vorschlaege, Stichnoten */
-#define XMW_CHORD   0x1000      /* Akkorde mit mehr als MAX_CHORD_TONES Toenen */
-#define XMW_CLEF    0x2000      /* Schluesselwechsel */
-#define XMW_METER   0x4000      /* Taktart, die es hier nicht gibt */
-#define XMW_TEXT    0x8000      /* Liedtext oder Akkordsymbole */
-#define XMW_COUNT   8
-#define XMW_FIRST   8           /* Nummer des ersten Bits */
-
-/* Notenwert, der in ticks passt (auch fuer nxmlout.goc) */
-word ValueFit(dword ticks, byte *duration, byte *flags);
-
-/* UI-Thread: Koerper der Nachrichten an das Dokument */
-word XmlNC_SCAN(FileHandle file, word *staves);
-word XmlNC_IMPORT(FileHandle file, dword parts);
-
-/* Prozess-Thread: Dialoge */
-void XmlNP_OPEN(void);
-void XmlNP_OPEN_SELECTED(GenFileSelectorEntryFlags entryFlags);
-void XmlNP_PART_QUERY(optr list, word item);
-void XmlNP_PARTS_OK(void);
+word XmlReadScore(void);        /* gerufen von ImportRead (nimport.goc) */
+byte DynamicsFind(const char *name);     /* "mf" -> Nummer wie in MX_DYN, 0: keine */
 
 #endif

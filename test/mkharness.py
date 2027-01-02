@@ -40,7 +40,7 @@ def chunk_tables(t):
                   r'static MockChunk \2_chunk MOCK_CHUNK_ATTR = { \2_data, sizeof(\2_data), 0, 0 };', t, flags=re.M | re.S)
 
 
-for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nunzip', 'nxmlread', 'nxml', 'nxmlout', 'nclip',
+for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nunzip', 'nxmlread', 'nimport', 'nxml', 'ncapx', 'nxmlout', 'nclip',
             'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice', 'nmeter'):
     body = load(mod + '.goc')
     body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
@@ -55,7 +55,7 @@ for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nunzip', 
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh', 'nscore.goh', 'ntext.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nunzip.goh', 'nxmlread.goh', 'nxml.goh', 'nxmlout.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
+             'nmidi.goh', 'nunzip.goh', 'nxmlread.goh', 'nimport.goh', 'nxml.goh', 'ncapx.goh', 'nxmlout.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Hinweise fuer ResEdit (@localize) braucht der Pruefstand nicht
@@ -130,6 +130,7 @@ sig = {
     'MSG_NC_XML_SCAN': 'dword %s(FileHandle fh)',
     'MSG_NC_XML_IMPORT': 'word %s(FileHandle fh, dword parts)',
     'MSG_NP_XML_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
+    'MSG_NP_CAPELLA_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_NP_XML_PART_QUERY': 'void %s(optr list, word item)',
     'MSG_NP_MIDI_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',

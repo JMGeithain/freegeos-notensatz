@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     ngrobj.goh - Schnittstelle der Grafikschicht (grobj)
  *
  *  Nur Deklarationen. Die Implementierung steht in ngrobj.goc als

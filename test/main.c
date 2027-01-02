@@ -3263,7 +3263,7 @@ AccidentalReset(0);
             fh = FileOpen(files[n], 0); r = NContentClass_MSG_NC_XML_SCAN(fh); FileClose(fh, 0);
             CHECK(r == (3UL << 16 | FERR_OK), "%s: Uebersicht %lx", files[n], (long) r);
             fh = FileOpen(files[n], 0); err = NContentClass_MSG_NC_XML_IMPORT(fh, 3); FileClose(fh, 0);
-            CHECK(err == ((n < 4) ? XMW_GRACE : 0), "%s: Ergebnis %x", files[n], err);
+            CHECK(err == ((n < 4) ? IMW_GRACE : 0), "%s: Ergebnis %x", files[n], err);
             CHECK(g_scoreHeader.SH_pickup == 2 && g_scoreHeader.SH_key == 1 && g_scoreHeader.SH_tempo == 84 && g_scoreHeader.SH_staffCount == 3,
                   "%s: Kopf", files[n]);
             CHECK(!strcmp(g_scoreHeader.SH_title, "Die Probe") && !strcmp(g_scoreHeader.SH_composer, "J. M\x9a""ller") &&
@@ -3320,6 +3320,47 @@ AccidentalReset(0);
               MemUnlock(g_staffEventsHandle[0]); }
         }
         printf("   MusicXML: geprueft\n");
+    }
+
+    /* Capella (2.17): die Probedatei aus musicxml/make_capella.py */
+    {
+        static const char *want[] = {
+            "0:48/0=62 48:48/0=67x82[G]b1 96:48/0=69x4 144:96/0=71[Em7] 240:16/8=72x8b6 256:16/8=71 272:16/8=69 "
+            "288:72/97=67x18 360:24/0=66 384:48/4=67 432:192/0=67x1b8 624:144/1=65b10 ",
+            "0:48/2 48:96/0=74 144:96/0=67 240:192/0=76 432:192/0=74 624:144/1=65 ",
+            "0:48/2 48:192/0=43,47,50 240:144/5=48 384:24/0=48 408:24/0=50 432:192/2 624:144/1=41 ", "", "",
+            "0:48/2 48:192/0=71 240:96/18 336:96/0=72 ", "", "" };
+        static char got[2000];
+        FileHandle fh; dword r, t; word err, p, i, k;
+        newScore(PR_TREBLE, 0, 4, 4, 0, "alt", "");
+        fh = FileOpen("PROBE.CAP", 0); r = NContentClass_MSG_NC_XML_SCAN(fh); FileClose(fh, 0);
+        CHECK(r == (3UL << 16 | FERR_OK), "Capella: Uebersicht %lx", (long) r);
+        fh = FileOpen("PROBE.CAP", 0); err = NContentClass_MSG_NC_XML_IMPORT(fh, 7); FileClose(fh, 0);
+        CHECK(err == IMW_GRACE, "Capella: Ergebnis %x", err);
+        CHECK(g_scoreHeader.SH_pickup == 2 && g_scoreHeader.SH_key == 1 && g_scoreHeader.SH_tempo == 84 && g_scoreHeader.SH_staffCount == 3 &&
+              g_scoreHeader.SH_clef[2] == CLEF_F, "Capella: Kopf");
+        CHECK(!strcmp(g_scoreHeader.SH_title, "Die Probe") && !strcmp(g_scoreHeader.SH_composer, "J. M\x9a""ller"), "Capella: Titel");
+        CHECK(g_regionCount == 2 && g_regions[1].RG_start == 624 && g_regions[1].RG_num == 3 && g_regions[1].RG_key == -1, "Capella: Wechsel");
+        for (p = 0; p < 8; p++) {
+            NEvent *ev = (NEvent *) MemLock(g_staffEventsHandle[p]); char *o = got; *o = 0;
+            for (t = 0, i = 0; i < g_staffEventCount[p]; i++) {
+                Mark m; MarkGet(p, i, &m);
+                o += sprintf(o, "%ld:%d/%d", (long) t, (int) EventTicks(&ev[i]), ev[i].NE_flags);
+                for (k = 0; k < ev[i].NE_count && !(ev[i].NE_flags & EF_REST); k++) o += sprintf(o, "%c%d", k ? ',' : '=', (int) StepMidi(ev[i].NE_step[k], ev[i].NE_alter[k]));
+                if (m.MK_expr) o += sprintf(o, "x%x", m.MK_expr);
+                if (m.MK_chord[0]) o += sprintf(o, "[%s]", m.MK_chord);
+                if (m.MK_bar) o += sprintf(o, "b%x", m.MK_bar);
+                *o++ = ' '; *o = 0;
+                t += EventTicks(&ev[i]);
+            }
+            MemUnlock(g_staffEventsHandle[p]);
+            CHECK(!strcmp(got, want[p]), "Capella, Stimme %d: %s", p, got);
+        }
+        CHECK(!strcmp((char *) MemLock(g_lyricsHandle[0]), "Der M\x9an-che ist\rSeht ihr den Mond"), "Capella: Liedtext");
+        MemUnlock(g_lyricsHandle[0]);
+        fh = FileOpen("ALT.CAP", 0); r = NContentClass_MSG_NC_XML_SCAN(fh); FileClose(fh, 0);
+        CHECK((r & 0xffff) == FERR_FORMAT, "alte Capella-Datei: %lx", (long) r);
+        printf("   Capella: geprueft\n");
     }
 
     /* Auftakt: 2 Achtel = 1 Viertel, erster Taktstrich nach 48 Ticks */

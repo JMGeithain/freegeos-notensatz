@@ -1,0 +1,848 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
+ *  DATEI:     ncapx.goc - Capella-Dateien (*.capx) lesen
+ *
+ *  Eine capx-Datei ist ein ZIP-Archiv mit "score.xml" (CapXML, ab
+ *  Capella 2004). Aus dem Gelesenen macht nimport.goc die Partitur.
+ *
+ *  WIE EINE DATEI AUSSIEHT
+ *    layout/staves   je Notenzeile ein staffLayout: Name, Klang, Schluessel
+ *    pageObjects     Texte auf der Seite, oft Titel und Komponist
+ *    systems         die Zeilen des Blatts. Jedes system hat staff, darin
+ *                    voice, darin der Reihe nach Schluessel, Tonart,
+ *                    Taktart, Noten (chord), Pausen (rest), Taktstriche.
+ *
+ *  WAS ANDERS IST ALS BEI MUSICXML
+ *    - Es gibt keine Takte: Capella zaehlt sie nach der Taktart aus. Nur
+ *      besondere Taktstriche stehen da; einer mitten im Takt beendet ihn
+ *      (Auftakt). Die Takte macht hier MeasuresCount, im ersten
+ *      Durchgang, aus der ersten Stimme jedes Systems.
+ *    - Eine Stimme ist auf die Systeme verteilt. Alle Zeiten zaehlen ab
+ *      dem Beginn des Systems (CW_systemStart).
+ *    - c' heisst "C5". Vorzeichen stehen immer da, auch die der Tonart.
+ *    - Boegen und Gabeln stehen als Zeichnung an ihrer ersten Note und
+ *      sagen, ueber wie viele Noten sie reichen (noteRange).
+ *    - Lautstaerke und Fermaten sind Buchstaben der Schrift "capella3".
+ *    - Titel und Komponist sind einfach Texte. Wir nehmen die auf der Seite
+ *      und im ersten Takt: der groesste wird der Titel (TitlesApply).
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+@extern chunk StrNoteB;
+
+#define CAP_DIVISIONS   5040    /* Zeiteinheiten je Viertel: geht durch 2 .. 10 */
+#define CAP_HEADS       12      /* Toene eines Akkords in der Datei */
+#define CAP_TEXTS       8       /* Anwaerter fuer Titel, Komponist ... */
+
+/* Text, der ein Titel sein koennte */
+typedef struct {
+    word    CT_height;                  /* Schriftgroesse */
+    byte    CT_align;                   /* 0 links, 1 mittig, 2 rechts */
+    char    CT_text[64];
+} CapText;
+
+/* Arbeitsblock, nur waehrend des Lesens */
+typedef struct {
+    /* System */
+    Boolean CW_firstSystem;
+    Boolean CW_reference;               /* diese Stimme bestimmt die Takte */
+    dword   CW_systemStart, CW_systemEnd;       /* Ticks in der Datei */
+    /* Takte, wie MeasuresCount sie zaehlt */
+    word    CW_barPos;                  /* so weit ist der laufende Takt gefuellt */
+    word    CW_barTicks;                /* Taktlaenge nach der Taktart */
+    word    CW_measure;                 /* CapPlace: zuletzt gefundener Takt */
+    /* Stimme */
+    byte    CW_voice;
+    byte    CW_staff;                   /* unsere Notenzeile, NO_STAFF: nicht gewaehlt */
+    dword   CW_clock;                   /* ab Beginn des Systems, in divisions */
+    word    CW_voiceBar;                /* Taktlaenge in dieser Stimme */
+    word    CW_slurLeft, CW_hairLeft;   /* Bogen, Gabel: so viele Noten noch */
+    word    CW_tupletLeft;              /* Klammer einer N-tole, ebenso */
+    byte    CW_actual, CW_normal;       /* ... 3 statt 2 */
+    /* Hauptstimme: was zuletzt galt */
+    sbyte   CW_key;
+    byte    CW_num, CW_den;
+    /* die Note, die gerade gelesen wird */
+    Boolean CW_noDuration;              /* Vorschlag */
+    word    CW_fullBars;                /* Pause ueber so viele ganze Takte */
+    word    CW_headCount;
+    sbyte   CW_step[CAP_HEADS], CW_alter[CAP_HEADS];
+    Boolean CW_tie[CAP_HEADS];
+    word    CW_slurRange, CW_hairRange; /* beginnen hier: bis so viele Noten weiter */
+    word    CW_bracketRange;
+    byte    CW_hair;                    /* MX_CRESC, MX_DIM, 0 */
+    word    CW_textCount;
+    CapText CW_text[CAP_TEXTS];
+} CapWork;
+
+static MemHandle capHandle;
+static CapWork  *cap;                   /* gelockt, solange gelesen wird */
+
+#pragma code_seg("CapellaCode")
+
+/* ---- Bausteine ---- */
+
+static Boolean CapDone(byte token, byte element)
+{
+    return (Boolean) (token == XT_EOF || (token == XT_CLOSE && g_xmlElement == element));
+}
+
+/* Ist das Attribut name "true"? */
+static Boolean CapTrue(const char *name)
+{
+    return (Boolean) !strcmp(XmlAttribute(name), "true");
+}
+
+/* Schluessel "treble", "bass", "G2-", "C3" ... -> CLEF_... */
+static byte CapClef(const char *name)
+{
+    if (name[0] == 'b' || name[0] == 'F') return CLEF_F;
+    if (name[0] == 'a' || name[0] == 'C' || !strcmp(name, "tenor")) return CLEF_C;
+    for (; *name; name++) if (*name == '-') return CLEF_G8;
+    return CLEF_G;
+}
+
+/* ---- Zeit und Takte ---- */
+
+/***********************************************************************
+ *              MeasuresCount
+ ***********************************************************************
+ * ZWECK:       Erster Durchgang: ticks weiterzaehlen und dabei Takte
+ *              abschliessen. ticks = 0: Hier steht ein Taktstrich; ein
+ *              angefangener Takt ist zu Ende.
+ ***********************************************************************/
+static void MeasuresCount(dword ticks)
+{
+    ImportOverview *view = g_importOverview;
+    ImportMeasure  *measure;
+    Boolean  bar = (Boolean) !ticks;
+    word     room;
+
+    for (;;) {
+        if (view->XO_measureCount >= XM_MAX) {
+            g_importWarning |= IMW_LONG;
+            return;
+        }
+        measure = &view->XO_measure[view->XO_measureCount];
+        measure->XM_nominal = cap->CW_barTicks;
+        measure->XM_length = cap->CW_barPos;
+        if (cap->CW_barPos && (bar || cap->CW_barPos >= cap->CW_barTicks)) {
+            view->XO_measureCount++;
+            measure[1].XM_fileStart = measure->XM_fileStart + cap->CW_barPos;
+            cap->CW_barPos = 0;
+            bar = FALSE;
+            continue;
+        }
+        if (!ticks) return;
+        room = cap->CW_barTicks - cap->CW_barPos;
+        if (room > ticks) room = (word) ticks;
+        cap->CW_barPos += room;
+        ticks -= room;
+    }
+}
+
+/***********************************************************************
+ *              CapPlace
+ ***********************************************************************
+ * ZWECK:       Zweiter Durchgang: Zeit in der Datei -> Zeit in unserer
+ *              Partitur (MeasuresPlace kann Takte verschoben haben).
+ *              CW_measure ist danach der Takt.
+ ***********************************************************************/
+static dword CapPlace(dword time)
+{
+    const ImportMeasure *measure = g_importOverview->XO_measure;
+    word i = cap->CW_measure, count = g_importOverview->XO_measureCount;
+
+    if (i >= count || measure[i].XM_fileStart > time) i = 0;
+    while (i + 1 < count && measure[i + 1].XM_fileStart <= time) i++;
+    cap->CW_measure = i;
+    return measure[i].XM_start + (time - measure[i].XM_fileStart);
+}
+
+/* Zeit der Stimme jetzt, in der Datei */
+static dword CapNow(void)
+{
+    return cap->CW_systemStart + ClockTicks(cap->CW_clock);
+}
+
+/* Zeichen MB_... an den Takt, der bei time beginnt oder (ends) endet */
+static void CapBarMark(dword time, Boolean ends, byte flags)
+{
+    if (ends) {
+        if (!time) return;
+        time--;
+    }
+    (void) CapPlace(time);
+    g_importOverview->XO_measure[cap->CW_measure].XM_bar |= flags;
+}
+
+/* Taktart "3/4", "C", "allaBreve" -> Taktlaenge in Ticks; 0: keine */
+static word CapTime(const char *text, word *num, word *den)
+{
+    *num = *den = 4;
+    if (!strcmp(text, "allaBreve")) *num = *den = 2;
+    else if (!strcmp(text, "longAllaBreve")) *den = 2;
+    else if (strcmp(text, "C")) {
+        *num = (word) XmlNumber(text);
+        while (*text && *text != '/') text++;
+        if (!*text) return 0;                   /* "infinite" */
+        *den = (word) XmlNumber(text + 1);
+        if (!*num || !*den || *den > 64 || *num > 64) return 0;
+    }
+    return *num * (4 * TICKS_PER_QUARTER) / *den;
+}
+
+/***********************************************************************
+ *              TimeSignApply
+ ***********************************************************************
+ * ZWECK:       Neue Taktart: fuer die Zaehlung und, in der Hauptstimme,
+ *              fuer unsere Partitur, wenn sie sich aendert.
+ ***********************************************************************/
+static void TimeSignApply(const char *text)
+{
+    ImportChange *change;
+    word num, den, ticks = CapTime(text, &num, &den);
+
+    if (!ticks) {
+        if (*text) g_importWarning |= IMW_METER;        /* "infinite": weiter wie bisher */
+        return;
+    }
+    cap->CW_voiceBar = ticks;
+    if (!g_importWork->XW_build) {
+        if (!cap->CW_reference) return;
+        if (cap->CW_barPos) MeasuresCount(0);
+        cap->CW_barTicks = ticks;
+        return;
+    }
+    if (g_importWork->XW_part != g_importWork->XW_mainPart || cap->CW_voice) return;
+    if (!MeterFit(&num, &den)) {
+        g_importWarning |= IMW_METER;
+        return;
+    }
+    if (num == cap->CW_num && den == cap->CW_den) return;
+    (void) CapPlace(CapNow());
+    change = ChangeNote(cap->CW_measure);
+    change->XC_flags |= CHF_METER;
+    change->XC_num = cap->CW_num = (byte) num;
+    change->XC_den = cap->CW_den = (byte) den;
+}
+
+/* Neue Tonart in der Hauptstimme */
+static void KeySignApply(sword key)
+{
+    const ImportPart *part = &g_importOverview->XO_part[g_importWork->XW_part];
+    ImportChange *change;
+
+    if (!g_importWork->XW_build || g_importWork->XW_part != g_importWork->XW_mainPart || cap->CW_voice) return;
+    if (g_importWork->XW_concert) key += 7 * part->XP_chromatic - 12 * part->XP_diatonic;
+    while (key > 7) key -= 12;
+    while (key < -7) key += 12;
+    if (key == cap->CW_key) return;
+    (void) CapPlace(CapNow());
+    change = ChangeNote(cap->CW_measure);
+    change->XC_flags |= CHF_KEY;
+    change->XC_key = cap->CW_key = (sbyte) key;
+}
+
+/* Taktstrich: Wiederholungen; mitten im Takt beendet er ihn */
+static void BarlineApply(const char *type)
+{
+    dword now = CapNow();
+
+    if (!g_importWork->XW_build) {
+        if (cap->CW_reference) MeasuresCount(0);
+        return;
+    }
+    /* Im Kanon wiederholt jede Zeile woanders; es gilt die oberste. */
+    if (cap->CW_staff || cap->CW_voice) return;
+    if (!strcmp(type, "repBegin")) CapBarMark(now, FALSE, MB_START);
+    else if (!strcmp(type, "repEnd")) CapBarMark(now, TRUE, MB_END);
+    else if (!strcmp(type, "repEndBegin")) {
+        CapBarMark(now, TRUE, MB_END);
+        CapBarMark(now, FALSE, MB_START);
+    }
+}
+
+/* ---- Texte ---- */
+
+/* Zeichen der Schrift "capella3": Lautstaerke, Fermate, Da capo */
+static void SymbolApply(char c)
+{
+    static const char letters[] = "qpijfgzrh{s|";       /* Folge: pp p mp mf f ff sfz, dann ... */
+    static const byte numbers[] = { 1, 2, 3, 4, 5, 6, 7, 1, 6, 7, 7, 7 };
+    word i;
+
+    if (c == 'u' || c == 'k') {
+        g_importWork->XW_note.XN_fermata = TRUE;
+        return;
+    }
+    if (c == 'd') {
+        CapBarMark(CapNow(), FALSE, MB_DC);
+        return;
+    }
+    for (i = 0; letters[i]; i++) {
+        if (letters[i] != c) continue;
+        SignAdd(cap->CW_staff, CapPlace(CapNow()), (byte) (numbers[i] << MX_DYN_SHIFT));
+        return;
+    }
+    if (cap->CW_staff != NO_STAFF) g_importWarning |= IMW_TEXT;
+}
+
+/* Ist text ein Akkordsymbol? Ein Ton, dahinter nur, was dort stehen kann */
+static Boolean IsChord(const char *text)
+{
+    static const char allowed[] = "0123456789mMajdisugb#+-()/^o";
+    char  letter;
+    sword alter;
+    word  i, n;
+    Boolean german = (Boolean) (STR(@StrNoteB)[0] == 'H');
+
+    if (strlen(text) > CHORD_MAX || text[0] < 'A' || text[0] > 'H') return FALSE;
+    n = ChordParse(text, &letter, &alter, german);
+    if (!n) return FALSE;
+    for (; text[n]; n++) {
+        for (i = 0; allowed[i] && allowed[i] != text[n]; i++) ;
+        if (allowed[i]) continue;
+        if (text[n - 1] == '/' && ChordParse(text + n, &letter, &alter, german)) continue;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *              TextApply
+ ***********************************************************************
+ * ZWECK:       Ein Text an einer Note oder auf der Seite.
+ * PARAMETER:   page   TRUE: auf der Seite (pageObjects)
+ *              symbol TRUE: Schrift "capella3"
+ ***********************************************************************/
+static void TextApply(const char *text, Boolean page, Boolean symbol, word height, byte align)
+{
+    CapText *candidate;
+    byte     number;
+    word     i;
+
+    if (!g_importWork->XW_build || !text[0]) return;
+    if (!page) {
+        if (symbol) {
+            if (!text[1]) SymbolApply(text[0]);
+            else if (cap->CW_staff != NO_STAFF) g_importWarning |= IMW_TEXT;
+            return;
+        }
+        number = DynamicsFind(text);
+        if (number) {
+            SignAdd(cap->CW_staff, CapPlace(CapNow()), (byte) (number << MX_DYN_SHIFT));
+            return;
+        }
+        if (!strcmp(text, "Fine")) {
+            CapBarMark(CapNow(), FALSE, MB_FINE);
+            return;
+        }
+        if (!strncmp(text, "D.C.", 4)) {
+            CapBarMark(CapNow(), FALSE, MB_DC);
+            return;
+        }
+        if (IsChord(text)) {
+            if (cap->CW_staff != NO_STAFF)
+                ChordAdd(cap->CW_staff, CapPlace(CapNow()), text, &g_importOverview->XO_part[g_importWork->XW_part]);
+            return;
+        }
+    }
+    /* Titel, Komponist: auf der Seite oder im ersten Takt */
+    if (symbol || (!page && (CapNow() >= cap->CW_barTicks || g_importWork->XW_part)) || cap->CW_textCount >= CAP_TEXTS) {
+        if (!symbol && (page || cap->CW_staff != NO_STAFF)) g_importWarning |= IMW_TEXT;
+        return;
+    }
+    for (i = 0; text[i] && !((text[i] >= 'A' && text[i] <= 'Z') || (text[i] >= 'a' && text[i] <= 'z') || (byte) text[i] >= 0x80); i++) ;
+    if (!text[i]) return;                       /* nur Zahlen und Zeichen */
+    candidate = &cap->CW_text[cap->CW_textCount++];
+    candidate->CT_height = height;
+    candidate->CT_align = align;
+    CopyText(candidate->CT_text, text, sizeof(candidate->CT_text));
+    for (i = 0; candidate->CT_text[i]; i++) if (candidate->CT_text[i] < ' ' && candidate->CT_text[i] > 0) candidate->CT_text[i] = ' ';
+}
+
+/* Die gesammelten Texte verteilen: der groesste ist der Titel, rechts steht
+ * der Komponist, in der Mitte der Untertitel, links der Texter */
+static void TitlesApply(void)
+{
+    CapText *text = cap->CW_text;
+    word     i, best = 0;
+
+    for (i = 1; i < cap->CW_textCount; i++) if (text[i].CT_height > text[best].CT_height) best = i;
+    for (i = 0; i < cap->CW_textCount; i++) {
+        if (i == best && !g_scoreHeader.SH_title[0]) CopyText(g_scoreHeader.SH_title, text[i].CT_text, sizeof(g_scoreHeader.SH_title));
+        else if (text[i].CT_align == 2 && !g_scoreHeader.SH_composer[0]) CopyText(g_scoreHeader.SH_composer, text[i].CT_text, sizeof(g_scoreHeader.SH_composer));
+        else if (text[i].CT_align == 1 && !g_scoreText.subtitle[0]) CopyText(g_scoreText.subtitle, text[i].CT_text, sizeof(g_scoreText.subtitle));
+        else if (!text[i].CT_align && !g_scoreText.lyricist[0]) CopyText(g_scoreText.lyricist, text[i].CT_text, sizeof(g_scoreText.lyricist));
+        else g_importWarning |= IMW_TEXT;
+    }
+}
+
+/***********************************************************************
+ *              ReadDrawObjects
+ ***********************************************************************
+ * ZWECK:       Zeichnungen an einer Note (element XE_DRAWOBJECTS) oder auf
+ *              der Seite (XE_PAGEOBJECTS): Boegen, Gabeln, Schluesse, Texte.
+ * VORGEHEN:    Wie weit ein Bogen reicht, steht im Element "basic"
+ *              dahinter. Ein "transposable" (Akkordsymbol) enthaelt seine
+ *              Form fuer jede Tonart; base nennt die, die gilt.
+ ***********************************************************************/
+static void ReadDrawObjects(byte element)
+{
+    byte    token, kind = 0, align = 0;
+    Boolean symbol = FALSE, hidden = FALSE;
+    word    height = 0, range;
+    char    base[8];
+
+    base[0] = 0;
+    while (!CapDone(token = XmlNext(), element)) {
+        if (token == XT_CLOSE) {
+            if (g_xmlElement == XE_CONTENT && !hidden) TextApply(g_xmlText, (Boolean) (element == XE_PAGEOBJECTS), symbol, height, align);
+            if (g_xmlElement == XE_TRANSPOSABLE) base[0] = hidden = 0;
+            continue;
+        }
+        switch (g_xmlElement) {
+        case XE_TRANSPOSABLE:
+            CopyText(base, XmlAttribute("base"), sizeof(base));
+            break;
+        case XE_DRAWOBJ:
+            kind = 0;
+            if (base[0] && XmlAttribute("base")[0]) hidden = (Boolean) (strcmp(XmlAttribute("base"), base) != 0);
+            break;
+        case XE_SLUR:
+        case XE_BRACKET:
+            kind = g_xmlElement;
+            break;
+        case XE_WEDGE:
+            kind = XE_WEDGE;
+            cap->CW_hair = (byte) (CapTrue("decrescendo") ? MX_DIM : MX_CRESC);
+            cap->CW_hairRange = 1;
+            break;
+        case XE_VOLTA:
+            if (g_importWork->XW_build) CapBarMark(CapNow(), FALSE, (byte) ((XmlNumber(XmlAttribute("firstNumber")) == 1) ? MB_VOLTA1 : MB_VOLTA2));
+            break;
+        case XE_BASIC:
+            range = (word) XmlNumber(XmlAttribute("noteRange"));
+            if (range > 1000) range = 0;
+            if (kind == XE_SLUR) cap->CW_slurRange = range;
+            if (kind == XE_BRACKET) cap->CW_bracketRange = range;
+            if (kind == XE_WEDGE && range) cap->CW_hairRange = range;
+            break;
+        case XE_TEXT:
+            align = (byte) ((XmlAttribute("align")[0] == 'c') ? 1 : (XmlAttribute("align")[0] == 'r') ? 2 : 0);
+            symbol = FALSE;
+            height = 0;
+            break;
+        case XE_FONT:
+            symbol = (Boolean) !strncmp(XmlAttribute("face"), "capella", 7);
+            height = (word) XmlNumber(XmlAttribute("height"));
+            break;
+        }
+    }
+}
+
+/* ---- Noten ---- */
+
+/***********************************************************************
+ *              ReadCapDuration
+ ***********************************************************************
+ * ZWECK:       Dauer: base "1/4", dots, darin vielleicht eine N-tole.
+ * VORGEHEN:    Eine N-tole mit count Noten steht fuer die naechst kleinere
+ *              Zahl 1, 2, 4, 8 ... (tripartite: 3, 6, 12 ...), mit
+ *              prolong fuer die naechst groessere.
+ ***********************************************************************/
+static void ReadCapDuration(void)
+{
+    ImportNote *note = &g_importWork->XW_note;
+    const char *base = XmlAttribute("base");
+    byte  token, type;
+    word  den, count, normal;
+
+    note->XN_dots = (byte) XmlNumber(XmlAttribute("dots"));
+    cap->CW_noDuration = CapTrue("noDuration");
+    if (base[0] && base[1] == '/') {
+        den = (word) XmlNumber(base + 2);
+        if (base[0] == '2') note->XN_duration = 8UL * CAP_DIVISIONS;    /* Brevis */
+        else if (den && den <= 128) {
+            note->XN_duration = 4UL * CAP_DIVISIONS / den;
+            for (type = 0; type < NUM_DURATIONS && (1 << type) != den; type++) ;
+            if (type < NUM_DURATIONS) note->XN_type = type;
+        }
+    } else {
+        cap->CW_fullBars = (word) XmlNumber(base);      /* ganze Takte Pause */
+        if (cap->CW_fullBars > XM_MAX) cap->CW_fullBars = 1;
+        note->XN_duration = (dword) cap->CW_fullBars * cap->CW_voiceBar * (CAP_DIVISIONS / TICKS_PER_QUARTER);
+    }
+    if (note->XN_dots == 1) note->XN_duration += note->XN_duration / 2;
+    if (note->XN_dots >= 2) note->XN_duration += note->XN_duration / 4 * 3;
+    while (!CapDone(token = XmlNext(), XE_DURATION)) {
+        if (token != XT_OPEN || g_xmlElement != XE_TUPLET) continue;
+        count = (word) XmlNumber(XmlAttribute("count"));
+        if (count < 2 || count > 64) continue;
+        normal = CapTrue("tripartite") ? 3 : 1;
+        while (normal * 2 <= count) normal *= 2;
+        if (CapTrue("prolong") && normal < count) normal *= 2;
+        note->XN_actual = (byte) count;
+        note->XN_normal = (byte) normal;
+        note->XN_duration = note->XN_duration * normal / count;
+    }
+}
+
+/* Die Toene eines Akkords: pitch "F5", dahinter Alteration und Haltebogen */
+static void ReadHeads(void)
+{
+    const char *pitch;
+    byte token;
+    word n = 0;
+
+    while (!CapDone(token = XmlNext(), XE_HEADS)) {
+        if (token != XT_OPEN) continue;
+        if (g_xmlElement == XE_HEAD) {
+            pitch = XmlAttribute("pitch");
+            if (cap->CW_headCount >= CAP_HEADS || pitch[0] < 'A' || pitch[0] > 'G') {
+                n = CAP_HEADS;
+                continue;
+            }
+            n = cap->CW_headCount++;
+            cap->CW_step[n] = (sbyte) ((pitch[0] + 7 - 'C') % 7 + (XmlNumber(pitch + 1) - 5) * 7);
+            cap->CW_alter[n] = 0;
+            cap->CW_tie[n] = FALSE;
+        } else if (n < CAP_HEADS && cap->CW_headCount) {
+            if (g_xmlElement == XE_ALTER) cap->CW_alter[n] = (sbyte) XmlNumber(XmlAttribute("step"));
+            if (g_xmlElement == XE_TIE && CapTrue("begin")) cap->CW_tie[n] = TRUE;
+        }
+    }
+}
+
+/* Artikulation: "staccato", "normalAccent", "strongAccent" ..., auch mehrere */
+static void ArticulationApply(const char *type)
+{
+    for (; *type; type++) {
+        if (!strncmp(type, "stacc", 5)) g_importWork->XW_note.XN_artic |= EF_STACC;
+        if (!strncmp(type, "Accent", 6)) g_importWork->XW_note.XN_artic |= EF_ACCENT;
+    }
+}
+
+/* Silbe: <verse i="0" hyphen="true">Mor</verse> */
+static void ReadVerse(void)
+{
+    ImportNote     *note = &g_importWork->XW_note;
+    ImportSyllable *syllable = &note->XN_syllables[note->XN_syllableCount];
+    sword verse = XmlNumber(XmlAttribute("i"));
+    Boolean hyphen = CapTrue("hyphen");
+    byte  token;
+
+    while (!CapDone(token = XmlNext(), XE_VERSE)) ;
+    if (!g_xmlText[0] || token == XT_EOF) return;
+    if (verse < 0 || verse >= MAXVERSE || note->XN_syllableCount >= MAXVERSE) {
+        g_importWarning |= IMW_TEXT;
+        return;
+    }
+    syllable->XN_verse = (byte) verse;
+    syllable->XN_hyphen = hyphen;
+    syllable->XN_length = 0;
+    SyllableText(syllable, g_xmlText);
+    if (syllable->XN_length) note->XN_syllableCount++;
+}
+
+/***********************************************************************
+ *              NoteApply
+ ***********************************************************************
+ * ZWECK:       Die gelesene Note oder Pause zaehlen (erster Durchgang)
+ *              oder in die Partitur setzen (zweiter).
+ ***********************************************************************/
+static void NoteApply(void)
+{
+    ImportNote *note = &g_importWork->XW_note;
+    dword now = CapNow(), ticks, start;
+    word  i;
+
+    if (cap->CW_noDuration) {                   /* Vorschlag */
+        if (cap->CW_staff != NO_STAFF) g_importWarning |= IMW_GRACE;
+        note->XN_duration = 0;
+    }
+    ticks = ClockTicks(cap->CW_clock + note->XN_duration) + cap->CW_systemStart - now;
+    if (!g_importWork->XW_build) {
+        if (ticks) VoiceCount(note);
+        if (cap->CW_reference && ticks) MeasuresCount(ticks);
+        cap->CW_clock += note->XN_duration;
+        return;
+    }
+    start = CapPlace(now);
+    /* Bogen und Gabel, die frueher begonnen haben, zaehlen die Noten ab */
+    if (cap->CW_slurLeft && !--cap->CW_slurLeft) note->XN_slurStop = 1;
+    if (cap->CW_hairLeft && !--cap->CW_hairLeft) SignAdd(cap->CW_staff, start, MX_HAIREND);
+    if (cap->CW_slurRange && !cap->CW_slurLeft) {
+        note->XN_slurStart = 1;
+        cap->CW_slurLeft = cap->CW_slurRange;
+    }
+    if (cap->CW_hair) {
+        SignAdd(cap->CW_staff, start, cap->CW_hair);
+        cap->CW_hairLeft = cap->CW_hairRange;
+    }
+    if (ticks && cap->CW_staff != NO_STAFF) {
+        g_importWork->XW_chordPart = NO_PART;
+        for (i = 0; i < (note->XN_rest ? 1 : cap->CW_headCount); i++) {
+            if (!note->XN_rest) {
+                note->XN_step = cap->CW_step[i];
+                note->XN_alter = cap->CW_alter[i];
+                note->XN_tie = cap->CW_tie[i];
+            }
+            NoteBuild(start, ticks);
+            /* was nur einmal zaehlt, steht am ersten Ton */
+            note->XN_chord = TRUE;
+            note->XN_slurStart = note->XN_slurStop = 0;
+            note->XN_syllableCount = 0;
+            note->XN_fermata = FALSE;
+        }
+    }
+    cap->CW_clock += note->XN_duration;
+}
+
+/* Note (element XE_CHORD) oder Pause (XE_REST) */
+static void ReadCapNote(byte element)
+{
+    ImportNote *note = &g_importWork->XW_note;
+    byte token;
+
+    memset(note, 0, sizeof(ImportNote));
+    note->XN_type = 0xff;
+    note->XN_actual = note->XN_normal = 1;
+    note->XN_voice = cap->CW_voice;
+    note->XN_rest = (Boolean) (element == XE_REST);
+    cap->CW_noDuration = FALSE;
+    cap->CW_fullBars = cap->CW_headCount = 0;
+    cap->CW_slurRange = cap->CW_hairRange = cap->CW_bracketRange = 0;
+    cap->CW_hair = 0;
+    while (!CapDone(token = XmlNext(), element)) {
+        if (token != XT_OPEN) continue;
+        switch (g_xmlElement) {
+        case XE_DURATION:     ReadCapDuration(); break;
+        case XE_DISPLAY:      if (CapTrue("invisible")) note->XN_hidden = TRUE; break;
+        case XE_ARTICULATION: ArticulationApply(XmlAttribute("type")); break;
+        case XE_VERSE:        ReadVerse(); break;
+        case XE_DRAWOBJECTS:  ReadDrawObjects(XE_DRAWOBJECTS); break;
+        case XE_HEADS:        ReadHeads(); break;
+        }
+    }
+    if (!cap->CW_headCount) note->XN_rest = TRUE;
+    /* Unter der Klammer einer N-tole gehoert jede Note dazu, auch wenn es
+     * an ihr nicht steht */
+    if (cap->CW_tupletLeft) {
+        cap->CW_tupletLeft--;
+        if (note->XN_actual == 1) {
+            note->XN_actual = cap->CW_actual;
+            note->XN_normal = cap->CW_normal;
+            note->XN_duration = note->XN_duration * cap->CW_normal / cap->CW_actual;
+        }
+    }
+    if (cap->CW_bracketRange && note->XN_actual > 1) {
+        cap->CW_tupletLeft = cap->CW_bracketRange;
+        cap->CW_actual = note->XN_actual;
+        cap->CW_normal = note->XN_normal;
+    }
+    NoteApply();
+}
+
+/* ---- Systeme ---- */
+
+/* Alles, was in einer Stimme dieses Systems steht */
+static void ReadCapVoice(void)
+{
+    ImportPart *part = &g_importOverview->XO_part[g_importWork->XW_part];
+    byte  token, clef;
+    dword end;
+
+    cap->CW_clock = 0;
+    cap->CW_slurLeft = cap->CW_hairLeft = cap->CW_tupletLeft = 0;
+    while (!CapDone(token = XmlNext(), XE_VOICE)) {
+        if (token != XT_OPEN) continue;
+        switch (g_xmlElement) {
+        case XE_CLEFSIGN:
+            clef = CapClef(XmlAttribute("clef"));
+            if (part->XP_clef[0] == 0xff) part->XP_clef[0] = clef;
+            else if (g_importWork->XW_build && part->XP_clef[0] != clef && cap->CW_staff != NO_STAFF) g_importWarning |= IMW_CLEF;
+            break;
+        case XE_KEYSIGN:  KeySignApply(XmlNumber(XmlAttribute("fifths"))); break;
+        case XE_TIMESIGN: TimeSignApply(XmlAttribute("time")); break;
+        case XE_BARLINE:  BarlineApply(XmlAttribute("type")); break;
+        case XE_CHORD:    ReadCapNote(XE_CHORD); break;
+        case XE_REST:     ReadCapNote(XE_REST); break;
+        }
+    }
+    end = CapNow();
+    if (end > cap->CW_systemEnd) cap->CW_systemEnd = end;
+}
+
+/* Notenzeile mit dem Namen layout in der Liste der Zeilen suchen; gibt es
+ * ihn mehrmals, die an Stelle number */
+static word StaffFind(const char *layout, word number)
+{
+    ImportOverview *view = g_importOverview;
+    char  name[sizeof(view->XO_part[0].XP_layout)];
+    word  i;
+
+    CopyText(name, layout, sizeof(name));
+    if (number < view->XO_partCount && !strcmp(view->XO_part[number].XP_layout, name)) return number;
+    for (i = 0; i < view->XO_partCount; i++) if (!strcmp(view->XO_part[i].XP_layout, name)) return i;
+    return number;
+}
+
+/***********************************************************************
+ *              ReadSystem
+ ***********************************************************************
+ * ZWECK:       Ein System: alle Notenzeilen mit ihren Stimmen.
+ * VORGEHEN:    Die erste Stimme bestimmt die Takte. Ist eine andere
+ *              laenger, zaehlt MeasuresCount am Ende weiter.
+ ***********************************************************************/
+static void ReadSystem(void)
+{
+    byte  token;
+    word  number = 0, bar = cap->CW_barTicks;
+    dword end;
+    char  time[16];
+
+    cap->CW_systemEnd = cap->CW_systemStart;
+    cap->CW_reference = TRUE;
+    end = cap->CW_systemStart;
+    while (!CapDone(token = XmlNext(), XE_SYSTEM)) {
+        if (token != XT_OPEN) continue;
+        if (g_xmlElement == XE_STAFF) {
+            g_importWork->XW_part = StaffFind(XmlAttribute("layout"), number++);
+            CopyText(time, XmlAttribute("defaultTime"), sizeof(time));
+            cap->CW_voice = 0;
+            if (g_importWork->XW_part >= XP_MAX) g_importWork->XW_part = XP_MAX - 1;
+            if (g_importWork->XW_part >= g_importOverview->XO_partCount) g_importOverview->XO_partCount = g_importWork->XW_part + 1;
+            cap->CW_staff = g_importWork->XW_build ? g_importWork->XW_staffMap[g_importWork->XW_part][0] : NO_STAFF;
+        } else if (g_xmlElement == XE_VOICE) {
+            cap->CW_voiceBar = bar;
+            cap->CW_clock = 0;
+            if (cap->CW_firstSystem) TimeSignApply(time);       /* gilt, solange keine dasteht */
+            ReadCapVoice();
+            if (cap->CW_reference) end = CapNow();
+            cap->CW_reference = FALSE;
+            if (g_importWork->XW_build) cap->CW_barTicks = cap->CW_voiceBar;
+            cap->CW_voice++;
+        }
+    }
+    if (!g_importWork->XW_build && cap->CW_systemEnd > end) MeasuresCount(cap->CW_systemEnd - end);
+    cap->CW_systemStart = cap->CW_systemEnd;
+    cap->CW_firstSystem = FALSE;
+    g_importWork->XW_measure++;         /* PartFind: Stimmen zaehlen je System */
+}
+
+/***********************************************************************
+ *              ReadStaffLayout
+ ***********************************************************************
+ * ZWECK:       Eine Notenzeile der Liste: Name, Klang, Schluessel,
+ *              Transposition (Halbtoene; Stufen dazu rechnen wir aus).
+ ***********************************************************************/
+static void ReadStaffLayout(void)
+{
+    ImportPart *part;
+    byte  token;
+    sword semis;
+
+    if (g_importWork->XW_build || g_importOverview->XO_partCount >= XP_MAX) {
+        while (!CapDone(XmlNext(), XE_STAFFLAYOUT)) ;
+        return;
+    }
+    part = &g_importOverview->XO_part[g_importOverview->XO_partCount++];
+    CopyText(part->XP_layout, XmlAttribute("description"), sizeof(part->XP_layout));
+    CopyText(part->XP_name, part->XP_layout, sizeof(part->XP_name));
+    while (!CapDone(token = XmlNext(), XE_STAFFLAYOUT)) {
+        if (token == XT_CLOSE) {
+            if (g_xmlElement == XE_NAME && g_xmlText[0]) CopyText(part->XP_name, g_xmlText, sizeof(part->XP_name));
+            continue;
+        }
+        switch (g_xmlElement) {
+        case XE_NOTATION:
+            if (XmlAttribute("defaultClef")[0]) part->XP_clef[0] = CapClef(XmlAttribute("defaultClef"));
+            break;
+        case XE_INSTRUMENT:
+            if (XmlAttribute("name")[0]) CopyText(part->XP_name, XmlAttribute("name"), sizeof(part->XP_name));
+            break;
+        case XE_SOUND:
+            part->XP_program = (byte) XmlNumber(XmlAttribute("instr"));
+            semis = XmlNumber(XmlAttribute("transpose"));
+            part->XP_chromatic = (sbyte) semis;
+            part->XP_diatonic = (sbyte) ((semis * 7 + (semis < 0 ? -6 : 6)) / 12);
+            break;
+        }
+    }
+}
+
+/* 1. Schluss ueber mehrere Takte: Bekannt ist nur, wo er beginnt. Er reicht
+ * bis zum Wiederholungszeichen, der 2. ist ebenso lang. */
+static void VoltasExtend(void)
+{
+    ImportMeasure *measure = g_importOverview->XO_measure;
+    word i, k, length = 1, count = g_importOverview->XO_measureCount;
+
+    for (i = 0; i < count; i++) {
+        if (measure[i].XM_bar & MB_VOLTA1) {
+            for (k = i; k < count && k < i + 8 && !(measure[k].XM_bar & MB_END); k++) ;
+            length = (k < count && k < i + 8) ? k - i + 1 : 1;
+            for (k = 1; k < length; k++) measure[i + k].XM_bar |= MB_VOLTA1;
+            i += length - 1;
+        } else if (measure[i].XM_bar & MB_VOLTA2) {
+            for (k = 1; k < length && i + k < count && !(measure[i + k].XM_bar & MB_ALL); k++) measure[i + k].XM_bar |= MB_VOLTA2;
+            i += k - 1;
+        }
+    }
+}
+
+/***********************************************************************
+ *              CapReadScore
+ ***********************************************************************
+ * ZWECK:       Die ganze Datei lesen: beide Durchgaenge. XmlNext hat das
+ *              erste Element ("score") schon geliefert (ImportRead).
+ * RUECKGABE:   FERR_OK, FERR_FORMAT
+ ***********************************************************************/
+word CapReadScore(void)
+{
+    byte  token;
+    sword tempo;
+
+    capHandle = MemAlloc(sizeof(CapWork), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!capHandle) return FERR_FORMAT;
+    cap = (CapWork *) MemLock(capHandle);
+    cap->CW_firstSystem = TRUE;
+    cap->CW_barTicks = 4 * TICKS_PER_QUARTER;
+    cap->CW_staff = NO_STAFF;
+    g_importWork->XW_divisions = CAP_DIVISIONS;
+    while ((token = XmlNext()) != XT_EOF) {
+        if (token == XT_CLOSE) {
+            if (!g_importWork->XW_build) continue;
+            if (g_xmlElement == XE_TITLE) CopyText(g_scoreHeader.SH_title, g_xmlText, sizeof(g_scoreHeader.SH_title));
+            if (g_xmlElement == XE_AUTHOR) CopyText(g_scoreHeader.SH_composer, g_xmlText, sizeof(g_scoreHeader.SH_composer));
+            continue;
+        }
+        switch (g_xmlElement) {
+        case XE_STAFFLAYOUT: ReadStaffLayout(); break;
+        case XE_PAGEOBJECTS: ReadDrawObjects(XE_PAGEOBJECTS); break;
+        case XE_SYSTEM:
+            tempo = XmlNumber(XmlAttribute("tempo"));
+            if (tempo > 0 && cap->CW_firstSystem && g_importWork->XW_build)
+                g_scoreHeader.SH_tempo = (word) ((tempo < 30) ? 30 : (tempo > 240) ? 240 : tempo);
+            ReadSystem();
+            break;
+        }
+    }
+    if (g_importWork->XW_build) {
+        TitlesApply();
+        VoltasExtend();
+    } else if (cap->CW_barPos) {
+        g_importOverview->XO_measureCount++;    /* der letzte, nicht volle Takt */
+    }
+    MemUnlock(capHandle);
+    MemFree(capHandle);
+    return (g_importOverview->XO_partCount && g_importOverview->XO_measureCount) ? FERR_OK : FERR_FORMAT;
+}
+
+#pragma code_seg()

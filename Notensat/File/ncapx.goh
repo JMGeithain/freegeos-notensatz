@@ -1,0 +1,16 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
+ *  DATEI:     ncapx.goh - Schnittstelle des Moduls ncapx.goc
+ *
+ *  Capella-Dateien (*.capx) lesen.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+#ifndef NCAPX_GOH
+#define NCAPX_GOH
+
+word CapReadScore(void);        /* gerufen von ImportRead (nimport.goc) */
+
+#endif

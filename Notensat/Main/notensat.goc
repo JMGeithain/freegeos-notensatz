@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -212,9 +212,11 @@
                             "The end was left out.";
 @chunk char StrErrXml[]   = "This is not a MusicXML file Notensatz can read, "
                             "or it is damaged.";
+@chunk char StrErrCapella[] = "This is not a Capella file (*.capx) Notensatz can read. "
+                            "Open older files (*.cap) in Capella and save them as *.capx.";
 @chunk char StrXmlDone[]  = "The score has been imported. Left out or simplified:\001";
 @localize "@1 is a list, one item per line, from the next text. It begins on a new line.";
-/* Was beim MusicXML-Import wegfiel; die Folge ist die von XMW_... */
+/* Was beim MusicXML-Import wegfiel; die Folge ist die von IMW_... */
 @chunk char StrXmlLeft[]  = "more than two voices on one staff|"
                             "the end, the piece is too long|"
                             "very short notes, quintuplets and the like|"
@@ -4555,12 +4557,12 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 /* MusicXML (nxml.goc) */
 @method NContentClass, MSG_NC_XML_SCAN
 {
-    word staves, err = XmlNC_SCAN(fh, &staves);
+    word staves, err = ImportNC_SCAN(fh, &staves);
     return ((dword) staves << 16) | err;
 }
 @method NContentClass, MSG_NC_XML_IMPORT
 {
-    return XmlNC_IMPORT(fh, parts);
+    return ImportNC_IMPORT(fh, parts);
 }
 @method NContentClass, MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE
 {
@@ -4588,19 +4590,27 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 }
 @method NProcessClass, MSG_NP_XML_OPEN
 {
-    XmlNP_OPEN();
+    ImportNP_OPEN(FALSE);
 }
 @method NProcessClass, MSG_NP_XML_OPEN_SELECTED
 {
-    XmlNP_OPEN_SELECTED(entryFlags);
+    ImportNP_OPEN_SELECTED(entryFlags, FALSE);
+}
+@method NProcessClass, MSG_NP_CAPELLA_OPEN
+{
+    ImportNP_OPEN(TRUE);
+}
+@method NProcessClass, MSG_NP_CAPELLA_OPEN_SELECTED
+{
+    ImportNP_OPEN_SELECTED(entryFlags, TRUE);
 }
 @method NProcessClass, MSG_NP_XML_PART_QUERY
 {
-    XmlNP_PART_QUERY(list, item);
+    ImportNP_PART_QUERY(list, item);
 }
 @method NProcessClass, MSG_NP_XML_PARTS_OK
 {
-    XmlNP_PARTS_OK();
+    ImportNP_PARTS_OK();
 }
 @method NProcessClass, MSG_NP_INIT_SAVE_AS
 {

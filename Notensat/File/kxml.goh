@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     kxml.goh - Tabellen der Namen fuer das Lesen von MusicXML
  ***********************************************************************/
 
@@ -11,19 +11,27 @@
 /* Namen der Elemente, geordnet; die Nummern XE_... (nxmlread.goh) zaehlen
  * hier durch */
 @chunk byte XmlNameTable[] =
-    "accent\0" "actual-notes\0" "alter\0" "attributes\0" "backup\0" "barline\0" "bass\0"
-    "bass-alter\0" "bass-step\0" "beat-type\0" "beat-unit\0" "beat-unit-dot\0" "beats\0"
-    "chord\0" "chromatic\0" "clef\0" "clef-octave-change\0" "creator\0" "credit\0"
-    "credit-type\0" "credit-words\0" "cue\0" "diatonic\0" "direction\0" "display-octave\0"
-    "display-step\0" "divisions\0" "dot\0" "duration\0" "dynamics\0" "elision\0" "ending\0"
-    "fermata\0" "fifths\0" "forward\0" "grace\0" "harmony\0" "kind\0" "line\0" "lyric\0"
-    "measure\0" "metronome\0" "midi-program\0" "movement-title\0" "normal-notes\0" "notations\0"
-    "note\0" "octave\0" "octave-change\0" "offset\0" "part\0" "part-name\0" "per-minute\0"
-    "pitch\0" "repeat\0" "rest\0" "rights\0" "root-alter\0" "root-step\0" "score-part\0"
-    "score-partwise\0" "score-timewise\0" "sign\0" "slur\0" "sound\0" "staccatissimo\0"
-    "staccato\0" "staff\0" "staves\0" "step\0" "strong-accent\0" "syllabic\0" "text\0" "tie\0"
-    "tied\0" "time\0" "time-modification\0" "transpose\0" "type\0" "unpitched\0" "voice\0"
-    "wedge\0" "words\0" "work-title\0" "\0";
+    "accent\0" "actual-notes\0" "alter\0" "articulation\0" "attributes\0"
+    "author\0" "backup\0" "barline\0" "basic\0" "bass\0" "bass-alter\0"
+    "bass-step\0" "beat-type\0" "beat-unit\0" "beat-unit-dot\0" "beats\0"
+    "bracket\0" "chord\0" "chromatic\0" "clef\0" "clef-octave-change\0"
+    "clefSign\0" "content\0" "creator\0" "credit\0" "credit-type\0"
+    "credit-words\0" "cue\0" "diatonic\0" "direction\0" "display\0"
+    "display-octave\0" "display-step\0" "divisions\0" "dot\0" "drawObj\0"
+    "drawObjects\0" "duration\0" "dynamics\0" "elision\0" "ending\0"
+    "fermata\0" "fifths\0" "font\0" "forward\0" "grace\0" "harmony\0" "head\0"
+    "heads\0" "instrument\0" "keySign\0" "kind\0" "line\0" "lyric\0"
+    "measure\0" "metronome\0" "midi-program\0" "movement-title\0" "name\0"
+    "normal-notes\0" "notation\0" "notations\0" "note\0" "noteObjects\0"
+    "octave\0" "octave-change\0" "offset\0" "pageObjects\0" "part\0"
+    "part-name\0" "per-minute\0" "pitch\0" "repeat\0" "rest\0" "rights\0"
+    "root-alter\0" "root-step\0" "score\0" "score-part\0" "score-partwise\0"
+    "score-timewise\0" "sign\0" "slur\0" "sound\0" "staccatissimo\0"
+    "staccato\0" "staff\0" "staffLayout\0" "staves\0" "step\0"
+    "strong-accent\0" "syllabic\0" "system\0" "text\0" "tie\0" "tied\0"
+    "time\0" "time-modification\0" "timeSign\0" "title\0" "transposable\0"
+    "transpose\0" "tuplet\0" "type\0" "unpitched\0" "verse\0" "voice\0"
+    "volta\0" "wedge\0" "words\0" "work-title\0" "\0";
 
 /* Akkordarten: Name in der Datei, dann wie wir ihn schreiben */
 @chunk byte XmlKindTable[] =

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     nstate.goc - Speicher der gemeinsamen Variablen
  *
  *  Nur Definitionen und Anfangswerte; was jede Variable bedeutet, steht
@@ -131,6 +131,9 @@ MemHandle g_ioBlockHandle;
 byte g_xmlElement;
 char *g_xmlName;
 char *g_xmlText;
+ImportOverview *g_importOverview;
+ImportWork *g_importWork;
+word g_importWarning;
 
 /* ---- TABELLEN ---- */
 const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 };

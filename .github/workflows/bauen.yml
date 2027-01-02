@@ -57,6 +57,7 @@ jobs:
           mkdir -p out
           python3 make_midi_tests.py
           python3 musicxml/make_probe.py out
+          python3 musicxml/make_capella.py out
           cp ../beispiele/MENUETT.MID out/MENUALT.MID
           python3 tabellen_pruefen.py
           python3 uebersetzung_pruefen.py

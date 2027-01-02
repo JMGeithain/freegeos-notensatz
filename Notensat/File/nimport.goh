@@ -1,0 +1,185 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
+ *  DATEI:     nimport.goh - Schnittstelle des Moduls nimport.goc
+ *
+ *  Aus dem, was die Leser (nxml.goc, ncapx.goc) in einer fremden Datei
+ *  finden, eine Partitur bauen.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+#ifndef NIMPORT_GOH
+#define NIMPORT_GOH
+
+/* ---- Was ein Leser liefert ---- */
+
+#define XP_MAX      40          /* Stimmen einer Datei */
+#define XP_VOICES   8           /* unterschiedene Stimmen je Notenzeile */
+#define XM_MAX      1500        /* Takte */
+#define XS_MAX      1200        /* Lautstaerkezeichen und Gabeln */
+#define XH_MAX      700         /* Akkordsymbole */
+#define XL_MAX      4000        /* Silben */
+#define XL_POOL     24000       /* ... ihre Zeichen zusammen */
+#define XL_SYLLABLE 32          /* Zeichen einer Silbe */
+#define XC_MAX      60          /* Takt- und Tonartwechsel */
+#define NO_STAFF    0xff
+#define NO_PART     0xff
+
+/* Eine Stimme der Datei */
+typedef struct {
+    char    XP_name[28];
+    char    XP_layout[28];              /* so nennt Capella die Zeile (sonst leer) */
+    byte    XP_staves;                  /* Notenzeilen 1 .. MAX_STAVES */
+    byte    XP_program;                 /* Klang (General MIDI), 0xff: keiner */
+    sbyte   XP_diatonic, XP_chromatic;  /* transponierendes Instrument: so viele
+                                         * Stufen und Halbtoene klingt es hoeher */
+    byte    XP_clef[MAX_STAVES];        /* CLEF_... am Anfang */
+    byte    XP_voice[MAX_STAVES][XP_VOICES];    /* Nummern der Stimmen; nach der
+                                         * Uebersicht stehen vorn die beiden,
+                                         * die wir nehmen (0xff: keine) */
+    word    XP_voiceNotes[MAX_STAVES][XP_VOICES];   /* ... Zahl ihrer Noten */
+} ImportPart;
+
+/* Ein Takt der Datei */
+typedef struct {
+    dword   XM_start;                   /* Beginn in Ticks */
+    dword   XM_fileStart;               /* ... in der Datei (nur Capella) */
+    word    XM_length;                  /* Laenge: die laengste Stimme */
+    word    XM_nominal;                 /* ... nach der Taktart */
+    byte    XM_bar;                     /* Wiederholung, Schluesse: MB_... */
+    Boolean XM_implicit;                /* zaehlt in der Datei nicht als Takt */
+} ImportMeasure;
+
+/* Uebersicht; bleibt liegen, bis der Benutzer gewaehlt hat */
+typedef struct {
+    word       XO_partCount, XO_measureCount;
+    ImportPart    XO_part[XP_MAX];
+    ImportMeasure XO_measure[XM_MAX];
+} ImportOverview;
+
+/* Silbe einer Note */
+typedef struct {
+    byte    XN_verse;                   /* 0 = erste Strophe */
+    Boolean XN_hyphen;                  /* das Wort geht weiter */
+    byte    XN_length;
+    char    XN_text[XL_SYLLABLE];
+} ImportSyllable;
+
+/* Eine Note, wie sie in der Datei steht (ReadNote) */
+typedef struct {
+    dword   XN_duration;                /* in divisions */
+    Boolean XN_chord, XN_rest, XN_grace, XN_cue, XN_hidden;
+    Boolean XN_tie, XN_fermata;
+    byte    XN_artic;                   /* EF_STACC, EF_ACCENT */
+    byte    XN_type;                    /* Notenwert DU_..., 0xff: keiner */
+    byte    XN_dots, XN_actual, XN_normal;      /* Triole: 3 statt 2 */
+    byte    XN_voice, XN_staff;         /* Zeile ab 0 */
+    byte    XN_slurStart, XN_slurStop;  /* Nummer des Bogens, 0: keiner */
+    sbyte   XN_step, XN_alter;          /* wie NEvent */
+    word    XN_syllableCount;
+    ImportSyllable XN_syllables[MAXVERSE];
+} ImportNote;
+
+/* Zeichen, das zu einer Zeit gehoert */
+typedef struct {
+    dword   XS_time;
+    byte    XS_staff;                   /* unsere Notenzeile */
+    byte    XS_expr;                    /* MX_... */
+} ImportSign;
+typedef struct {
+    dword   XH_time;
+    byte    XH_staff;
+    char    XH_chord[CHORD_MAX + 1];
+} ImportChord;
+
+/* Silbe, die zu einem Ereignis gehoert */
+typedef struct {
+    word    XL_event;
+    byte    XL_part;
+    byte    XL_verse;                   /* Bit 7: Bindestrich dahinter */
+    word    XL_offset;
+    byte    XL_length;
+} ImportLyric;
+
+/* Takt- und Tonart ab einem Takt */
+typedef struct {
+    word    XC_measure;
+    byte    XC_flags;                   /* CHF_... */
+    sbyte   XC_key;
+    byte    XC_num, XC_den;
+} ImportChange;
+
+/* Arbeitsblock, nur waehrend des Lesens */
+typedef struct {
+    Boolean XW_build;                   /* zweiter Durchgang: Noten bilden */
+    word    XW_part, XW_measure;        /* wo wir sind */
+    word    XW_listed;                  /* Stimmen in der Liste am Anfang */
+    /* Zustand der Stimme */
+    word    XW_divisions;
+    word    XW_barTicks;                /* Taktlaenge nach der Taktart, 0: keine */
+    dword   XW_clock, XW_clockEnd;      /* Uhr im Takt, ihr hoechster Stand */
+    dword   XW_noteStart;               /* ... Beginn der letzten Note */
+    byte    XW_volta;                   /* MB_VOLTA..., solange die Klammer laeuft */
+    /* Auswahl */
+    byte    XW_staffMap[XP_MAX][MAX_STAVES];    /* -> unsere Notenzeile, NO_STAFF */
+    byte    XW_mainPart;                /* ihre Tonart gilt */
+    Boolean XW_concert;                 /* transponierende Stimmen umrechnen */
+    /* unsere Parts */
+    dword   XW_written[MAX_PARTS];      /* bis hier sind Noten geschrieben */
+    word    XW_lastMeasure[MAX_PARTS];  /* Takt der letzten Note */
+    byte    XW_slur[MAX_PARTS];         /* Nummer des offenen Bogens */
+    word    XW_slurEvent[MAX_PARTS];    /* ... wo er beginnt */
+    byte    XW_chordPart;               /* Akkordtoene gehoeren zu diesen Ereignissen */
+    word    XW_chordFirst, XW_chordLast;
+    /* Kopf */
+    Boolean XW_haveTempo;
+    char    XW_movement[64];
+    char    XW_creditTitle[64];
+    char    XW_creatorType[16];
+    ImportNote XW_note;
+    word    XW_changeCount;
+    ImportChange XW_change[XC_MAX];
+    word    XW_signCount;
+    ImportSign XW_sign[XS_MAX];
+    word    XW_chordCount;
+    ImportChord XW_chord[XH_MAX];
+} ImportWork;
+
+/* Ergebnis von MSG_NC_XML_IMPORT: FERR_... und was wegfiel oder
+ * vereinfacht wurde. Die Folge ist die der Texte in StrXmlLeft. */
+#define IMW_VOICES  0x0100      /* mehr als zwei Stimmen je Notenzeile */
+#define IMW_LONG    0x0200      /* Stueck zu lang, Ende abgeschnitten */
+#define IMW_RHYTHM  0x0400      /* Rhythmus vereinfacht */
+#define IMW_GRACE   0x0800      /* Vorschlaege, Stichnoten */
+#define IMW_CHORD   0x1000      /* Akkorde mit mehr als MAX_CHORD_TONES Toenen */
+#define IMW_CLEF    0x2000      /* Schluesselwechsel */
+#define IMW_METER   0x4000      /* Taktart, die es hier nicht gibt */
+#define IMW_TEXT    0x8000      /* Liedtext oder Akkordsymbole */
+#define IMW_COUNT   8
+#define IMW_FIRST   8           /* Nummer des ersten Bits */
+
+/* Notenwert, der in ticks passt (auch fuer nxmlout.goc) */
+word ValueFit(dword ticks, byte *duration, byte *flags);
+
+/* UI-Thread: Koerper der Nachrichten an das Dokument */
+word ImportNC_SCAN(FileHandle file, word *staves);
+word ImportNC_IMPORT(FileHandle file, dword parts);
+
+/* Prozess-Thread: Dialoge */
+void ImportNP_OPEN(Boolean capella);
+void ImportNP_OPEN_SELECTED(GenFileSelectorEntryFlags entryFlags, Boolean capella);
+void ImportNP_PART_QUERY(optr list, word item);
+void ImportNP_PARTS_OK(void);
+
+/* Dienste fuer die Leser (nxml.goc, ncapx.goc) */
+void    CopyText(char *target, const char *text, word size);
+dword   ClockTicks(dword clock);
+ImportChange *ChangeNote(word measure);
+void    SignAdd(byte staff, dword time, byte expr);
+void    SyllableText(ImportSyllable *syllable, const char *text);
+void    ChordAdd(byte staff, dword time, const char *text, const ImportPart *part);
+void    VoiceCount(const ImportNote *note);
+void    NoteBuild(dword start, dword length);
+
+#endif

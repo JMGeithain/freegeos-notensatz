@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.17 fuer FreeGEOS
  *  DATEI:     nstate.goh - die gemeinsamen Variablen
  *
  *  Hier stehen ALLE Variablen, die mehr als ein Modul braucht, nach Themen
@@ -158,6 +158,12 @@ extern MemHandle g_ioBlockHandle;           /* Speicherblock statt der Datei; Nu
 extern byte g_xmlElement;                   /* Nummer des Elements, XE_... */
 extern char *g_xmlName;                     /* sein Name */
 extern char *g_xmlText;                     /* an seinem Ende: der Text darin (GEOS-Zeichen) */
+
+/* ---- IMPORT ---- */
+/* Nur, waehrend eine fremde Datei gelesen wird (nimport.goc) */
+extern ImportOverview *g_importOverview;    /* Uebersicht der Datei (gelockt) */
+extern ImportWork *g_importWork;            /* Arbeitsblock der Leser (gelockt) */
+extern word g_importWarning;                /* was wegfiel: IMW_... */
 
 /* ---- TABELLEN ---- */
 /* unterste Linie je Schluessel als Stufe (e', G, f, e) */
