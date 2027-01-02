@@ -39,7 +39,11 @@ alte `NOTENSEN.GEO` oder `NSHILFE.000` kann weg. Geöffnet wird die
 Hilfe mit dem Fragezeichen oben im Fenster oder mit F1, in den
 Dialogen mit dem Knopf „?“ (Partitur einrichten, Liedtext,
 Benutzerebene, Werkzeugleisten, Importieren/Exportieren/MIDI).
-Die Themenliste auf der ersten Hilfeseite ist verlinkt.
+Die Themenliste auf der ersten Hilfeseite ist verlinkt. Die Texte stehen in
+`hilfe/notensatz-de.txt` und `hilfe/notensatz-en.txt`, daraus baut
+`tools/hilfe.py` die Hilfedateien. Ergänzungen bitte dort eintragen;
+`tools/hilfe_ergaenzen.py` ist damit überholt.
+
 ![Hilfe](bilder/hilfe-de-toc.png)
 
 **English version:** copy `NOTENSAT.GEO` into `WORLD` and `NSHELP.000` into
