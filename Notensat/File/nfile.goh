@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nfile.goh - Schnittstelle: Dateien, Schnappschuesse, Abspielen, Dokument (UI-Thread)
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -65,6 +65,8 @@ void FileNP_INIT_SAVE_AS(optr oself, word message);
 void FileNP_SAVE_AS(optr oself, word message);
 void FileNP_INIT_SAVE_MIDI(optr oself, word message);
 void FileNP_SAVE_MIDI(optr oself, word message);
+void FileNP_INIT_SAVE_XML(optr oself, word message);
+void FileNP_SAVE_XML(optr oself, word message);
 void FileNP_NOTIFY(optr oself, word message, optr text);
 void FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(NContentInstance *pself, optr oself, word message, Boolean isSave);
 void FileNP_DOC_SAVE(optr oself, word message, FileHandle file);

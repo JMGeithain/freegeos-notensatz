@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -33,6 +33,8 @@
     @message void MSG_NP_SAVE_MIDI();
     @message void MSG_NP_INIT_SAVE_AS();
     @message void MSG_NP_INIT_SAVE_MIDI();
+    @message void MSG_NP_INIT_SAVE_XML();
+    @message void MSG_NP_SAVE_XML();
     @message void MSG_NP_NOTIFY(optr text);
     @message void MSG_NP_DOC_SAVE(FileHandle file);
     @message void MSG_NP_GFX_END();
@@ -138,6 +140,7 @@
     @message Boolean MSG_NC_WRITE_FILE(FileHandle fh);
     @message word MSG_NC_READ_FILE(FileHandle fh);
     @message Boolean MSG_NC_WRITE_MIDI(FileHandle fh);
+    @message Boolean MSG_NC_WRITE_XML(FileHandle fh);
     @message void MSG_NC_SET_TITLE_BAR();
     @message void MSG_NC_FONT_SYNC();
     /* intern */

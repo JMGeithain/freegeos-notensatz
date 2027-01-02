@@ -37,6 +37,9 @@
 @extern object NMidiInSel;
 @extern object NMidiName;
 @extern object NMidiSel;
+@extern object NXmlOutDialog;
+@extern object NXmlOutName;
+@extern object NXmlOutSel;
 @extern object NOpenDialog;
 @extern object NOpenSel;
 @extern object NSaveDialog;
@@ -2583,6 +2586,31 @@ void FileNP_SAVE_MIDI(optr oself, word message)
     FilePopDir();
     if (file && !ok) KMessage(@StrErrSave, CDT_ERROR);
     @call NMidiSel::MSG_GEN_FILE_SELECTOR_RESCAN();
+}
+
+/* Datei, "Als MusicXML-Datei speichern": Dialog mit vorgeschlagenem Namen. */
+void FileNP_INIT_SAVE_XML(optr oself, word message)
+{
+    SetName(@NXmlOutName, ".XML");
+    @call NXmlOutDialog::MSG_GEN_INTERACTION_INITIATE();
+}
+
+/* "Speichern" im Dialog "Als MusicXML-Datei speichern" */
+void FileNP_SAVE_XML(optr oself, word message)
+{
+    FileHandle file;
+    DiskHandle disk;
+    Boolean    ok = FALSE;
+
+    if (!GetName(@NXmlOutName, ".XML")) return;
+    file = CreateFile(@NXmlOutSel, &disk);
+    if (file) {
+        ok = @call g_curDoc::MSG_NC_WRITE_XML(file);
+        FileClose(file, FALSE);
+    }
+    FilePopDir();
+    if (file && !ok) KMessage(@StrErrSave, CDT_ERROR);
+    @call NXmlOutSel::MSG_GEN_FILE_SELECTOR_RESCAN();
 }
 
 /* Meldung fuer den UI-Thread anzeigen (Dialoge nur im Prozess-Thread) */

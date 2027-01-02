@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nxmlread.goh - Schnittstelle des Moduls nxmlread.goc
  *
  *  XML-Datei Element fuer Element lesen, auch gepackt (*.mxl).
@@ -111,5 +111,6 @@ byte        XmlNext(void);
 const char *XmlAttribute(const char *name);     /* nach XT_OPEN; "" = fehlt */
 sword       XmlNumber(const char *text);        /* ganze Zahl am Anfang, "3+2" = 5 */
 void        XmlClose(void);
+word        GeosToUnicode(char c);              /* GEOS-Zeichen -> Unicode */
 
 #endif

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nmeter.goh - Schnittstelle des Moduls nmeter.goc
  *
  *  Takte, Taktart und Tonart, auch wenn sie im Stueck wechseln.

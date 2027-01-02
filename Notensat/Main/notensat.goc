@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -224,6 +224,8 @@
                             "a time signature or bar length Notensatz does not have|"
                             "some lyrics, chord symbols or marks";
 @localize "Keep the number of | signs: they separate the texts. Items of the list in the text before, at most 60 characters each.";
+@chunk char StrXmlParts[] = "Voice|Piano|Soprano|Alto|Tenor|Bass";
+@localize "Names of the staves in a saved MusicXML file. Keep the number of | signs: they separate the names, at most 30 characters each.";
 @chunk char StrXmlTooMany[] = "These parts need more than 4 staves. Please choose fewer.";
 @chunk char StrXmlStaves[] = "staves";
 @localize "After a number in parentheses: Piano (2 staves).";
@@ -4542,6 +4544,10 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 {
     return FileNC_WRITE_MIDI(pself, oself, message, fh);
 }
+@method NContentClass, MSG_NC_WRITE_XML
+{
+    return XmlNC_WRITE_XML(fh);
+}
 @method NContentClass, MSG_NC_IMPORT_MIDI
 {
     return MidiNC_IMPORT_MIDI(pself, oself, message, fh);
@@ -4611,6 +4617,14 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 @method NProcessClass, MSG_NP_SAVE_MIDI
 {
     FileNP_SAVE_MIDI(oself, message);
+}
+@method NProcessClass, MSG_NP_INIT_SAVE_XML
+{
+    FileNP_INIT_SAVE_XML(oself, message);
+}
+@method NProcessClass, MSG_NP_SAVE_XML
+{
+    FileNP_SAVE_XML(oself, message);
 }
 @method NProcessClass, MSG_NP_NOTIFY
 {

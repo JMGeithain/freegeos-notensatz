@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nmarks.goc - Akkordsymbole und Wiederholungen
  *
  *  Speicherung: Jedes Ereignis hat ein Byte (NEvent.NE_mark), das in allen
@@ -455,6 +455,30 @@ static word ChordRoot(const char *source, char *out, sword steps, sword semis, B
         }
     }
     out[used2] = 0;
+    return used;
+}
+
+/***********************************************************************
+ *              ChordParse
+ ***********************************************************************
+ * ZWECK:       Grund- oder Basston am Anfang von source lesen.
+ * PARAMETER:   letter  Rueckgabe: 'A' .. 'G'
+ *              alter   Rueckgabe: +1 Kreuz, -1 b, ...
+ *              german  B ist der Ton unter H
+ * RUECKGABE:   gelesene Zeichen; 0: das ist kein Ton
+ * VORGEHEN:    ChordRoot kennt alle Schreibweisen; "transponiert" um
+ *              nichts liefert es "Fis" ebenso wie "F#".
+ ***********************************************************************/
+word ChordParse(const char *source, char *letter, sword *alter, Boolean german)
+{
+    char name[8];
+    word used = ChordRoot(source, name, 0, 0, german);
+
+    if (!used) return 0;
+    *letter = (char) ((name[0] >= 'a') ? name[0] - 'a' + 'A' : name[0]);
+    *alter = (name[1] == '#' || name[1] == 'i') ? 1 : name[1] ? -1 : 0;
+    if (*letter == 'H') *letter = 'B';
+    else if (*letter == 'B' && german) *alter = -1;
     return used;
 }
 

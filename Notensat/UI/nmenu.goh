@@ -26,7 +26,7 @@
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NMainArea, @NStatus,
-              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NXmlDialog, @NXmlPartsDialog, @NSaveDialog, @NMidiDialog,
+              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NXmlDialog, @NXmlPartsDialog, @NSaveDialog, @NMidiDialog, @NXmlOutDialog,
               @NPropsDialog, @NLyrDialog, @NVerseDialog, @NChordDialog,
               @NRepeatDialog, @NMeterDialog, @NExprDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
@@ -74,7 +74,7 @@
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {
-    GI_comp = @NXmlTrigger, @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
+    GI_comp = @NXmlTrigger, @NXmlOutTrigger, @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
     GII_visibility = GIV_SUB_GROUP;
 }
 /* Noten aus anderen Programmen: Capella, Forte, MuseScore ... (nxml.goc) */
@@ -82,6 +82,12 @@
     GI_visMoniker = 'u', "Import MusicXML file";
     GTI_destination = @NXmlDialog;
     GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+@object GenTriggerClass NXmlOutTrigger = {
+    GI_visMoniker = 'L', "Save as MusicXML file";
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_INIT_SAVE_XML;
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NImportTrigger = {
@@ -142,8 +148,8 @@
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
 @object GenGlyphClass NAboutLine2 = {
-    GI_visMoniker = "Version 2.15";
-    @localize "Add the language in parentheses, for example: Version 2.15 (Deutsch)";
+    GI_visMoniker = "Version 2.16";
+    @localize "Add the language in parentheses, for example: Version 2.16 (Deutsch)";
 }
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026-27 \251 by M\232llerjaner"; }
@@ -368,6 +374,48 @@
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 @object GenTriggerClass NMidiCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Als MusicXML-Datei speichern */
+@object GenInteractionClass NXmlOutDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = "Save as MusicXML file";
+    GI_comp = @NXmlOutSel, @NXmlOutName, @NXmlOutOK, @NXmlOutCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NXmlOutSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_attrs = @default | FSA_SHOW_FILES_DISABLED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.XML" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 8;
+}
+@object NTextClass NXmlOutName = {
+    GI_visMoniker = 'N', "Name:";
+    GTXI_text = "SONG.XML";
+    GTXI_attrs = @default | GTA_SINGLE_LINE_TEXT;
+    GTXI_maxLength = 12;
+    ATTR_GEN_TEXT_LEGAL_DOS_FILENAMES;
+    ATTR_GEN_TEXT_MAKE_UPPERCASE;
+    ATTR_GEN_TEXT_SET_OBJECT_ENABLED_WHEN_TEXT_EXISTS = @NXmlOutOK;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 14, 0, 0 };
+    HINT_DEFAULT_FOCUS;
+}
+@object GenTriggerClass NXmlOutOK = {
+    GI_visMoniker = 'S', "Save";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_SAVE_XML;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NXmlOutCancel = {
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;

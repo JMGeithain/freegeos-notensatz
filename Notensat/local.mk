@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
 #  DATEI:     local.mk  -  der Ordner heisst wie das Programm (notensat)
 #
 ##############################################################################

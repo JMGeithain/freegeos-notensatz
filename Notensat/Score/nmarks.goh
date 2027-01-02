@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nmarks.goh - Schnittstelle des Moduls nmarks.goc
  *
  *  Zeichen an den Noten: Akkordsymbole (C, G7, Am), die Zeichen eines
@@ -70,6 +70,7 @@ sword    ChordPt(void);
 
 /* Transponieren */
 void     ChordTranspose(char *chord, sword steps, sword semis, Boolean german);
+word     ChordParse(const char *source, char *letter, sword *alter, Boolean german);
 void     MarksTranspose(sword steps, sword semis);
 
 /* Ablauf mit Wiederholungen */

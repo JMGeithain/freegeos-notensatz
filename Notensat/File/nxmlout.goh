@@ -1,0 +1,14 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  DATEI:     nxmlout.goh - Schnittstelle des Moduls nxmlout.goc
+ *
+ *  Partitur als MusicXML-Datei speichern.
+ ***********************************************************************/
+
+#ifndef NXMLOUT_GOH
+#define NXMLOUT_GOH
+
+/* UI-Thread: Koerper von MSG_NC_WRITE_XML; FALSE: Schreibfehler */
+Boolean XmlNC_WRITE_XML(FileHandle file);
+
+#endif

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     kxml.goh - Tabellen der Namen fuer das Lesen von MusicXML
  ***********************************************************************/
 
@@ -33,5 +33,45 @@
     "major-sixth\0" "6\0minor-sixth\0m6\0dominant-ninth\0" "9\0major-ninth\0maj9\0"
     "minor-ninth\0m9\0dominant-11th\0" "11\0dominant-13th\0" "13\0"
     "suspended-second\0sus2\0suspended-fourth\0sus4\0power\0" "5\0";
+
+/* Stuecke beim Speichern (nxmlout.goc), in der Folge der Nummern XO_... */
+@chunk byte XmlPieceTable[] =
+    "whole\0"
+    "half\0"
+    "quarter\0"
+    "eighth\0"
+    "16th\0"
+    "32nd\0"
+    "sharp\0"
+    "flat\0"
+    "natural\0"
+    "double-sharp\0"
+    "flat-flat\0"
+    "pp\0"
+    "p\0"
+    "mp\0"
+    "mf\0"
+    "f\0"
+    "ff\0"
+    "sfz\0"
+    "<sign>G</sign><line>2</line>\0"
+    "<sign>F</sign><line>4</line>\0"
+    "<sign>C</sign><line>3</line>\0"
+    "<sign>G</sign><line>2</line>\0"
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 3.1 Partwise//EN\" "
+    "\"http://www.musicxml.org/dtds/partwise.dtd\">\n"
+    "<score-partwise version=\"3.1\">\n\0"
+    "<encoding><software>Notensatz</software><supports element=\"accidental\" type=\"yes\"/>"
+    "<supports element=\"beam\" type=\"yes\"/><supports element=\"stem\" type=\"no\"/></encoding>\n"
+    "</identification>\n<defaults><scaling><millimeters>\0"
+    "</millimeters><tenths>40</tenths></scaling><page-layout>\0"
+    "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>\0"
+    "<direction placement=\"above\"><direction-type><metronome><beat-unit>quarter</beat-unit>\0"
+    "<direction placement=\"above\"><direction-type><words>\0"
+    "<credit page=\"1\"><credit-type>\0"
+    "</credit-type><credit-words default-x=\"\0"
+    "</part-name><score-instrument id=\"P\0"
+    "</instrument-name></score-instrument><midi-instrument id=\"P\0";
 
 @end XmlData;

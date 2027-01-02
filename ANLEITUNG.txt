@@ -1,5 +1,8 @@
-NOTENSATZ 2.15 FöR FREEGEOS (02.01.2027)
+NOTENSATZ 2.16 FöR FREEGEOS (02.01.2027)
 
+Neu in 2.16: Datei, "Als MusicXML-Datei speichern"
+schreibt die Partitur fÅr Capella, Forte, MuseScore
+und andere Notenprogramme (*.XML).
 Neu in 2.15: Datei, "MusicXML-Datei importieren"
 holt Noten aus Capella, Forte, MuseScore und
 anderen Notenprogrammen (*.xml, *.musicxml,

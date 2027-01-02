@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.15** (MusicXML importieren; seit 2.14: eine Fassung, Übersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.16** (MusicXML speichern und importieren; seit 2.14: eine Fassung, Übersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -1309,3 +1309,18 @@ speichern. Gelesen werden `*.xml`, `*.musicxml` (unter DOS `*.MUS`) und gepackt
   6500 absichtlich beschädigten Dateien.
 
   ![Auswahl der Stimmen](bilder/musicxml-stimmen.png)
+
+## Version 2.16 (2. Januar 2027, als MusicXML speichern)
+
+**Datei, „Als MusicXML-Datei speichern“** schreibt die Partitur für andere
+Notenprogramme (Capella, Forte, MuseScore, Sibelius, Finale ...).
+
+- **Enthalten:** alles, was der Import aus 2.15 kennt, dazu Balken, sichtbare
+  Vorzeichen, Triolenklammern, Seitengröße, Notengröße und Klang. Klavier wird
+  eine Stimme mit zwei Zeilen, ein Chor heißt Sopran, Alt, Tenor, Bass.
+- **Nicht enthalten:** Grafik, Textrahmen und eigene Schriftarten; die gibt es
+  nur in der Partitur selbst.
+- Eine Note, die über den Taktstrich reicht (rot), wird dort geteilt und
+  gebunden.
+- Geprüft: 654 Partituren gespeichert und wieder eingelesen; alle Dateien
+  entsprechen der amtlichen Beschreibung von MusicXML 4.0.

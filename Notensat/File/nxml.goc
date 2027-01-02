@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nxml.goc - MusicXML-Datei als Partitur oeffnen
  *
  *  MusicXML ist das gemeinsame Austauschformat der Notenprogramme
@@ -947,6 +947,23 @@ static const struct { word XV_ticks; byte XV_duration, XV_flags; } xmlValues[] =
     { 18, DU_16, EF_DOT }, { 12, DU_16, 0 }, { 6, DU_32, 0 }
 };
 
+/***********************************************************************
+ *              ValueFit
+ ***********************************************************************
+ * ZWECK:       Groesster Notenwert (auch punktiert), der in ticks passt.
+ * RUECKGABE:   seine Laenge in Ticks; 0: kuerzer als ein Zweiunddreissigstel
+ ***********************************************************************/
+word ValueFit(dword ticks, byte *duration, byte *flags)
+{
+    word i;
+
+    if (ticks < TICKS_PER_QUARTER / 8) return 0;
+    for (i = 0; xmlValues[i].XV_ticks > ticks; i++) ;
+    *duration = xmlValues[i].XV_duration;
+    *flags = xmlValues[i].XV_flags;
+    return xmlValues[i].XV_ticks;
+}
+
 /* Ereignis anhaengen; FALSE: Notenzeile voll. note = NULL: Pause */
 static Boolean EventAdd(word part, byte duration, byte flags, const XmlNote *note)
 {
@@ -1003,10 +1020,7 @@ static Boolean SpanAdd(word part, dword length, byte flags, const XmlNote *note)
         } else if (length < 6) {                /* kuerzer geht es nicht */
             return TRUE;
         } else {
-            for (i = 0; xmlValues[i].XV_ticks > length; i++) ;
-            duration = xmlValues[i].XV_duration;
-            extra = xmlValues[i].XV_flags;
-            ticks = xmlValues[i].XV_ticks;
+            ticks = ValueFit(length, &duration, &extra);
         }
         length -= ticks;
         if (note && length >= 6) extra |= EF_TIE;

@@ -121,6 +121,12 @@
 [translated] {mehr als zwei Stimmen in einer Notenzeile|das Ende, das StÅck ist zu lang|sehr kurze Noten, Quintolen und éhnliches|VorschlÑge und Stichnoten|Akkordtîne nach dem sechsten|SchlÅsselwechsel im StÅck|eine Taktart oder TaktlÑnge, die Notensatz nicht kennt|einige Silben, Akkordsymbole oder Zeichen}
 [mnemonic  ] null	[shortcut  ] ,
 
+[chunk     ] StrXmlParts
+[original  ] {Voice|Piano|Soprano|Alto|Tenor|Bass}
+[localize  ] {Names of the staves in a saved MusicXML file. Keep the number of | signs: they separate the names, at most 30 characters each.} 0,0,Text
+[translated] {Stimme|Klavier|Sopran|Alt|Tenor|Bass}
+[mnemonic  ] null	[shortcut  ] ,
+
 [chunk     ] StrXmlTooMany
 [original  ] {These parts need more than 4 staves. Please choose fewer.}
 [localize  ]  0,0,Text
@@ -246,6 +252,12 @@
 [translated] {MusicXML-Datei importieren}
 [mnemonic  ] u	[shortcut  ] ,
 
+[chunk     ] _GI_visMoniker_NXmlOutTrigger
+[original  ] {Save as MusicXML file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als MusicXML-Datei speichern}
+[mnemonic  ] L	[shortcut  ] ,
+
 [chunk     ] _GI_visMoniker_NImportTrigger
 [original  ] {Import *.NOT file}
 [localize  ]  0,0,Text Moniker
@@ -289,9 +301,9 @@
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine2
-[original  ] {Version 2.15}
-[localize  ] {the language in parentheses, for example: Version 2.15 (Deutsch)} 0,0,Text Moniker
-[translated] {Version 2.15 (Deutsch)}
+[original  ] {Version 2.16}
+[localize  ] {the language in parentheses, for example: Version 2.16 (Deutsch)} 0,0,Text Moniker
+[translated] {Version 2.16 (Deutsch)}
 [mnemonic  ] null	[shortcut  ] ,
 
 [chunk     ] _GI_visMoniker_NAboutLine4
@@ -420,13 +432,37 @@
 [translated] {Speichern}
 [mnemonic  ] p	[shortcut  ] ,
 
+[chunk     ] _GI_visMoniker_NXmlOutDialog
+[original  ] {Save as MusicXML file}
+[localize  ]  0,0,Text Moniker
+[translated] {Als MusicXML-Datei speichern}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NXmlOutName
+[original  ] {Name:}
+[localize  ]  0,0,Text Moniker
+[translated] {Name:}
+[mnemonic  ] N	[shortcut  ] ,
+
+[chunk     ] _GTXI_text_NXmlOutName
+[original  ] {SONG.XML}
+[localize  ]  0,0,Text
+[translated] {LIED.XML}
+[mnemonic  ] null	[shortcut  ] ,
+
+[chunk     ] _GI_visMoniker_NXmlOutOK
+[original  ] {Save}
+[localize  ]  0,0,Text Moniker
+[translated] {Speichern}
+[mnemonic  ] p	[shortcut  ] ,
+
 [chunk     ] _GI_visMoniker_NCutTrigger
 [original  ] {Cut}
 [localize  ]  0,0,Text Moniker
 [translated] {Ausschneiden}
 [mnemonic  ] A	[shortcut  ] ,
 
-[chunk     ] Chunk83
+[chunk     ] Chunk94
 [original  ] {(Physical Ctrl x)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl x)}
@@ -438,7 +474,7 @@
 [translated] {Kopieren}
 [mnemonic  ] K	[shortcut  ] ,
 
-[chunk     ] Chunk85
+[chunk     ] Chunk96
 [original  ] {(Physical Ctrl c)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl c)}
@@ -450,7 +486,7 @@
 [translated] {EinfÅgen}
 [mnemonic  ] E	[shortcut  ] ,
 
-[chunk     ] Chunk87
+[chunk     ] Chunk98
 [original  ] {(Physical Ctrl v)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl v)}
@@ -468,7 +504,7 @@
 [translated] {Alles markieren}
 [mnemonic  ] m	[shortcut  ] ,
 
-[chunk     ] Chunk91
+[chunk     ] Chunk102
 [original  ] {(Physical Ctrl a)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl a)}
@@ -480,7 +516,7 @@
 [translated] {RÅckgÑngig}
 [mnemonic  ] R	[shortcut  ] ,
 
-[chunk     ] Chunk93
+[chunk     ] Chunk104
 [original  ] {(Physical Ctrl z)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl z)}
@@ -492,7 +528,7 @@
 [translated] {Wiederholen}
 [mnemonic  ] W	[shortcut  ] ,
 
-[chunk     ] Chunk95
+[chunk     ] Chunk106
 [original  ] {(Physical Ctrl y)}
 [localize  ]  0,0,Object
 [translated] {(Physical Ctrl y)}

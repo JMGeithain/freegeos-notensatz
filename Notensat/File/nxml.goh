@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
  *  DATEI:     nxml.goh - Schnittstelle des Moduls nxml.goc
  *
  *  MusicXML-Dateien (*.musicxml, *.xml, *.mxl) als Partitur oeffnen.
@@ -20,6 +20,9 @@
 #define XMW_TEXT    0x8000      /* Liedtext oder Akkordsymbole */
 #define XMW_COUNT   8
 #define XMW_FIRST   8           /* Nummer des ersten Bits */
+
+/* Notenwert, der in ticks passt (auch fuer nxmlout.goc) */
+word ValueFit(dword ticks, byte *duration, byte *flags);
 
 /* UI-Thread: Koerper der Nachrichten an das Dokument */
 word XmlNC_SCAN(FileHandle file, word *staves);

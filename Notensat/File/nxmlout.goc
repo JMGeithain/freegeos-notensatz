@@ -1,0 +1,958 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.16 fuer FreeGEOS
+ *  DATEI:     nxmlout.goc - Partitur als MusicXML-Datei speichern
+ *
+ *  So kommen Partituren zu anderen Notenprogrammen (Capella, Forte,
+ *  MuseScore ...). Wie eine solche Datei aussieht, steht in nxml.goc.
+ *
+ *  WIE WIR SCHREIBEN
+ *    Jede Notenzeile wird eine Stimme (part); die beiden Zeilen eines
+ *    Klaviers bilden zusammen eine. Je Stimme kommen alle Takte, je Takt
+ *    nacheinander: erste Stimme der Zeile, mit "backup" zurueck, zweite
+ *    Stimme, naechste Zeile.
+ *    Eine Dauer von 48 (divisions) ist ein Viertel, wie im Programm.
+ *    Ein Ereignis, das ueber den Taktstrich reicht (bei uns rot), wird
+ *    dort geteilt und mit einem Haltebogen verbunden.
+ *
+ *  GEPRUEFT wird das Ergebnis gegen die amtliche Beschreibung des
+ *  Formats (musicxml.xsd) und mit unserem Import (test/main.c).
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+@include "notensat.goh"
+
+@extern chunk StrNoteB;
+@extern chunk StrXmlParts;
+@extern chunk XmlKindTable;             /* kxml.goh */
+@extern chunk XmlPieceTable;
+
+/* Stuecke in XmlPieceTable; die Nummern zaehlen dort durch */
+#define XO_TYPES           0      /* Notenwerte DU_... */
+#define XO_ACCIDENTALS     6      /* Vorzeichen ab ACC_SHARP */
+#define XO_DYNAMICS        11     /* Lautstaerke pp .. sfz */
+#define XO_CLEFS           18     /* Schluessel CLEF_... */
+#define XO_DOCTYPE         22     /* Anfang der Datei */
+#define XO_ENCODING        23     /* womit geschrieben */
+#define XO_MARGINS         24     /* zwischen Massstab und Seitengroesse */
+#define XO_TRIPLET         25     /* 3 statt 2 */
+#define XO_TEMPO           26     /* Tempo: Anfang */
+#define XO_WORDS           27     /* Text ueber den Noten: Anfang */
+#define XO_CREDIT          28     /* Kopfzeile: Anfang */
+#define XO_CREDIT_X        29     /* ... nach der Art, vor der Lage */
+#define XO_INSTRUMENT      30     /* Stimmenliste: nach dem Namen */
+#define XO_MIDI            31     /* ... vor dem Klang */
+
+#define XO_BUFFER   1024        /* Schreibpuffer */
+#define NO_TIME     0xffffffffUL
+
+/* Arbeitsblock, nur waehrend des Schreibens */
+typedef struct {
+    FileHandle XO_file;
+    Boolean XO_error;                   /* Schreiben missglueckt */
+    word    XO_used;                    /* belegte Bytes im Puffer */
+    byte    XO_buffer[XO_BUFFER];
+    /* die Stimme, die gerade geschrieben wird */
+    byte    XO_staff, XO_staves;        /* ihre erste Notenzeile, Zahl der Zeilen */
+    dword   XO_clock;                   /* so weit ist der Takt geschrieben */
+    /* je Part, von Takt zu Takt weitergefuehrt */
+    word    XO_event[MAX_PARTS];        /* naechstes Ereignis */
+    const char *XO_verse[MAX_PARTS][MAXVERSE];  /* Lesestelle je Strophe */
+    byte    XO_hyphen[MAX_PARTS];       /* Bit je Strophe: das Wort geht weiter */
+    byte    XO_triplet[MAX_PARTS];      /* so viele Noten der Triole fehlen noch */
+    Boolean XO_slur[MAX_PARTS];         /* Bindebogen offen */
+    dword   XO_hairEnd[MAX_PARTS];      /* Ende der laufenden Gabel, NO_TIME: keine */
+    word    XO_scan[MAX_PARTS];         /* BarFlagsNext: bis hier gelesen */
+} XmlOut;
+
+static MemHandle xmlOutHandle;
+static XmlOut   *out;                   /* gelockt, solange geschrieben wird */
+
+#pragma code_seg("XmlOutCode")
+
+/***********************************************************************
+ *              Schreiben
+ ***********************************************************************/
+
+static void OutFlush(void)
+{
+    if (out->XO_used && !out->XO_error &&
+        FileWrite(out->XO_file, out->XO_buffer, out->XO_used, FALSE) != out->XO_used) out->XO_error = TRUE;
+    out->XO_used = 0;
+}
+
+static void OutByte(byte c)
+{
+    out->XO_buffer[out->XO_used++] = c;
+    if (out->XO_used >= XO_BUFFER) OutFlush();
+}
+
+/* Text, wie er dasteht (nur ASCII: die Elemente selbst) */
+static void Out(const char *text)
+{
+    while (*text) OutByte((byte) *text++);
+}
+
+static void OutNumber(sdword value)
+{
+    char digits[12];
+    word n = 0;
+
+    if (value < 0) {
+        OutByte('-');
+        value = -value;
+    }
+    do digits[n++] = (char) ('0' + value % 10); while ((value /= 10) != 0);
+    while (n) OutByte((byte) digits[--n]);
+}
+
+/* <name>value</name> */
+static void OutElement(const char *name, sdword value)
+{
+    OutByte('<');
+    Out(name);
+    OutByte('>');
+    OutNumber(value);
+    Out("</");
+    Out(name);
+    OutByte('>');
+}
+
+/* <name type="type"/>, number: dazu die Nummer (0: keine) */
+static void OutTyped(const char *name, const char *type, word number)
+{
+    OutByte('<');
+    Out(name);
+    Out(" type=\"");
+    Out(type);
+    if (number) {
+        Out("\" number=\"");
+        OutNumber(number);
+    }
+    Out("\"/>");
+}
+
+/* Stueck number (XO_...) aus XmlPieceTable schreiben */
+static void OutPiece(word number)
+{
+    const char *p = (const char *) LMemDeref(@XmlPieceTable);
+
+    while (number--) p += strlen(p) + 1;
+    Out(p);
+}
+
+/* Text der Partitur: GEOS-Zeichen als UTF-8; was in XML eine Bedeutung
+ * hat, umschrieben. '~' ist im Liedtext ein Leerzeichen. */
+static void OutText(const char *text, word length)
+{
+    word c;
+
+    for (; length && *text; length--, text++) {
+        c = GeosToUnicode(*text);
+        if (c == '&') Out("&amp;");
+        else if (c == '<') Out("&lt;");
+        else if (c == '>') Out("&gt;");
+        else if (c == '"') Out("&quot;");
+        else if (c == '~') OutByte(' ');
+        else if (c < ' ') continue;
+        else if (c < 0x80) OutByte((byte) c);
+        else if (c < 0x800) {
+            OutByte((byte) (0xc0 | (c >> 6)));
+            OutByte((byte) (0x80 | (c & 0x3f)));
+        } else {
+            OutByte((byte) (0xe0 | (c >> 12)));
+            OutByte((byte) (0x80 | ((c >> 6) & 0x3f)));
+            OutByte((byte) (0x80 | (c & 0x3f)));
+        }
+    }
+}
+
+/* before, Text, after - nur, wenn der Text nicht leer ist */
+static void OutLine(const char *before, const char *text, const char *after)
+{
+    if (!text[0]) return;
+    Out(before);
+    OutText(text, 0xffff);
+    Out(after);
+}
+
+/***********************************************************************
+ *              Kopf der Datei
+ ***********************************************************************/
+
+/* Kopfzeile an ihrer Stelle auf der ersten Seite (credit). Masse in
+ * Zehnteln des Linienabstands: y von unten, side: wie ausgerichtet */
+static void CreditWrite(const char *type, const char *text, word x, word y, const char *side, word size)
+{
+    if (!text[0]) return;
+    OutPiece(XO_CREDIT);
+    Out(type);
+    OutPiece(XO_CREDIT_X);
+    OutNumber(x);
+    Out("\" default-y=\"");
+    OutNumber(y);
+    Out("\" font-size=\"");
+    OutNumber(size);
+    Out("\" halign=\"");
+    Out(side);
+    Out("\" justify=\"");
+    Out(side);
+    Out("\" valign=\"top\">");
+    OutText(text, 0xffff);
+    Out("</credit-words></credit>\n");
+}
+
+/***********************************************************************
+ *              HeaderWrite
+ ***********************************************************************
+ * ZWECK:       Titel, Namen, Seitenformat.
+ * VORGEHEN:    Die Masse zaehlen in Zehnteln des Linienabstands; der ist
+ *              bei uns SH_staffSize Punkte, ein Punkt also 10 / SH_staffSize.
+ *              Die Groesse der Noten steht als Millimeter je 40 Zehntel
+ *              (Hoehe der Notenzeile) da; ein Punkt sind 0,35278 mm.
+ ***********************************************************************/
+static void HeaderWrite(void)
+{
+    word  size = g_scoreHeader.SH_staffSize;
+    word  width = PageWidthPt() * 10 / size, height = PageHeightPt() * 10 / size;
+    word  left = (word) (MG_L / UNITS_PER_POINT * 10 / size), right = (word) (MG_R / UNITS_PER_POINT * 10 / size);
+    word  top = (word) (MG_T / UNITS_PER_POINT * 10 / size), bottom = (word) (MG_B / UNITS_PER_POINT * 10 / size);
+    dword mm = (dword) size * 14111;    /* 1/10000 mm */
+    word  i;
+
+    OutPiece(XO_DOCTYPE);
+    OutLine("<work><work-title>", g_scoreHeader.SH_title, "</work-title></work>\n");
+    Out("<identification>\n");
+    OutLine("<creator type=\"composer\">", g_scoreHeader.SH_composer, "</creator>\n");
+    OutLine("<creator type=\"lyricist\">", g_scoreText.lyricist, "</creator>\n");
+    OutLine("<rights>", g_scoreText.rights, "</rights>\n");
+    OutPiece(XO_ENCODING);
+    OutNumber(mm / 10000);
+    OutByte('.');
+    for (i = 0, mm %= 10000; i < 4; i++, mm = mm % 1000 * 10) OutByte((byte) ('0' + mm / 1000));
+    OutPiece(XO_MARGINS);
+    OutElement("page-height", height);
+    OutElement("page-width", width);
+    Out("<page-margins>");
+    OutElement("left-margin", left);
+    OutElement("right-margin", right);
+    OutElement("top-margin", top);
+    OutElement("bottom-margin", bottom);
+    Out("</page-margins></page-layout></defaults>\n");
+    CreditWrite("title", g_scoreHeader.SH_title, width / 2, height - top, "center", 20);
+    CreditWrite("subtitle", g_scoreText.subtitle, width / 2, height - top - 260 / size, "center", 13);
+    CreditWrite("lyricist", g_scoreText.lyricist, left, height - top - 460 / size, "left", 10);
+    CreditWrite("composer", g_scoreHeader.SH_composer, width - right, height - top - 460 / size, "right", 10);
+    CreditWrite("rights", g_scoreText.rights, width / 2, bottom, "center", 8);
+}
+
+/* Wie viele Notenzeilen hat die Stimme, die mit Zeile staff beginnt?
+ * 2 beim Klavier, sonst 1 */
+static byte PartStaves(byte staff)
+{
+    return (byte) (((g_scoreHeader.SH_preset == PR_PIANO && g_scoreHeader.SH_staffCount == 2 && !staff) ||
+                    (g_scoreHeader.SH_preset == PR_SOLO_PNO && g_scoreHeader.SH_staffCount == 3 && staff == 1)) ? 2 : 1);
+}
+
+/* Liste der Stimmen: Name (Nummer in StrXmlParts) und Klang */
+static void PartListWrite(void)
+{
+    char name[40];
+    byte staff, number = 1, staves;
+
+    Out("<part-list>\n");
+    for (staff = 0; staff < g_scoreHeader.SH_staffCount; staff += staves, number++) {
+        staves = PartStaves(staff);
+        name[0] = 0;
+        (void) AppendStringField(name, @StrXmlParts, (staves == 2) ? 1 :
+                                 (g_scoreHeader.SH_preset == PR_CHOIR && g_scoreHeader.SH_staffCount == 4) ? staff + 2 : 0);
+        Out("<score-part id=\"P");
+        OutNumber(number);
+        Out("\"><part-name>");
+        OutText(name, sizeof(name));
+        OutPiece(XO_INSTRUMENT);
+        OutNumber(number);
+        Out("-I1\"><instrument-name>");
+        OutText(name, sizeof(name));
+        OutPiece(XO_MIDI);
+        OutNumber(number);
+        Out("-I1\">");
+        OutElement("midi-channel", number);
+        OutElement("midi-program", g_generalMidiProgram[g_scoreHeader.SH_instrument] + 1);
+        Out("</midi-instrument></score-part>\n");
+    }
+    Out("</part-list>\n");
+}
+
+/***********************************************************************
+ *              Zeichen an den Noten
+ ***********************************************************************/
+
+/* Notenzeile innerhalb der Stimme, wenn sie mehrere hat */
+static void StaffWrite(word part)
+{
+    if (out->XO_staves > 1) OutElement("staff", PART_STAFF(part) - out->XO_staff + 1);
+}
+
+/* Nummer der Stimme: 1, 2 in der ersten Zeile, 5, 6 in der zweiten, wie
+ * bei den anderen Programmen */
+static void VoiceWrite(word part)
+{
+    OutElement("voice", (PART_STAFF(part) - out->XO_staff) * 4 + PART_VOICE(part) + 1);
+}
+
+/* Anweisung unter den Noten: Anfang und Ende */
+static void DirectionOpen(void)
+{
+    Out("<direction placement=\"below\"><direction-type>");
+}
+
+static void DirectionClose(word part)
+{
+    Out("</direction-type>");
+    VoiceWrite(part);
+    StaffWrite(part);
+    Out("</direction>\n");
+}
+
+/* Gabel; type: "crescendo", "diminuendo", "stop" */
+static void WedgeWrite(word part, const char *type)
+{
+    DirectionOpen();
+    OutTyped("wedge", type, 0);
+    DirectionClose(part);
+}
+
+/* Lautstaerke und Gabeln am Ereignis index */
+static void ExprWrite(word part, word index)
+{
+    byte expr = ExprOf(part, index), hair = (byte) (expr & MX_HAIR);
+
+    if (out->XO_hairEnd[part] <= ONSET(part, index)) {
+        WedgeWrite(part, "stop");
+        out->XO_hairEnd[part] = NO_TIME;
+    }
+    if (expr & MX_DYN) {
+        DirectionOpen();
+        Out("<dynamics><");
+        OutPiece(XO_DYNAMICS + (expr >> MX_DYN_SHIFT) - 1);
+        Out("/></dynamics>");
+        DirectionClose(part);
+    }
+    if (hair == MX_CRESC || hair == MX_DIM) {
+        WedgeWrite(part, (hair == MX_CRESC) ? "crescendo" : "diminuendo");
+        (void) HairStop(part, index, &out->XO_hairEnd[part]);
+    }
+}
+
+/* Grund- oder Basston: letter 'A' .. 'G', kind "root" oder "bass" */
+static void ChordToneWrite(const char *kind, char letter, sword alter)
+{
+    OutByte('<');
+    Out(kind);
+    Out("-step>");
+    OutByte((byte) letter);
+    Out("</");
+    Out(kind);
+    Out("-step>");
+    if (!alter) return;
+    OutByte('<');
+    Out(kind);
+    Out("-alter>");
+    OutNumber(alter);
+    Out("</");
+    Out(kind);
+    Out("-alter>");
+}
+
+/***********************************************************************
+ *              ChordWrite
+ ***********************************************************************
+ * ZWECK:       Akkordsymbol: "F#m7/C#" -> Grundton, Art, Basston.
+ * VORGEHEN:    Die Art steht als Name in der Datei (XmlKindTable, "other",
+ *              wenn wir keinen kennen) und so, wie sie bei uns heisst
+ *              (text). Was nicht mit einem Ton anfaengt ("N.C."), kommt
+ *              als Text ueber die Noten.
+ ***********************************************************************/
+static void ChordWrite(word part, const char *chord)
+{
+    Boolean german = (Boolean) (STR(@StrNoteB)[0] == 'H');
+    const char *bass, *rest, *p, *name = "other";
+    char    letter, bassLetter = 0;
+    sword   alter, bassAlter = 0;
+    word    used, length;
+
+    used = ChordParse(chord, &letter, &alter, german);
+    if (!used) {
+        OutPiece(XO_WORDS);
+        OutText(chord, CHORD_MAX);
+        Out("</words></direction-type>");
+        StaffWrite(part);
+        Out("</direction>\n");
+        return;
+    }
+    rest = chord + used;
+    for (bass = rest; *bass && *bass != '/'; bass++) ;
+    length = (word) (bass - rest);
+    if (*bass) used = ChordParse(bass + 1, &bassLetter, &bassAlter, german);
+    if (*bass && (!used || bass[1 + used])) {   /* "C6/9": kein Basston */
+        bassLetter = 0;
+        length = strlen(rest);
+    }
+    if (chord[0] >= 'a' && !length) name = "minor";     /* "a" = a-Moll */
+    else for (p = (const char *) LMemDeref(@XmlKindTable); *p; p += strlen(p) + 1) {
+        bass = p;
+        p += strlen(p) + 1;
+        if (strlen(p) == length && !memcmp(p, rest, length)) {
+            name = bass;
+            break;
+        }
+    }
+    Out("<harmony><root>");
+    ChordToneWrite("root", letter, alter);
+    Out("</root><kind text=\"");
+    OutText((chord[0] >= 'a' && !length) ? "m" : rest, (chord[0] >= 'a' && !length) ? 1 : length);
+    Out("\">");
+    Out(name);
+    Out("</kind>");
+    if (bassLetter) {
+        Out("<bass>");
+        ChordToneWrite("bass", bassLetter, bassAlter);
+        Out("</bass>");
+    }
+    StaffWrite(part);
+    Out("</harmony>\n");
+}
+
+/* Silben aller Strophen zu einer Note */
+static void LyricsWrite(word part)
+{
+    word  verse, length, nextLength;
+    byte  flags, nextFlags, before;
+    const char *syllable, *next;
+
+    for (verse = 0; verse < MAXVERSE; verse++) {
+        if (!out->XO_verse[part][verse]) continue;
+        syllable = NextSyllable(&out->XO_verse[part][verse], &length, &flags);
+        if (!syllable) {                        /* Strophe zu Ende */
+            out->XO_verse[part][verse] = NULL;
+            continue;
+        }
+        if (flags & SY_SKIP) continue;
+        before = (byte) (out->XO_hyphen[part] & (1 << verse));
+        out->XO_hyphen[part] &= ~(1 << verse);
+        if (flags & SY_HYPH) out->XO_hyphen[part] |= (byte) (1 << verse);
+        Out("<lyric number=\"");
+        OutNumber(verse + 1);
+        Out("\"><syllabic>");
+        Out((flags & SY_HYPH) ? (before ? "middle" : "begin") : (before ? "end" : "single"));
+        Out("</syllabic><text>");
+        OutText(syllable, length);
+        Out("</text>");
+        /* Wortende ueber mehreren Noten: Strich */
+        next = out->XO_verse[part][verse];
+        if (!(flags & SY_HYPH) && NextSyllable(&next, &nextLength, &nextFlags) && (nextFlags & SY_SKIP)) Out("<extend/>");
+        Out("</lyric>");
+    }
+}
+
+/***********************************************************************
+ *              Noten
+ ***********************************************************************/
+
+/***********************************************************************
+ *              AccidentalsReplay
+ ***********************************************************************
+ * ZWECK:       Welche Vorzeichen gelten im Takt ab bar schon, wenn
+ *              Ereignis index von part an die Reihe kommt?
+ * VORGEHEN:    Beide Stimmen der Zeile teilen sich die Vorzeichen; also
+ *              alles davor in zeitlicher Folge noch einmal ansehen.
+ *              AccidentalShow merkt sich die Toene.
+ ***********************************************************************/
+static void AccidentalsReplay(word part, word index, dword bar)
+{
+    word   voice, next[2], k, p, first = PART_STAFF(part);
+    dword  limit = ONSET(part, index), time, best;
+    const NEvent *event;
+
+    AccidentalReset(bar);
+    for (voice = 0; voice < 2; voice++) {
+        p = voice ? VOICE2(first) : first;
+        k = out->XO_event[p];                   /* liegt in diesem Takt oder dahinter */
+        while (k && ONSET(p, k - 1) >= bar) k--;
+        while (k < g_staffEventCount[p] && ONSET(p, k) < bar) k++;
+        next[voice] = k;
+    }
+    for (;;) {
+        best = NO_TIME;
+        for (k = 0; k < 2; k++) {
+            p = k ? VOICE2(first) : first;
+            if (next[k] >= g_staffEventCount[p]) continue;
+            time = ONSET(p, next[k]);
+            /* gleichzeitig: die erste Stimme gilt als vorher gelesen */
+            if (time > limit || (time == limit && p >= part) || time >= best) continue;
+            best = time;
+            voice = k;
+        }
+        if (best == NO_TIME) return;
+        p = voice ? VOICE2(first) : first;
+        event = &g_lockedStaffEvents[p][next[voice]];
+        if (!(event->NE_flags & EF_REST))
+            for (k = 0; k < event->NE_count; k++)
+                (void) AccidentalShow(event->NE_step[k], event->NE_alter[k], TiedFromPrevious(p, next[voice], event->NE_step[k]));
+        next[voice]++;
+    }
+}
+
+/* Hat das Ereignis den Ton step? */
+static Boolean HasTone(const NEvent *event, sbyte step)
+{
+    word i;
+
+    if (event->NE_flags & EF_REST) return FALSE;
+    for (i = 0; i < event->NE_count; i++) if (event->NE_step[i] == step) return TRUE;
+    return FALSE;
+}
+
+/* Ein Stueck eines Ereignisses, so lang wie ein Notenwert */
+typedef struct {
+    word    PC_ticks;
+    byte    PC_duration;        /* DU_..., 0xff: kein Notenwert */
+    byte    PC_flags;           /* EF_DOT, EF_TRI */
+    Boolean PC_first, PC_last;  /* Anfang, Ende des Ereignisses */
+    dword   PC_bar;             /* Beginn des Takts */
+    byte    PC_tuplet;          /* 1: Triole beginnt, 2: endet */
+} Piece;
+
+/* Steht Ereignis index mit dem naechsten unter einem Balken, und haben
+ * beide mindestens level Balken? */
+static Boolean BeamLevel(word part, word index, word level)
+{
+    return (Boolean) (BeamedWithNext(part, index) &&
+                      g_lockedStaffEvents[part][index].NE_duration - DU_4 >= (sword) level &&
+                      g_lockedStaffEvents[part][index + 1].NE_duration - DU_4 >= (sword) level);
+}
+
+/* Balken der Note, von der Achtel an je einer. Ein kurzer Balken, den nur
+ * diese Note hat ("hook"), zeigt zur Gruppe hin. */
+static void BeamsWrite(word part, word index)
+{
+    word    level, count = g_lockedStaffEvents[part][index].NE_duration - DU_4;
+    Boolean left, right, before = (Boolean) (index && BeamedWithNext(part, index - 1));
+
+    if (!before && !BeamedWithNext(part, index)) return;
+    for (level = 1; level <= count; level++) {
+        left = (Boolean) (index && BeamLevel(part, index - 1, level));
+        right = BeamLevel(part, index, level);
+        Out("<beam number=\"");
+        OutNumber(level);
+        Out("\">");
+        Out(left ? (right ? "continue" : "end") : right ? "begin" : before ? "backward hook" : "forward hook");
+        Out("</beam>");
+    }
+}
+
+/***********************************************************************
+ *              ToneWrite
+ ***********************************************************************
+ * ZWECK:       Einen Ton (number) eines Ereignisses oder die Pause
+ *              schreiben. Bindebogen, Fermate und Silben stehen am ersten
+ *              Ton. Die Folge der Elemente schreibt MusicXML vor.
+ ***********************************************************************/
+static void ToneWrite(word part, word index, word number, const Piece *piece)
+{
+    static const char degrees[] = "CDEFGAB";
+    const NEvent *event = &g_lockedStaffEvents[part][index];
+    Boolean rest = (Boolean) ((event->NE_flags & EF_REST) != 0), tieStop = FALSE, tieStart = FALSE;
+    Boolean slurStop = FALSE, slurStart = FALSE;
+    sbyte   step = event->NE_step[number], alter = event->NE_alter[number];
+    byte    expr = (byte) (number ? 0 : ExprOf(part, index)), accidental = ACC_NONE;
+    word    slur = PART_STAFF(part) - out->XO_staff + PART_VOICE(part) * 2 + 1;
+
+    Out("<note>");
+    if (rest) {
+        Out("<rest/>");
+    } else {
+        if (number) Out("<chord/>");
+        Out("<pitch><step>");
+        OutByte((byte) degrees[StepDegree(step)]);
+        Out("</step>");
+        if (alter) OutElement("alter", alter);
+        OutElement("octave", (step + 70) / 7 - 6);
+        Out("</pitch>");
+        tieStop = (Boolean) (!piece->PC_first || TiedFromPrevious(part, index, step));
+        tieStart = (Boolean) (!piece->PC_last || ((event->NE_flags & EF_TIE) && index + 1 < g_staffEventCount[part] &&
+                                                  HasTone(event + 1, step)));
+        if (piece->PC_first) accidental = AccidentalShow(step, alter, tieStop);
+    }
+    OutElement("duration", piece->PC_ticks);
+    if (tieStop) OutTyped("tie", "stop", 0);
+    if (tieStart) OutTyped("tie", "start", 0);
+    VoiceWrite(part);
+    if (piece->PC_duration != 0xff) {
+        Out("<type>");
+        OutPiece(XO_TYPES + piece->PC_duration);
+        Out("</type>");
+        if (piece->PC_flags & EF_DOT) Out("<dot/>");
+    }
+    if (accidental != ACC_NONE) {
+        Out("<accidental>");
+        OutPiece(XO_ACCIDENTALS + accidental - 1);
+        Out("</accidental>");
+    }
+    if (piece->PC_flags & EF_TRI)
+        OutPiece(XO_TRIPLET);
+    StaffWrite(part);
+    if (!number && !rest && piece->PC_first && piece->PC_last) BeamsWrite(part, index);
+
+    if (!number) {                              /* Bindebogen nur, wenn er ein Ende hat */
+        slurStop = (Boolean) ((expr & MX_SLUREND) && out->XO_slur[part] && piece->PC_first);
+        if (slurStop) out->XO_slur[part] = FALSE;
+        slurStart = (Boolean) ((expr & MX_SLUR) && !out->XO_slur[part] && piece->PC_first && SlurEnd(part, index) != NO_EVENT);
+        if (slurStart) out->XO_slur[part] = TRUE;
+    }
+    if (tieStop || tieStart || slurStop || slurStart || (!number && ((expr & MX_FERMATA) || piece->PC_tuplet || (event->NE_flags & EF_ARTIC)))) {
+        Out("<notations>");
+        if (tieStop) OutTyped("tied", "stop", 0);
+        if (tieStart) OutTyped("tied", "start", 0);
+        if (slurStop) OutTyped("slur", "stop", slur);
+        if (slurStart) OutTyped("slur", "start", slur);
+        if (!number) {
+            if (piece->PC_tuplet & 1) OutTyped("tuplet", "start", 0);
+            if (piece->PC_tuplet & 2) OutTyped("tuplet", "stop", 0);
+            if ((event->NE_flags & EF_ARTIC) && piece->PC_first) {
+                Out("<articulations>");
+                if (event->NE_flags & EF_ACCENT) Out("<accent/>");
+                if (event->NE_flags & EF_STACC) Out("<staccato/>");
+                Out("</articulations>");
+            }
+            if ((expr & MX_FERMATA) && piece->PC_last) Out("<fermata type=\"upright\"/>");
+        }
+        Out("</notations>");
+    }
+    if (!number && piece->PC_first && LyricSlot(part, index)) LyricsWrite(part);
+    Out("</note>\n");
+}
+
+/* Pausen von ticks Laenge, wo bei uns nichts steht; whole: ein ganzer Takt */
+static void RestsWrite(word part, dword ticks, Boolean whole)
+{
+    byte duration, flags;
+    word n;
+
+    while (ticks) {
+        n = whole ? (word) ticks : ValueFit(ticks, &duration, &flags);
+        Out(whole ? "<note><rest measure=\"yes\"/>" : "<note><rest/>");
+        if (!n) n = (word) ticks;
+        OutElement("duration", n);
+        VoiceWrite(part);
+        if (!whole && n >= TICKS_PER_QUARTER / 8) {
+            Out("<type>");
+            OutPiece(XO_TYPES + duration);
+            Out("</type>");
+            if (flags & EF_DOT) Out("<dot/>");
+        }
+        StaffWrite(part);
+        Out("</note>\n");
+        out->XO_clock += n;
+        ticks -= n;
+    }
+}
+
+/* Uhr im Takt auf time stellen: vor oder zurueck */
+static void ClockSet(dword time)
+{
+    if (time == out->XO_clock) return;
+    Out((time > out->XO_clock) ? "<forward>" : "<backup>");
+    OutElement("duration", (time > out->XO_clock) ? time - out->XO_clock : out->XO_clock - time);
+    Out((time > out->XO_clock) ? "</forward>\n" : "</backup>\n");
+    out->XO_clock = time;
+}
+
+/***********************************************************************
+ *              EventWrite
+ ***********************************************************************
+ * ZWECK:       Ereignis index von part, soweit es in den Takt bar .. end
+ *              faellt.
+ * VORGEHEN:    Liegt es ganz darin, bleibt sein Notenwert. Sonst das
+ *              Stueck in Notenwerte zerlegen, mit Haltebogen verbunden.
+ ***********************************************************************/
+static void EventWrite(word part, word index, dword bar, dword end)
+{
+    const NEvent *event = &g_lockedStaffEvents[part][index];
+    dword   start = ONSET(part, index), stop = start + EventTicks(event), from, left;
+    Boolean full;
+    Piece   piece;
+    Mark    mark;
+    word    i, n;
+
+    piece.PC_bar = bar;
+    piece.PC_tuplet = 0;
+    if (start >= bar) {
+        MarkGet(part, index, &mark);
+        if (mark.MK_chord[0]) ChordWrite(part, mark.MK_chord);
+        ExprWrite(part, index);
+        /* Triole: Wo beginnt, wo endet die Gruppe? */
+        if (event->NE_flags & EF_TRI) {
+            if (!out->XO_triplet[part]) {
+                for (n = 1; index + n < g_staffEventCount[part] && ONSET(part, index + n) < end; n++) ;
+                n = TripletGroupLength(event, n, FALSE, &full);
+                out->XO_triplet[part] = (byte) (n ? n : 1);
+                piece.PC_tuplet = 1;
+            }
+            if (!--out->XO_triplet[part]) piece.PC_tuplet |= 2;
+        } else {
+            out->XO_triplet[part] = 0;
+        }
+    }
+    from = (start > bar) ? start : bar;
+    left = ((stop < end) ? stop : end) - from;
+    if (event->NE_flags & EF_HIDDEN) {
+        ClockSet(from + left);
+        return;
+    }
+    while (left) {
+        if (start >= bar && stop <= end) {
+            piece.PC_duration = event->NE_duration;
+            piece.PC_flags = event->NE_flags;
+            piece.PC_ticks = (word) left;
+        } else {
+            piece.PC_ticks = ValueFit(left, &piece.PC_duration, &piece.PC_flags);
+            if (!piece.PC_ticks) {              /* Bruchteil einer Triole */
+                piece.PC_ticks = (word) left;
+                piece.PC_duration = 0xff;
+                piece.PC_flags = 0;
+            }
+            piece.PC_tuplet = 0;
+        }
+        piece.PC_first = (Boolean) (from == start);
+        piece.PC_last = (Boolean) (from + piece.PC_ticks == stop);
+        if (piece.PC_first && !(event->NE_flags & EF_REST)) AccidentalsReplay(part, index, bar);
+        n = (event->NE_flags & EF_REST) ? 1 : event->NE_count;
+        for (i = 0; i < n; i++) ToneWrite(part, index, i, &piece);
+        from += piece.PC_ticks;
+        left -= piece.PC_ticks;
+        out->XO_clock = from;
+    }
+}
+
+/***********************************************************************
+ *              Takte
+ ***********************************************************************/
+
+/* Zeichen des naechsten Takts (MB_...): die der Noten, die vor end
+ * beginnen und noch nicht dran waren */
+static byte BarFlagsNext(dword end)
+{
+    word part, index;
+    byte flags = 0, number;
+
+    FOR_EACH_PART(part) {
+        for (index = out->XO_scan[part]; index < g_staffEventCount[part] && ONSET(part, index) < end; index++) {
+            number = g_lockedStaffEvents[part][index].NE_mark;
+            if (number && number <= g_markCount) flags |= g_lockedMarks[number - 1].MK_bar;
+        }
+        out->XO_scan[part] = index;
+    }
+    return flags;
+}
+
+/* Tonart, Taktart und (am Anfang) Schluessel; changes: CHF_... */
+static void AttributesWrite(const MeterRegion *region, byte changes, Boolean first)
+{
+    byte i, clef;
+
+    if (!first && !changes) return;
+    Out("<attributes>");
+    if (first) OutElement("divisions", TICKS_PER_QUARTER);
+    if (first || (changes & CHF_KEY)) {
+        Out("<key>");
+        OutElement("fifths", region->RG_key);
+        Out("</key>");
+    }
+    if (first || (changes & CHF_METER)) {
+        Out("<time>");
+        OutElement("beats", region->RG_num);
+        OutElement("beat-type", region->RG_den);
+        Out("</time>");
+    }
+    if (first) {
+        if (out->XO_staves > 1) OutElement("staves", out->XO_staves);
+        for (i = 0; i < out->XO_staves; i++) {
+            clef = g_scoreHeader.SH_clef[out->XO_staff + i];
+            if (out->XO_staves > 1) {
+                Out("<clef number=\"");
+                OutNumber(i + 1);
+                Out("\">");
+            } else {
+                Out("<clef>");
+            }
+            OutPiece(XO_CLEFS + clef);
+            if (clef == CLEF_G8) OutElement("clef-octave-change", -1);
+            Out("</clef>");
+        }
+    }
+    Out("</attributes>\n");
+}
+
+/* Klammer des 1. oder 2. Schlusses: type "start" oder "stop" */
+static void EndingWrite(byte flags, const char *type)
+{
+    Out("<ending number=\"");
+    OutByte((byte) ((flags & MB_VOLTA1) ? '1' : '2'));
+    Out("\" type=\"");
+    Out(type);
+    Out("\"/>");
+}
+
+/* Text ueber den Noten, mit dem, was er beim Abspielen bedeutet */
+static void WordsWrite(const char *text, const char *sound)
+{
+    OutPiece(XO_WORDS);
+    Out(text);
+    Out("</words></direction-type><sound ");
+    Out(sound);
+    Out("=\"yes\"/></direction>\n");
+}
+
+/* Alle Stimmen einer Notenzeile im Takt bar .. end */
+static void StaffMeasureWrite(word staff, dword bar, dword end)
+{
+    word    voice, part, index, k;
+    Mark    mark;
+    Boolean any;
+
+    for (voice = 0; voice < 2; voice++) {
+        part = voice ? VOICE2(staff) : staff;
+        index = out->XO_event[part];
+        any = (Boolean) !voice;
+        for (k = index; k < g_staffEventCount[part] && ONSET(part, k) < end && !any; k++) {
+            MarkGet(part, k, &mark);
+            any = (Boolean) (!(g_lockedStaffEvents[part][k].NE_flags & EF_HIDDEN) || mark.MK_chord[0]);
+        }
+        if (any) ClockSet(bar);
+        for (; index < g_staffEventCount[part] && ONSET(part, index) < end; index++) {
+            if (any) EventWrite(part, index, bar, end);
+            if (ONSET(part, index) + EventTicks(&g_lockedStaffEvents[part][index]) > end) break;
+        }
+        out->XO_event[part] = index;
+        /* was fehlt, sind in der ersten Stimme Pausen */
+        if (!voice && out->XO_clock < end) RestsWrite(part, end - out->XO_clock, (Boolean) (out->XO_clock == bar));
+        if (out->XO_hairEnd[part] <= end) {
+            WedgeWrite(part, "stop");
+            out->XO_hairEnd[part] = NO_TIME;
+        }
+    }
+}
+
+/***********************************************************************
+ *              PartWrite
+ ***********************************************************************
+ * ZWECK:       Alle Takte einer Stimme, number: ihre Nummer ab 1.
+ * PARAMETER:   total   Ende des Stuecks (Ticks)
+ * VORGEHEN:    Fuer die Klammer der Schluesse braucht es die Zeichen des
+ *              Takts davor und dahinter: BarFlagsNext liest einen voraus.
+ ***********************************************************************/
+static void PartWrite(word number, dword total)
+{
+    dword bar = 0, end;
+    byte  before = 0, flags, after;
+    word  i, part, region;
+
+    for (part = 0; part < MAX_PARTS; part++) {
+        out->XO_event[part] = out->XO_scan[part] = 0;
+        out->XO_hyphen[part] = out->XO_triplet[part] = 0;
+        out->XO_slur[part] = FALSE;
+        out->XO_hairEnd[part] = NO_TIME;
+        for (i = 0; i < MAXVERSE; i++) out->XO_verse[part][i] = g_lyricsLength[part] ? VerseStart(part, i) : NULL;
+    }
+    Out("<part id=\"P");
+    OutNumber(number);
+    Out("\">\n");
+    flags = BarFlagsNext(NextBar(0));
+    do {
+        end = NextBar(bar);
+        after = BarFlagsNext(NextBar(end));
+        region = RegionAt(bar);
+        out->XO_clock = bar;
+        Out("<measure number=\"");
+        OutNumber(MeasureNumber(bar));
+        Out((!bar && PickupTicks()) ? "\" implicit=\"yes\">\n" : "\">\n");
+        AttributesWrite(&g_regions[region], (byte) (ChangeAt(bar) ? g_regions[region].RG_flags : 0), (Boolean) !bar);
+        if ((flags & MB_START) || ((flags & MB_VOLTA) && ((flags ^ before) & MB_VOLTA))) {
+            Out("<barline location=\"left\">");
+            if (flags & MB_START) Out("<bar-style>heavy-light</bar-style>");
+            if ((flags & MB_VOLTA) && ((flags ^ before) & MB_VOLTA)) EndingWrite(flags, "start");
+            if (flags & MB_START) Out("<repeat direction=\"forward\"/>");
+            Out("</barline>\n");
+        }
+        if (!bar && number == 1) {
+            OutPiece(XO_TEMPO);
+            OutElement("per-minute", g_scoreHeader.SH_tempo);
+            Out("</metronome></direction-type><sound tempo=\"");
+            OutNumber(g_scoreHeader.SH_tempo);
+            Out("\"/></direction>\n");
+        }
+        for (i = 0; i < out->XO_staves; i++) StaffMeasureWrite(out->XO_staff + i, bar, end);
+        ClockSet(end);
+        if (number == 1) {
+            if (flags & MB_FINE) WordsWrite("Fine", "fine");
+            if (flags & MB_DC) WordsWrite(MarksAny(MB_FINE) ? "D.C. al Fine" : "D.C.", "dacapo");
+        }
+        if ((flags & MB_END) || ((flags & MB_VOLTA) && ((flags ^ after) & MB_VOLTA)) || end >= total) {
+            Out("<barline location=\"right\">");
+            if ((flags & MB_END) || end >= total) Out("<bar-style>light-heavy</bar-style>");
+            if ((flags & MB_VOLTA) && ((flags ^ after) & MB_VOLTA || end >= total)) EndingWrite(flags, "stop");
+            if (flags & MB_END) Out("<repeat direction=\"backward\"/>");
+            Out("</barline>\n");
+        }
+        Out("</measure>\n");
+        before = flags;
+        flags = after;
+        bar = end;
+    } while (bar < total);
+    Out("</part>\n");
+}
+
+/***********************************************************************
+ *              XmlNC_WRITE_XML
+ ***********************************************************************
+ * ZWECK:       Die Partitur als MusicXML nach file schreiben.
+ * RUECKGABE:   FALSE: kein Speicher oder Schreibfehler
+ * VORAUSSETZUNG: Layout ist aktuell (g_onsetTimes)
+ ***********************************************************************/
+Boolean XmlNC_WRITE_XML(FileHandle file)
+{
+    dword   total = 0, time;
+    word    part, number = 1;
+    Boolean ok;
+
+    xmlOutHandle = MemAlloc(sizeof(XmlOut), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!xmlOutHandle) return FALSE;
+    out = (XmlOut *) MemLock(xmlOutHandle);
+    (void) MemLock(OptrToHandle(@XmlKindTable));
+    LockAll();
+    out->XO_file = file;
+    FOR_EACH_PART(part) {
+        if (!g_staffEventCount[part]) continue;
+        time = ONSET(part, g_staffEventCount[part] - 1) + EventTicks(&g_lockedStaffEvents[part][g_staffEventCount[part] - 1]);
+        if (time > total) total = time;
+    }
+    HeaderWrite();
+    PartListWrite();
+    for (; out->XO_staff < g_scoreHeader.SH_staffCount; out->XO_staff += out->XO_staves, number++) {
+        out->XO_staves = PartStaves(out->XO_staff);
+        PartWrite(number, total);
+    }
+    Out("</score-partwise>\n");
+    OutFlush();
+    ok = (Boolean) !out->XO_error;
+    UnlockAll();
+    MemUnlock(OptrToHandle(@XmlKindTable));
+    MemUnlock(xmlOutHandle);
+    MemFree(xmlOutHandle);
+    return ok;
+}
+
+#pragma code_seg()

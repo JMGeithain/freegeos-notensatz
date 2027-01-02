@@ -3247,7 +3247,7 @@ AccidentalReset(0);
     /* MusicXML (2.15): die Probedatei aus musicxml/make_probe.py, als Text,
      * in UTF-16, gepackt und ungepackt im Archiv, und beschaedigt */
     {
-        static const char *files[] = { "PROBE.XML", "PROBE16.XML", "PROBE.MXL", "PROBE0.MXL" };
+        static const char *files[] = { "PROBE.XML", "PROBE16.XML", "PROBE.MXL", "PROBE0.MXL", "RUND.XML" };
         /* Beginn:Dauer/Merkmale=Toene xVortrag [Akkord] bTaktzeichen */
         static const char *want[] = {
             "0:48/0=62 48:48/0=67x82[G]b1 96:48/0=69x4 144:96/0=71[Am7] 240:16/8=72x8b6 256:16/8=71 272:16/8=69 "
@@ -3258,12 +3258,12 @@ AccidentalReset(0);
             "0:48/18 48:192/0=71 240:96/18 336:96/0=72 ", "", "" };
         static char got[2000];
         FileHandle fh; dword r, t; word err, p, i, k; int n, hit;
-        for (n = 0; n < 4; n++) {
+        for (n = 0; n < 5; n++) {
             newScore(PR_TREBLE, 0, 4, 4, 0, "alt", "");
             fh = FileOpen(files[n], 0); r = NContentClass_MSG_NC_XML_SCAN(fh); FileClose(fh, 0);
             CHECK(r == (3UL << 16 | FERR_OK), "%s: Uebersicht %lx", files[n], (long) r);
             fh = FileOpen(files[n], 0); err = NContentClass_MSG_NC_XML_IMPORT(fh, 3); FileClose(fh, 0);
-            CHECK(err == XMW_GRACE, "%s: Ergebnis %x", files[n], err);
+            CHECK(err == ((n < 4) ? XMW_GRACE : 0), "%s: Ergebnis %x", files[n], err);
             CHECK(g_scoreHeader.SH_pickup == 2 && g_scoreHeader.SH_key == 1 && g_scoreHeader.SH_tempo == 84 && g_scoreHeader.SH_staffCount == 3,
                   "%s: Kopf", files[n]);
             CHECK(!strcmp(g_scoreHeader.SH_title, "Die Probe") && !strcmp(g_scoreHeader.SH_composer, "J. M\x9a""ller") &&
@@ -3287,6 +3287,11 @@ AccidentalReset(0);
             }
             CHECK(!strcmp((char *) MemLock(g_lyricsHandle[0]), "Der M\x9an-che ist\rSeht ihr den Mond"), "%s: Liedtext", files[n]);
             MemUnlock(g_lyricsHandle[0]);
+            if (!n) {       /* 2.16: speichern; als letzte Datei kommt sie wieder herein */
+                fh = FileCreate("RUND.XML", 0, 0);
+                CHECK(NContentClass_MSG_NC_WRITE_XML(fh), "MusicXML speichern");
+                FileClose(fh, 0);
+            }
             NProcessClass_MSG_NC_UNDO();
             CHECK(!strcmp(g_scoreHeader.SH_title, "alt") && g_scoreHeader.SH_staffCount == 1, "%s: Rueckgaengig", files[n]);
         }
@@ -3296,6 +3301,24 @@ AccidentalReset(0);
         fh = FileOpen("PROBE.MXL", 0); NContentClass_MSG_NC_XML_IMPORT(fh, 2); FileClose(fh, 0);
         CHECK(g_scoreHeader.SH_staffCount == 2 && g_staffEventCount[1] == 7, "nur Klavier: %d", g_staffEventCount[1]);
         snap("33-musicxml", 0, 2.0, FALSE);
+        /* Speichern: Eine Note ueber den Taktstrich wird geteilt und gebunden,
+         * die Triole bleibt eine, "H7" ist ein B mit 7 */
+        newScore(PR_TREBLE, 0, 4, 4, 0, "", "");
+        keys("2c.2d");
+        {
+            Mark m; static char text[20000]; size_t len;
+            MarkGet(0, 0, &m); strcpy(m.MK_chord, "H7"); MarkPut(0, 0, &m);
+            Changed(TRUE);
+            fh = FileCreate("TEIL.XML", 0, 0); CHECK(NContentClass_MSG_NC_WRITE_XML(fh), "TEIL.XML"); FileClose(fh, 0);
+            { FILE *f = fopen("out/TEIL.XML", "rb"); len = fread(text, 1, sizeof(text) - 1, f); text[len] = 0; fclose(f); }
+            CHECK(strstr(text, "<root-step>B</root-step></root><kind text=\"7\">dominant</kind>") != NULL, "Akkord H7");
+            fh = FileOpen("TEIL.XML", 0); NContentClass_MSG_NC_XML_SCAN(fh); FileClose(fh, 0);
+            fh = FileOpen("TEIL.XML", 0); NContentClass_MSG_NC_XML_IMPORT(fh, 1); FileClose(fh, 0);
+            { NEvent *ev = (NEvent *) MemLock(g_staffEventsHandle[0]);
+              CHECK(g_staffEventCount[0] >= 3 && EventTicks(&ev[0]) == 144 && EventTicks(&ev[1]) == 48 && (ev[1].NE_flags & EF_TIE) &&
+                    EventTicks(&ev[2]) == 48 && ev[1].NE_step[0] == ev[2].NE_step[0], "ueber den Taktstrich: %d", g_staffEventCount[0]);
+              MemUnlock(g_staffEventsHandle[0]); }
+        }
         printf("   MusicXML: geprueft\n");
     }
 
