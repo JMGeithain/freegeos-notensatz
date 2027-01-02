@@ -1,0 +1,37 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  DATEI:     kxml.goh - Tabellen der Namen fuer das Lesen von MusicXML
+ ***********************************************************************/
+
+/* Als Chunks in einer eigenen Resource: So belegen die Namen nur Platz,
+ * solange eine Datei gelesen wird. XmlOpen lockt sie, XmlClose gibt sie
+ * frei. Jeder Name endet mit 0; ein leerer Name beendet die Liste. */
+@start XmlData, data;
+
+/* Namen der Elemente, geordnet; die Nummern XE_... (nxmlread.goh) zaehlen
+ * hier durch */
+@chunk byte XmlNameTable[] =
+    "accent\0" "actual-notes\0" "alter\0" "attributes\0" "backup\0" "barline\0" "bass\0"
+    "bass-alter\0" "bass-step\0" "beat-type\0" "beat-unit\0" "beat-unit-dot\0" "beats\0"
+    "chord\0" "chromatic\0" "clef\0" "clef-octave-change\0" "creator\0" "credit\0"
+    "credit-type\0" "credit-words\0" "cue\0" "diatonic\0" "direction\0" "display-octave\0"
+    "display-step\0" "divisions\0" "dot\0" "duration\0" "dynamics\0" "elision\0" "ending\0"
+    "fermata\0" "fifths\0" "forward\0" "grace\0" "harmony\0" "kind\0" "line\0" "lyric\0"
+    "measure\0" "metronome\0" "midi-program\0" "movement-title\0" "normal-notes\0" "notations\0"
+    "note\0" "octave\0" "octave-change\0" "offset\0" "part\0" "part-name\0" "per-minute\0"
+    "pitch\0" "repeat\0" "rest\0" "rights\0" "root-alter\0" "root-step\0" "score-part\0"
+    "score-partwise\0" "score-timewise\0" "sign\0" "slur\0" "sound\0" "staccatissimo\0"
+    "staccato\0" "staff\0" "staves\0" "step\0" "strong-accent\0" "syllabic\0" "text\0" "tie\0"
+    "tied\0" "time\0" "time-modification\0" "transpose\0" "type\0" "unpitched\0" "voice\0"
+    "wedge\0" "words\0" "work-title\0" "\0";
+
+/* Akkordarten: Name in der Datei, dann wie wir ihn schreiben */
+@chunk byte XmlKindTable[] =
+    "major\0\0minor\0m\0augmented\0+\0diminished\0dim\0dominant\0" "7\0"
+    "major-seventh\0maj7\0minor-seventh\0m7\0diminished-seventh\0dim7\0"
+    "half-diminished\0m7b5\0augmented-seventh\0+7\0major-minor\0mMaj7\0"
+    "major-sixth\0" "6\0minor-sixth\0m6\0dominant-ninth\0" "9\0major-ninth\0maj9\0"
+    "minor-ninth\0m9\0dominant-11th\0" "11\0dominant-13th\0" "13\0"
+    "suspended-second\0sus2\0suspended-fourth\0sus4\0power\0" "5\0";
+
+@end XmlData;

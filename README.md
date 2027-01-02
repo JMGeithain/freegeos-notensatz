@@ -22,7 +22,7 @@ Partitur als MIDI-Datei speichern, MIDI-Dateien importieren und mit den Klängen
 
 ## Installation
 
-**Version 2.14.1** (eine Fassung, Übersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
+**Version 2.15** (MusicXML importieren; seit 2.14: eine Fassung, Übersetzung mit ResEdit; seit 2.13: Quelltext geordnet; seit 2.12: Werkzeuge in einer Gruppe wie in GeoDraw, dazu Drehen, Bogen, Kurve, Spline; seit 2.11: Liedtext für beide Stimmen, Gabeln mit < und >, Wechsel wandern mit; seit 2.10: Takt- und Tonartwechsel mitten im Stück; seit 2.9: Werkzeugleiste links neben den Noten; seit 2.8: Staccato, Akzente, gehaltene Fermaten; seit 2.7: zwei Stimmen je Notenzeile; seit 2.6: mehrere Noten markieren, kopieren, verschieben; seit 2.5: Bindebögen, Fermaten, Lautstärkezeichen; seit 2.4: Schleife zum Üben; seit 2.3.1: Markierung hinter den Noten, Quelltext geordnet; seit 2.3: Akkordsymbole und Wiederholungszeichen; seit 2.2: weitere Strophen frei unter den Noten; seit 2.1.4: Ansicht bleibt beim Rückgängig stehen; seit 2.1.3: KR-16 entschärft; seit 2.1.2: Triolen und Transponieren; Korrekturen nach Wilfrieds Rückmeldung, siehe
 „Version 2.0.2“ und „2.0.3“ unten; 2.0.1 war der Musterumbau:
 Implementierungen in eigenen `.goc`-Modulen statt in `.goh`-Dateien,
 sprechende Variablennamen; Stufe 2: Grafikschicht auf der PC/GEOS-Bibliothek
@@ -1281,3 +1281,27 @@ Programmen im FreeGEOS-Repo.
   Verweise im Text sind anklickbar. Gemacht mit `tools/hilfe_gestalten.py`.
 - Behoben: **F1** öffnete die Hilfe nicht.
 - Ein paar Schreibfehler in der deutschen Hilfe.
+
+## Version 2.15 (2. Januar 2027, MusicXML importieren)
+
+Noten aus anderen Notenprogrammen (Capella, Forte, MuseScore, Sibelius,
+Finale ...): **Datei, „MusicXML-Datei importieren“**. Dort vorher als MusicXML
+speichern. Gelesen werden `*.xml`, `*.musicxml` (unter DOS `*.MUS`) und gepackt
+`*.mxl`. Zum Ausprobieren: `beispiele/PROBE.MXL`.
+
+- **Übernommen:** Noten, Pausen, Akkorde, Triolen, Vorzeichen, zwei Stimmen je
+  Notenzeile, Halte- und Bindebögen, Staccato, Akzent, Fermate, Lautstärke und
+  Gabeln, Liedtext mit bis zu 6 Strophen, Akkordsymbole, Wiederholungen mit 1.
+  und 2. Schluss, Fine und D.C., Auftakt, Takt- und Tonartwechsel, Tempo und die
+  Kopfzeilen.
+- **Mehr als 4 Notenzeilen:** Das Programm fragt, welche Stimmen es sein sollen.
+- **Transponierende Instrumente** stehen zusammen mit anderen so da, wie sie
+  klingen; allein so, wie ihr Spieler sie liest.
+- **Was nicht geht**, nennt das Programm am Ende: mehr als zwei Stimmen je
+  Zeile, Werte unter 1/32, Quintolen, Vorschläge, Schlüsselwechsel im Stück und
+  Taktarten, die es hier nicht gibt. Länger als 1500 Noten und Pausen je Stimme
+  wird ein Stück nicht.
+- Geprüft an 654 Partituren aus der Sammlung des Programms music21 und an
+  6500 absichtlich beschädigten Dateien.
+
+  ![Auswahl der Stimmen](bilder/musicxml-stimmen.png)

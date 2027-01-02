@@ -1,4 +1,10 @@
-NOTENSATZ 2.14.1 FšR FREEGEOS (01.01.2027)
+NOTENSATZ 2.15 FšR FREEGEOS (02.01.2027)
+
+Neu in 2.15: Datei, "MusicXML-Datei importieren"
+holt Noten aus Capella, Forte, MuseScore und
+anderen Notenprogrammen (*.xml, *.musicxml,
+*.mxl). Zum Probieren: beispiele\PROBE.MXL nach
+DOCUMENT kopieren.
 ============================================================
 Neu in 2.12: Alle Werkzeuge in einer Gruppe wie in
 GeoDraw ("Object Tools"), dazu Drehen, Bogen, Kurve und

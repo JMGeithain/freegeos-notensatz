@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
  *  DATEI:     nstate.goc - Speicher der gemeinsamen Variablen
  *
  *  Nur Definitionen und Anfangswerte; was jede Variable bedeutet, steht
@@ -128,6 +128,9 @@ word g_hallPos2;
 /* nfile.goc und nmidi.goc */
 FileHandle g_midiFileHandle;
 MemHandle g_ioBlockHandle;
+byte g_xmlElement;
+char *g_xmlName;
+char *g_xmlText;
 
 /* ---- TABELLEN ---- */
 const sbyte g_clefBottomStep[NUM_CLEFS] = { 2, -10, -4, -5 };

@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+#  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
 #  DATEI:     notensat.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################
@@ -95,6 +95,11 @@ resource SnapCode code read-only shared
 resource UndoCode code read-only shared
 resource ChangeCode code read-only shared
 resource MidiInCode code read-only shared
+resource UnzipCode code read-only shared
+resource XmlReadCode code read-only shared
+resource XmlScanCode code read-only shared
+resource XmlBuildCode code read-only shared
+resource XmlDialogCode code read-only shared
 resource MidiBuildCode code read-only shared
 resource MidiTextCode code read-only shared
 resource SynthCode code read-only shared
@@ -109,6 +114,7 @@ resource GfxOldCode code read-only shared
 # sie gelesen werden (frueher in dgroup)
 resource SynthData lmem read-only shared
 resource GlyphData lmem read-only shared
+resource XmlData lmem read-only shared
 
 export NContentClass
 export g_curDoc

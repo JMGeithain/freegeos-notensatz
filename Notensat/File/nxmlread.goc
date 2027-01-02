@@ -1,0 +1,449 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  DATEI:     nxmlread.goc - XML-Datei Element fuer Element lesen
+ *
+ *  Der Baustein unter dem MusicXML-Import (nxml.goc). XmlNext liefert
+ *  ein Ereignis nach dem anderen: Element beginnt, Element endet. Die
+ *  ganze Datei steht dabei nie im Speicher, sie darf also beliebig
+ *  gross sein.
+ *
+ *  Gelesen werden UTF-8, UTF-16 und ISO 8859-1. Was es im GEOS-
+ *  Zeichensatz nicht gibt, wird ein Fragezeichen.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2027 (c) Johannes Moeller, Syhra
+ ***********************************************************************/
+
+@include "notensat.goh"
+@include "File/kxml.goh"           /* Tabellen der Namen */
+
+#pragma code_seg("XmlReadCode")
+
+#define XR_BUFFER   1024        /* Lesepuffer */
+#define XR_ATTR     500         /* Zeichen aller Attribute eines Elements */
+#define CP_EOF      0xffff      /* XmlChar: Dateiende */
+
+typedef struct {
+    FileHandle XR_file;
+    Boolean XR_zip;             /* gepackt: Daten kommen von ZipRead */
+    byte    XR_encoding;        /* XC_... */
+    Boolean XR_closePending;    /* <x/>: als Naechstes kommt </x> */
+    const byte *XR_data;        /* gelesenes Stueck */
+    word    XR_pos, XR_length;
+    byte    XR_buffer[XR_BUFFER];
+    char    XR_name[XML_NAME];
+    char    XR_text[XML_TEXT + 1];
+    word    XR_textLength;
+    char    XR_attr[XR_ATTR + 2];       /* name 0 wert 0 name 0 wert 0 0 */
+    word    XR_attrLength;
+    /* Wo die Elementnamen mit dem Buchstaben 'a' + n beginnen: Stelle in
+     * XmlNameTable und Nummer XE_...; 0: keiner */
+    word    XR_letterOffset[26];
+    byte    XR_letterNumber[26];
+} XmlReader;
+#define ENC_UTF8     0
+#define ENC_LATIN1   1
+#define ENC_UTF16LE  2
+#define ENC_UTF16BE  3
+
+static MemHandle  xmlHandle;
+static XmlReader *xml;          /* gelockt, solange die Datei offen ist */
+
+/* ---- Zeichen ---- */
+
+/* Unicode -> GEOS-Zeichensatz ab 0x80 (derselbe wie bei Mac OS) */
+static const word geosUnicode[128] = {
+    0x00c4, 0x00c5, 0x00c7, 0x00c9, 0x00d1, 0x00d6, 0x00dc, 0x00e1,
+    0x00e0, 0x00e2, 0x00e4, 0x00e3, 0x00e5, 0x00e7, 0x00e9, 0x00e8,
+    0x00ea, 0x00eb, 0x00ed, 0x00ec, 0x00ee, 0x00ef, 0x00f1, 0x00f3,
+    0x00f2, 0x00f4, 0x00f6, 0x00f5, 0x00fa, 0x00f9, 0x00fb, 0x00fc,
+    0x2020, 0x00b0, 0x00a2, 0x00a3, 0x00a7, 0x2022, 0x00b6, 0x00df,
+    0x00ae, 0x00a9, 0x2122, 0x00b4, 0x00a8, 0x2260, 0x00c6, 0x00d8,
+    0x221e, 0x00b1, 0x2264, 0x2265, 0x00a5, 0x00b5, 0x2202, 0x2211,
+    0x220f, 0x03c0, 0x222b, 0x00aa, 0x00ba, 0x03a9, 0x00e6, 0x00f8,
+    0x00bf, 0x00a1, 0x00ac, 0x221a, 0x0192, 0x2248, 0x2206, 0x00ab,
+    0x00bb, 0x2026, 0x00a0, 0x00c0, 0x00c3, 0x00d5, 0x0152, 0x0153,
+    0x2013, 0x2014, 0x201c, 0x201d, 0x2018, 0x2019, 0x00f7, 0x25ca,
+    0x00ff, 0x0178, 0x2044, 0x20ac, 0x2039, 0x203a, 0xfb01, 0xfb02,
+    0x2021, 0x00b7, 0x201a, 0x201e, 0x2030, 0x00c2, 0x00ca, 0x00c1,
+    0x00cb, 0x00c8, 0x00cd, 0x00ce, 0x00cf, 0x00cc, 0x00d3, 0x00d4,
+    0xf8ff, 0x00d2, 0x00da, 0x00db, 0x00d9, 0x0131, 0x02c6, 0x02dc,
+    0x00af, 0x02d8, 0x02d9, 0x02da, 0x00b8, 0x02dd, 0x02db, 0x02c7
+};
+
+static char GeosFromUnicode(word c)
+{
+    word i;
+
+    if (c < 0x80) return (char) ((c < 0x20) ? ' ' : c);
+    switch (c) {
+    case 0x00a0: case 0x202f: return ' ';       /* feste Leerzeichen */
+    case 0x2010: case 0x2011: return '-';
+    case 0x203f: return '~';                    /* Bindebogen zwischen Silben */
+    case 0x266d: return 'b';
+    case 0x266f: return '#';
+    case 0x00ad: return '-';
+    case 0x201a: return ',';
+    }
+    for (i = 0; i < 128; i++) if (geosUnicode[i] == c) return (char) (0x80 + i);
+    return '?';
+}
+
+static sword XmlByte(void)
+{
+    if (xml->XR_pos >= xml->XR_length) {
+        xml->XR_pos = 0;
+        if (xml->XR_zip) {
+            xml->XR_length = ZipRead(&xml->XR_data);
+        } else {
+            xml->XR_length = FileRead(xml->XR_file, xml->XR_buffer, XR_BUFFER, FALSE);
+            if (xml->XR_length == 0xffff) xml->XR_length = 0;    /* Lesefehler */
+            xml->XR_data = xml->XR_buffer;
+        }
+        if (!xml->XR_length) return -1;
+    }
+    return xml->XR_data[xml->XR_pos++];
+}
+
+/* Naechstes Zeichen als Unicode; CP_EOF: Ende. Ueber 0xffff: '?' */
+static word XmlChar(void)
+{
+    sword a, b;
+    word  c, n;
+
+    a = XmlByte();
+    if (a < 0) return CP_EOF;
+    if (xml->XR_encoding == ENC_LATIN1) return (word) a;
+    if (xml->XR_encoding != ENC_UTF8) {
+        b = XmlByte();
+        if (b < 0) return CP_EOF;
+        c = (xml->XR_encoding == ENC_UTF16LE) ? (word) a | ((word) b << 8) : (word) b | ((word) a << 8);
+        return (c == CP_EOF) ? '?' : c;
+    }
+    if (a < 0x80) return (word) a;
+    n = (a >= 0xf0) ? 3 : (a >= 0xe0) ? 2 : 1;
+    c = (word) (a & ((n == 1) ? 0x1f : 0x0f));
+    for (b = (sword) n; b; b--) {
+        a = XmlByte();
+        if (a < 0) return CP_EOF;
+        c = (c << 6) | (word) (a & 0x3f);
+    }
+    return (n == 3 || c == CP_EOF) ? '?' : c;
+}
+
+/* XmlChar fuer den haeufigen Fall, ohne Funktionsaufruf: ein ASCII-Zeichen,
+ * das schon im Puffer steht */
+#define NEXT_CHAR() ((xml->XR_pos < xml->XR_length && xml->XR_encoding <= ENC_LATIN1 && \
+                      xml->XR_data[xml->XR_pos] < 0x80) ? (word) xml->XR_data[xml->XR_pos++] : XmlChar())
+
+/* Hinter dem '&': &amp; &#228; &#xe4; */
+static word XmlEntity(void)
+{
+    char buffer[10];
+    word c, n = 0, value = 0;
+
+    while ((c = XmlChar()) != ';' && c != CP_EOF && n < sizeof(buffer) - 1) buffer[n++] = (char) c;
+    buffer[n] = 0;
+    if (buffer[0] == '#') {
+        if (buffer[1] == 'x' || buffer[1] == 'X') {
+            for (n = 2; buffer[n]; n++) {
+                c = (byte) buffer[n];
+                value = (value << 4) + ((c <= '9') ? c - '0' : (c | 0x20) - 'a' + 10);
+            }
+        } else {
+            for (n = 1; buffer[n]; n++) value = value * 10 + buffer[n] - '0';
+        }
+        return value;
+    }
+    if (!strcmp(buffer, "amp")) return '&';
+    if (!strcmp(buffer, "lt")) return '<';
+    if (!strcmp(buffer, "gt")) return '>';
+    if (!strcmp(buffer, "apos")) return 0x27;
+    if (!strcmp(buffer, "quot")) return '"';
+    return '?';
+}
+
+/* ---- Marken ---- */
+
+#define IsSpace(c)  ((c) == ' ' || (c) == '\n' || (c) == '\r' || (c) == '\t')
+
+static void TextAdd(word c)
+{
+    if (xml->XR_textLength >= XML_TEXT) return;
+    xml->XR_text[xml->XR_textLength++] = GeosFromUnicode(c);
+}
+
+/* Die Anfangsbuchstaben in XmlNameTable suchen (XR_letterOffset) */
+static void LettersFind(void)
+{
+    const char *table = (const char *) LMemDeref(@XmlNameTable), *p;
+    byte number = 1;
+
+    for (p = table; *p; p += strlen(p) + 1, number++) {
+        if (xml->XR_letterNumber[*p - 'a']) continue;
+        xml->XR_letterNumber[*p - 'a'] = number;
+        xml->XR_letterOffset[*p - 'a'] = (word) (p - table);
+    }
+}
+
+/* Nummer XE_... zum Namen */
+static byte ElementFind(const char *name)
+{
+    const char *p;
+    byte number;
+
+    if (*name < 'a' || *name > 'z') return XE_OTHER;
+    number = xml->XR_letterNumber[*name - 'a'];
+    if (!number) return XE_OTHER;
+    p = (const char *) LMemDeref(@XmlNameTable) + xml->XR_letterOffset[*name - 'a'];
+    for (; *p == *name; p += strlen(p) + 1, number++) if (!strcmp(p, name)) return number;
+    return XE_OTHER;
+}
+
+/* Name bis zum Leerzeichen, '=', '/' oder '>'; c ist sein erstes Zeichen.
+ * Liefert das Zeichen dahinter. */
+static word ReadName(word c, char *name, word max)
+{
+    word n = 0;
+
+    while (c != CP_EOF && !IsSpace(c) && c != '>' && c != '/' && c != '=') {
+        if (n < max - 1) name[n++] = (char) c;
+        c = NEXT_CHAR();
+    }
+    name[n] = 0;
+    return c;
+}
+
+/***********************************************************************
+ *              ReadSpecial
+ ***********************************************************************
+ * ZWECK:       Was mit "<!" oder "<?" beginnt: Kommentar, DOCTYPE,
+ *              Vorspann ueberlesen; CDATA ist Text.
+ * PARAMETER:   c    '!' oder '?'
+ ***********************************************************************/
+static void ReadSpecial(word c)
+{
+    word last = 0, before = 0, depth = 0;
+    char buffer[8];
+
+    if (c == '!') {
+        c = XmlChar();
+        if (c == '-') {                         /* Kommentar bis --> */
+            (void) XmlChar();
+            while ((c = XmlChar()) != CP_EOF && !(c == '>' && last == '-' && before == '-')) {
+                before = last;
+                last = c;
+            }
+            return;
+        }
+        if (c == '[') {                         /* <![CDATA[ bis ]]> */
+            for (depth = 0; depth < 6; depth++) buffer[depth] = (char) XmlChar();
+            while ((c = XmlChar()) != CP_EOF && !(c == '>' && last == ']' && before == ']')) {
+                before = last;
+                last = c;
+                TextAdd(c);
+            }
+            if (xml->XR_textLength >= 2) xml->XR_textLength -= 2;
+            return;
+        }
+        for (; c != CP_EOF && !(c == '>' && !depth); c = XmlChar()) {
+            if (c == '[') depth++;
+            if (c == ']') depth--;
+        }
+        return;
+    }
+    while ((c = XmlChar()) != CP_EOF && !(c == '>' && last == '?')) last = c;
+}
+
+/* Attribute bis '>' oder '/>' sammeln; c: Zeichen hinter dem Namen */
+static void ReadAttributes(word c)
+{
+    word quote, start;
+
+    xml->XR_attrLength = 0;
+    for (;;) {
+        while (IsSpace(c)) c = NEXT_CHAR();
+        if (c == CP_EOF || c == '>') break;
+        if (c == '/') {
+            xml->XR_closePending = TRUE;
+            c = XmlChar();
+            continue;
+        }
+        start = xml->XR_attrLength;
+        if (start + XML_NAME >= XR_ATTR) {      /* kein Platz: Rest ueberlesen */
+            c = XmlChar();
+            continue;
+        }
+        c = ReadName(c, xml->XR_attr + start, XML_NAME);
+        xml->XR_attrLength += strlen(xml->XR_attr + start) + 1;
+        while (IsSpace(c) || c == '=') c = XmlChar();
+        quote = c;
+        if (quote != '"' && quote != 0x27) {
+            xml->XR_attrLength = start;
+            if (c != '>' && c != '/' && c != CP_EOF) c = XmlChar();
+            continue;
+        }
+        while ((c = NEXT_CHAR()) != quote && c != CP_EOF) {
+            if (c == '&') c = XmlEntity();
+            if (xml->XR_attrLength < XR_ATTR) xml->XR_attr[xml->XR_attrLength++] = GeosFromUnicode(c);
+        }
+        xml->XR_attr[xml->XR_attrLength++] = 0;
+        c = XmlChar();
+    }
+    xml->XR_attr[xml->XR_attrLength] = 0;
+}
+
+/***********************************************************************
+ *              XmlNext
+ ***********************************************************************
+ * ZWECK:       Bis zur naechsten Marke lesen.
+ * RUECKGABE:   XT_..., dazu g_xmlElement, g_xmlName, g_xmlText
+ * VORGEHEN:    Text sammelt sich seit der letzten Marke an; Leerzeichen
+ *              am Rand fallen weg.
+ ***********************************************************************/
+byte XmlNext(void)
+{
+    word c, i, n;
+    byte token;
+
+    if (xml->XR_closePending) {
+        xml->XR_closePending = FALSE;
+        xml->XR_text[0] = 0;
+        return XT_CLOSE;
+    }
+    xml->XR_textLength = 0;
+    for (;;) {
+        do c = NEXT_CHAR(); while (!xml->XR_textLength && IsSpace(c));
+        if (c == CP_EOF) return XT_EOF;
+        if (c == '&') {
+            TextAdd(XmlEntity());
+            continue;
+        }
+        if (c != '<') {
+            TextAdd(c);
+            continue;
+        }
+        c = XmlChar();
+        if (c != '!' && c != '?') break;
+        ReadSpecial(c);
+    }
+    token = XT_OPEN;
+    if (c == '/') {
+        token = XT_CLOSE;
+        c = XmlChar();
+    }
+    c = ReadName(c, xml->XR_name, XML_NAME);
+    if (token == XT_OPEN) {
+        ReadAttributes(c);
+    } else {
+        while (c != '>' && c != CP_EOF) c = NEXT_CHAR();
+    }
+    /* Leerzeichen am Rand weg */
+    n = xml->XR_textLength;
+    while (n && xml->XR_text[n - 1] == ' ') n--;
+    for (i = 0; i < n && xml->XR_text[i] == ' '; i++) ;
+    if (i) memmove(xml->XR_text, xml->XR_text + i, n - i);
+    xml->XR_text[n - i] = 0;
+    g_xmlElement = ElementFind(xml->XR_name);
+    return token;
+}
+
+/* Wert eines Attributs des zuletzt begonnenen Elements */
+const char *XmlAttribute(const char *name)
+{
+    const char *p = xml->XR_attr, *end = xml->XR_attr + xml->XR_attrLength, *value;
+
+    while (p < end) {
+        value = p + strlen(p) + 1;
+        if (!strcmp(p, name)) return value;
+        p = value + strlen(value) + 1;
+    }
+    return "";
+}
+
+/* Zahl am Anfang von text, mit Vorzeichen; Summen wie "3+2" */
+sword XmlNumber(const char *text)
+{
+    sword value = 0, sum = 0;
+    Boolean minus = FALSE;
+
+    if (*text == '-') {
+        minus = TRUE;
+        text++;
+    }
+    for (; *text; text++) {
+        if (*text >= '0' && *text <= '9') {
+            if (value < 3276) value = value * 10 + (*text - '0');
+        } else if (*text == '+') {
+            sum += value;
+            value = 0;
+        } else {
+            break;
+        }
+    }
+    sum += value;
+    return minus ? -sum : sum;
+}
+
+/***********************************************************************
+ *              XmlOpen
+ ***********************************************************************
+ * ZWECK:       Lesen von vorn beginnen.
+ * VORGEHEN:    "PK" am Anfang: ZIP-Archiv. Danach die Zeichenkodierung
+ *              an den ersten Byte erkennen (BOM oder das "<" selbst);
+ *              ISO 8859-1 steht im Vorspann.
+ ***********************************************************************/
+Boolean XmlOpen(FileHandle file)
+{
+    const byte *data;
+    word        i;
+
+    xmlHandle = MemAlloc(sizeof(XmlReader), HF_SWAPABLE, HAF_ZERO_INIT);
+    if (!xmlHandle) return FALSE;
+    xml = (XmlReader *) MemLock(xmlHandle);
+    (void) MemLock(OptrToHandle(@XmlNameTable));        /* Tabellen, bis XmlClose */
+    LettersFind();
+    g_xmlName = xml->XR_name;
+    g_xmlText = xml->XR_text;
+    xml->XR_file = file;
+    FilePos(file, 0, FILE_POS_START);
+    xml->XR_length = FileRead(file, xml->XR_buffer, 4, FALSE);
+    if (xml->XR_length == 4 && xml->XR_buffer[0] == 'P' && xml->XR_buffer[1] == 'K') {
+        if (!ZipOpen(file)) return FALSE;
+        xml->XR_zip = TRUE;
+    }
+    if (!xml->XR_zip) FilePos(file, 0, FILE_POS_START);
+    xml->XR_length = 0;
+    if (XmlByte() < 0 || xml->XR_length < 4) return FALSE;
+    data = xml->XR_data;
+    xml->XR_pos = 0;
+    if (data[0] == 0xff && data[1] == 0xfe) {
+        xml->XR_encoding = ENC_UTF16LE;
+        xml->XR_pos = 2;
+    } else if (data[0] == 0xfe && data[1] == 0xff) {
+        xml->XR_encoding = ENC_UTF16BE;
+        xml->XR_pos = 2;
+    } else if (data[0] == 0xef && data[1] == 0xbb) {
+        xml->XR_pos = 3;
+    } else if (!data[0]) {
+        xml->XR_encoding = ENC_UTF16BE;
+    } else if (!data[1]) {
+        xml->XR_encoding = ENC_UTF16LE;
+    } else {
+        for (i = 0; i + 6 < xml->XR_length && data[i] != '>'; i++)
+            if (!memcmp(data + i, "8859-1", 6)) xml->XR_encoding = ENC_LATIN1;
+    }
+    return TRUE;
+}
+
+void XmlClose(void)
+{
+    if (!xmlHandle) return;
+    if (xml->XR_zip) ZipClose();
+    MemUnlock(OptrToHandle(@XmlNameTable));
+    MemUnlock(xmlHandle);
+    MemFree(xmlHandle);
+    xmlHandle = NullHandle;
+}
+
+#pragma code_seg()

@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
  *  HERKUNFT:  MIDI-Import aus Pull Request #5 (Branch
  *             midi-import-1.5, Stand 269542c, auf 1.4-Basis),
  *             fuer 2.0 (grobj.geo) portiert. Die Datei bleibt
@@ -246,7 +246,7 @@ static word       midiChangeCount;
 
 /* Taktart so umrechnen, dass wir sie setzen koennen (Nenner 2, 4, 8,
  * Zaehler bis 12); FALSE: geht nicht */
-static Boolean MeterFit(word *num, word *den)
+Boolean MeterFit(word *num, word *den)
 {
     while (*den > 8 && !(*num & 1)) { *num /= 2; *den /= 2; }   /* 6/16 -> 3/8 */
     if (*den > 8) { *num = (*num + 1) / 2; *den = 8; }
@@ -1317,7 +1317,7 @@ static void MiMarks(void)
 
 /* Klang aus einer Program-Change-Nummer (General MIDI): gleicher oder
  * aehnlicher Klang aus unserer Liste */
-static byte MiInstrument(byte prog)
+byte MiInstrument(byte prog)
 {
     word i, best = 0, distance, bestDistance = 0xffff;
 

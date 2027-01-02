@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
  *  DATEI:     notensat.goh - Haupt-Header: hier anfangen
  *
  *  Jedes Modul (.goc) bindet nur diese Datei ein. Sie holt in der
@@ -72,6 +72,9 @@
 /* ---- Dateien, Zwischenablage, Klang ---- */
 @include "File/nfile.goh"           /* Partitur, Dokument, MIDI, Abspielen */
 @include "File/nmidi.goh"           /* MIDI lesen */
+@include "File/nunzip.goh"         /* ZIP-Archiv lesen */
+@include "File/nxmlread.goh"       /* XML lesen */
+@include "File/nxml.goh"           /* MusicXML oeffnen */
 @include "File/nclip.goh"           /* Zwischenablage, Steuerungen */
 @include "Sound/nsound.goh"         /* Synthesizer */
 

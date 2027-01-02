@@ -36,15 +36,15 @@ seen_data = set()
 # Address Sanitizer jeder Zugriff ohne Lock auf.
 def chunk_tables(t):
     t = re.sub(r'^@(start|end|ifndef|endif).*\n', '', t, flags=re.M)
-    return re.sub(r'^@chunk (\w+) (\w+)\[\] = (\{.*?^\});', r'static const \1 \2_data[] = \3;\n'
+    return re.sub(r'^@chunk (\w+) (\w+)\[\] =\s*(\{.*?^\}|(?:\s*"(?:[^"\\]|\\.)*")+);', r'static const \1 \2_data[] = \3;\n'
                   r'static MockChunk \2_chunk MOCK_CHUNK_ATTR = { \2_data, sizeof(\2_data), 0, 0 };', t, flags=re.M | re.S)
 
 
-for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
+for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nunzip', 'nxmlread', 'nxml', 'nclip',
             'nscore', 'ntext', 'nops', 'nmarks', 'nverse', 'nloop', 'nexpr', 'nselect', 'nvoice', 'nmeter'):
     body = load(mod + '.goc')
     body = re.sub(r'^@define KDATA_\w+\n', '', body, flags=re.M)
-    for data in ('kdata.goh', 'nglyph.goh'):
+    for data in ('kdata.goh', 'nglyph.goh', 'kxml.goh'):
         if data in seen_data:
             body = body.replace('@include "%s"' % data, '')
         elif '@include "%s"' % data in body:
@@ -55,7 +55,7 @@ for mod in ('nstate', 'nsound', 'nlayout', 'ndraw', 'nfile', 'nmidi', 'nclip',
     s += '\n' + body
 for part in ('ntypes.goh', 'nclasses.goh', 'ngrobj.goh', 'nstate.goh', 'nscore.goh', 'ntext.goh',
              'nsound.goh', 'nlayout.goh', 'ndraw.goh', 'nfile.goh',
-             'nmidi.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
+             'nmidi.goh', 'nunzip.goh', 'nxmlread.goh', 'nxml.goh', 'nclip.goh', 'nops.goh', 'nmarks.goh', 'nverse.goh', 'nloop.goh', 'nexpr.goh', 'nselect.goh', 'nvoice.goh', 'nmeter.goh'):
     s = s.replace('@include "%s"' % part, load(part))
 
 # Hinweise fuer ResEdit (@localize) braucht der Pruefstand nicht
@@ -126,6 +126,10 @@ sig = {
     'MSG_NC_DOC_UNPACK': 'Boolean %s(MemHandle h)',
     'MSG_NC_IMPORT_FILE': 'word %s(FileHandle fh)',
     'MSG_NC_IMPORT_MIDI': 'word %s(FileHandle fh)',
+    'MSG_NC_XML_SCAN': 'dword %s(FileHandle fh)',
+    'MSG_NC_XML_IMPORT': 'word %s(FileHandle fh, dword parts)',
+    'MSG_NP_XML_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
+    'MSG_NP_XML_PART_QUERY': 'void %s(optr list, word item)',
     'MSG_NP_MIDI_OPEN_SELECTED': 'void %s(word entryNum, word entryFlags)',
     'MSG_GEN_PROCESS_INSTALL_TOKEN': 'void %s(void)',
     'MSG_META_COLORED_OBJECT_SET_COLOR': 'void %s(ColorQuad colorQuad)',
@@ -177,7 +181,7 @@ s = re.sub(r'@(?:send|call) process::(MSG_NC_(?:UNDO|REDO|VOICE|CRESC|DIM))\(', 
 s = re.sub(r'@(?:send|call) process::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) NContent::(MSG_NC_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send g_curDoc::MSG_GEN_DOCUMENT_MARK_DIRTY\(\)', 'mockDirty++', s)
-s = re.sub(r'@(?:call|send) g_curDoc::(MSG_NC_(?:DOC_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
+s = re.sub(r'@(?:call|send) g_curDoc::(MSG_NC_(?:DOC_\w+|XML_\w+|NEW|TICK|REDRAW))\(', r'NContentClass_\1(', s)
 s = re.sub(r'@(?:call|send) g_curDoc::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)
 s = re.sub(r'@(?:send|call) self::(MSG_META_DOC_OUTPUT_\w+)\(', r'NContentClass_\1(', s)
 s = re.sub(r'@send self::(MSG_NP_\w+)\(', r'NProcessClass_\1(', s)

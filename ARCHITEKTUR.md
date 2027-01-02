@@ -1,6 +1,6 @@
-# Notensatz 2.14 – Architektur (1. Januar 2027)
+# Notensatz 2.15 – Architektur (2. Januar 2027)
 
-> **Stand:** Version 2.14 (Übersetzung mit ResEdit; Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
+> **Stand:** Version 2.15 (MusicXML-Import; Übersetzung mit ResEdit; Quelltext geordnet; Werkzeuge in `GrObjToolControl`; Liedtext je Stimme; Takt- und Tonartwechsel; Leiste links; Staccato, Akzente; zwei Stimmen je Notenzeile; mehrere Noten markieren; Vortragszeichen; Schleife; Ordner, `g_`-Namen; Akkorde, Wiederholungen; weitere Strophen; KR-16 entschärft; Triolen, Transponieren; Korrekturen nach Wilfrieds Rückmeldung,
 > siehe README) auf Grundlage von 2.0.1 (Musterumbau: Implementierungen aus
 > den `.goh`-Dateien in eigene `.goc`-Übersetzungseinheiten,
 > sprechende Variablennamen; Verhalten unverändert), Stufe 2 (Grafikschicht auf `grobj.geo`),
@@ -29,6 +29,19 @@
   sahen sonst eine andere Kopie statischer Variablen als direkte
   Aufrufe. Zugriff nur über `GfxStatePtr()`.
 
+## MusicXML-Import (seit 2.15)
+
+- Drei Schichten: `nunzip` liefert den entpackten Text stückweise, `nxmlread`
+  daraus Element für Element, `nxml` baut die Partitur. Nichts wird auf die
+  Platte entpackt, die ganze Datei steht nie im Speicher.
+- Die Datei wird zweimal gelesen: erst die Übersicht (Stimmen, Taktlängen;
+  `MSG_NC_XML_SCAN`), dann die gewählten Stimmen (`MSG_NC_XML_IMPORT`).
+- Keine Bibliothek `minizip`: Sie gehört nicht zu jeder Ensemble-Fassung, und
+  ohne sie startete Notensatz dort nicht.
+- Was wegfällt, sammelt `xmlWarning` (`XMW_...`); `XmlReport` nennt es am Ende.
+- Prüfstand: `test/musicxml/make_probe.py` schreibt eine Datei, in der alles
+  einmal vorkommt.
+
 ## Ordner und Namen (seit 2.3.1)
 
 Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
@@ -38,7 +51,7 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
 | `Notensat/` | `notensat.goh` (**Haupt-Header, hier anfangen**), `ntypes.goh` (Typen), `nstate.goh` (gemeinsame Variablen), `.gp`, `.rev`, `local.mk` |
 | `Main/` | `notensat.goc` (Hauptprogramm), `nstate.goc` (Anfangswerte der gemeinsamen Variablen), `nclasses.goh` |
 | `Score/` | `nscore`, `nlayout`, `ndraw`, `ntext`, `nops`, `nmarks`, `nverse`, `nloop`, `nexpr`, `nselect`, `nvoice`, `nmeter` |
-| `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (Import), `nclip` |
+| `File/` | `nfile` (Dateien, Abspielliste), `nmidi` (MIDI-Import), `nxml` (MusicXML-Import) mit `nxmlread` (XML lesen), `nunzip` (ZIP entpacken) und der Namenstabelle `kxml.goh`, `nclip` |
 | `Graphic/` | `ngrobj` (Grafik auf grobj.geo) |
 | `Sound/` | `nsound`, erzeugte Tabellen `kdata.goh` |
 | `UI/` | Menüs, Dialoge, Leisten mit ihren Texten |
@@ -54,8 +67,8 @@ Aufteilung nach `TechDocs/Markdown/WhitePapers/pmultiplesource.md`:
   alle in `nstate.goh`, nach Themen, und in derselben Reihenfolge mit ihren
   Anfangswerten in `Main/nstate.goc`. Was nur ein Modul braucht, ist dort
   `static` und hat kein `g_`. In den Headern der Module stehen keine Variablen.
-- **Große Tabellen** (`kdata.goh`, `nglyph.goh`) sind Chunks in den
-  LMem-Resourcen `SynthData` und `GlyphData`: `MemLock(OptrToHandle(@X))`,
+- **Große Tabellen** (`kdata.goh`, `nglyph.goh`, `kxml.goh`) sind Chunks in den
+  LMem-Resourcen `SynthData`, `GlyphData` und `XmlData`: `MemLock(OptrToHandle(@X))`,
   `LMemDeref(@X)`, danach `MemUnlock()`. Der Prüfstand meldet einen
   fehlenden Lock.
 - **Begriffe** wie in der SDK-Dokumentation (bluewaysw.github.io/pcgeos):

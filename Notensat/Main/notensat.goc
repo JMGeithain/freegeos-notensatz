@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
  *  DATEI:     notensat.goc  -  Hauptdatei: Typen, Klassen, Oberflaeche,
  *                              Eingabe und Bearbeiten
  *
@@ -210,6 +210,23 @@
                             "The 4 with the most notes were taken.";
 @chunk char StrMidiLong[] = "The MIDI file is too long for one score. "
                             "The end was left out.";
+@chunk char StrErrXml[]   = "This is not a MusicXML file Notensatz can read, "
+                            "or it is damaged.";
+@chunk char StrXmlDone[]  = "The score has been imported. Left out or simplified:\001";
+@localize "@1 is a list, one item per line, from the next text. It begins on a new line.";
+/* Was beim MusicXML-Import wegfiel; die Folge ist die von XMW_... */
+@chunk char StrXmlLeft[]  = "more than two voices on one staff|"
+                            "the end, the piece is too long|"
+                            "very short notes, quintuplets and the like|"
+                            "grace notes and cue notes|"
+                            "chord tones beyond the sixth|"
+                            "clef changes within the piece|"
+                            "a time signature or bar length Notensatz does not have|"
+                            "some lyrics, chord symbols or marks";
+@localize "Keep the number of | signs: they separate the texts. Items of the list in the text before, at most 60 characters each.";
+@chunk char StrXmlTooMany[] = "These parts need more than 4 staves. Please choose fewer.";
+@chunk char StrXmlStaves[] = "staves";
+@localize "After a number in parentheses: Piano (2 staves).";
 @chunk char StrExists[]   = "The file \"\001\" already exists. Shall it "
                             "be overwritten?";
 @localize "@1 is the name of the file.";
@@ -4529,6 +4546,16 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 {
     return MidiNC_IMPORT_MIDI(pself, oself, message, fh);
 }
+/* MusicXML (nxml.goc) */
+@method NContentClass, MSG_NC_XML_SCAN
+{
+    word staves, err = XmlNC_SCAN(fh, &staves);
+    return ((dword) staves << 16) | err;
+}
+@method NContentClass, MSG_NC_XML_IMPORT
+{
+    return XmlNC_IMPORT(fh, parts);
+}
 @method NContentClass, MSG_GEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE
 {
     FileGEN_DOCUMENT_WRITE_CACHED_DATA_TO_FILE(pself, oself, message, isSave);
@@ -4552,6 +4579,22 @@ Boolean NoteDrag(sword x0, sword y0, sword x1, sword y1)
 @method NProcessClass, MSG_NP_MIDI_OPEN_SELECTED
 {
     FileNP_MIDI_OPEN_SELECTED(oself, message, entryNum, entryFlags);
+}
+@method NProcessClass, MSG_NP_XML_OPEN
+{
+    XmlNP_OPEN();
+}
+@method NProcessClass, MSG_NP_XML_OPEN_SELECTED
+{
+    XmlNP_OPEN_SELECTED(entryFlags);
+}
+@method NProcessClass, MSG_NP_XML_PART_QUERY
+{
+    XmlNP_PART_QUERY(list, item);
+}
+@method NProcessClass, MSG_NP_XML_PARTS_OK
+{
+    XmlNP_PARTS_OK();
 }
 @method NProcessClass, MSG_NP_INIT_SAVE_AS
 {

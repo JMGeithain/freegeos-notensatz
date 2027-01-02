@@ -26,7 +26,7 @@
     GI_comp = @NFileMenu, @NEditMenu, @NScoreMenu, @NSoundMenu, @NViewMenu,
               @NOptMenu, @NFontMenu, @NSizeMenu, @NStyleMenu, @NGfxMenu,
               @NTopBar, @NToolbar, @NGfxBar, @NMainArea, @NStatus,
-              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NSaveDialog, @NMidiDialog,
+              @NAboutDialog, @NOpenDialog, @NMidiInDialog, @NXmlDialog, @NXmlPartsDialog, @NSaveDialog, @NMidiDialog,
               @NPropsDialog, @NLyrDialog, @NVerseDialog, @NChordDialog,
               @NRepeatDialog, @NMeterDialog, @NExprDialog, @NTransDialog;
     /* nicht groesser als der Bildschirm: 90 % breit, 85 % hoch */
@@ -74,8 +74,15 @@
 };
 /* *.NOT-Dateien (fruehere Notensatz-Fassungen) und MIDI */
 @object GenInteractionClass NImpExGroup = {
-    GI_comp = @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
+    GI_comp = @NXmlTrigger, @NImportTrigger, @NExportTrigger, @NMidiInTrigger, @NMidiTrigger;
     GII_visibility = GIV_SUB_GROUP;
+}
+/* Noten aus anderen Programmen: Capella, Forte, MuseScore ... (nxml.goc) */
+@object GenTriggerClass NXmlTrigger = {
+    GI_visMoniker = 'u', "Import MusicXML file";
+    GTI_destination = @NXmlDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 @object GenTriggerClass NImportTrigger = {
     GI_visMoniker = 'I', "Import *.NOT file";
@@ -135,8 +142,8 @@
 }
 @object GenGlyphClass NAboutLine1 = { GI_visMoniker = "Notensatz"; }
 @object GenGlyphClass NAboutLine2 = {
-    GI_visMoniker = "Version 2.14.1";
-    @localize "Add the language in parentheses, for example: Version 2.14.1 (Deutsch)";
+    GI_visMoniker = "Version 2.15";
+    @localize "Add the language in parentheses, for example: Version 2.15 (Deutsch)";
 }
 @object GenGlyphClass NAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass NAboutLine4 = { GI_visMoniker = "2026-27 \251 by M\232llerjaner"; }
@@ -210,6 +217,73 @@
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 @object GenTriggerClass NMidiInCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* MusicXML-Datei importieren. Unter DOS heissen die Dateien *.MXL, *.XML
+ * oder (aus *.musicxml gekuerzt) *.MUS; die Maske trifft alle drei. */
+@object GenInteractionClass NXmlDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";         /* Knopf "?": diese Hilfeseite */
+    GI_visMoniker = "Import MusicXML file";
+    GI_comp = @NXmlSel, @NXmlOK, @NXmlCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenFileSelectorClass NXmlSel = {
+    GFSI_fileCriteria = FSFC_MASK_CASE_INSENSITIVE | FSFC_DIRS |
+                        FSFC_NON_GEOS_FILES;
+    GFSI_destination = process;
+    GFSI_notificationMsg = MSG_NP_XML_OPEN_SELECTED;
+    ATTR_GEN_PATH_DATA = { SP_DOCUMENT, "." };
+    ATTR_GEN_FILE_SELECTOR_NAME_MASK = { "*.*M*" };
+    HINT_FILE_SELECTOR_NUMBER_OF_FILES_TO_SHOW = 10;
+}
+@object GenTriggerClass NXmlOK = {
+    GI_visMoniker = 'I', "Import";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_XML_OPEN;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NXmlCancel = {
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;
+}
+
+/* Die Datei hat mehr als vier Notenzeilen: Welche Stimmen sollen es sein?
+ * Erscheint nur dann (XmlOpenSelected). */
+@object GenInteractionClass NXmlPartsDialog = {
+    ATTR_GEN_HELP_CONTEXT = "DATEIEN";
+    GI_visMoniker = "Choose parts";
+    GI_comp = @NXmlPartText, @NXmlPartList, @NXmlPartsOK, @NXmlPartsCancel;
+    GII_type = GIT_COMMAND;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_NOT_USER_INITIATABLE | GIA_MODAL;
+}
+@object GenGlyphClass NXmlPartText = {
+    GI_visMoniker = "A score in Notensatz has up to 4 staves. Please choose:";
+}
+@object GenDynamicListClass NXmlPartList = {
+    GIGI_behaviorType = GIGBT_NON_EXCLUSIVE;
+    GDLI_queryMsg = MSG_NP_XML_PART_QUERY;
+    GIGI_destination = process;
+    HINT_ITEM_GROUP_SCROLLABLE;
+    HINT_FIXED_SIZE = { SST_AVG_CHAR_WIDTHS | 52, SST_LINES_OF_TEXT | 10, 10 };
+}
+@object GenTriggerClass NXmlPartsOK = {
+    GI_visMoniker = 'I', "Import";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    GTI_destination = process;
+    GTI_actionMsg = MSG_NP_XML_PARTS_OK;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+@object GenTriggerClass NXmlPartsCancel = {
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     ATTR_GEN_TRIGGER_INTERACTION_COMMAND = IC_DISMISS;

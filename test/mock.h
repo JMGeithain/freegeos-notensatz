@@ -275,6 +275,7 @@ static inline word FileWrite(FileHandle h, const void *b, word n, Boolean f) { r
 static inline void FileTruncate(FileHandle h, dword n, Boolean e) { fflush(fileTab[h]); ftruncate(fileno(fileTab[h]), n); rewind(fileTab[h]); }
 static inline word FileClose(FileHandle h, Boolean f) { fclose(fileTab[h]); fileTab[h] = 0; return 0; }
 static inline dword FilePos(FileHandle h, dword p, int m) { fseek(fileTab[h], p, m == FILE_POS_END ? SEEK_END : SEEK_SET); return p; }
+static inline dword FileSize(FileHandle h) { long p = ftell(fileTab[h]), n; fseek(fileTab[h], 0, SEEK_END); n = ftell(fileTab[h]); fseek(fileTab[h], p, SEEK_SET); return (dword) n; }
 static inline word FileGetAttributes(const char *n) { char p[128]; FILE *f; sprintf(p, "out/%s", n); f = fopen(p, "rb"); lastErr = f ? 0 : ERROR_FILE_NOT_FOUND; if (f) fclose(f); return 0; }
 static inline word ThreadGetError(void) { return lastErr; }
 static inline void FilePushDir(void) {}

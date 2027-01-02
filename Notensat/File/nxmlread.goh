@@ -1,0 +1,115 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  DATEI:     nxmlread.goh - Schnittstelle des Moduls nxmlread.goc
+ *
+ *  XML-Datei Element fuer Element lesen, auch gepackt (*.mxl).
+ ***********************************************************************/
+
+#ifndef NXMLREAD_GOH
+#define NXMLREAD_GOH
+
+/* Ergebnis von XmlNext */
+#define XT_OPEN     1           /* <name ...> */
+#define XT_CLOSE    2           /* </name>; zu <name/> kommt es auch */
+#define XT_EOF      3           /* Dateiende oder Fehler */
+
+#define XML_NAME    32          /* Zeichen eines Namens */
+#define XML_TEXT    200         /* Zeichen Text in einem Element */
+
+/* Elemente von MusicXML, die wir kennen (in der Folge von elementNames) */
+#define XE_OTHER               0
+#define XE_ACCENT              1
+#define XE_ACTUAL_NOTES        2
+#define XE_ALTER               3
+#define XE_ATTRIBUTES          4
+#define XE_BACKUP              5
+#define XE_BARLINE             6
+#define XE_BASS                7
+#define XE_BASS_ALTER          8
+#define XE_BASS_STEP           9
+#define XE_BEAT_TYPE           10
+#define XE_BEAT_UNIT           11
+#define XE_BEAT_UNIT_DOT       12
+#define XE_BEATS               13
+#define XE_CHORD               14
+#define XE_CHROMATIC           15
+#define XE_CLEF                16
+#define XE_CLEF_OCTAVE_CHANGE  17
+#define XE_CREATOR             18
+#define XE_CREDIT              19
+#define XE_CREDIT_TYPE         20
+#define XE_CREDIT_WORDS        21
+#define XE_CUE                 22
+#define XE_DIATONIC            23
+#define XE_DIRECTION           24
+#define XE_DISPLAY_OCTAVE      25
+#define XE_DISPLAY_STEP        26
+#define XE_DIVISIONS           27
+#define XE_DOT                 28
+#define XE_DURATION            29
+#define XE_DYNAMICS            30
+#define XE_ELISION             31
+#define XE_ENDING              32
+#define XE_FERMATA             33
+#define XE_FIFTHS              34
+#define XE_FORWARD             35
+#define XE_GRACE               36
+#define XE_HARMONY             37
+#define XE_KIND                38
+#define XE_LINE                39
+#define XE_LYRIC               40
+#define XE_MEASURE             41
+#define XE_METRONOME           42
+#define XE_MIDI_PROGRAM        43
+#define XE_MOVEMENT_TITLE      44
+#define XE_NORMAL_NOTES        45
+#define XE_NOTATIONS           46
+#define XE_NOTE                47
+#define XE_OCTAVE              48
+#define XE_OCTAVE_CHANGE       49
+#define XE_OFFSET              50
+#define XE_PART                51
+#define XE_PART_NAME           52
+#define XE_PER_MINUTE          53
+#define XE_PITCH               54
+#define XE_REPEAT              55
+#define XE_REST                56
+#define XE_RIGHTS              57
+#define XE_ROOT_ALTER          58
+#define XE_ROOT_STEP           59
+#define XE_SCORE_PART          60
+#define XE_SCORE_PARTWISE      61
+#define XE_SCORE_TIMEWISE      62
+#define XE_SIGN                63
+#define XE_SLUR                64
+#define XE_SOUND               65
+#define XE_STACCATISSIMO       66
+#define XE_STACCATO            67
+#define XE_STAFF               68
+#define XE_STAVES              69
+#define XE_STEP                70
+#define XE_STRONG_ACCENT       71
+#define XE_SYLLABIC            72
+#define XE_TEXT                73
+#define XE_TIE                 74
+#define XE_TIED                75
+#define XE_TIME                76
+#define XE_TIME_MODIFICATION   77
+#define XE_TRANSPOSE           78
+#define XE_TYPE                79
+#define XE_UNPITCHED           80
+#define XE_VOICE               81
+#define XE_WEDGE               82
+#define XE_WORDS               83
+#define XE_WORK_TITLE          84
+
+/* Was XmlNext gelesen hat, steht in g_xmlElement, g_xmlName und
+ * g_xmlText (nstate.goh). */
+
+Boolean     XmlOpen(FileHandle file);           /* FALSE: kein Speicher, kein Archiv */
+byte        XmlNext(void);
+const char *XmlAttribute(const char *name);     /* nach XT_OPEN; "" = fehlt */
+sword       XmlNumber(const char *text);        /* ganze Zahl am Anfang, "3+2" = 5 */
+void        XmlClose(void);
+
+#endif

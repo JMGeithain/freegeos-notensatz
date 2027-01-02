@@ -1,0 +1,21 @@
+/***********************************************************************
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
+ *  DATEI:     nunzip.goh - Schnittstelle des Moduls nunzip.goc
+ *
+ *  Eine Datei aus einem ZIP-Archiv lesen, Stueck fuer Stueck.
+ ***********************************************************************/
+
+#ifndef NUNZIP_GOH
+#define NUNZIP_GOH
+
+/* Archiv file nach der Partitur durchsuchen (*.xml, *.musicxml ausserhalb
+ * von META-INF) und sie zum Lesen vorbereiten. FALSE: nichts gefunden,
+ * kein Speicher. Danach muss ZipClose kommen. */
+Boolean ZipOpen(FileHandle file);
+
+/* Das naechste Stueck entpacken. Liefert seine Laenge (0: Ende oder
+ * Fehler) und in *data, wo es liegt - gueltig bis zum naechsten Aufruf. */
+word    ZipRead(const byte **data);
+void    ZipClose(void);
+
+#endif

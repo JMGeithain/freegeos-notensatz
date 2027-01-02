@@ -1,0 +1,7 @@
+[
+ [
+  "Printing and saving",
+  "You bring scores from earlier versions (*.NOT) into the open document with File, \"Import *.NOT file\"; \"Export as *.NOT file\" writes one.",
+  "\nFile, \"Import MusicXML file\" brings music from other notation programs into the open document, for example from Capella, Forte, MuseScore, Sibelius or Finale. Save it there as MusicXML (*.musicxml, *.xml or compressed *.mxl). Notes, rests, chords, triplets, two voices per staff, slurs and ties, lyrics with verses, chord symbols, volume, repeats, meter and key changes and the headings are taken over. Notensatz makes the line breaks itself.\n\nIf the file has more than 4 staves, Notensatz asks which parts you want. A click selects or deselects a part. What cannot be shown (for example grace notes or clef changes within the piece) is listed afterwards. Ctrl+Z brings back the previous score.\n"
+ ]
+]

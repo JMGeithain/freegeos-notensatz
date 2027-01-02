@@ -1,0 +1,7 @@
+[
+ [
+  "Drucken und Speichern",
+  "Partituren aus früheren Fassungen (*.NOT) holen Sie mit Datei, \"*.NOT-Datei importieren\" in das offene Dokument; \"Als *.NOT-Datei exportieren\" schreibt eine.",
+  "\nDatei, \"MusicXML-Datei importieren\" holt Noten aus anderen Notenprogrammen in das offene Dokument, zum Beispiel aus Capella, Forte, MuseScore, Sibelius oder Finale. Speichern Sie dort als MusicXML (*.musicxml, *.xml oder gepackt *.mxl). Übernommen werden Noten, Pausen, Akkorde, Triolen, zwei Stimmen je Notenzeile, Bögen, Liedtext mit Strophen, Akkordsymbole, Lautstärke, Wiederholungen, Takt- und Tonartwechsel und die Kopfzeilen. Den Umbruch macht Notensatz selbst.\n\nHat die Datei mehr als 4 Notenzeilen, fragt Notensatz, welche Stimmen es sein sollen. Ein Klick wählt eine Stimme an oder ab. Was sich nicht darstellen lässt (zum Beispiel Vorschläge oder Schlüsselwechsel im Stück), nennt das Programm danach. Strg+Z holt die vorige Partitur zurück.\n"
+ ]
+]

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  PROJEKT:   Notensatz 2.14 fuer FreeGEOS
+ *  PROJEKT:   Notensatz 2.15 fuer FreeGEOS
  *  DATEI:     nclasses.goh - Klassen des Hauptprogramms
  *
  *  Nur Deklarationen (Musterumbau 2.0.1, Wilfried/Rainer):
@@ -24,6 +24,11 @@
     @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_OPEN_SELECTED;
     @message void MSG_NP_MIDI_OPEN();
     @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_MIDI_OPEN_SELECTED;
+    /* MusicXML (nxml.goc) */
+    @message void MSG_NP_XML_OPEN();
+    @message (GEN_FILE_SELECTOR_NOTIFICATION_MSG) MSG_NP_XML_OPEN_SELECTED;
+    @message (GEN_DYNAMIC_LIST_QUERY_MSG) MSG_NP_XML_PART_QUERY;
+    @message void MSG_NP_XML_PARTS_OK();
     @message void MSG_NP_SAVE_AS();
     @message void MSG_NP_SAVE_MIDI();
     @message void MSG_NP_INIT_SAVE_AS();
@@ -123,6 +128,10 @@
     @message Boolean MSG_NC_DOC_UNPACK(MemHandle h);
     @message word MSG_NC_IMPORT_FILE(FileHandle fh);
     @message word MSG_NC_IMPORT_MIDI(FileHandle fh);
+    /* MusicXML: Uebersicht (unten FERR_..., oben Zahl der Notenzeilen),
+     * dann die Stimmen parts (Bit n = Stimme n) einlesen */
+    @message dword MSG_NC_XML_SCAN(FileHandle fh);
+    @message word MSG_NC_XML_IMPORT(FileHandle fh, dword parts);
     /* Grafik (Menue Grafik, Bedienleiste) */
 
     @message Boolean MSG_NC_IS_MODIFIED();

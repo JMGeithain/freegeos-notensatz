@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prueft den Umgang mit den Tabellen, die als @chunk in einer Resource
-stehen (kdata.goh, nglyph.goh).
+stehen (kdata.goh, nglyph.goh, kxml.goh).
 
 1. Kein __based/IN_DATA und kein MemLockFixedOrMovable mehr: In 2.3.1 und
    2.4 wurde so die Tonhoehen-Tabelle ohne Lock gelesen, statt Musik kam nur
@@ -17,13 +17,13 @@ for d, _, fs in os.walk(src):
         if f.endswith(('.goc', '.goh')):
             s = open(os.path.join(d, f), encoding='latin-1').read()
             text[f] = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), s, flags=re.S)
-names = {n for f in ('kdata.goh', 'nglyph.goh')
+names = {n for f in ('kdata.goh', 'nglyph.goh', 'kxml.goh')
          for n in re.findall(r'^@chunk \w+ (\w+)\[\]', text[f], flags=re.M)}
 bad = 0
 for f, s in sorted(text.items()):
     for i, line in enumerate(s.split('\n'), 1):
         wrong = re.search(r'IN_DATA|__based|FixedOrMovable', line)
-        if not line.startswith('@chunk'):
+        if not line.startswith(('@chunk', '@extern chunk')):
             wrong = wrong or any(re.search(r'(?<!@)\b%s\b' % n, line) for n in names)
         if wrong:
             print('%s:%d: %s' % (f, i, line.strip()))
